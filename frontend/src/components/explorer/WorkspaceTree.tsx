@@ -51,7 +51,7 @@ export function WorkspaceTree() {
           onConfirm={() => (pendingDelete.repo ? workspace.removeRepo(pendingDelete.ref.root) : workspace.remove(pendingDelete.ref))}
           onClose={() => setPendingDelete(null)}
         >
-          This is the dummy filesystem, so nothing on disk changes, and a reload brings it back.
+          This deletes it from disk, and it cannot be brought back.
         </Confirm>
       )}
     </>

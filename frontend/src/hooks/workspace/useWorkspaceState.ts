@@ -29,6 +29,7 @@ export function useWorkspaceState() {
   const [renaming, setRenaming] = useState<DocRef | null>(null)
   // What went wrong that nobody asked to be told about in a field: the server down, or an answer that was not a refusal.
   const [failure, setFailure] = useState<string | null>(null)
+  const [loaded, setLoaded] = useState(false)
 
   const entriesOf = (root: DocRoot): TreeEntry[] => roots.find((tree) => tree.root === root)?.entries ?? []
 
@@ -56,6 +57,7 @@ export function useWorkspaceState() {
         setProfiles(loadedProfiles)
         setProjects(loadedProjects)
         setRoots(loadedRoots)
+        setLoaded(true)
       })
       .catch(reportFailure)
   }, [])
@@ -69,6 +71,7 @@ export function useWorkspaceState() {
   }
 
   return {
+    loaded,
     failure,
     profiles,
     profile: profiles.find((profile) => profile.name === config.profile) ?? null,
@@ -76,10 +79,11 @@ export function useWorkspaceState() {
 
     createProfile: (name: string): Promise<Refusal> =>
       refusalOf(
-        broodApi.createProfile({ name, color: unusedColor(profiles) }).then(async (next) => {
-          setConfig(next)
-          setProfiles(await broodApi.profiles())
-        }),
+        (async () => {
+          const created = { name, color: unusedColor(profiles) }
+          setConfig(await broodApi.createProfile(created))
+          setProfiles((known) => [...known, created])
+        })(),
       ),
 
     projects,

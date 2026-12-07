@@ -9,12 +9,14 @@ import { Modal } from './Modal'
 interface NamePromptProps {
   title: string
   confirmLabel: string
+  description?: string
   placeholder: string
   onSubmit: (name: string) => Promise<Refusal>
-  onClose: () => void
+  // Left out, the prompt must be answered: no cancel, no escape, no click-away.
+  onClose?: () => void
 }
 
-export function NamePrompt({ title, confirmLabel, placeholder, onSubmit, onClose }: NamePromptProps) {
+export function NamePrompt({ title, confirmLabel, description, placeholder, onSubmit, onClose }: NamePromptProps) {
   const [name, setName] = useState('')
   const [refusal, setRefusal] = useState<Refusal>(null)
   const [busy, setBusy] = useState(false)
@@ -22,20 +24,26 @@ export function NamePrompt({ title, confirmLabel, placeholder, onSubmit, onClose
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setBusy(true)
-    const refused = await onSubmit(name.trim())
-    setBusy(false)
-    if (refused) return setRefusal(refused)
-    onClose()
+    try {
+      const refused = await onSubmit(name.trim())
+      if (refused) return setRefusal(refused)
+      onClose?.()
+    } catch (error) {
+      setRefusal(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
     <Modal
       title={title}
+      description={description}
       size="small"
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          {onClose && <Button onClick={onClose}>Cancel</Button>}
           <Button form="name-prompt" disabled={!name.trim() || busy}>
             {confirmLabel}
           </Button>

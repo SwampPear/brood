@@ -9,7 +9,7 @@ const PLATE =
 
 // Three skewed plates, 90ms apart, cross the button on hover and stay. They sit behind the label: a negative z-index inside the button's own stacking context paints above its background and below its text.
 function Sweep({ danger }: { danger: boolean }) {
-  const plate = cx(PLATE, danger ? 'bg-danger/15' : 'bg-current/10')
+  const plate = cx(PLATE, danger ? 'bg-danger/5' : 'bg-current/[0.03]')
   return (
     <span className="pointer-events-none absolute inset-0 -z-10 overflow-hidden group-disabled:hidden" aria-hidden>
       <i className={plate} />

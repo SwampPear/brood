@@ -30,12 +30,12 @@ export function ProjectSettings({ name, onRename, onDelete, onClose }: ProjectSe
     return (
       <Confirm
         title={`Delete ${name}?`}
-        description={`${name}'s settings and its list of repos are removed.`}
+        description={`${name}'s folder is deleted from disk, with every repo in it.`}
         confirmLabel="Delete Project"
         onConfirm={onDelete}
         onClose={onClose}
       >
-        The repos themselves are left alone.
+        This cannot be undone.
       </Confirm>
     )
 

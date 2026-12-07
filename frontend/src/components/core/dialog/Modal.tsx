@@ -3,6 +3,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { useId, type ReactNode } from 'react'
 import { Icon } from '@/components/core/icon/Icon'
+import { ICON_BUTTON } from '@/components/core/surface/IconButton'
 import { PANEL } from '@/components/core/surface/Panel'
 import { ROW_LAYOUT } from '@/components/core/surface/Row'
 import { cx } from '@/utils/Cx'
@@ -41,10 +42,7 @@ export function Modal({ title, description, size = 'medium', onClose, footer, ch
           <header className={cx(ROW_LAYOUT, 'pr-[calc(0.4rem-3px)]')}>
             <Dialog.Title className="m-0 truncate text-sm font-semibold">{title}</Dialog.Title>
             {onClose && (
-              <Dialog.Close
-                className="ml-auto grid size-5 shrink-0 cursor-default place-items-center rounded-sm text-ink/30 hover:bg-ink/6 hover:text-ink/60"
-                aria-label="Close"
-              >
+              <Dialog.Close className={ICON_BUTTON} aria-label="Close">
                 <Icon name="close" size={12} />
               </Dialog.Close>
             )}

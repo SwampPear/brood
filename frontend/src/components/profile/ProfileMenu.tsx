@@ -3,7 +3,9 @@
 import { Avatar } from '@/components/core/icon/Avatar'
 import { Icon } from '@/components/core/icon/Icon'
 import { Menu, type MenuSection } from '@/components/core/menu/Menu'
-import { ROW } from '@/components/core/surface/Row'
+import { PANEL } from '@/components/core/surface/Panel'
+import { ICON_BUTTON_ANCHOR } from '@/components/core/surface/IconButton'
+import { ROW_LAYOUT } from '@/components/core/surface/Row'
 import { initialOf, type Profile } from '@/types/Profile'
 import { cx } from '@/utils/Cx'
 
@@ -34,15 +36,12 @@ export function ProfileMenu({ profile, profiles, onSelect, onAdd }: ProfileMenuP
   ]
 
   return (
-    <Menu
-      label="Who you work as"
-      sections={sections}
-      align="end"
-      anchorClass={cx(ROW, 'max-w-56 min-w-32 text-sm data-[state=open]:bg-ink/6 data-[state=open]:text-ink')}
-    >
-      {profile ? <Avatar initials={initialOf(profile.name)} color={profile.color} size={17} /> : <Icon name="user" size={14} className="shrink-0" />}
+    <div className={cx(ROW_LAYOUT, PANEL, 'max-w-44 shrink-0 pr-[calc(0.4rem-3px)] text-sm')}>
+      {profile ? <Avatar initials={initialOf(profile.name)} color={profile.color} size={16} /> : <Icon name="user" size={14} className="shrink-0" />}
       <span className="min-w-0 truncate">{profile?.name ?? 'No profile'}</span>
-      <Icon name="caret-down" size={13} className="ml-auto shrink-0 text-ink/40" />
-    </Menu>
+      <Menu label="Profiles" sections={sections} align="end" anchorLabel="Profiles" anchorClass={ICON_BUTTON_ANCHOR}>
+        <Icon name="more" size={14} />
+      </Menu>
+    </div>
   )
 }
