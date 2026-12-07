@@ -9,11 +9,12 @@ import (
 )
 
 type UserDataDir struct {
-	Root         string
+	Dir          string
 	SettingsFile string
+	ConfigFile   string
 }
 
-func DefaultUserDataDirRoot() (string, error) {
+func DefaultUserDataDir() (string, error) {
 	config, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
@@ -21,23 +22,23 @@ func DefaultUserDataDirRoot() (string, error) {
 	return filepath.Join(config, "brood"), nil
 }
 
-func Ensure(root string) (UserDataDir, error) {
-	root, err := filepath.Abs(root)
+func Ensure(dir string) (UserDataDir, error) {
+	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return UserDataDir{}, err
 	}
-	user := filepath.Join(root, "User")
+	user := filepath.Join(dir, "User")
 	if err := os.MkdirAll(user, 0o700); err != nil {
 		return UserDataDir{}, err
 	}
-	dir := UserDataDir{Root: root, SettingsFile: filepath.Join(user, "settings.json")}
-	file, err := os.OpenFile(dir.SettingsFile, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	userData := UserDataDir{Dir: dir, SettingsFile: filepath.Join(user, "settings.json"), ConfigFile: filepath.Join(dir, "config.json")}
+	file, err := os.OpenFile(userData.SettingsFile, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, fs.ErrExist) {
-		return dir, nil
+		return userData, nil
 	}
 	if err != nil {
 		return UserDataDir{}, err
 	}
 	_, writeErr := file.WriteString("{}\n")
-	return dir, errors.Join(writeErr, file.Close())
+	return userData, errors.Join(writeErr, file.Close())
 }

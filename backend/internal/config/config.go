@@ -1,0 +1,117 @@
+// Package config is the app's own state: who it is working as and which projects were opened, kept in the user data directory.
+package config
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+)
+
+type Profile struct {
+	Name  string `json:"name"`
+	Color string `json:"color"`
+}
+
+type Config struct {
+	Profile *string `json:"profile"`
+	Project *string `json:"project"`
+	// RecentProjects is most recently opened first.
+	RecentProjects []string  `json:"recentProjects"`
+	Profiles       []Profile `json:"profiles"`
+}
+
+func Default() Config {
+	return Config{RecentProjects: []string{}, Profiles: []Profile{}}
+}
+
+func (config Config) Clone() Config {
+	config.RecentProjects = append([]string{}, config.RecentProjects...)
+	config.Profiles = append([]Profile{}, config.Profiles...)
+	return config
+}
+
+func (config Config) HasProfile(name string) bool {
+	return slices.ContainsFunc(config.Profiles, func(profile Profile) bool { return profile.Name == name })
+}
+
+type Store struct {
+	File string
+	// SetAside is where a config.json that would not parse was moved, so the app can start on the defaults without the next save destroying it; empty when nothing was.
+	SetAside string
+
+	mutex   sync.Mutex
+	current Config
+}
+
+func Open(file string) (*Store, error) {
+	store := &Store{File: file, current: Default()}
+	body, err := os.ReadFile(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return store, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var read Config
+	if json.Unmarshal(body, &read) != nil {
+		store.SetAside = file + ".malformed"
+		return store, os.Rename(file, store.SetAside)
+	}
+	if read.RecentProjects == nil {
+		read.RecentProjects = []string{}
+	}
+	if read.Profiles == nil {
+		read.Profiles = []Profile{}
+	}
+	store.current = read
+	return store, nil
+}
+
+func (store *Store) Config() Config {
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+	return store.current.Clone()
+}
+
+// Update applies a change and saves it, holding the lock throughout so the disk work inside the change and the config it leads to cannot interleave with another.
+func (store *Store) Update(change func(config *Config) error) (Config, error) {
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+	next := store.current.Clone()
+	if err := change(&next); err != nil {
+		return Config{}, err
+	}
+	if err := save(store.File, next); err != nil {
+		return Config{}, err
+	}
+	store.current = next
+	return next.Clone(), nil
+}
+
+func save(file string, config Config) error {
+	var body bytes.Buffer
+	encoder := json.NewEncoder(&body)
+	encoder.SetEscapeHTML(false)
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(config); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		return err
+	}
+	temporary, err := os.CreateTemp(filepath.Dir(file), ".config-*.json")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(temporary.Name())
+	_, writeErr := temporary.Write(body.Bytes())
+	if err := errors.Join(writeErr, temporary.Sync(), temporary.Close()); err != nil {
+		return err
+	}
+	return os.Rename(temporary.Name(), file)
+}

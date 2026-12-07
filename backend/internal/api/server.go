@@ -6,26 +6,21 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+
+	"github.com/SwampPear/brood/backend/internal/app"
 )
 
 const DefaultPort = 4242
 
 type Options struct {
-	Port int
+	Port       int
+	WebOrigins []string
+	Workspace  *app.Workspace
 }
 
 type Server struct {
 	URL  string
 	http *http.Server
-}
-
-func Routes() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/health", func(writer http.ResponseWriter, _ *http.Request) {
-		writer.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(writer, `{"ok":true}`)
-	})
-	return mux
 }
 
 func Start(options Options) (*Server, error) {
@@ -39,7 +34,7 @@ func Start(options Options) (*Server, error) {
 	}
 	server := &Server{
 		URL:  "http://" + listener.Addr().String(),
-		http: &http.Server{Handler: Routes()},
+		http: &http.Server{Handler: Routes(options.Workspace, options.WebOrigins)},
 	}
 	go func() {
 		if err := server.http.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {

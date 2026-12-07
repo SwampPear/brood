@@ -1,0 +1,194 @@
+package api_test
+
+import (
+	. "github.com/SwampPear/brood/backend/internal/api"
+
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/SwampPear/brood/backend/internal/app"
+	"github.com/SwampPear/brood/backend/internal/config"
+)
+
+type client struct {
+	t       *testing.T
+	handler http.Handler
+	home    string
+}
+
+func newClient(t *testing.T) client {
+	t.Helper()
+	store, err := config.Open(filepath.Join(t.TempDir(), "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	ctx, err := app.New(home, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return client{t: t, handler: Routes(ctx, []string{"http://site.test"}), home: home}
+}
+
+func (c client) call(method, target, body string) (int, map[string]any) {
+	c.t.Helper()
+	recorder := httptest.NewRecorder()
+	c.handler.ServeHTTP(recorder, httptest.NewRequest(method, target, strings.NewReader(body)))
+	var answer map[string]any
+	if err := json.Unmarshal(recorder.Body.Bytes(), &answer); err != nil {
+		c.t.Fatalf("%s %s: %q is not an object", method, target, recorder.Body.String())
+	}
+	return recorder.Code, answer
+}
+
+func (c client) ok(method, target, body string) map[string]any {
+	c.t.Helper()
+	status, answer := c.call(method, target, body)
+	if status != http.StatusOK {
+		c.t.Fatalf("%s %s: %d %v", method, target, status, answer)
+	}
+	return answer
+}
+
+func (c client) refused(method, target, body string, want int) {
+	c.t.Helper()
+	status, answer := c.call(method, target, body)
+	if status != want || answer["error"] == "" {
+		c.t.Fatalf("%s %s: want %d with an error, got %d %v", method, target, want, status, answer)
+	}
+}
+
+func TestFirstRunHasNothingOpen(t *testing.T) {
+	c := newClient(t)
+	config := c.ok("GET", "/api/config", "")
+	if config["project"] != nil || config["profile"] != nil || len(config["recentProjects"].([]any)) != 0 {
+		t.Errorf("got %v", config)
+	}
+	if roots := c.ok("GET", "/api/tree", "")["roots"].([]any); len(roots) != 0 {
+		t.Errorf("got %v", roots)
+	}
+}
+
+func TestProjectsOpenRenameAndDeleteKeepRecentsInStep(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	opened := c.ok("POST", "/api/projects", `{"name":"research"}`)
+	if opened["project"] != "research" {
+		t.Errorf("creating should open: %v", opened)
+	}
+	c.refused("POST", "/api/projects", `{"name":"research"}`, http.StatusConflict)
+	c.refused("POST", "/api/projects/open", `{"name":"missing"}`, http.StatusNotFound)
+	c.refused("POST", "/api/projects", `{"name":"../escape"}`, http.StatusBadRequest)
+
+	renamed := c.ok("PUT", "/api/projects", `{"from":"research","to":"papers"}`)
+	if renamed["project"] != "papers" || renamed["recentProjects"].([]any)[0] != "papers" {
+		t.Errorf("rename should carry the open project and recents: %v", renamed)
+	}
+	after := c.ok("DELETE", "/api/projects?name=papers", "")
+	if after["project"] != "handbook" {
+		t.Errorf("deleting the open project should open the next recent one: %v", after)
+	}
+	if _, err := os.Stat(filepath.Join(c.home, "papers")); !os.IsNotExist(err) {
+		t.Errorf("the folder should be gone: %v", err)
+	}
+}
+
+func TestAProjectRemovedOutsideTheAppCanStillBeForgotten(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/projects", `{"name":"gone"}`)
+	c.ok("POST", "/api/projects", `{"name":"kept"}`)
+	c.ok("POST", "/api/projects", `{"name":"open"}`)
+	os.RemoveAll(filepath.Join(c.home, "gone"))
+	os.RemoveAll(filepath.Join(c.home, "open"))
+	c.refused("GET", "/api/tree", "", http.StatusNotFound)
+
+	after := c.ok("DELETE", "/api/projects?name=open", "")
+	if after["project"] != "kept" {
+		t.Errorf("should skip the recent project that is gone too: %v", after)
+	}
+	c.refused("DELETE", "/api/projects?name=never", "", http.StatusNotFound)
+}
+
+func TestNamesMatchTheirSpellingOnDisk(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/projects", `{"name":"Foo"}`)
+	c.refused("POST", "/api/projects/open", `{"name":"FOO"}`, http.StatusNotFound)
+	renamed := c.ok("PUT", "/api/projects", `{"from":"Foo","to":"foo"}`)
+	if renamed["project"] != "foo" || len(renamed["recentProjects"].([]any)) != 1 {
+		t.Errorf("got %v", renamed)
+	}
+}
+
+func TestRenamingOntoARecentNameListsItOnce(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/projects", `{"name":"a"}`)
+	c.ok("POST", "/api/projects", `{"name":"b"}`)
+	c.ok("DELETE", "/api/projects?name=a", "")
+	c.ok("POST", "/api/projects", `{"name":"a"}`)
+	os.RemoveAll(filepath.Join(c.home, "a"))
+	renamed := c.ok("PUT", "/api/projects", `{"from":"b","to":"a"}`)
+	if recents := renamed["recentProjects"].([]any); len(recents) != 1 || recents[0] != "a" {
+		t.Errorf("got %v", recents)
+	}
+}
+
+func TestReposAndDocsChangeTheTree(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	repo := c.ok("POST", "/api/repos", `{"name":"api"}`)
+	if repo["root"] != "repo:api" || repo["entries"].([]any)[0].(map[string]any)["name"] != "README.md" {
+		t.Errorf("got %v", repo)
+	}
+	c.refused("POST", "/api/repos", `{"name":"api"}`, http.StatusConflict)
+
+	c.ok("POST", "/api/doc", `{"root":"repo:api","path":"notes","kind":"dir"}`)
+	c.ok("POST", "/api/doc", `{"root":"repo:api","path":"notes/a.md","kind":"file"}`)
+	c.refused("POST", "/api/doc", `{"root":"repo:api","path":"../out.md","kind":"file"}`, http.StatusBadRequest)
+	c.ok("POST", "/api/doc/move", `{"root":"repo:api","from":"notes","to":"archive"}`)
+	c.refused("POST", "/api/doc/move", `{"root":"repo:api","from":"README.md","to":"archive"}`, http.StatusConflict)
+
+	roots := c.ok("GET", "/api/tree", "")["roots"].([]any)
+	entries := roots[0].(map[string]any)["entries"].([]any)
+	archive := entries[0].(map[string]any)
+	if archive["path"] != "archive" || archive["children"].([]any)[0].(map[string]any)["path"] != "archive/a.md" {
+		t.Errorf("got %v", entries)
+	}
+
+	c.ok("DELETE", "/api/doc?root=repo:api&path=archive", "")
+	c.ok("DELETE", "/api/repos?name=api", "")
+	c.refused("DELETE", "/api/repos?name=api", "", http.StatusNotFound)
+}
+
+func TestProfilesSwitchOnCreate(t *testing.T) {
+	c := newClient(t)
+	if got := c.ok("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`); got["profile"] != "you" {
+		t.Errorf("got %v", got)
+	}
+	c.ok("POST", "/api/profiles", `{"name":"work","color":"#22d3ee"}`)
+	if profiles := c.ok("GET", "/api/profiles", "")["profiles"].([]any); len(profiles) != 2 {
+		t.Errorf("got %v", profiles)
+	}
+	c.refused("POST", "/api/profiles", `{"name":"work","color":"#000000"}`, http.StatusConflict)
+	if got := c.ok("POST", "/api/profiles/open", `{"name":"you"}`); got["profile"] != "you" {
+		t.Errorf("got %v", got)
+	}
+	c.refused("POST", "/api/profiles/open", `{"name":"nobody"}`, http.StatusNotFound)
+}
+
+func TestOnlyListedOriginsAreAllowed(t *testing.T) {
+	c := newClient(t)
+	for origin, want := range map[string]string{"http://site.test": "http://site.test", "http://evil.test": ""} {
+		request := httptest.NewRequest(http.MethodOptions, "/api/config", nil)
+		request.Header.Set("Origin", origin)
+		recorder := httptest.NewRecorder()
+		c.handler.ServeHTTP(recorder, request)
+		if got := recorder.Header().Get("Access-Control-Allow-Origin"); got != want {
+			t.Errorf("%s: got %q", origin, got)
+		}
+	}
+}

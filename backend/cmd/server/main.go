@@ -6,12 +6,19 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/SwampPear/brood/backend/internal/api"
+	"github.com/SwampPear/brood/backend/internal/app"
+	"github.com/SwampPear/brood/backend/internal/config"
+	"github.com/SwampPear/brood/backend/internal/home"
 	"github.com/SwampPear/brood/backend/internal/settings"
 )
+
+var defaultWebOrigins = []string{"http://localhost:3000", "http://127.0.0.1:3000"}
 
 func port() (int, error) {
 	raw, ok := os.LookupEnv("BROOD_PORT")
@@ -25,46 +32,67 @@ func port() (int, error) {
 	return chosen, nil
 }
 
-func userDataDirRoot() (string, error) {
-	raw, ok := os.LookupEnv("BROOD_USER_DATA_DIR")
+func folderFromEnv(name string, fallback func() (string, error)) (string, error) {
+	raw, ok := os.LookupEnv(name)
 	if !ok {
-		return settings.DefaultUserDataDirRoot()
+		return fallback()
 	}
 	if raw == "" {
-		return "", fmt.Errorf("BROOD_USER_DATA_DIR is set but empty")
+		return "", fmt.Errorf("%s is set but empty", name)
 	}
-	return raw, nil
+	return filepath.Abs(raw)
 }
 
-func main() {
-	root, err := userDataDirRoot()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "brood:", err)
-		os.Exit(1)
+func webOrigins() []string {
+	raw, ok := os.LookupEnv("BROOD_WEB_ORIGINS")
+	if !ok {
+		return defaultWebOrigins
 	}
-	userData, err := settings.Ensure(root)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "brood:", err)
-		os.Exit(1)
-	}
-	fmt.Printf("brood settings in %s\n", userData.Root)
+	return strings.FieldsFunc(raw, func(r rune) bool { return r == ',' })
+}
 
+func run() error {
+	userDataDir, err := folderFromEnv("BROOD_USER_DATA_DIR", settings.DefaultUserDataDir)
+	if err != nil {
+		return err
+	}
+	userData, err := settings.Ensure(userDataDir)
+	if err != nil {
+		return err
+	}
+	store, err := config.Open(userData.ConfigFile)
+	if err != nil {
+		return err
+	}
+	if store.SetAside != "" {
+		fmt.Fprintf(os.Stderr, "brood: %s would not parse, so it was moved to %s and this run starts from the defaults\n", store.File, store.SetAside)
+	}
+	homeDir, err := folderFromEnv("BROOD_HOME", home.DefaultDir)
+	if err != nil {
+		return err
+	}
+	workspace, err := app.New(homeDir, store)
+	if err != nil {
+		return err
+	}
 	chosen, err := port()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "brood:", err)
-		os.Exit(1)
+		return err
 	}
-	server, err := api.Start(api.Options{Port: chosen})
+	server, err := api.Start(api.Options{Port: chosen, WebOrigins: webOrigins(), Workspace: workspace})
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "brood:", err)
-		os.Exit(1)
+		return err
 	}
-	fmt.Printf("brood backend on %s\n", server.URL)
+	fmt.Printf("brood backend on %s — settings in %s, projects in %s\n", server.URL, userData.Dir, homeDir)
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	<-stop
-	if err := server.Close(context.Background()); err != nil {
+	return server.Close(context.Background())
+}
+
+func main() {
+	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "brood:", err)
 		os.Exit(1)
 	}

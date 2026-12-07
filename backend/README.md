@@ -1,8 +1,33 @@
 # backend
 
-brood's server, in Go. For now it answers `GET /api/health` on `127.0.0.1:4242`, or on `$BROOD_PORT`.
+brood's server, in Go, on `127.0.0.1:4242` or `$BROOD_PORT`. Browsers may call it from the origins in `$BROOD_WEB_ORIGINS` (comma-separated), by default the site on port 3000.
 
-On start it sets up its user data directory, the way VS Code does: `brood/` in the OS's config directory (`~/Library/Application Support/brood` on macOS, `$XDG_CONFIG_HOME/brood` or `~/.config/brood` on Linux, `%AppData%\brood` on Windows), or `$BROOD_USER_DATA_DIR`. Settings live in `User/settings.json`, written as `{}` the first time and never overwritten.
+On start it sets up its user data directory, the way VS Code does: `brood/` in the OS's config directory (`~/Library/Application Support/brood` on macOS, `$XDG_CONFIG_HOME/brood` or `~/.config/brood` on Linux, `%AppData%\brood` on Windows), or `$BROOD_USER_DATA_DIR`. It holds `User/settings.json`, written as `{}` the first time and never overwritten, and `config.json`, the app's own state: the profiles, which one is in use, which project is open, and the projects opened most recently. A `config.json` that will not parse is moved aside to `config.json.malformed`, reported, and the run starts from the defaults.
+
+Projects live apart from that, in `~/.brood` or `$BROOD_HOME`: one folder per project, one folder per repo inside it. Names starting with a dot are hidden, and a name matches only its spelling on disk.
+
+## Routes
+
+JSON in and out. A refusal is a 400, 404 or 409 with `{"error": "..."}`, worded to be shown as it is.
+
+```
+GET    /api/health
+GET    /api/config                     {profile, project, recentProjects}
+GET    /api/profiles                   {profiles: [{name, color}]}
+POST   /api/profiles        {name, color}   makes one and switches to it, answers the config
+POST   /api/profiles/open   {name}          answers the config
+GET    /api/projects                   {projects: [{name}]}
+POST   /api/projects        {name}          makes one and opens it, answers the config
+POST   /api/projects/open   {name}          answers the config
+PUT    /api/projects        {from, to}      renames, answers the config
+DELETE /api/projects        ?name=          opens the next recent one if it was open, answers the config
+GET    /api/tree                       {roots: [{root: "repo:<name>", label, entries}]} for the open project
+POST   /api/repos           {name}          makes one with a README.md, answers its root
+DELETE /api/repos           ?name=
+POST   /api/doc             {root, path, kind: "file" | "dir"}
+POST   /api/doc/move        {root, from, to}
+DELETE /api/doc             ?root=&path=    a folder goes with everything in it
+```
 
 ## Running it
 
@@ -18,6 +43,11 @@ make test    # go test ./...
 ```
 cmd/server/        The entry point
 internal/api/      The HTTP server and its routes
+internal/app/      The workspace: the projects home and the config, kept in step
+internal/apperr/   Refusals, by kind
+internal/config/   config.json, read and written
+internal/home/     Projects and repos as folders
 internal/settings/ The user data directory and the settings file in it
+internal/tree/     A repo's files as the sidebar draws them, and changes to them
 tests/             One folder per package under test
 ```

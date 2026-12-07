@@ -1,0 +1,49 @@
+package config_test
+
+import (
+	. "github.com/SwampPear/brood/backend/internal/config"
+
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestAMissingFileIsAFirstRun(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "config.json"))
+	if err != nil || store.SetAside != "" || store.Config().Project != nil {
+		t.Errorf("got %+v, %v", store, err)
+	}
+}
+
+func TestAMalformedFileIsSetAsideBeforeAnythingWritesOverIt(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "config.json")
+	os.WriteFile(file, []byte("{not json"), 0o600)
+	store, err := Open(file)
+	if err != nil || len(store.Config().RecentProjects) != 0 {
+		t.Fatalf("got %+v, %v", store, err)
+	}
+	if _, err := store.Update(func(*Config) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	kept, err := os.ReadFile(store.SetAside)
+	if err != nil || string(kept) != "{not json" {
+		t.Errorf("the malformed file was lost: %q, %v", kept, err)
+	}
+}
+
+func TestAnUpdateIsReadBackByTheNextRun(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "config.json")
+	store, _ := Open(file)
+	project := "handbook"
+	if _, err := store.Update(func(next *Config) error {
+		next.Project = &project
+		next.RecentProjects = []string{project}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(file)
+	if err != nil || *reopened.Config().Project != "handbook" || reopened.Config().RecentProjects[0] != "handbook" {
+		t.Errorf("got %+v, %v", reopened.Config(), err)
+	}
+}
