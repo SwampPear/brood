@@ -16,6 +16,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/home"
 	"github.com/SwampPear/brood/backend/internal/settings"
+	"github.com/SwampPear/brood/backend/internal/terminal"
 )
 
 var defaultWebOrigins = []string{"http://localhost:3000", "http://127.0.0.1:3000"}
@@ -79,7 +80,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	server, err := api.Start(api.Options{Port: chosen, WebOrigins: webOrigins(), Workspace: workspace})
+	shells := terminal.NewShells()
+	defer shells.Close()
+	server, err := api.Start(api.Options{Port: chosen, WebOrigins: webOrigins(), Workspace: workspace, Shells: shells})
 	if err != nil {
 		return err
 	}

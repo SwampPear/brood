@@ -9,6 +9,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
+	"github.com/SwampPear/brood/backend/internal/terminal"
 	"github.com/SwampPear/brood/backend/internal/tree"
 )
 
@@ -67,18 +68,23 @@ func write(writer http.ResponseWriter, status int, body any) {
 	json.NewEncoder(writer).Encode(body)
 }
 
+func writeFailure(writer http.ResponseWriter, err error) {
+	var refusal *apperr.Error
+	if errors.As(err, &refusal) {
+		write(writer, statusOf(refusal.Kind), map[string]string{"error": refusal.Message})
+		return
+	}
+	write(writer, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+}
+
 func answer[T any](handle func(request *http.Request) (T, error)) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
 		body, err := handle(request)
-		var refusal *apperr.Error
-		switch {
-		case errors.As(err, &refusal):
-			write(writer, statusOf(refusal.Kind), map[string]string{"error": refusal.Message})
-		case err != nil:
-			write(writer, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		default:
-			write(writer, http.StatusOK, body)
+		if err != nil {
+			writeFailure(writer, err)
+			return
 		}
+		write(writer, http.StatusOK, body)
 	}
 }
 
@@ -107,7 +113,7 @@ type done struct {
 	Ok bool `json:"ok"`
 }
 
-func Routes(workspace *app.Workspace, webOrigins []string) http.Handler {
+func Routes(workspace *app.Workspace, shells *terminal.Shells, webOrigins []string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", answer(func(*http.Request) (done, error) { return done{Ok: true}, nil }))
 
@@ -154,6 +160,14 @@ func Routes(workspace *app.Workspace, webOrigins []string) http.Handler {
 	}))
 
 	mux.HandleFunc("DELETE /api/data", answer(func(*http.Request) (configView, error) { return asView(workspace.DeleteAllData()) }))
+	mux.HandleFunc("GET /api/terminal", terminalSocket(workspace, shells, webOrigins))
+	mux.HandleFunc("DELETE /api/terminal", answer(func(request *http.Request) (map[string]bool, error) {
+		session := request.URL.Query().Get("session")
+		if session == "" {
+			return nil, apperr.Invalidf("Say which session to close.")
+		}
+		return map[string]bool{"closed": shells.Finish(session)}, nil
+	}))
 	return allowOrigins(webOrigins, mux)
 }
 

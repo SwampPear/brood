@@ -3,8 +3,8 @@ import { ProfileSwitcher } from '@/components/profile/ProfileSwitcher'
 
 export function TopBar({ leading }: { leading?: ReactNode }) {
   return (
-    <header className="flex h-[calc(var(--spacing-row)+2*var(--spacing-inset))] shrink-0 items-start justify-between p-inset">
-      <div className="flex">{leading}</div>
+    <header className="flex h-row shrink-0 items-center gap-gutter">
+      <div className="flex min-w-0 flex-1 items-center">{leading}</div>
       <ProfileSwitcher />
     </header>
   )

@@ -1,0 +1,55 @@
+import type { SocketConnection } from '@/types/Terminal'
+
+// Quick at first, since the usual case is a machine that just woke beside a backend that never went away.
+const BACKOFF_MS = [200, 500, 1000, 2000, 5000]
+
+// A socket that reopens whenever it closes until `close` is called. The url is asked for on each attempt, so a reconnect can carry what changed since.
+export function openReconnectingSocket<Send, Receive>(
+  url: () => string,
+  onMessage: (message: Receive) => void,
+  onLive: (live: boolean) => void,
+): SocketConnection<Send> {
+  let socket: WebSocket | null = null
+  let attempts = 0
+  let closed = false
+  let hasOpened = false
+  let timer: ReturnType<typeof setTimeout> | null = null
+  // Held only until the first open: input typed while disconnected must not run minutes later into whatever is on screen then.
+  const beforeFirstOpen: string[] = []
+
+  const connect = () => {
+    timer = null
+    const live = new WebSocket(url())
+    socket = live
+    live.addEventListener('message', (event) => onMessage(JSON.parse(String(event.data))))
+    live.addEventListener('open', () => {
+      attempts = 0
+      hasOpened = true
+      for (const message of beforeFirstOpen.splice(0)) live.send(message)
+      onLive(true)
+    })
+    const lost = () => {
+      if (closed || socket !== live) return
+      socket = null
+      onLive(false)
+      timer ??= setTimeout(connect, BACKOFF_MS[Math.min(attempts++, BACKOFF_MS.length - 1)])
+    }
+    live.addEventListener('close', lost)
+    live.addEventListener('error', lost)
+  }
+  connect()
+
+  return {
+    send(message) {
+      const encoded = JSON.stringify(message)
+      if (socket?.readyState === WebSocket.OPEN) socket.send(encoded)
+      else if (!hasOpened) beforeFirstOpen.push(encoded)
+    },
+    close() {
+      closed = true
+      if (timer) clearTimeout(timer)
+      socket?.close()
+      socket = null
+    },
+  }
+}

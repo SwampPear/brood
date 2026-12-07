@@ -1,0 +1,368 @@
+// Package terminal runs login shells in ptys that outlive the sockets watching them: a shell ends when it exits, when its tab is closed, or when nobody has come back for it in a day.
+package terminal
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/creack/pty"
+)
+
+const term = "xterm-256color"
+
+// The terminal is drawn on a light ground; a COLORFGBG inherited from a dark terminal makes TUIs that read it pick a dark theme.
+const colorfgbg = "0;15"
+
+const (
+	defaultCols = 80
+	defaultRows = 24
+)
+
+// Long enough to survive a laptop shut overnight: the timer does not tick while asleep, but the clock it is measured against does.
+const detachedFor = 24 * time.Hour
+
+const reapEvery = time.Minute
+
+const scrollback = 256 * 1024
+
+// A server started from inside a Claude Code session hands these down, and a claude run in the shell would then think it is a nested child.
+var inheritedSession = []string{
+	"CLAUDECODE",
+	"CLAUDE_CODE_CHILD_SESSION",
+	"CLAUDE_CODE_ENTRYPOINT",
+	"CLAUDE_CODE_EXECPATH",
+	"CLAUDE_CODE_SESSION_ID",
+	"CLAUDE_EFFORT",
+	"CLAUDE_PID",
+}
+
+func Ambient() []string {
+	return slices.DeleteFunc(os.Environ(), func(entry string) bool {
+		name, _, _ := strings.Cut(entry, "=")
+		return slices.Contains(inheritedSession, name)
+	})
+}
+
+func shellPath() string {
+	if login := os.Getenv("SHELL"); login != "" {
+		return login
+	}
+	return "/bin/bash"
+}
+
+// Request names the shell a socket wants. Dir is where a new one opens, and Cols and Rows are the size of the terminal that will show it: a shell draws its first prompt before a resize can arrive.
+type Request struct {
+	Session string
+	Dir     string
+	Cols    int
+	Rows    int
+}
+
+type Watcher interface {
+	Output(data string)
+	Exit(code int)
+	Close()
+}
+
+type shell struct {
+	id  string
+	pty *os.File
+	cmd *exec.Cmd
+
+	mutex      sync.Mutex
+	backlog    []byte
+	watcher    Watcher
+	detachedAt time.Time
+}
+
+type Shells struct {
+	now func() time.Time
+
+	mutex  sync.Mutex
+	held   map[string]*shell
+	reaper chan struct{}
+}
+
+func NewShells() *Shells {
+	shells := &Shells{now: time.Now, held: map[string]*shell{}, reaper: make(chan struct{})}
+	go shells.reaping()
+	return shells
+}
+
+func (shells *Shells) reaping() {
+	ticker := time.NewTicker(reapEvery)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-shells.reaper:
+			return
+		case <-ticker.C:
+			shells.ReapNow(detachedFor)
+		}
+	}
+}
+
+func (shells *Shells) Count() int {
+	shells.mutex.Lock()
+	defer shells.mutex.Unlock()
+	return len(shells.held)
+}
+
+// Attach hands a watcher the shell it names, or a new one when that shell is gone, and says which along with what it missed.
+func (shells *Shells) Attach(watcher Watcher, request Request) (id string, resumed bool, missed string) {
+	shells.mutex.Lock()
+	found := shells.held[request.Session]
+	one := found
+	if one == nil {
+		name := request.Session
+		if name == "" {
+			name = newName()
+		}
+		one = shells.spawn(request, name)
+	}
+	shells.mutex.Unlock()
+
+	one.mutex.Lock()
+	previous := one.watcher
+	one.watcher = watcher
+	one.detachedAt = time.Time{}
+	if found != nil {
+		missed = string(one.backlog)
+	}
+	one.mutex.Unlock()
+	if previous != nil && previous != watcher {
+		previous.Close()
+	}
+	return one.id, found != nil, missed
+}
+
+func (shells *Shells) Write(id, data string) {
+	if one := shells.shell(id); one != nil {
+		one.pty.WriteString(data)
+	}
+}
+
+// Resize ignores a zero dimension, which a pty rejects and a hidden terminal reports.
+func (shells *Shells) Resize(id string, cols, rows int) {
+	one := shells.shell(id)
+	if one == nil || cols <= 0 || rows <= 0 {
+		return
+	}
+	pty.Setsize(one.pty, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
+}
+
+func (shells *Shells) Detach(id string, watcher Watcher) {
+	one := shells.shell(id)
+	if one == nil {
+		return
+	}
+	one.mutex.Lock()
+	defer one.mutex.Unlock()
+	if one.watcher != watcher {
+		return
+	}
+	one.watcher = nil
+	one.detachedAt = shells.now()
+}
+
+// Finish ends a shell somebody is done with, and answers whether there was one: it may have exited a moment before.
+func (shells *Shells) Finish(id string) bool {
+	return shells.kill(id)
+}
+
+func (shells *Shells) ReapNow(within time.Duration) {
+	deadline := shells.now().Add(-within)
+	shells.mutex.Lock()
+	going := []string{}
+	for id, one := range shells.held {
+		one.mutex.Lock()
+		if !one.detachedAt.IsZero() && !one.detachedAt.After(deadline) {
+			going = append(going, id)
+		}
+		one.mutex.Unlock()
+	}
+	shells.mutex.Unlock()
+	for _, id := range going {
+		shells.kill(id)
+	}
+}
+
+func (shells *Shells) Close() {
+	select {
+	case <-shells.reaper:
+	default:
+		close(shells.reaper)
+	}
+	shells.mutex.Lock()
+	going := make([]string, 0, len(shells.held))
+	for id := range shells.held {
+		going = append(going, id)
+	}
+	shells.mutex.Unlock()
+	for _, id := range going {
+		shells.kill(id)
+	}
+}
+
+func (shells *Shells) shell(id string) *shell {
+	shells.mutex.Lock()
+	defer shells.mutex.Unlock()
+	return shells.held[id]
+}
+
+// spawn is called with the map's lock held.
+func (shells *Shells) spawn(request Request, id string) *shell {
+	command := exec.Command(shellPath(), "-l")
+	command.Dir = request.Dir
+	command.Env = append(Ambient(), "TERM="+term, "COLORFGBG="+colorfgbg)
+	cols, rows := request.Cols, request.Rows
+	if cols <= 0 {
+		cols = defaultCols
+	}
+	if rows <= 0 {
+		rows = defaultRows
+	}
+	one := &shell{id: id, cmd: command}
+	file, err := pty.StartWithSize(command, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
+	if err != nil {
+		// Filed anyway so the tab asking is answered; the message says why, and it reaps like any other.
+		one.pty, _ = os.Open(os.DevNull)
+		one.backlog = []byte("brood could not start a shell: " + err.Error() + "\r\n")
+		shells.held[id] = one
+		return one
+	}
+	one.pty = file
+	shells.held[id] = one
+	go shells.pump(one)
+	return one
+}
+
+func (shells *Shells) pump(one *shell) {
+	buffer := make([]byte, 32*1024)
+	// A pty read ends wherever the kernel had bytes, often mid-character; sent as it stands, each half becomes replacement glyphs in the JSON frame.
+	var partial []byte
+	for {
+		read, err := one.pty.Read(buffer)
+		if read > 0 {
+			said := append(partial, buffer[:read]...)
+			whole, rest := characters(said)
+			partial = slices.Clone(rest)
+			if len(whole) > 0 {
+				one.mutex.Lock()
+				one.backlog = tail(append(one.backlog, whole...))
+				watcher := one.watcher
+				one.mutex.Unlock()
+				if watcher != nil {
+					watcher.Output(string(whole))
+				}
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+	code := 0
+	if err := one.cmd.Wait(); err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			code = exit.ExitCode()
+		} else {
+			code = 1
+		}
+	}
+	shells.mutex.Lock()
+	if shells.held[one.id] == one {
+		delete(shells.held, one.id)
+	}
+	shells.mutex.Unlock()
+
+	one.mutex.Lock()
+	watcher := one.watcher
+	one.watcher = nil
+	one.mutex.Unlock()
+	if watcher != nil {
+		watcher.Exit(code)
+		watcher.Close()
+	}
+}
+
+func (shells *Shells) kill(id string) bool {
+	shells.mutex.Lock()
+	one := shells.held[id]
+	delete(shells.held, id)
+	shells.mutex.Unlock()
+	if one == nil {
+		return false
+	}
+	// The watcher is let go before the pty closes, so a killed shell is not reported as an exit to a pane that may be remounting under the same name.
+	one.mutex.Lock()
+	watcher := one.watcher
+	one.watcher = nil
+	one.mutex.Unlock()
+
+	if one.cmd.Process != nil {
+		one.cmd.Process.Kill()
+	}
+	one.pty.Close()
+	if watcher != nil {
+		watcher.Close()
+	}
+	return true
+}
+
+// tail cuts the backlog on a line where it can, so what a returning pane replays does not open mid-line.
+func tail(backlog []byte) []byte {
+	if len(backlog) <= scrollback {
+		return backlog
+	}
+	cut := len(backlog) - scrollback
+	line := indexFrom(backlog, cut, '\n')
+	if line == -1 || line-cut > 4096 {
+		return backlog[boundary(backlog, cut):]
+	}
+	return backlog[line+1:]
+}
+
+// characters splits off a trailing incomplete character. A trailing byte that can begin nothing valid counts as whole, so it cannot stall everything behind it.
+func characters(data []byte) (whole, partial []byte) {
+	for at := len(data) - 1; at >= 0 && len(data)-at < utf8.UTFMax; at-- {
+		if !utf8.RuneStart(data[at]) {
+			continue
+		}
+		if utf8.FullRune(data[at:]) {
+			break
+		}
+		return data[:at], data[at:]
+	}
+	return data, nil
+}
+
+func boundary(backlog []byte, cut int) int {
+	for at := cut; at < len(backlog) && at-cut < utf8.UTFMax; at++ {
+		if utf8.RuneStart(backlog[at]) {
+			return at
+		}
+	}
+	return cut
+}
+
+func indexFrom(backlog []byte, from int, want byte) int {
+	if at := slices.Index(backlog[from:], want); at >= 0 {
+		return from + at
+	}
+	return -1
+}
+
+func newName() string {
+	held := make([]byte, 16)
+	rand.Read(held)
+	return hex.EncodeToString(held)
+}

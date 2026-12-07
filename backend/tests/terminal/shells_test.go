@@ -1,0 +1,222 @@
+package terminal_test
+
+import (
+	. "github.com/SwampPear/brood/backend/internal/terminal"
+
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+	"unicode/utf8"
+)
+
+type recorder struct {
+	mutex  sync.Mutex
+	output strings.Builder
+	exited *int
+	closed bool
+	// The first chunk that was not UTF-8 on its own, since a socket sends each chunk as a frame of its own.
+	broken string
+}
+
+func (watcher *recorder) Output(data string) {
+	watcher.mutex.Lock()
+	defer watcher.mutex.Unlock()
+	if watcher.broken == "" && !utf8.ValidString(data) {
+		watcher.broken = data
+	}
+	watcher.output.WriteString(data)
+}
+
+func (watcher *recorder) Exit(code int) {
+	watcher.mutex.Lock()
+	defer watcher.mutex.Unlock()
+	watcher.exited = &code
+}
+
+func (watcher *recorder) Close() {
+	watcher.mutex.Lock()
+	defer watcher.mutex.Unlock()
+	watcher.closed = true
+}
+
+func (watcher *recorder) said() string {
+	watcher.mutex.Lock()
+	defer watcher.mutex.Unlock()
+	return watcher.output.String()
+}
+
+func (watcher *recorder) isClosed() bool {
+	watcher.mutex.Lock()
+	defer watcher.mutex.Unlock()
+	return watcher.closed
+}
+
+func (watcher *recorder) exitCode() (int, bool) {
+	watcher.mutex.Lock()
+	defer watcher.mutex.Unlock()
+	if watcher.exited == nil {
+		return 0, false
+	}
+	return *watcher.exited, true
+}
+
+func newShells(t *testing.T) (*Shells, string) {
+	t.Helper()
+	t.Setenv("SHELL", "/bin/sh")
+	shells := NewShells()
+	t.Cleanup(shells.Close)
+	return shells, t.TempDir()
+}
+
+func waitFor(t *testing.T, watcher *recorder, want string) string {
+	t.Helper()
+	for range 400 {
+		if said := watcher.said(); strings.Contains(said, want) {
+			return said
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("the shell never said %q; it said %q", want, watcher.said())
+	return ""
+}
+
+func TestAShellOpensInItsFolderAndAnswersWhatIsTyped(t *testing.T) {
+	shells, dir := newShells(t)
+	watcher := &recorder{}
+	id, resumed, missed := shells.Attach(watcher, Request{Dir: dir, Cols: 100, Rows: 30})
+	if id == "" || resumed || missed != "" {
+		t.Fatalf("first attach gave %q, resumed %v, missed %q", id, resumed, missed)
+	}
+	shells.Write(id, "pwd\n")
+	waitFor(t, watcher, dir)
+}
+
+func TestDetachingLeavesTheShellRunningAndReattachingReplaysWhatWasMissed(t *testing.T) {
+	shells, dir := newShells(t)
+	first := &recorder{}
+	id, _, _ := shells.Attach(first, Request{Session: "tab", Dir: dir})
+	shells.Write(id, "echo before-detach\n")
+	waitFor(t, first, "before-detach")
+
+	shells.Detach(id, first)
+	shells.Write(id, "echo while-detached\n")
+	time.Sleep(150 * time.Millisecond)
+
+	second := &recorder{}
+	again, resumed, missed := shells.Attach(second, Request{Session: "tab", Dir: dir})
+	if again != id || !resumed {
+		t.Fatalf("came back to %s (resumed %v), want %s", again, resumed, id)
+	}
+	if !strings.Contains(missed, "before-detach") || !strings.Contains(missed, "while-detached") {
+		t.Errorf("missed %q", missed)
+	}
+}
+
+func TestASecondWatcherTakesTheShellFromTheFirst(t *testing.T) {
+	shells, dir := newShells(t)
+	first := &recorder{}
+	id, _, _ := shells.Attach(first, Request{Session: "tab", Dir: dir})
+	second := &recorder{}
+	shells.Attach(second, Request{Session: "tab", Dir: dir})
+	if !first.isClosed() {
+		t.Error("the first watcher was left attached")
+	}
+	shells.Write(id, "echo to-the-second\n")
+	waitFor(t, second, "to-the-second")
+}
+
+func TestAskingForAShellThatIsGoneOpensANewOne(t *testing.T) {
+	shells, dir := newShells(t)
+	id, resumed, _ := shells.Attach(&recorder{}, Request{Session: "from-last-time", Dir: dir})
+	if resumed || id != "from-last-time" {
+		t.Errorf("got %q resumed %v", id, resumed)
+	}
+}
+
+func TestFinishEndsOneShellAndAnswersWhetherThereWasOne(t *testing.T) {
+	shells, dir := newShells(t)
+	shells.Attach(&recorder{}, Request{Session: "tab", Dir: dir})
+	shells.Attach(&recorder{}, Request{Session: "other", Dir: dir})
+	if !shells.Finish("tab") || shells.Count() != 1 {
+		t.Fatalf("finish left %d shells", shells.Count())
+	}
+	if shells.Finish("tab") {
+		t.Error("finished a shell that was already gone")
+	}
+}
+
+func TestAShellThatExitsSaysSoAndIsForgotten(t *testing.T) {
+	shells, dir := newShells(t)
+	watcher := &recorder{}
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir})
+	shells.Write(id, "exit 3\n")
+	for range 400 {
+		if code, ended := watcher.exitCode(); ended {
+			if code != 3 || !watcher.isClosed() || shells.Count() != 0 {
+				t.Errorf("code %d, closed %v, %d shells left", code, watcher.isClosed(), shells.Count())
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("never exited; it said %q", watcher.said())
+}
+
+func TestOnlyShellsNobodyIsWatchingAreReaped(t *testing.T) {
+	shells, dir := newShells(t)
+	left := &recorder{}
+	leftID, _, _ := shells.Attach(left, Request{Session: "left", Dir: dir})
+	watched := &recorder{}
+	shells.Attach(watched, Request{Session: "watched", Dir: dir})
+	shells.Detach(leftID, left)
+
+	shells.ReapNow(0)
+	if shells.Count() != 1 || watched.isClosed() {
+		t.Fatalf("%d shells after the reap, watched closed %v", shells.Count(), watched.isClosed())
+	}
+	shells.Write("watched", "echo still-here\n")
+	waitFor(t, watched, "still-here")
+}
+
+func TestClaudeSessionMarksDoNotReachAShell(t *testing.T) {
+	t.Setenv("CLAUDECODE", "1")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "abc")
+	t.Setenv("CLAUDE_CONFIG_DIR", "/somewhere")
+	held := map[string]string{}
+	for _, entry := range Ambient() {
+		name, value, _ := strings.Cut(entry, "=")
+		held[name] = value
+	}
+	for _, gone := range []string{"CLAUDECODE", "CLAUDE_CODE_SESSION_ID"} {
+		if _, still := held[gone]; still {
+			t.Errorf("%s was handed down", gone)
+		}
+	}
+	if held["CLAUDE_CONFIG_DIR"] != "/somewhere" {
+		t.Error("CLAUDE_CONFIG_DIR did not survive")
+	}
+}
+
+func TestACharacterSplitAcrossReadsArrivesWhole(t *testing.T) {
+	shells, dir := newShells(t)
+	watcher := &recorder{}
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir, Cols: 100, Rows: 30})
+
+	const rows, doublings = 2000, 5
+	const wide = 4 << doublings
+	// Quoted apart so the echoed command line is not itself the word waited for.
+	shells.Write(id, "awk 'BEGIN{s=\"────\";for(i=0;i<"+strconv.Itoa(doublings)+";i++)s=s s;for(i=0;i<"+strconv.Itoa(rows)+";i++)print s}'; echo dr'awn'\n")
+	said := waitFor(t, watcher, "\r\ndrawn")
+
+	watcher.mutex.Lock()
+	broken := watcher.broken
+	watcher.mutex.Unlock()
+	if broken != "" {
+		t.Errorf("a chunk was not UTF-8 on its own: %q", broken[max(0, len(broken)-16):])
+	}
+	if drawn := strings.Count(said, "─"); drawn < rows*wide {
+		t.Errorf("%d box characters arrived, want at least %d", drawn, rows*wide)
+	}
+}

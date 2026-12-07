@@ -232,7 +232,7 @@ func (workspace *Workspace) DeleteProject(name string) (config.Config, error) {
 	})
 }
 
-func (workspace *Workspace) openProjectDir() (string, error) {
+func (workspace *Workspace) ProjectDir() (string, error) {
 	project := workspace.Store.Config().Project
 	if project == nil {
 		return "", apperr.NotFoundf("No project is open.")
@@ -249,7 +249,7 @@ func (workspace *Workspace) Tree() ([]RepoTree, error) {
 	if workspace.Store.Config().Project == nil {
 		return []RepoTree{}, nil
 	}
-	project, err := workspace.openProjectDir()
+	project, err := workspace.ProjectDir()
 	if err != nil {
 		return nil, err
 	}
@@ -269,7 +269,7 @@ func (workspace *Workspace) Tree() ([]RepoTree, error) {
 }
 
 func (workspace *Workspace) CreateRepo(name string) (RepoTree, error) {
-	project, err := workspace.openProjectDir()
+	project, err := workspace.ProjectDir()
 	if err != nil {
 		return RepoTree{}, err
 	}
@@ -281,7 +281,7 @@ func (workspace *Workspace) CreateRepo(name string) (RepoTree, error) {
 }
 
 func (workspace *Workspace) DeleteRepo(name string) error {
-	project, err := workspace.openProjectDir()
+	project, err := workspace.ProjectDir()
 	if err != nil {
 		return err
 	}
@@ -293,7 +293,7 @@ func (workspace *Workspace) repoDir(root string) (string, error) {
 	if !isRepo {
 		return "", apperr.Invalidf("%q is not a repo root.", root)
 	}
-	project, err := workspace.openProjectDir()
+	project, err := workspace.ProjectDir()
 	if err != nil {
 		return "", err
 	}

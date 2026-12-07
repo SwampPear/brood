@@ -29,7 +29,11 @@ POST   /api/doc             {root, path, kind: "file" | "dir"}
 POST   /api/doc/move        {root, from, to}
 DELETE /api/doc             ?root=&path=    a folder goes with everything in it
 DELETE /api/data                       forgets every profile and project, then removes the project folders, answers the config
+GET    /api/terminal        ?session=&cols=&rows=   a WebSocket onto a login shell in the open project's folder
+DELETE /api/terminal        ?session=       ends the shell, answers {closed}
 ```
+
+A terminal socket sends `{type: "ready", session, resumed}` first, then `{type: "output", data}` and finally `{type: "exit", code}`, and takes `{type: "input", data}` and `{type: "resize", cols, rows}`. A shell is named by the client and outlives its socket: asking for the same session again resumes it and replays the last 256 KB it said. It ends when it exits, when its session is deleted, or after a day with nobody attached.
 
 ## Running it
 
@@ -50,6 +54,7 @@ internal/apperr/   Refusals, by kind
 internal/config/   config.json, read and written
 internal/home/     Projects and repos as folders
 internal/settings/ The user data directory and the settings file in it
+internal/terminal/ Login shells in ptys that outlive the sockets watching them
 internal/tree/     A repo's files as the sidebar draws them, and changes to them
 tests/             One folder per package under test
 ```

@@ -1,0 +1,11 @@
+'use client'
+
+import type { ReactNode } from 'react'
+import { TerminalsContext } from '@/hooks/terminal/useTerminals'
+import { useTerminalsState } from '@/hooks/terminal/useTerminalsState'
+import { useWorkspace } from '@/hooks/workspace/useWorkspace'
+
+export function TerminalsProvider({ children }: { children: ReactNode }) {
+  const terminals = useTerminalsState(useWorkspace().active?.name ?? null)
+  return <TerminalsContext value={terminals}>{children}</TerminalsContext>
+}

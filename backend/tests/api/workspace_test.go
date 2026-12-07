@@ -13,6 +13,7 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/config"
+	"github.com/SwampPear/brood/backend/internal/terminal"
 )
 
 type client struct {
@@ -32,7 +33,7 @@ func newClient(t *testing.T) client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return client{t: t, handler: Routes(ctx, []string{"http://site.test"}), home: home}
+	return client{t: t, handler: Routes(ctx, terminal.NewShells(), []string{"http://site.test"}), home: home}
 }
 
 func (c client) call(method, target, body string) (int, map[string]any) {

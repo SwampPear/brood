@@ -42,7 +42,7 @@ export function ProfileMenu({ profile, profiles, onSelect, onAdd, onSettings }: 
   ]
 
   return (
-    <div className={cx(ROW_LAYOUT, PANEL, 'max-w-44 shrink-0 pr-[calc(0.4rem-3px)] text-sm')}>
+    <div className={cx(ROW_LAYOUT, PANEL, 'h-row max-w-44 shrink-0 pr-[calc(0.4rem-3px)] text-sm')} role="group" aria-label="Profile">
       {profile ? <Avatar initials={initialOf(profile.name)} color={profile.color} size={16} /> : <Icon name="user" size={14} className="shrink-0" />}
       <span className="min-w-0 truncate">{profile?.name ?? 'No profile'}</span>
       <Menu label="Profiles" sections={sections} align="end" anchorLabel="Profiles" anchorClass={ICON_BUTTON_ANCHOR}>

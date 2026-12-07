@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/SwampPear/brood/backend/internal/app"
+	"github.com/SwampPear/brood/backend/internal/terminal"
 )
 
 const DefaultPort = 4242
@@ -16,6 +17,7 @@ type Options struct {
 	Port       int
 	WebOrigins []string
 	Workspace  *app.Workspace
+	Shells     *terminal.Shells
 }
 
 type Server struct {
@@ -34,7 +36,7 @@ func Start(options Options) (*Server, error) {
 	}
 	server := &Server{
 		URL:  "http://" + listener.Addr().String(),
-		http: &http.Server{Handler: Routes(options.Workspace, options.WebOrigins)},
+		http: &http.Server{Handler: Routes(options.Workspace, options.Shells, options.WebOrigins)},
 	}
 	go func() {
 		if err := server.http.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
