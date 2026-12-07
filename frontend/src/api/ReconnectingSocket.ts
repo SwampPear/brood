@@ -1,14 +1,22 @@
-import type { SocketConnection } from '@/types/Terminal'
-
 // Quick at first, since the usual case is a machine that just woke beside a backend that never went away.
 const BACKOFF_MS = [200, 500, 1000, 2000, 5000]
 
-// A socket that reopens whenever it closes until `close` is called. The url is asked for on each attempt, so a reconnect can carry what changed since.
-export function openReconnectingSocket<Send, Receive>(
-  url: () => string,
-  onMessage: (message: Receive) => void,
-  onLive: (live: boolean) => void,
-): SocketConnection<Send> {
+export interface SocketConnection<Send> {
+  send: (message: Send) => void
+  close: () => void
+}
+
+export interface SocketHandlers<Receive> {
+  onMessage: (message: Receive) => void
+  onLive: (live: boolean) => void
+  onClosedForGood: (code: number, reason: string) => void
+}
+
+// The application's own close codes, which the server sends to say that coming back would not help.
+const isFinalClose = (code: number) => code >= 4000 && code < 5000
+
+// A socket that reopens whenever it closes, until `close` is called or the server closes it for good. The url is asked for on each attempt, so a reconnect can carry what changed since.
+export function openReconnectingSocket<Send, Receive>(url: () => string, handlers: SocketHandlers<Receive>): SocketConnection<Send> {
   let socket: WebSocket | null = null
   let attempts = 0
   let closed = false
@@ -21,17 +29,22 @@ export function openReconnectingSocket<Send, Receive>(
     timer = null
     const live = new WebSocket(url())
     socket = live
-    live.addEventListener('message', (event) => onMessage(JSON.parse(String(event.data))))
+    live.addEventListener('message', (event) => handlers.onMessage(JSON.parse(String(event.data))))
     live.addEventListener('open', () => {
       attempts = 0
       hasOpened = true
       for (const message of beforeFirstOpen.splice(0)) live.send(message)
-      onLive(true)
+      handlers.onLive(true)
     })
-    const lost = () => {
+    const lost = (event: Event) => {
       if (closed || socket !== live) return
       socket = null
-      onLive(false)
+      if (event instanceof CloseEvent && isFinalClose(event.code)) {
+        closed = true
+        handlers.onClosedForGood(event.code, event.reason)
+        return
+      }
+      handlers.onLive(false)
       timer ??= setTimeout(connect, BACKOFF_MS[Math.min(attempts++, BACKOFF_MS.length - 1)])
     }
     live.addEventListener('close', lost)

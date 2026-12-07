@@ -3,6 +3,7 @@
 import '@xterm/xterm/css/xterm.css'
 import { useEffect, useRef, useState } from 'react'
 import { broodApi } from '@/api/BroodApi'
+import { TERMINAL_ENDED, TERMINAL_TAKEN } from '@/types/Terminal'
 import { isShellExpected, forgetShell, rememberShell } from '@/utils/KnownShells'
 
 const FONT_FAMILY = "ui-monospace, 'SF Mono', Menlo, monospace"
@@ -22,12 +23,24 @@ interface TerminalHandle {
 }
 
 // One shell, kept attached while it is hidden: unmounting lets go of the socket, and only closing its tab ends the shell.
-export function TerminalSession({ name, active, onExit }: { name: string; active: boolean; onExit: () => void }) {
+interface TerminalSessionProps {
+  name: string
+  // Where a new shell opens if this one is gone.
+  project: string
+  active: boolean
+  onExit: () => void
+}
+
+const dim = (line: string) => `\r\n\x1b[2m— ${line} —\x1b[0m\r\n`
+
+export function TerminalSession({ name, project, active, onExit }: TerminalSessionProps) {
   const host = useRef<HTMLDivElement>(null)
   const handle = useRef<TerminalHandle | null>(null)
   const [reconnecting, setReconnecting] = useState(false)
   const exited = useRef(onExit)
   exited.current = onExit
+  const projectNow = useRef(project)
+  projectNow.current = project
 
   useEffect(() => {
     const node = host.current
@@ -56,21 +69,32 @@ export function TerminalSession({ name, active, onExit }: { name: string; active
         connection.send({ type: 'resize', cols: terminal.cols, rows: terminal.rows })
       }
 
+      const ended = () => {
+        forgetShell(name)
+        connection.close()
+        exited.current()
+      }
       const connection = broodApi.terminal(
         name,
+        () => projectNow.current,
         () => ({ cols: terminal.cols, rows: terminal.rows }),
-        (message) => {
-          if (message.type === 'exit') {
-            forgetShell(name)
-            connection.close()
-            exited.current()
-          } else if (message.type === 'ready') {
-            if (expecting && !message.resumed) terminal.write('\x1b[2m— the shell this was attached to is gone; this is a new one —\x1b[0m\r\n')
-            expecting = true
-            resize()
-          } else terminal.write(message.data)
+        {
+          onMessage(message) {
+            if (message.type === 'exit') ended()
+            else if (message.type === 'ready') {
+              if (expecting && !message.resumed) terminal.write(dim('the shell this was attached to is gone; this is a new one'))
+              expecting = true
+              resize()
+            } else terminal.write(message.data)
+          },
+          onLive: (live) => setReconnecting(!live),
+          onClosedForGood(code, reason) {
+            setReconnecting(false)
+            if (code === TERMINAL_ENDED) ended()
+            else if (code === TERMINAL_TAKEN) terminal.write(dim('this shell is open in another window now'))
+            else terminal.write(dim(reason || 'brood could not open this shell'))
+          },
         },
-        (live) => setReconnecting(!live),
       )
       terminal.onData((data) => connection.send({ type: 'input', data }))
 

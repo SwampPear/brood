@@ -7,20 +7,23 @@ import { PANEL } from '@/components/core/surface/Panel'
 import { useKeyShortcut } from '@/hooks/core/useKeyShortcut'
 import { useTerminals } from '@/hooks/terminal/useTerminals'
 import { cx } from '@/utils/Cx'
-import { panelShell } from '@/utils/KnownShells'
 import { TerminalSession } from './TerminalSession'
 
-// The shell under the main area, one per project, toggled with ⌘J. Each project's panel stays mounted once opened, so moving between projects leaves its shell attached.
-// ⌘J is bound here rather than in the provider, so it works only where the panel can show.
+// ⌘J is bound here rather than in the provider, so it works only where the panel can show. Each project's panel stays mounted once opened, so moving between projects leaves its shell attached.
 export function TerminalPanels() {
   const terminals = useTerminals()
   useKeyShortcut('j', terminals.togglePanel)
   return Object.keys(terminals.panels).map((project) => (
-    <TerminalPanel key={project} project={project} visible={project === terminals.project && terminals.panels[project] === 'open'} />
+    <TerminalPanel
+      key={terminals.panelShells[project]}
+      project={project}
+      shell={terminals.panelShells[project]}
+      visible={project === terminals.project && terminals.panels[project] === 'open'}
+    />
   ))
 }
 
-function TerminalPanel({ project, visible }: { project: string; visible: boolean }) {
+function TerminalPanel({ project, shell, visible }: { project: string; shell: string; visible: boolean }) {
   const terminals = useTerminals()
 
   function startResize(event: PointerEvent<HTMLDivElement>) {
@@ -65,7 +68,7 @@ function TerminalPanel({ project, visible }: { project: string; visible: boolean
           <Icon name="close" size={12} />
         </button>
       </header>
-      <TerminalSession name={panelShell(project)} active={visible} onExit={() => terminals.panelExited(project)} />
+      <TerminalSession name={shell} project={project} active={visible} onExit={() => terminals.panelExited(project)} />
     </section>
   )
 }

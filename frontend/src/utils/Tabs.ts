@@ -43,6 +43,18 @@ export function withTabsClosed(tabs: OpenTabs, scope: string, closingIds: string
   }
 }
 
+export function withScopeRenamed(tabs: OpenTabs, from: string, to: string): OpenTabs {
+  const { [from]: moving = [], ...otherTabs } = tabs.tabsByScope
+  const { [from]: active = null, ...otherActive } = tabs.activeByScope
+  return { tabsByScope: { ...otherTabs, [to]: moving }, activeByScope: { ...otherActive, [to]: active } }
+}
+
+export function withScopeRemoved(tabs: OpenTabs, scope: string): OpenTabs {
+  const { [scope]: _removedTabs, ...tabsByScope } = tabs.tabsByScope
+  const { [scope]: _removedActive, ...activeByScope } = tabs.activeByScope
+  return { tabsByScope, activeByScope }
+}
+
 const isTab = (value: unknown): value is Tab =>
   typeof value === 'object' && value !== null && TAB_KIND_NAMES.includes((value as Tab).kind) && typeof (value as Tab).id === 'string'
 

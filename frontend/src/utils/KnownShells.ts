@@ -27,5 +27,3 @@ export function rememberShell(name: string) {
 export function forgetShell(name: string) {
   keep(knownShells().filter((known) => known !== name))
 }
-
-export const panelShell = (project: string) => `panel:${project}`

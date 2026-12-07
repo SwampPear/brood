@@ -232,6 +232,10 @@ func (workspace *Workspace) DeleteProject(name string) (config.Config, error) {
 	})
 }
 
+func (workspace *Workspace) ProjectDirOf(name string) (string, error) {
+	return home.Find("project", workspace.HomeDir, name)
+}
+
 func (workspace *Workspace) ProjectDir() (string, error) {
 	project := workspace.Store.Config().Project
 	if project == nil {

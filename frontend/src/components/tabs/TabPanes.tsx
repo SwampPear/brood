@@ -10,15 +10,16 @@ export function TabPanes({ children }: { children: ReactNode }) {
   const tabs = useTabs()
   // A tab mounts the first time it is shown, so a terminal attaches to a pane that has been measured.
   const shown = useRef(new Set<string>())
-  if (tabs.activeId) shown.current.add(tabs.activeId)
+  const open = new Set(Object.values(tabs.tabsByScope).flatMap((scopeTabs) => scopeTabs.map((tab) => tab.id)))
+  shown.current = new Set([...shown.current, ...(tabs.activeId ? [tabs.activeId] : [])].filter((id) => open.has(id)))
 
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col" hidden={tabs.activeId !== null}>
         {children}
       </div>
-      {Object.entries(tabs.tabsByScope).flatMap(([scope, open]) =>
-        open
+      {Object.entries(tabs.tabsByScope).flatMap(([scope, scopeTabs]) =>
+        scopeTabs
           .filter((tab) => shown.current.has(tab.id))
           .map((tab) => {
             const { label, Pane } = tabKindOf(tab)
@@ -31,7 +32,7 @@ export function TabPanes({ children }: { children: ReactNode }) {
                 role="tabpanel"
                 aria-label={label(tab)}
               >
-                <Pane tab={tab} active={active} drop={() => tabs.dropped(scope, tab.id)} />
+                <Pane tab={tab} scope={scope} active={active} drop={() => tabs.dropped(scope, tab.id)} />
               </div>
             )
           }),

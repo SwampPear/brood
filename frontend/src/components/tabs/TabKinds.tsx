@@ -10,7 +10,7 @@ import { forgetShell } from '@/utils/KnownShells'
 interface TabKind<KindTab extends Tab> {
   label: (tab: KindTab) => string
   icon: IconName
-  Pane: (props: { tab: KindTab; active: boolean; drop: () => void }) => ReactNode
+  Pane: (props: { tab: KindTab; scope: string; active: boolean; drop: () => void }) => ReactNode
   closed: (tab: KindTab) => void
 }
 
@@ -20,9 +20,10 @@ const TAB_KINDS: TabKinds = {
   terminal: {
     label: () => 'Terminal',
     icon: 'terminal',
-    Pane: ({ tab, active, drop }) => (
+    Pane: ({ tab, scope, active, drop }) => (
       <TerminalSession
         name={tab.id}
+        project={scope}
         active={active}
         onExit={() => {
           forgetShell(tab.id)

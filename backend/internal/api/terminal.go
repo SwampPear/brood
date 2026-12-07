@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
-	"strings"
 	"sync"
 
 	"github.com/coder/websocket"
@@ -14,7 +14,6 @@ import (
 	"github.com/SwampPear/brood/backend/internal/terminal"
 )
 
-// pane adapts one socket to the shell it watches.
 type pane struct {
 	socket *websocket.Conn
 	ctx    context.Context
@@ -32,7 +31,6 @@ func (pane *pane) send(message any) {
 	pane.write(message)
 }
 
-// write is called with the mutex held, so frames go out in the order they were said.
 func (pane *pane) write(message any) {
 	if pane.closed {
 		return
@@ -75,7 +73,21 @@ func (pane *pane) Exit(code int) {
 	pane.send(map[string]any{"type": "exit", "code": code})
 }
 
-func (pane *pane) Close() {
+// Close codes in the application range tell the page not to reconnect. A plain close, from a server stopping, asks it to come back.
+const (
+	closeTaken   websocket.StatusCode = 4000
+	closeEnded   websocket.StatusCode = 4001
+	closeRefused websocket.StatusCode = 4004
+)
+
+var closeFor = map[terminal.Departure]websocket.StatusCode{
+	terminal.Taken:    closeTaken,
+	terminal.Ended:    closeEnded,
+	terminal.Stopping: websocket.StatusGoingAway,
+	terminal.Exited:   websocket.StatusNormalClosure,
+}
+
+func (pane *pane) Close(why terminal.Departure) {
 	pane.mutex.Lock()
 	if pane.closed {
 		pane.mutex.Unlock()
@@ -84,7 +96,7 @@ func (pane *pane) Close() {
 	pane.closed = true
 	pane.mutex.Unlock()
 	// The close handshake waits up to five seconds for the peer, and a shell being finished should not wait on it.
-	go pane.socket.Close(websocket.StatusNormalClosure, "")
+	go pane.socket.Close(closeFor[why], "")
 }
 
 type terminalFrame struct {
@@ -92,16 +104,6 @@ type terminalFrame struct {
 	Data string `json:"data"`
 	Cols int    `json:"cols"`
 	Rows int    `json:"rows"`
-}
-
-func hostsOf(origins []string) []string {
-	hosts := make([]string, 0, len(origins))
-	for _, origin := range origins {
-		if _, host, found := strings.Cut(origin, "://"); found {
-			hosts = append(hosts, host)
-		}
-	}
-	return hosts
 }
 
 func wholeNumber(field string) int {
@@ -112,23 +114,30 @@ func wholeNumber(field string) int {
 // terminalSocket attaches a socket to the shell it names. Closing the socket only detaches: ending a shell is said with DELETE /api/terminal.
 func terminalSocket(workspace *app.Workspace, shells *terminal.Shells, webOrigins []string) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
-		dir, err := workspace.ProjectDir()
-		if err != nil {
-			writeFailure(writer, err)
+		// The library also lets in an origin naming the server's own host, and nothing the server answers on is a page to come from.
+		if !slices.Contains(webOrigins, request.Header.Get("Origin")) {
+			write(writer, http.StatusForbidden, map[string]string{"error": "This origin cannot open a terminal."})
 			return
 		}
-		socket, err := websocket.Accept(writer, request, &websocket.AcceptOptions{OriginPatterns: hostsOf(webOrigins)})
+		socket, err := websocket.Accept(writer, request, &websocket.AcceptOptions{InsecureSkipVerify: true})
 		if err != nil {
+			return
+		}
+		query := request.URL.Query()
+		session := query.Get("session")
+		// A shell already running answers whatever became of its project since; only a new one needs the folder.
+		dir, err := workspace.ProjectDirOf(query.Get("project"))
+		if err != nil && !shells.Holds(session) {
+			socket.Close(closeRefused, err.Error())
 			return
 		}
 		// The shell outlives this request, so its writes cannot use the request's context.
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
-		query := request.URL.Query()
 		watcher := &pane{socket: socket, ctx: ctx, holding: true}
 		id, resumed, missed := shells.Attach(watcher, terminal.Request{
-			Session: query.Get("session"),
+			Session: session,
 			Dir:     dir,
 			Cols:    wholeNumber(query.Get("cols")),
 			Rows:    wholeNumber(query.Get("rows")),

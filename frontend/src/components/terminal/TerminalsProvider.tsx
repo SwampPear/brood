@@ -6,6 +6,7 @@ import { useTerminalsState } from '@/hooks/terminal/useTerminalsState'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 
 export function TerminalsProvider({ children }: { children: ReactNode }) {
-  const terminals = useTerminalsState(useWorkspace().active?.name ?? null)
+  const workspace = useWorkspace()
+  const terminals = useTerminalsState(workspace.active?.name ?? null, workspace.projectChange)
   return <TerminalsContext value={terminals}>{children}</TerminalsContext>
 }

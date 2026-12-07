@@ -4,7 +4,7 @@ import type { Profile } from '@/types/Profile'
 import type { Project } from '@/types/Project'
 import type { Refusal } from '@/types/Refusal'
 import type { TerminalClientMessage, TerminalServerMessage, TerminalSize } from '@/types/Terminal'
-import { openReconnectingSocket } from './ReconnectingSocket'
+import { openReconnectingSocket, type SocketHandlers } from './ReconnectingSocket'
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://127.0.0.1:4242'
 
@@ -68,15 +68,11 @@ export const broodApi = {
   deleteDoc: (root: DocRoot, path: DocPath) => request<{ ok: true }>('DELETE', `/api/doc?${query({ root, path })}`),
 
   deleteAllData: () => request<Config>('DELETE', '/api/data'),
-  // The size is asked for on each reconnect, since the terminal may have been resized while the socket was away.
-  terminal: (session: string, size: () => TerminalSize, onMessage: (message: TerminalServerMessage) => void, onLive: (live: boolean) => void) =>
-    openReconnectingSocket<TerminalClientMessage, TerminalServerMessage>(
-      () => {
-        const { cols, rows } = size()
-        return `${BASE_URL.replace(/^http/, 'ws')}/api/terminal?${query({ session, cols: String(cols), rows: String(rows) })}`
-      },
-      onMessage,
-      onLive,
-    ),
+  // The project and size are asked for on each reconnect, since either may have changed while the socket was away.
+  terminal: (session: string, project: () => string, size: () => TerminalSize, handlers: SocketHandlers<TerminalServerMessage>) =>
+    openReconnectingSocket<TerminalClientMessage, TerminalServerMessage>(() => {
+      const { cols, rows } = size()
+      return `${BASE_URL.replace(/^http/, 'ws')}/api/terminal?${query({ session, project: project(), cols: String(cols), rows: String(rows) })}`
+    }, handlers),
   closeTerminal: (session: string) => request<{ closed: boolean }>('DELETE', `/api/terminal?${query({ session })}`),
 }

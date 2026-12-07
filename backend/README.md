@@ -1,6 +1,6 @@
 # backend
 
-brood's server, in Go, on `127.0.0.1:4242` or `$BROOD_PORT`. Browsers may call it from the origins in `$BROOD_WEB_ORIGINS` (comma-separated), by default the site on port 3000.
+brood's server, in Go, on `127.0.0.1:4242` or `$BROOD_PORT`. Browsers may call it from the origins in `$BROOD_WEB_ORIGINS` (comma-separated), by default the site on port 3000. It answers only requests addressed to `localhost` or a loopback address, so a page whose name was pointed at 127.0.0.1 cannot reach it.
 
 On start it sets up its user data directory, the way VS Code does: `brood/` in the OS's config directory (`~/Library/Application Support/brood` on macOS, `$XDG_CONFIG_HOME/brood` or `~/.config/brood` on Linux, `%AppData%\brood` on Windows), or `$BROOD_USER_DATA_DIR`. It holds `User/settings.json`, written as `{}` the first time and never overwritten, and `config.json`, the app's own state: the profiles, which one is in use, which project is open, and the projects opened most recently. A `config.json` that will not parse is moved aside to `config.json.malformed`, reported, and the run starts from the defaults.
 
@@ -29,11 +29,11 @@ POST   /api/doc             {root, path, kind: "file" | "dir"}
 POST   /api/doc/move        {root, from, to}
 DELETE /api/doc             ?root=&path=    a folder goes with everything in it
 DELETE /api/data                       forgets every profile and project, then removes the project folders, answers the config
-GET    /api/terminal        ?session=&cols=&rows=   a WebSocket onto a login shell in the open project's folder
+GET    /api/terminal        ?session=&project=&cols=&rows=   a WebSocket onto a login shell, a new one opening in the named project's folder
 DELETE /api/terminal        ?session=       ends the shell, answers {closed}
 ```
 
-A terminal socket sends `{type: "ready", session, resumed}` first, then `{type: "output", data}` and finally `{type: "exit", code}`, and takes `{type: "input", data}` and `{type: "resize", cols, rows}`. A shell is named by the client and outlives its socket: asking for the same session again resumes it and replays the last 256 KB it said. It ends when it exits, when its session is deleted, or after a day with nobody attached.
+A terminal socket sends `{type: "ready", session, resumed}` first, then `{type: "output", data}` and finally `{type: "exit", code}`, and takes `{type: "input", data}` and `{type: "resize", cols, rows}`. A shell is named by the client and outlives its socket: asking for the same session again resumes it and replays the last 256 KB it said. It ends when it exits, when its session is deleted, or after a day with nobody attached. A close code from 4000 up means do not reconnect: 4000 another socket took the shell, 4001 the shell was ended, 4004 there is no such project to open a new one in. Any other close is worth reconnecting after.
 
 ## Running it
 

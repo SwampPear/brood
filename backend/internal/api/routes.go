@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"slices"
 
@@ -168,7 +169,27 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, webOrigins []stri
 		}
 		return map[string]bool{"closed": shells.Finish(session)}, nil
 	}))
-	return allowOrigins(webOrigins, mux)
+	return onlyLoopback(allowOrigins(webOrigins, mux))
+}
+
+// A page whose name was pointed at 127.0.0.1 after it loaded reaches this server under its own name, and same-origin rules then let it read every answer and open a shell.
+func onlyLoopback(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		hostname := request.Host
+		if host, _, err := net.SplitHostPort(request.Host); err == nil {
+			hostname = host
+		}
+		if hostname != "localhost" && !isLoopbackIP(hostname) {
+			write(writer, http.StatusForbidden, map[string]string{"error": "This server answers only to localhost."})
+			return
+		}
+		next.ServeHTTP(writer, request)
+	})
+}
+
+func isLoopbackIP(hostname string) bool {
+	ip := net.ParseIP(hostname)
+	return ip != nil && ip.IsLoopback()
 }
 
 func allowOrigins(webOrigins []string, next http.Handler) http.Handler {

@@ -12,10 +12,11 @@ import (
 )
 
 type recorder struct {
-	mutex  sync.Mutex
-	output strings.Builder
-	exited *int
-	closed bool
+	mutex    sync.Mutex
+	output   strings.Builder
+	exited   *int
+	closed   bool
+	closedAs Departure
 	// The first chunk that was not UTF-8 on its own, since a socket sends each chunk as a frame of its own.
 	broken string
 }
@@ -35,10 +36,17 @@ func (watcher *recorder) Exit(code int) {
 	watcher.exited = &code
 }
 
-func (watcher *recorder) Close() {
+func (watcher *recorder) Close(why Departure) {
 	watcher.mutex.Lock()
 	defer watcher.mutex.Unlock()
 	watcher.closed = true
+	watcher.closedAs = why
+}
+
+func (watcher *recorder) closedFor(why Departure) bool {
+	watcher.mutex.Lock()
+	defer watcher.mutex.Unlock()
+	return watcher.closed && watcher.closedAs == why
 }
 
 func (watcher *recorder) said() string {
@@ -85,9 +93,9 @@ func waitFor(t *testing.T, watcher *recorder, want string) string {
 func TestAShellOpensInItsFolderAndAnswersWhatIsTyped(t *testing.T) {
 	shells, dir := newShells(t)
 	watcher := &recorder{}
-	id, resumed, missed := shells.Attach(watcher, Request{Dir: dir, Cols: 100, Rows: 30})
-	if id == "" || resumed || missed != "" {
-		t.Fatalf("first attach gave %q, resumed %v, missed %q", id, resumed, missed)
+	id, resumed, _ := shells.Attach(watcher, Request{Dir: dir, Cols: 100, Rows: 30})
+	if id == "" || resumed {
+		t.Fatalf("first attach gave %q, resumed %v", id, resumed)
 	}
 	shells.Write(id, "pwd\n")
 	waitFor(t, watcher, dir)
@@ -120,8 +128,8 @@ func TestASecondWatcherTakesTheShellFromTheFirst(t *testing.T) {
 	id, _, _ := shells.Attach(first, Request{Session: "tab", Dir: dir})
 	second := &recorder{}
 	shells.Attach(second, Request{Session: "tab", Dir: dir})
-	if !first.isClosed() {
-		t.Error("the first watcher was left attached")
+	if !first.closedFor(Taken) {
+		t.Error("the first watcher was not let go as taken")
 	}
 	shells.Write(id, "echo to-the-second\n")
 	waitFor(t, second, "to-the-second")
@@ -137,10 +145,14 @@ func TestAskingForAShellThatIsGoneOpensANewOne(t *testing.T) {
 
 func TestFinishEndsOneShellAndAnswersWhetherThereWasOne(t *testing.T) {
 	shells, dir := newShells(t)
-	shells.Attach(&recorder{}, Request{Session: "tab", Dir: dir})
+	watcher := &recorder{}
+	shells.Attach(watcher, Request{Session: "tab", Dir: dir})
 	shells.Attach(&recorder{}, Request{Session: "other", Dir: dir})
 	if !shells.Finish("tab") || shells.Count() != 1 {
 		t.Fatalf("finish left %d shells", shells.Count())
+	}
+	if !watcher.closedFor(Ended) {
+		t.Error("the watcher was not let go as ended")
 	}
 	if shells.Finish("tab") {
 		t.Error("finished a shell that was already gone")
@@ -154,7 +166,7 @@ func TestAShellThatExitsSaysSoAndIsForgotten(t *testing.T) {
 	shells.Write(id, "exit 3\n")
 	for range 400 {
 		if code, ended := watcher.exitCode(); ended {
-			if code != 3 || !watcher.isClosed() || shells.Count() != 0 {
+			if code != 3 || !watcher.closedFor(Exited) || shells.Count() != 0 {
 				t.Errorf("code %d, closed %v, %d shells left", code, watcher.isClosed(), shells.Count())
 			}
 			return
@@ -218,5 +230,23 @@ func TestACharacterSplitAcrossReadsArrivesWhole(t *testing.T) {
 	}
 	if drawn := strings.Count(said, "─"); drawn < rows*wide {
 		t.Errorf("%d box characters arrived, want at least %d", drawn, rows*wide)
+	}
+}
+
+func TestAShellThatCannotStartSaysWhyToTheWatcher(t *testing.T) {
+	shells, dir := newShells(t)
+	_, resumed, missed := shells.Attach(&recorder{}, Request{Session: "tab", Dir: dir + "/gone"})
+	if resumed || !strings.Contains(missed, "could not start a shell") {
+		t.Errorf("resumed %v, missed %q", resumed, missed)
+	}
+}
+
+func TestStoppingLetsWatchersGoToComeBack(t *testing.T) {
+	shells, dir := newShells(t)
+	watcher := &recorder{}
+	shells.Attach(watcher, Request{Session: "tab", Dir: dir})
+	shells.Close()
+	if !watcher.closedFor(Stopping) {
+		t.Error("the watcher was not let go as stopping")
 	}
 }

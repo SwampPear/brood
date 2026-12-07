@@ -62,11 +62,15 @@ func (server terminalServer) do(method, path, body string) *http.Response {
 	return response
 }
 
-func (server terminalServer) dial(session string) (*websocket.Conn, func() serverFrame) {
+func (server terminalServer) socketURL(session, project string) string {
+	return "ws" + strings.TrimPrefix(server.url, "http") + "/api/terminal?session=" + session + "&project=" + project
+}
+
+func (server terminalServer) dial(session, project string) (*websocket.Conn, func() serverFrame) {
 	server.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	server.t.Cleanup(cancel)
-	socket, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(server.url, "http")+"/api/terminal?session="+session, &websocket.DialOptions{
+	socket, _, err := websocket.Dial(ctx, server.socketURL(session, project), &websocket.DialOptions{
 		HTTPHeader: http.Header{"Origin": {"http://site.test"}},
 	})
 	if err != nil {
@@ -102,10 +106,106 @@ func typeInto(t *testing.T, socket *websocket.Conn, line string) {
 	}
 }
 
-func TestATerminalNeedsAnOpenProject(t *testing.T) {
+func closeStatusOf(t *testing.T, socket *websocket.Conn) websocket.StatusCode {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for {
+		if _, _, err := socket.Read(ctx); err != nil {
+			return websocket.CloseStatus(err)
+		}
+	}
+}
+
+func TestANewShellNeedsAProjectThatIsThere(t *testing.T) {
 	server := newTerminalServer(t)
-	if response := server.do("GET", "/api/terminal?session=tab", ""); response.StatusCode != http.StatusNotFound {
-		t.Errorf("got %d", response.StatusCode)
+	socket, _ := server.dial("tab", "nowhere")
+	if status := closeStatusOf(t, socket); status != 4004 {
+		t.Errorf("closed with %d", status)
+	}
+	if server.shells.Count() != 0 {
+		t.Errorf("%d shells were started", server.shells.Count())
+	}
+}
+
+func TestANewShellOpensInItsOwnProjectWhileAnotherIsOpen(t *testing.T) {
+	server := newTerminalServer(t)
+	server.do("POST", "/api/projects", `{"name":"p"}`)
+	server.do("POST", "/api/projects", `{"name":"q"}`)
+
+	socket, next := server.dial("tab", "p")
+	next()
+	typeInto(t, socket, "pwd\n")
+	readUntil(t, next, filepath.Join(server.home, "p"))
+}
+
+func TestARunningShellIsReachedAfterItsProjectIsRenamed(t *testing.T) {
+	server := newTerminalServer(t)
+	server.do("POST", "/api/projects", `{"name":"p"}`)
+	first, next := server.dial("tab", "p")
+	next()
+	first.Close(websocket.StatusNormalClosure, "")
+	server.do("PUT", "/api/projects", `{"from":"p","to":"renamed"}`)
+
+	_, again := server.dial("tab", "p")
+	if ready := again(); ready.Type != "ready" || !ready.Resumed {
+		t.Errorf("reattach %+v", ready)
+	}
+}
+
+func TestASecondSocketTakesTheShellAndTheFirstIsToldNotToComeBack(t *testing.T) {
+	server := newTerminalServer(t)
+	server.do("POST", "/api/projects", `{"name":"p"}`)
+	first, next := server.dial("tab", "p")
+	next()
+
+	_, again := server.dial("tab", "p")
+	again()
+	if status := closeStatusOf(t, first); status != 4000 {
+		t.Errorf("first socket closed with %d", status)
+	}
+}
+
+func TestClosingATerminalTellsItsSocketTheShellEnded(t *testing.T) {
+	server := newTerminalServer(t)
+	server.do("POST", "/api/projects", `{"name":"p"}`)
+	socket, next := server.dial("tab", "p")
+	next()
+
+	server.do("DELETE", "/api/terminal?session=tab", "")
+	if status := closeStatusOf(t, socket); status != 4001 {
+		t.Errorf("closed with %d", status)
+	}
+}
+
+func TestTheServerAnswersOnlyToALoopbackHost(t *testing.T) {
+	server := newTerminalServer(t)
+	request, _ := http.NewRequest("GET", server.url+"/api/config", nil)
+	request.Host = "rebound.example:4242"
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.StatusCode != http.StatusForbidden {
+		t.Errorf("a foreign host got %d", response.StatusCode)
+	}
+	for _, host := range []string{"localhost", "127.0.0.1"} {
+		request, _ := http.NewRequest("GET", server.url+"/api/config", nil)
+		request.Host = host + ":4242"
+		if response, err := http.DefaultClient.Do(request); err != nil || response.StatusCode != http.StatusOK {
+			t.Errorf("%s was refused: %v", host, err)
+		}
+	}
+}
+
+func TestATerminalRefusesAPageFromTheServersOwnHost(t *testing.T) {
+	server := newTerminalServer(t)
+	server.do("POST", "/api/projects", `{"name":"p"}`)
+	_, _, err := websocket.Dial(context.Background(), server.socketURL("tab", "p"), &websocket.DialOptions{
+		HTTPHeader: http.Header{"Origin": {server.url}},
+	})
+	if err == nil {
+		t.Error("the server's own origin was let in")
 	}
 }
 
@@ -113,7 +213,7 @@ func TestATerminalOpensInTheProjectAndComesBackAfterTheSocketCloses(t *testing.T
 	server := newTerminalServer(t)
 	server.do("POST", "/api/projects", `{"name":"p"}`)
 
-	socket, next := server.dial("tab")
+	socket, next := server.dial("tab", "p")
 	if ready := next(); ready.Type != "ready" || ready.Session != "tab" || ready.Resumed {
 		t.Fatalf("first frame %+v", ready)
 	}
@@ -121,7 +221,7 @@ func TestATerminalOpensInTheProjectAndComesBackAfterTheSocketCloses(t *testing.T
 	readUntil(t, next, filepath.Join(server.home, "p"))
 	socket.Close(websocket.StatusNormalClosure, "")
 
-	_, again := server.dial("tab")
+	_, again := server.dial("tab", "p")
 	if ready := again(); !ready.Resumed {
 		t.Fatalf("reconnect %+v", ready)
 	}
@@ -133,7 +233,7 @@ func TestATerminalOpensInTheProjectAndComesBackAfterTheSocketCloses(t *testing.T
 func TestClosingATerminalEndsItsShell(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/projects", `{"name":"p"}`)
-	_, next := server.dial("tab")
+	_, next := server.dial("tab", "p")
 	next()
 
 	var answer map[string]bool
@@ -149,7 +249,7 @@ func TestClosingATerminalEndsItsShell(t *testing.T) {
 func TestATerminalRefusesAnOriginItDoesNotServe(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/projects", `{"name":"p"}`)
-	_, _, err := websocket.Dial(context.Background(), "ws"+strings.TrimPrefix(server.url, "http")+"/api/terminal?session=tab", &websocket.DialOptions{
+	_, _, err := websocket.Dial(context.Background(), "ws"+strings.TrimPrefix(server.url, "http")+"/api/terminal?session=tab&project=p", &websocket.DialOptions{
 		HTTPHeader: http.Header{"Origin": {"http://elsewhere.test"}},
 	})
 	if err == nil {

@@ -1,12 +1,13 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import type { ProjectChange } from '@/types/Project'
 import type { OpenTabs, Tab } from '@/types/Tab'
-import { NO_TABS, parseStoredTabs, withTabOpened, withTabPicked, withTabsClosed } from '@/utils/Tabs'
+import { NO_TABS, parseStoredTabs, withScopeRemoved, withScopeRenamed, withTabOpened, withTabPicked, withTabsClosed } from '@/utils/Tabs'
 
 const TABS_KEY = 'brood.tabs'
 
-export function useTabsState(scope: string | null, onTabsClosed: (closed: Tab[]) => void) {
+export function useTabsState(scope: string | null, projectChange: ProjectChange | null, onTabsClosed: (closed: Tab[]) => void) {
   const [openTabs, setOpenTabs] = useState<OpenTabs>(NO_TABS)
   // The first render has no localStorage to read, and writing before reading would empty what is about to be restored.
   const hydrated = useRef(false)
@@ -19,6 +20,14 @@ export function useTabsState(scope: string | null, onTabsClosed: (closed: Tab[])
   useEffect(() => {
     if (hydrated.current) localStorage.setItem(TABS_KEY, JSON.stringify(openTabs))
   }, [openTabs])
+
+  useEffect(() => {
+    if (projectChange?.kind === 'renamed') setOpenTabs((current) => withScopeRenamed(current, projectChange.from, projectChange.to))
+    if (projectChange?.kind === 'removed') {
+      onTabsClosed(projectChange.names.flatMap((name) => openTabs.tabsByScope[name] ?? []))
+      setOpenTabs((current) => projectChange.names.reduce(withScopeRemoved, current))
+    }
+  }, [projectChange])
 
   const tabs = scope === null ? [] : (openTabs.tabsByScope[scope] ?? [])
 

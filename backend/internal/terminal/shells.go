@@ -58,7 +58,7 @@ func shellPath() string {
 	return "/bin/bash"
 }
 
-// Request names the shell a socket wants. Dir is where a new one opens, and Cols and Rows are the size of the terminal that will show it: a shell draws its first prompt before a resize can arrive.
+// Cols and Rows are the size of the terminal that will show the shell: it draws its first prompt before a resize can arrive.
 type Request struct {
 	Session string
 	Dir     string
@@ -66,10 +66,20 @@ type Request struct {
 	Rows    int
 }
 
+// Why a watcher is let go: the shell went to another watcher, the shell was ended on purpose, or the server is stopping and a new one will answer.
+type Departure int
+
+const (
+	Taken Departure = iota
+	Ended
+	Stopping
+	Exited
+)
+
 type Watcher interface {
 	Output(data string)
 	Exit(code int)
-	Close()
+	Close(why Departure)
 }
 
 type shell struct {
@@ -116,7 +126,7 @@ func (shells *Shells) Count() int {
 	return len(shells.held)
 }
 
-// Attach hands a watcher the shell it names, or a new one when that shell is gone, and says which along with what it missed.
+// Attach hands a watcher the shell it names, or a new one when that shell is gone, and what it has said so far: a new shell may have printed before the watcher arrived, and one that failed to start says why.
 func (shells *Shells) Attach(watcher Watcher, request Request) (id string, resumed bool, missed string) {
 	shells.mutex.Lock()
 	found := shells.held[request.Session]
@@ -134,12 +144,10 @@ func (shells *Shells) Attach(watcher Watcher, request Request) (id string, resum
 	previous := one.watcher
 	one.watcher = watcher
 	one.detachedAt = time.Time{}
-	if found != nil {
-		missed = string(one.backlog)
-	}
+	missed = string(one.backlog)
 	one.mutex.Unlock()
 	if previous != nil && previous != watcher {
-		previous.Close()
+		previous.Close(Taken)
 	}
 	return one.id, found != nil, missed
 }
@@ -175,7 +183,7 @@ func (shells *Shells) Detach(id string, watcher Watcher) {
 
 // Finish ends a shell somebody is done with, and answers whether there was one: it may have exited a moment before.
 func (shells *Shells) Finish(id string) bool {
-	return shells.kill(id)
+	return shells.kill(id, Ended)
 }
 
 func (shells *Shells) ReapNow(within time.Duration) {
@@ -191,7 +199,7 @@ func (shells *Shells) ReapNow(within time.Duration) {
 	}
 	shells.mutex.Unlock()
 	for _, id := range going {
-		shells.kill(id)
+		shells.kill(id, Ended)
 	}
 }
 
@@ -208,9 +216,11 @@ func (shells *Shells) Close() {
 	}
 	shells.mutex.Unlock()
 	for _, id := range going {
-		shells.kill(id)
+		shells.kill(id, Stopping)
 	}
 }
+
+func (shells *Shells) Holds(id string) bool { return shells.shell(id) != nil }
 
 func (shells *Shells) shell(id string) *shell {
 	shells.mutex.Lock()
@@ -218,7 +228,6 @@ func (shells *Shells) shell(id string) *shell {
 	return shells.held[id]
 }
 
-// spawn is called with the map's lock held.
 func (shells *Shells) spawn(request Request, id string) *shell {
 	command := exec.Command(shellPath(), "-l")
 	command.Dir = request.Dir
@@ -290,11 +299,11 @@ func (shells *Shells) pump(one *shell) {
 	one.mutex.Unlock()
 	if watcher != nil {
 		watcher.Exit(code)
-		watcher.Close()
+		watcher.Close(Exited)
 	}
 }
 
-func (shells *Shells) kill(id string) bool {
+func (shells *Shells) kill(id string, why Departure) bool {
 	shells.mutex.Lock()
 	one := shells.held[id]
 	delete(shells.held, id)
@@ -313,7 +322,7 @@ func (shells *Shells) kill(id string) bool {
 	}
 	one.pty.Close()
 	if watcher != nil {
-		watcher.Close()
+		watcher.Close(why)
 	}
 	return true
 }

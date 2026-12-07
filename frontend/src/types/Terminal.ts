@@ -11,7 +11,7 @@ export interface TerminalSize {
   rows: number
 }
 
-export interface SocketConnection<Send> {
-  send: (message: Send) => void
-  close: () => void
-}
+// The close codes the server ends a socket with when reconnecting would not help.
+export const TERMINAL_TAKEN = 4000
+export const TERMINAL_ENDED = 4001
+export const TERMINAL_REFUSED = 4004

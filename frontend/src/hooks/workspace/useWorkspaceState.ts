@@ -5,7 +5,7 @@ import { broodApi, refusalOf } from '@/api/BroodApi'
 import type { Config } from '@/types/Config'
 import { repoOf, type CreateKind, type DocPath, type DocRef, type DocRoot, type TreeEntry, type TreeRoot } from '@/types/Doc'
 import type { Profile } from '@/types/Profile'
-import type { Project } from '@/types/Project'
+import type { Project, ProjectChange } from '@/types/Project'
 import type { Refusal } from '@/types/Refusal'
 import { OPAL_HUES } from '@/utils/Opal'
 import { basename, isInsideFolder, joinPath, parentOf, rebasePath } from '@/utils/Path'
@@ -30,6 +30,8 @@ export function useWorkspaceState() {
   // What went wrong that nobody asked to be told about in a field: the server down, or an answer that was not a refusal.
   const [failure, setFailure] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
+  // The last project renamed or deleted, for state filed under project names to follow.
+  const [projectChange, setProjectChange] = useState<ProjectChange | null>(null)
 
   const entriesOf = (root: DocRoot): TreeEntry[] => roots.find((tree) => tree.root === root)?.entries ?? []
 
@@ -113,6 +115,7 @@ export function useWorkspaceState() {
       run(
         broodApi.deleteAllData().then(async (emptied) => {
           setProfiles([])
+          setProjectChange({ kind: 'removed', names: projects.map((project) => project.name) })
           await applyConfig(emptied)
         }),
       ),
@@ -120,6 +123,7 @@ export function useWorkspaceState() {
     projects,
     recentProjects: config.recentProjects.slice(0, RECENT_LIMIT).map((name) => ({ name })),
     active: config.project === null ? null : { name: config.project },
+    projectChange,
     current,
     renaming,
     roots,
@@ -180,7 +184,20 @@ export function useWorkspaceState() {
     switchTo: (name: string) => run(broodApi.openProject(name).then(applyConfig)),
     createProject: (name: string): Promise<Refusal> => refusalOf(broodApi.createProject(name).then(applyConfig)),
     renameProject: (from: string, to: string): Promise<Refusal> =>
-      to === from ? Promise.resolve(null) : refusalOf(broodApi.renameProject(from, to).then(applyConfig)),
-    removeProject: (name: string) => run(broodApi.deleteProject(name).then(applyConfig)),
+      to === from
+        ? Promise.resolve(null)
+        : refusalOf(
+            broodApi.renameProject(from, to).then((next) => {
+              setProjectChange({ kind: 'renamed', from, to })
+              return applyConfig(next)
+            }),
+          ),
+    removeProject: (name: string) =>
+      run(
+        broodApi.deleteProject(name).then((next) => {
+          setProjectChange({ kind: 'removed', names: [name] })
+          return applyConfig(next)
+        }),
+      ),
   }
 }

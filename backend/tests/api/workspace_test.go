@@ -39,7 +39,7 @@ func newClient(t *testing.T) client {
 func (c client) call(method, target, body string) (int, map[string]any) {
 	c.t.Helper()
 	recorder := httptest.NewRecorder()
-	c.handler.ServeHTTP(recorder, httptest.NewRequest(method, target, strings.NewReader(body)))
+	c.handler.ServeHTTP(recorder, httptest.NewRequest(method, "http://127.0.0.1:4242"+target, strings.NewReader(body)))
 	var answer map[string]any
 	if err := json.Unmarshal(recorder.Body.Bytes(), &answer); err != nil {
 		c.t.Fatalf("%s %s: %q is not an object", method, target, recorder.Body.String())
@@ -184,7 +184,7 @@ func TestProfilesSwitchOnCreate(t *testing.T) {
 func TestOnlyListedOriginsAreAllowed(t *testing.T) {
 	c := newClient(t)
 	for origin, want := range map[string]string{"http://site.test": "http://site.test", "http://evil.test": ""} {
-		request := httptest.NewRequest(http.MethodOptions, "/api/config", nil)
+		request := httptest.NewRequest(http.MethodOptions, "http://127.0.0.1:4242/api/config", nil)
 		request.Header.Set("Origin", origin)
 		recorder := httptest.NewRecorder()
 		c.handler.ServeHTTP(recorder, request)

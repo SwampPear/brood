@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { Tab } from '@/types/Tab'
-import { NO_TABS, nextTerminalId, parseStoredTabs, withTabOpened, withTabPicked, withTabsClosed } from '@/utils/Tabs'
+import {
+  NO_TABS,
+  nextTerminalId,
+  parseStoredTabs,
+  withScopeRemoved,
+  withScopeRenamed,
+  withTabOpened,
+  withTabPicked,
+  withTabsClosed,
+} from '@/utils/Tabs'
 
 const terminal = (id: string): Tab => ({ kind: 'terminal', id })
 const ids = (tabs: Tab[] | undefined) => tabs?.map((tab) => tab.id)
@@ -39,6 +48,21 @@ describe('tabs', () => {
   it('leaves other scopes alone', () => {
     const both = withTabOpened(three, 'q', terminal('terminal:4'))
     expect(ids(withTabsClosed(both, 'p', ['terminal:3']).tabsByScope.q)).toEqual(['terminal:4'])
+  })
+
+  it('moves a renamed scope’s tabs, and the one on show, to its new name', () => {
+    const moved = withScopeRenamed(withTabPicked(three, 'p', 'terminal:2'), 'p', 'renamed')
+    expect(moved.tabsByScope.p).toBeUndefined()
+    expect(ids(moved.tabsByScope.renamed)).toEqual(['terminal:1', 'terminal:2', 'terminal:3'])
+    expect(moved.activeByScope.renamed).toBe('terminal:2')
+  })
+
+  it('forgets a removed scope and leaves the others', () => {
+    const both = withTabOpened(three, 'q', terminal('terminal:4'))
+    const removed = withScopeRemoved(both, 'p')
+    expect(removed.tabsByScope.p).toBeUndefined()
+    expect(removed.activeByScope.p).toBeUndefined()
+    expect(ids(removed.tabsByScope.q)).toEqual(['terminal:4'])
   })
 
   it('reads a store it cannot parse as no tabs, and drops tabs of no kind it knows', () => {

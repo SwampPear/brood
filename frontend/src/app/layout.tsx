@@ -17,12 +17,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <WorkspaceProvider>
           {/* Radix rewrites the body's padding while a menu or dialog locks scrolling, so the layout lives one level in. */}
           <div className="flex h-full gap-gutter p-gutter">
-            <ProfileGate>
-              {/* Above every route, so the tabs follow a project renamed or deleted from the settings page. */}
-              <TabsProvider>
-                <TerminalsProvider>{children}</TerminalsProvider>
-              </TabsProvider>
-            </ProfileGate>
+            {/* Above every route and the gate, so the tabs follow a project renamed or deleted from the settings page, all data included. */}
+            <TabsProvider>
+              <TerminalsProvider>
+                <ProfileGate>{children}</ProfileGate>
+              </TerminalsProvider>
+            </TabsProvider>
           </div>
         </WorkspaceProvider>
       </body>
