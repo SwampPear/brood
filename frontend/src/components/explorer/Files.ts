@@ -1,4 +1,4 @@
-import type { IconName } from '@/components/core/Icon'
+import type { IconName } from '@/components/core/icon/Icon'
 import { extensionOf } from '@/utils/Path'
 
 const IMAGE = ['png', 'webp', 'jpg', 'jpeg', 'gif', 'bmp', 'svg', 'avif']

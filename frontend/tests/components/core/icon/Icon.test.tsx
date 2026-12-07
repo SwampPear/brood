@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { Icon } from '@/components/core/Icon'
+import { Icon } from '@/components/core/icon/Icon'
 
 describe('Icon', () => {
   it('draws a glyph at the size asked', () => {

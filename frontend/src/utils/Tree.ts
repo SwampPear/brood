@@ -1,7 +1,7 @@
 import type { DocPath, TreeEntry } from '@/types/Doc'
 import { ancestorsOf, basename, isInsideFolder, joinPath, parentOf } from '@/utils/Path'
 
-export function sortEntries(entries: TreeEntry[]): TreeEntry[] {
+function sortEntries(entries: TreeEntry[]): TreeEntry[] {
   return [...entries].sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'dir' ? -1 : 1))
 }
 
@@ -35,13 +35,6 @@ export function untitledIn(entries: TreeEntry[], folder: DocPath, extension = '.
   return joinPath(folder, name)
 }
 
-function rebasePaths(entries: TreeEntry[], folder: DocPath): TreeEntry[] {
-  return entries.map((entry) => {
-    const path = joinPath(folder, entry.name)
-    return entry.kind === 'dir' ? { ...entry, path, children: rebasePaths(entry.children, path) } : { ...entry, path }
-  })
-}
-
 function editFolder(entries: TreeEntry[], folder: DocPath, change: (children: TreeEntry[]) => TreeEntry[]): TreeEntry[] {
   if (!folder) return sortEntries(change(entries))
   return entries.map((entry) =>
@@ -53,21 +46,6 @@ function editFolder(entries: TreeEntry[], folder: DocPath, change: (children: Tr
 
 export function insertEntry(entries: TreeEntry[], entry: TreeEntry): TreeEntry[] {
   return editFolder(entries, parentOf(entry.path), (children) => [...children, entry])
-}
-
-export function removeEntry(entries: TreeEntry[], path: DocPath): TreeEntry[] {
-  return editFolder(entries, parentOf(path), (children) => children.filter((entry) => entry.path !== path))
-}
-
-// Callers check a move before asking for it, so one that cannot be done is a bug rather than a no-op.
-export function moveEntry(entries: TreeEntry[], from: DocPath, to: DocPath): TreeEntry[] {
-  if (from === to) return entries
-  const moving = entryAt(entries, from)
-  if (!moving) throw new Error(`Nothing at ${from} to move`)
-  if (folderOf(entries, parentOf(to)) !== parentOf(to)) throw new Error(`No folder at ${parentOf(to)} to move into`)
-  if (isNameTaken(entries, to)) throw new Error(`${to} is already taken`)
-  const [landed] = rebasePaths([{ ...moving, name: basename(to) }], parentOf(to))
-  return insertEntry(removeEntry(entries, from), landed)
 }
 
 export function fileEntry(path: DocPath): TreeEntry {

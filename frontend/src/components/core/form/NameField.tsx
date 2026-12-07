@@ -1,28 +1,29 @@
 import type { Refusal } from '@/types/Refusal'
 
-interface ProjectNameFieldProps {
+interface NameFieldProps {
   value: string
   onChange: (value: string) => void
   refusal: Refusal
+  placeholder: string
 }
 
-export function ProjectNameField({ value, onChange, refusal }: ProjectNameFieldProps) {
+export function NameField({ value, onChange, refusal, placeholder }: NameFieldProps) {
   return (
     <div className="flex flex-col gap-2">
-      <label className="flex flex-col gap-1 text-xs text-ink-faint">
+      <label className="flex flex-col gap-[0.3rem] text-ink-faint">
         Name
         <input
-          className="rounded-sm border border-ink/10 bg-ink/4 px-2 py-1.5 text-sm text-ink outline-none focus:border-ink/25 aria-invalid:border-danger"
+          className="rounded-sm bg-ink/6 px-[0.4rem] py-[0.25rem] font-medium text-ink outline-none placeholder:text-ink/30 focus:bg-ink/9 aria-invalid:ring-1 aria-invalid:ring-danger"
           value={value}
           onChange={(event) => onChange(event.target.value)}
           aria-invalid={refusal ? true : undefined}
-          placeholder="handbook"
+          placeholder={placeholder}
           required
           autoFocus
         />
       </label>
       {refusal && (
-        <p className="m-0 text-xs text-danger" role="alert">
+        <p className="m-0 text-danger" role="alert">
           {refusal}
         </p>
       )}

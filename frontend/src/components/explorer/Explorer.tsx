@@ -1,13 +1,13 @@
 'use client'
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { ContextMenu } from '@/components/core/ContextMenu'
-import type { MenuSection } from '@/components/core/Menu'
+import { ContextMenu } from '@/components/core/menu/ContextMenu'
+import type { MenuAction, MenuSection } from '@/components/core/menu/Menu'
 import { useTreeDrag } from '@/hooks/explorer/useTreeDrag'
-import { refKey, sameRef, type CreateKind, type DocPath, type DocRef, type DocRoot } from '@/types/Doc'
+import { refKey, sameRef, type CreateKind, type DocPath, type DocRef, type DocRoot, type TreeRoot } from '@/types/Doc'
 import type { Refusal } from '@/types/Refusal'
 import { ancestorsOf, joinPath, parentOf, rebasePath } from '@/utils/Path'
-import { flatten, folderKeys, type Row, type TreeRoot } from './Rows'
+import { flatten, folderKeys, type Row } from './Rows'
 import { TreeRow, type TreeCommand } from './TreeRow'
 
 export type { TreeCommand }
@@ -23,7 +23,7 @@ interface ExplorerProps {
   isTaken: (root: DocRoot, path: DocPath) => boolean
   pendingRename: DocRef | null
   // The name typed into the pending row, or null if it was abandoned.
-  onRename: (ref: DocRef, name: string | null) => Refusal
+  onRename: (ref: DocRef, name: string | null) => Promise<Refusal>
 }
 
 const rebaseKeys = (keys: Set<string>, root: DocRoot, from: DocPath, to: DocPath) =>
@@ -60,8 +60,8 @@ export function Explorer({ roots, current, onOpen, onCreate, onCommand, onCreate
     onMove(root, from, to)
   }
 
-  function rename(ref: DocRef, name: string | null): Refusal {
-    const refusal = onRename(ref, name)
+  async function rename(ref: DocRef, name: string | null): Promise<Refusal> {
+    const refusal = await onRename(ref, name)
     if (refusal === null && name !== null) setExpanded((previous) => rebaseKeys(previous, ref.root, ref.path, joinPath(parentOf(ref.path), name)))
     return refusal
   }
@@ -117,7 +117,7 @@ export function Explorer({ roots, current, onOpen, onCreate, onCommand, onCreate
     handler()
   }
 
-  const paneMenu: MenuSection[] = [{ actions: [{ id: 'new-repo', label: 'New repo…', icon: 'plus', onSelect: onCreateRepo }] }]
+  const paneMenu: MenuSection<MenuAction>[] = [{ actions: [{ id: 'new-repo', label: 'New repo', icon: 'plus', onSelect: onCreateRepo }] }]
 
   return (
     <nav className="flex min-h-0 flex-1 flex-col text-sm select-none" aria-label="project">

@@ -1,15 +1,15 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
-import { Button } from '@/components/core/Button'
-import { Confirm } from '@/components/core/Confirm'
-import { Modal } from '@/components/core/Modal'
+import { Confirm } from '@/components/core/dialog/Confirm'
+import { Modal } from '@/components/core/dialog/Modal'
+import { Button } from '@/components/core/form/Button'
+import { NameField } from '@/components/core/form/NameField'
 import type { Refusal } from '@/types/Refusal'
-import { ProjectNameField } from './ProjectNameField'
 
 interface ProjectSettingsProps {
   name: string
-  onRename: (to: string) => Refusal
+  onRename: (to: string) => Promise<Refusal>
   onDelete: () => void
   onClose: () => void
 }
@@ -19,9 +19,9 @@ export function ProjectSettings({ name, onRename, onDelete, onClose }: ProjectSe
   const [refusal, setRefusal] = useState<Refusal>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
 
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault()
-    const refused = onRename(draftName.trim())
+    const refused = await onRename(draftName.trim())
     if (refused) return setRefusal(refused)
     onClose()
   }
@@ -41,7 +41,7 @@ export function ProjectSettings({ name, onRename, onDelete, onClose }: ProjectSe
 
   return (
     <Modal
-      title="Project settings"
+      title="Project Settings"
       size="small"
       onClose={onClose}
       footer={
@@ -58,13 +58,14 @@ export function ProjectSettings({ name, onRename, onDelete, onClose }: ProjectSe
       }
     >
       <form id="project-settings" onSubmit={submit}>
-        <ProjectNameField
+        <NameField
           value={draftName}
           onChange={(next) => {
             setDraftName(next)
             setRefusal(null)
           }}
           refusal={refusal}
+          placeholder="handbook"
         />
       </form>
     </Modal>

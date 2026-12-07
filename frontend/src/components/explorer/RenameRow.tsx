@@ -7,7 +7,7 @@ import { displayName } from './Files'
 
 interface RenameRowProps {
   entry: Pick<TreeEntry, 'kind' | 'name'>
-  onDone: (name: string | null) => Refusal
+  onDone: (name: string | null) => Promise<Refusal>
   // Where focus goes once the name is settled from the keyboard; the input it was in is about to unmount.
   returnFocusTo: RefObject<HTMLElement | null>
 }
@@ -28,11 +28,14 @@ export function RenameRow({ entry, onDone, returnFocusTo }: RenameRowProps) {
     input.current?.scrollIntoView({ block: 'nearest' })
   }, [])
 
-  function commitFromKeyboard(name: string | null) {
+  async function commitFromKeyboard(name: string | null) {
     if (settled.current) return
-    const refused = onDone(name)
-    if (refused) return setRefusal(refused)
     settled.current = true
+    const refused = await onDone(name)
+    if (refused) {
+      settled.current = false
+      return setRefusal(refused)
+    }
     returnFocusTo.current?.focus()
   }
 
@@ -40,7 +43,7 @@ export function RenameRow({ entry, onDone, returnFocusTo }: RenameRowProps) {
   function commitFromBlur(name: string | null) {
     if (settled.current) return
     settled.current = true
-    if (onDone(name)) onDone(null)
+    void onDone(name).then((refused) => refused && onDone(null))
   }
 
   const typed = () => (value.trim() ? `${value.trim()}${extension}` : null)
@@ -63,8 +66,8 @@ export function RenameRow({ entry, onDone, returnFocusTo }: RenameRowProps) {
       onBlur={() => commitFromBlur(typed())}
       onKeyDown={(event) => {
         event.stopPropagation()
-        if (event.key === 'Enter') commitFromKeyboard(typed())
-        else if (event.key === 'Escape') commitFromKeyboard(null)
+        if (event.key === 'Enter') void commitFromKeyboard(typed())
+        else if (event.key === 'Escape') void commitFromKeyboard(null)
       }}
     />
   )

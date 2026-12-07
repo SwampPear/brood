@@ -1,11 +1,4 @@
-import { refKey, type DocRoot, type TreeEntry } from '@/types/Doc'
-
-export interface TreeRoot {
-  root: DocRoot
-  entries: TreeEntry[]
-  // The name of the row heading the tree. Without one the entries stand on their own.
-  label?: string
-}
+import { refKey, type DocRoot, type TreeEntry, type TreeRoot } from '@/types/Doc'
 
 export interface Row {
   entry: TreeEntry

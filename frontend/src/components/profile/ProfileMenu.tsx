@@ -1,0 +1,48 @@
+'use client'
+
+import { Avatar } from '@/components/core/icon/Avatar'
+import { Icon } from '@/components/core/icon/Icon'
+import { Menu, type MenuSection } from '@/components/core/menu/Menu'
+import { ROW } from '@/components/core/surface/Row'
+import { initialOf, type Profile } from '@/types/Profile'
+import { cx } from '@/utils/Cx'
+
+interface ProfileMenuProps {
+  profile: Profile | null
+  profiles: Profile[]
+  onSelect: (name: string) => void
+  onAdd: () => void
+}
+
+// Who you work as, in the corner of the top bar.
+export function ProfileMenu({ profile, profiles, onSelect, onAdd }: ProfileMenuProps) {
+  const sections: MenuSection[] = [
+    ...(profiles.length > 0
+      ? [
+          {
+            actions: profiles.map((one) => ({
+              id: one.name,
+              label: one.name,
+              badge: { text: initialOf(one.name), color: one.color },
+              selected: one.name === profile?.name,
+              onSelect: () => one.name !== profile?.name && onSelect(one.name),
+            })),
+          },
+        ]
+      : []),
+    { actions: [{ id: 'new-profile', label: 'New profile', icon: 'plus', onSelect: onAdd }] },
+  ]
+
+  return (
+    <Menu
+      label="Who you work as"
+      sections={sections}
+      align="end"
+      anchorClass={cx(ROW, 'max-w-56 min-w-32 text-sm data-[state=open]:bg-ink/6 data-[state=open]:text-ink')}
+    >
+      {profile ? <Avatar initials={initialOf(profile.name)} color={profile.color} size={17} /> : <Icon name="user" size={14} className="shrink-0" />}
+      <span className="min-w-0 truncate">{profile?.name ?? 'No profile'}</span>
+      <Icon name="caret-down" size={13} className="ml-auto shrink-0 text-ink/40" />
+    </Menu>
+  )
+}

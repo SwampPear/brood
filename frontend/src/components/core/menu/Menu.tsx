@@ -2,10 +2,11 @@
 
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
 import type { ReactNode } from 'react'
+import { Avatar } from '@/components/core/icon/Avatar'
+import { Icon, type IconName } from '@/components/core/icon/Icon'
+import { PANEL } from '@/components/core/surface/Panel'
 import { useTwoGestures } from '@/hooks/core/useTwoGestures'
 import { cx } from '@/utils/Cx'
-import { Icon, type IconName } from './Icon'
-import { PANEL } from './Panel'
 
 export interface MenuBadge {
   text: string
@@ -26,10 +27,21 @@ export interface MenuAction {
   onSecondClick?: () => void
 }
 
-export interface MenuSection {
-  heading?: string
-  actions: MenuAction[]
+export interface MenuBranch {
+  id: string
+  label: string
+  icon?: IconName
+  sections: MenuSection[]
 }
+
+export type MenuEntry = MenuAction | MenuBranch
+
+export interface MenuSection<Entry extends MenuEntry = MenuEntry> {
+  heading?: string
+  actions: Entry[]
+}
+
+const isBranch = (entry: MenuEntry): entry is MenuBranch => 'sections' in entry
 
 export const SURFACE = cx(
   PANEL,
@@ -43,22 +55,14 @@ export const HEADING = 'px-[0.35rem] pt-[0.25rem] pb-[0.1rem] text-[0.6rem] font
 export const ITEM =
   'flex cursor-default select-none items-center gap-[0.35rem] rounded-sm px-[0.35rem] py-[0.2rem] font-medium text-ink/78 outline-none data-highlighted:bg-ink/6 data-highlighted:text-ink data-disabled:pointer-events-none data-disabled:text-ink/30 data-danger:text-danger data-danger:data-highlighted:bg-danger/12 data-danger:data-highlighted:text-danger'
 
-export function Badge({ badge }: { badge: MenuBadge }) {
-  return (
-    <span
-      className="grid size-[1.05rem] shrink-0 place-items-center rounded-sm font-sans text-[0.58rem]/none font-bold text-neutral-900"
-      style={{ background: badge.color }}
-      aria-hidden
-    >
-      {badge.text}
-    </span>
-  )
-}
-
-export function MenuRow({ action }: { action: MenuAction }) {
+export function MenuRow({ action }: { action: Pick<MenuAction, 'label' | 'icon' | 'badge'> }) {
   return (
     <>
-      {action.badge ? <Badge badge={action.badge} /> : action.icon && <Icon name={action.icon} size={12} className="shrink-0" />}
+      {action.badge ? (
+        <Avatar initials={action.badge.text} color={action.badge.color} size={14} />
+      ) : (
+        action.icon && <Icon name={action.icon} size={12} className="shrink-0" />
+      )}
       <span className="min-w-0 truncate">{action.label}</span>
     </>
   )
@@ -85,10 +89,31 @@ function Item({ action, radio }: { action: MenuAction; radio: boolean }) {
   )
 }
 
+function Branch({ branch }: { branch: MenuBranch }) {
+  return (
+    <Dropdown.Sub>
+      <Dropdown.SubTrigger className={cx(ITEM, 'data-[state=open]:bg-ink/6 data-[state=open]:text-ink')}>
+        <MenuRow action={branch} />
+        <Icon name="chevron-right" size={12} className="ml-auto shrink-0 pl-1 text-ink/40" />
+      </Dropdown.SubTrigger>
+      <Dropdown.Portal>
+        <Dropdown.SubContent className={SURFACE} sideOffset={4} alignOffset={-2} collisionPadding={8} loop>
+          {branch.sections.map((section, index) => (
+            <Section key={section.heading ?? index} section={section} />
+          ))}
+        </Dropdown.SubContent>
+      </Dropdown.Portal>
+    </Dropdown.Sub>
+  )
+}
+
 function Section({ section }: { section: MenuSection }) {
-  const radio = section.actions.some((action) => action.selected !== undefined)
-  const chosen = section.actions.find((action) => action.selected)?.id
-  const rows = section.actions.map((action) => <Item key={action.id} action={action} radio={radio} />)
+  const actions = section.actions.filter((entry): entry is MenuAction => !isBranch(entry))
+  const radio = actions.some((action) => action.selected !== undefined)
+  const chosen = actions.find((action) => action.selected)?.id
+  const rows = section.actions.map((entry) =>
+    isBranch(entry) ? <Branch key={entry.id} branch={entry} /> : <Item key={entry.id} action={entry} radio={radio} />,
+  )
 
   return (
     <div className={SECTION}>

@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { Button } from '@/components/core/Button'
+import { Button } from '@/components/core/form/Button'
 
 describe('Button', () => {
   it('is a plain button unless it submits', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TreeEntry } from '@/types/Doc'
-import { entryAt, fileEntry, folderOf, insertEntry, isNameTaken, moveEntry, removeEntry, treeOf, untitledIn } from '@/utils/Tree'
+import { entryAt, fileEntry, folderOf, insertEntry, isNameTaken, treeOf, untitledIn } from '@/utils/Tree'
 
 const names = (entries: TreeEntry[]) => entries.map((entry) => entry.name)
 
@@ -13,34 +13,13 @@ describe('treeOf', () => {
   })
 })
 
-describe('insertEntry and removeEntry', () => {
-  it('lands an entry in its folder, sorted', () => {
+describe('insertEntry and isNameTaken', () => {
+  it('lands an entry in its folder, sorted, and sees the name as taken there', () => {
     const tree = insertEntry(treeOf(['notes/b.md']), fileEntry('notes/a.md'))
     const notes = entryAt(tree, 'notes')
     expect(notes?.kind === 'dir' && names(notes.children)).toEqual(['a.md', 'b.md'])
-  })
-
-  it('takes a folder away with everything in it', () => {
-    const tree = removeEntry(treeOf(['notes/a.md', 'top.md']), 'notes')
-    expect(names(tree)).toEqual(['top.md'])
-  })
-})
-
-describe('moveEntry', () => {
-  it('carries a folder and rewrites every path under it', () => {
-    const tree = moveEntry(treeOf(['notes/deep/a.md', 'archive/']), 'notes', 'archive/notes')
-    expect(entryAt(tree, 'archive/notes/deep/a.md')?.path).toBe('archive/notes/deep/a.md')
-    expect(entryAt(tree, 'notes')).toBeNull()
-  })
-
-  it('renames in place', () => {
-    expect(names(moveEntry(treeOf(['a.md']), 'a.md', 'b.md'))).toEqual(['b.md'])
-  })
-
-  it('refuses to land on a name already there', () => {
-    const tree = treeOf(['a.md', 'b.md'])
-    expect(() => moveEntry(tree, 'a.md', 'b.md')).toThrow()
-    expect(isNameTaken(tree, 'b.md')).toBe(true)
+    expect(isNameTaken(tree, 'notes/a.md')).toBe(true)
+    expect(isNameTaken(tree, 'a.md')).toBe(false)
   })
 })
 

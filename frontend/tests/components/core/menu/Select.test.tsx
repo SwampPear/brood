@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { Select } from '@/components/core/Select'
+import { Select } from '@/components/core/menu/Select'
 
 const OPTIONS = [
   { value: 'ink', label: 'Ink' },

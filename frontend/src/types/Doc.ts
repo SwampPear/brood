@@ -31,3 +31,10 @@ interface TreeDir {
 export type TreeEntry = TreeFile | TreeDir
 
 export type CreateKind = 'note' | 'file' | 'folder'
+
+export interface TreeRoot {
+  root: DocRoot
+  entries: TreeEntry[]
+  // The name of the row heading the tree. Without one the entries stand on their own.
+  label?: string
+}

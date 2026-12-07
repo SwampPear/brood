@@ -2,11 +2,11 @@
 
 import * as Context from '@radix-ui/react-context-menu'
 import { useRef, type ReactNode } from 'react'
-import { HEADING, ITEM, MenuRow, SECTION, SURFACE, type MenuSection } from './Menu'
+import { HEADING, ITEM, MenuRow, SECTION, SURFACE, type MenuAction, type MenuSection } from './Menu'
 
 interface ContextMenuProps {
   label: string
-  sections: MenuSection[]
+  sections: MenuSection<MenuAction>[]
   children: ReactNode
 }
 

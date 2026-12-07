@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Confirm } from '@/components/core/Confirm'
+import { Confirm } from '@/components/core/dialog/Confirm'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import { repoOf, type DocRef } from '@/types/Doc'
 import { basename } from '@/utils/Path'
@@ -38,6 +38,11 @@ export function WorkspaceTree() {
         pendingRename={workspace.renaming}
         onRename={workspace.rename}
       />
+      {workspace.failure && (
+        <p className="m-0 px-[0.4rem] text-xs text-danger" role="alert">
+          {workspace.failure}
+        </p>
+      )}
       {pendingDelete && (
         <Confirm
           title={`Delete ${deletingName}?`}

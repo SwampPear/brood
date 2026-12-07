@@ -1,7 +1,8 @@
 'use client'
 
-import { Icon } from './Icon'
-import { Badge, Menu, type MenuAction, type MenuBadge } from './Menu'
+import { Icon } from '@/components/core/icon/Icon'
+import { Avatar } from '@/components/core/icon/Avatar'
+import { Menu, type MenuAction, type MenuBadge } from './Menu'
 
 export interface SelectOption {
   value: string
@@ -31,7 +32,7 @@ export function Select({ label, value, options, onChange }: SelectProps) {
 
   return (
     <Menu label={label} anchorLabel={label} anchorClass={FIELD} sections={[{ actions }]}>
-      {chosen?.badge && <Badge badge={chosen.badge} />}
+      {chosen?.badge && <Avatar initials={chosen.badge.text} color={chosen.badge.color} size={14} />}
       <span className="truncate">{chosen?.label ?? ''}</span>
       <Icon name="caret-down" size={14} className="ml-auto shrink-0 opacity-40" />
     </Menu>

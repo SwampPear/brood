@@ -1,10 +1,10 @@
 'use client'
 
 import type { CSSProperties, RefObject } from 'react'
-import { ContextMenu } from '@/components/core/ContextMenu'
-import { Icon } from '@/components/core/Icon'
-import type { MenuAction, MenuSection } from '@/components/core/Menu'
-import { ROW } from '@/components/core/Row'
+import { Icon } from '@/components/core/icon/Icon'
+import { ContextMenu } from '@/components/core/menu/ContextMenu'
+import type { MenuAction, MenuSection } from '@/components/core/menu/Menu'
+import { ROW } from '@/components/core/surface/Row'
 import type { TreeDrag } from '@/hooks/explorer/useTreeDrag'
 import { sameRef, type CreateKind, type DocRef, type DocRoot, type TreeEntry } from '@/types/Doc'
 import type { Refusal } from '@/types/Refusal'
@@ -31,7 +31,7 @@ interface RowActions {
   onCommand: (command: TreeCommand, ref: DocRef) => void
 }
 
-function menuFor(ref: DocRef, entry: TreeEntry, isRoot: boolean, { onCreate, onCommand }: RowActions): MenuSection[] {
+function menuFor(ref: DocRef, entry: TreeEntry, isRoot: boolean, { onCreate, onCommand }: RowActions): MenuSection<MenuAction>[] {
   const what = entry.kind === 'dir' ? 'folder' : 'note'
   const action = (command: TreeCommand, label: string, icon: MenuAction['icon'], danger = false): MenuAction => ({
     id: command,
@@ -52,8 +52,8 @@ function menuFor(ref: DocRef, entry: TreeEntry, isRoot: boolean, { onCreate, onC
       : []
   // A repo's own row has no name to type; it can only take the repo away.
   const acting = isRoot
-    ? [action('delete-repo', 'Delete repo…', 'close', true)]
-    : [action('rename', `Rename ${what}`, 'file-text'), action('delete', `Delete ${what}…`, 'close', true)]
+    ? [action('delete-repo', 'Delete repo', 'close', true)]
+    : [action('rename', `Rename ${what}`, 'file-text'), action('delete', `Delete ${what}`, 'close', true)]
   return [{ actions: [...creating, ...acting] }]
 }
 
@@ -68,7 +68,7 @@ interface TreeRowProps extends RowActions {
   drag: TreeDrag
   onActivate: () => void
   onFocus: () => void
-  onRename: (name: string | null) => Refusal
+  onRename: (name: string | null) => Promise<Refusal>
   returnFocusTo: RefObject<HTMLElement | null>
 }
 

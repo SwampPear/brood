@@ -1,56 +1,93 @@
 'use client'
 
-import { useState } from 'react'
-import type { CreateKind, DocPath, DocRef, DocRoot, TreeEntry } from '@/types/Doc'
-import { repoOf, repoRoot } from '@/types/Doc'
-import type { Project } from '@/types/Project'
+import { useEffect, useState } from 'react'
+import { broodApi, refusalOf } from '@/api/BroodApi'
+import type { Config } from '@/types/Config'
+import { repoOf, type CreateKind, type DocPath, type DocRef, type DocRoot, type TreeEntry, type TreeRoot } from '@/types/Doc'
+import type { Profile } from '@/types/Profile'
+import type { ProjectSummary } from '@/types/Project'
 import type { Refusal } from '@/types/Refusal'
-import { DUMMY_PROJECTS } from '@/utils/Dummy'
+import { OPAL_HUES } from '@/utils/Opal'
 import { basename, isInsideFolder, joinPath, parentOf, rebasePath } from '@/utils/Path'
-import { dirEntry, fileEntry, folderOf, insertEntry, isNameTaken, moveEntry, removeEntry, treeOf, untitledIn } from '@/utils/Tree'
+import { folderOf, isNameTaken, untitledIn } from '@/utils/Tree'
 
 const RECENT_LIMIT = 5
 
+const EMPTY_CONFIG: Config = { profile: null, project: null, recentProjects: [] }
+
+function unusedColor(profiles: Profile[]) {
+  const used = new Set(profiles.map((profile) => profile.color))
+  return OPAL_HUES.find((hue) => !used.has(hue)) ?? OPAL_HUES[profiles.length % OPAL_HUES.length]
+}
+
 export function useWorkspaceState() {
-  const [projects, setProjects] = useState<Project[]>(DUMMY_PROJECTS)
-  const [activeName, setActiveName] = useState<string | null>(DUMMY_PROJECTS[0]?.name ?? null)
-  // Most recently opened first.
-  const [recentNames, setRecentNames] = useState<string[]>(() => DUMMY_PROJECTS.map((project) => project.name))
+  const [config, setConfig] = useState<Config>(EMPTY_CONFIG)
+  const [profiles, setProfiles] = useState<Profile[]>([])
+  const [projects, setProjects] = useState<ProjectSummary[]>([])
+  const [roots, setRoots] = useState<TreeRoot[]>([])
   const [current, setCurrent] = useState<DocRef | null>(null)
   const [renaming, setRenaming] = useState<DocRef | null>(null)
+  // What went wrong that nobody asked to be told about in a field: the server down, or an answer that was not a refusal.
+  const [failure, setFailure] = useState<string | null>(null)
 
-  const active = projects.find((project) => project.name === activeName) ?? null
+  const entriesOf = (root: DocRoot): TreeEntry[] => roots.find((tree) => tree.root === root)?.entries ?? []
 
-  const entriesOf = (root: DocRoot): TreeEntry[] => active?.repos[repoOf(root)] ?? []
-
-  function updateActiveProject(edit: (project: Project) => Project) {
-    setProjects((all) => all.map((project) => (project.name === activeName ? edit(project) : project)))
+  function reportFailure(error: unknown) {
+    setFailure(error instanceof Error ? error.message : String(error))
   }
 
-  function editTree(root: DocRoot, edit: (entries: TreeEntry[]) => TreeEntry[]) {
-    const repo = repoOf(root)
-    updateActiveProject((project) => ({ ...project, repos: { ...project.repos, [repo]: edit(project.repos[repo] ?? []) } }))
+  const loadTree = async () => setRoots(await broodApi.tree())
+
+  async function applyConfig(next: Config) {
+    if (next.project !== config.project) {
+      setCurrent(null)
+      setRenaming(null)
+    }
+    setConfig(next)
+    const [nextProjects, nextRoots] = await Promise.all([broodApi.projects(), broodApi.tree()])
+    setProjects(nextProjects)
+    setRoots(nextRoots)
   }
 
-  function relocate(root: DocRoot, from: DocPath, to: DocPath) {
-    editTree(root, (tree) => moveEntry(tree, from, to))
+  useEffect(() => {
+    Promise.all([broodApi.config(), broodApi.profiles(), broodApi.projects(), broodApi.tree()])
+      .then(([loadedConfig, loadedProfiles, loadedProjects, loadedRoots]) => {
+        setConfig(loadedConfig)
+        setProfiles(loadedProfiles)
+        setProjects(loadedProjects)
+        setRoots(loadedRoots)
+      })
+      .catch(reportFailure)
+  }, [])
+
+  const run = (work: Promise<unknown>) => void work.then(() => setFailure(null), reportFailure)
+
+  async function moveOnServer(root: DocRoot, from: DocPath, to: DocPath) {
+    await broodApi.moveDoc(root, from, to)
     if (current?.root === root) setCurrent({ root, path: rebasePath(current.path, from, to) })
-  }
-
-  function switchTo(name: string | null) {
-    setActiveName(name)
-    if (name !== null) setRecentNames((names) => [name, ...names.filter((recent) => recent !== name)])
-    setCurrent(null)
-    setRenaming(null)
+    await loadTree()
   }
 
   return {
-    projects: projects.map(({ name }) => ({ name })),
-    recentProjects: recentNames.slice(0, RECENT_LIMIT).map((name) => ({ name })),
-    active,
+    failure,
+    profiles,
+    profile: profiles.find((profile) => profile.name === config.profile) ?? null,
+    switchProfile: (name: string) => run(broodApi.openProfile(name).then(setConfig)),
+
+    createProfile: (name: string): Promise<Refusal> =>
+      refusalOf(
+        broodApi.createProfile({ name, color: unusedColor(profiles) }).then(async (next) => {
+          setConfig(next)
+          setProfiles(await broodApi.profiles())
+        }),
+      ),
+
+    projects,
+    recentProjects: config.recentProjects.slice(0, RECENT_LIMIT).map((name) => ({ name })),
+    active: config.project === null ? null : { name: config.project },
     current,
     renaming,
-    roots: Object.entries(active?.repos ?? {}).map(([name, entries]) => ({ root: repoRoot(name), label: name, entries })),
+    roots,
 
     open: setCurrent,
     startRename: setRenaming,
@@ -59,69 +96,56 @@ export function useWorkspaceState() {
     create(kind: CreateKind, at: DocRef) {
       const entries = entriesOf(at.root)
       const path = untitledIn(entries, folderOf(entries, at.path), kind === 'note' ? '.md' : '')
-      editTree(at.root, (tree) => insertEntry(tree, kind === 'folder' ? dirEntry(path) : fileEntry(path)))
-      setRenaming({ root: at.root, path })
+      run(
+        broodApi.createDoc(at.root, path, kind === 'folder' ? 'dir' : 'file').then(async () => {
+          await loadTree()
+          setRenaming({ root: at.root, path })
+        }),
+      )
     },
 
-    rename(ref: DocRef, name: string | null): Refusal {
+    async rename(ref: DocRef, name: string | null): Promise<Refusal> {
       if (name === null || name === basename(ref.path)) {
         setRenaming(null)
         return null
       }
       if (name.includes('/')) return 'A name cannot hold a slash.'
-      const to = joinPath(parentOf(ref.path), name)
-      if (isNameTaken(entriesOf(ref.root), to)) return `${name} is already here.`
-      setRenaming(null)
-      relocate(ref.root, ref.path, to)
-      return null
+      const refusal = await refusalOf(moveOnServer(ref.root, ref.path, joinPath(parentOf(ref.path), name)))
+      if (refusal === null) setRenaming(null)
+      return refusal
     },
 
-    move: relocate,
+    move: (root: DocRoot, from: DocPath, to: DocPath) => run(moveOnServer(root, from, to)),
 
     remove(ref: DocRef) {
-      editTree(ref.root, (tree) => removeEntry(tree, ref.path))
-      if (current?.root === ref.root && (current.path === ref.path || isInsideFolder(current.path, ref.path))) setCurrent(null)
+      run(
+        broodApi.deleteDoc(ref.root, ref.path).then(async () => {
+          if (current?.root === ref.root && (current.path === ref.path || isInsideFolder(current.path, ref.path))) setCurrent(null)
+          await loadTree()
+        }),
+      )
     },
 
     createRepo() {
-      if (!active) return
+      const taken = new Set(roots.map((tree) => tree.label))
       let name = 'repo'
-      for (let n = 2; name in active.repos; n++) name = `repo-${n}`
-      updateActiveProject((project) => ({ ...project, repos: { ...project.repos, [name]: treeOf(['README.md']) } }))
+      for (let n = 2; taken.has(name); n++) name = `repo-${n}`
+      run(broodApi.createRepo(name).then(loadTree))
     },
 
     removeRepo(root: DocRoot) {
-      const repo = repoOf(root)
-      updateActiveProject((project) => ({ ...project, repos: Object.fromEntries(Object.entries(project.repos).filter(([name]) => name !== repo)) }))
-      if (current?.root === root) setCurrent(null)
+      run(
+        broodApi.deleteRepo(repoOf(root)).then(async () => {
+          if (current?.root === root) setCurrent(null)
+          await loadTree()
+        }),
+      )
     },
 
-    switchTo,
-
-    createProject(name: string): Refusal {
-      if (!name) return 'A project needs a name.'
-      if (projects.some((project) => project.name === name)) return `${name} already exists.`
-      setProjects((all) => [...all, { name, repos: {} }])
-      switchTo(name)
-      return null
-    },
-
-    renameProject(from: string, to: string): Refusal {
-      if (to === from) return null
-      if (!to) return 'A project needs a name.'
-      if (projects.some((project) => project.name === to)) return `${to} already exists.`
-      setProjects((all) => all.map((project) => (project.name === from ? { ...project, name: to } : project)))
-      setRecentNames((names) => names.map((name) => (name === from ? to : name)))
-      if (activeName === from) setActiveName(to)
-      return null
-    },
-
-    removeProject(name: string) {
-      const rest = projects.filter((project) => project.name !== name)
-      setProjects(rest)
-      const recentRest = recentNames.filter((recent) => recent !== name)
-      setRecentNames(recentRest)
-      if (name === activeName) switchTo(recentRest[0] ?? null)
-    },
+    switchTo: (name: string) => run(broodApi.openProject(name).then(applyConfig)),
+    createProject: (name: string): Promise<Refusal> => refusalOf(broodApi.createProject(name).then(applyConfig)),
+    renameProject: (from: string, to: string): Promise<Refusal> =>
+      to === from ? Promise.resolve(null) : refusalOf(broodApi.renameProject(from, to).then(applyConfig)),
+    removeProject: (name: string) => run(broodApi.deleteProject(name).then(applyConfig)),
   }
 }

@@ -2,8 +2,10 @@
 
 import * as Dialog from '@radix-ui/react-dialog'
 import { useId, type ReactNode } from 'react'
+import { Icon } from '@/components/core/icon/Icon'
+import { PANEL } from '@/components/core/surface/Panel'
+import { ROW_LAYOUT } from '@/components/core/surface/Row'
 import { cx } from '@/utils/Cx'
-import { Icon } from './Icon'
 
 const WIDTH = { small: 'w-96', medium: 'w-[32rem]', large: 'w-[44rem]' }
 
@@ -24,10 +26,11 @@ export function Modal({ title, description, size = 'medium', onClose, footer, ch
   return (
     <Dialog.Root open onOpenChange={(next) => !next && onClose?.()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/20 data-[state=open]:animate-menu-in" />
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/20 data-[state=open]:animate-fade-in" />
         <Dialog.Content
           className={cx(
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] max-w-[calc(100vw-2rem)] -translate-1/2 flex-col rounded-sm border border-ink/10 bg-sand-50 text-sm text-ink shadow-xl shadow-ink/10 outline-none data-[state=open]:animate-menu-in',
+            PANEL,
+            'fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] max-w-[calc(100vw-2rem)] -translate-1/2 flex-col gap-inset p-inset text-xs text-ink shadow-lg shadow-ink/10 outline-none data-[state=open]:animate-menu-in',
             WIDTH[size],
           )}
           aria-describedby={description ? said : undefined}
@@ -35,21 +38,24 @@ export function Modal({ title, description, size = 'medium', onClose, footer, ch
           onPointerDownOutside={stay}
           onInteractOutside={stay}
         >
-          <header className="flex items-center gap-2 px-5 pt-4">
-            <Dialog.Title className="m-0 font-display text-base tracking-tight">{title}</Dialog.Title>
+          <header className={cx(ROW_LAYOUT, 'pr-[calc(0.4rem-3px)]')}>
+            <Dialog.Title className="m-0 truncate text-sm font-semibold">{title}</Dialog.Title>
             {onClose && (
-              <Dialog.Close className="ml-auto flex cursor-pointer rounded-sm p-1 text-ink/45 hover:bg-ink/6 hover:text-ink" aria-label="Close">
-                <Icon name="close" size={14} />
+              <Dialog.Close
+                className="ml-auto grid size-5 shrink-0 cursor-default place-items-center rounded-sm text-ink/30 hover:bg-ink/6 hover:text-ink/60"
+                aria-label="Close"
+              >
+                <Icon name="close" size={12} />
               </Dialog.Close>
             )}
           </header>
           {description && (
-            <Dialog.Description className="m-0 px-5 pt-1 text-ink-faint" id={said}>
+            <Dialog.Description className="m-0 px-[0.4rem] text-ink-faint" id={said}>
               {description}
             </Dialog.Description>
           )}
-          <div className="min-h-0 overflow-y-auto px-5 py-4">{children}</div>
-          {footer && <div className="flex justify-end gap-2 border-t border-ink/10 px-5 py-3">{footer}</div>}
+          <div className="min-h-0 overflow-y-auto px-[0.4rem] py-[0.3rem]">{children}</div>
+          {footer && <div className="flex justify-end gap-inset px-[0.4rem] pb-[0.3rem]">{footer}</div>}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

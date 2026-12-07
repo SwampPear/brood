@@ -1,4 +1,4 @@
-import { PANEL } from '@/components/core/Panel'
+import { PANEL } from '@/components/core/surface/Panel'
 import { WorkspaceTree } from '@/components/explorer/WorkspaceTree'
 import { ProjectSwitcher } from '@/components/project/ProjectSwitcher'
 import { cx } from '@/utils/Cx'

@@ -1,8 +1,8 @@
 'use client'
 
 import { useState } from 'react'
+import { NamePrompt } from '@/components/core/dialog/NamePrompt'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import { NewProject } from './NewProject'
 import { ProjectMenu, type ProjectCommand } from './ProjectMenu'
 import { ProjectPicker } from './ProjectPicker'
 import { ProjectSettings } from './ProjectSettings'
@@ -25,7 +25,9 @@ export function ProjectSwitcher() {
         />
       )}
       {dialog === 'open' && <ProjectPicker projects={workspace.projects} activeName={activeName} onOpen={workspace.switchTo} onClose={close} />}
-      {dialog === 'new' && <NewProject onCreate={workspace.createProject} onClose={close} />}
+      {dialog === 'new' && (
+        <NamePrompt title="New Project" confirmLabel="Create Project" placeholder="handbook" onSubmit={workspace.createProject} onClose={close} />
+      )}
     </>
   )
 }
