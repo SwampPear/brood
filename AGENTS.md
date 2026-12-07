@@ -20,6 +20,10 @@ This context is short on purpose. Simplicity and elegance win.
 8. **Read before you write**: find the closest existing example in the repo and follow its layout, naming, error handling, import order, and test style. If there is no precedent, say so before inventing one.
 9. **TypeScript**: no semicolons, and prefer interfaces.
 
+## Tests
+
+Write an end-to-end test in `e2e/tests/` for any change a user can see or that reaches the disk, following `e2e/AGENTS.md`. Add to the file for that area, or start one for a new area. Never overwrite or delete a test that is already there to make room for a change: change one of its assertions only when the behaviour it checks changed on purpose, and say so in the commit.
+
 ## Commits
 
 Write the subject as `{fix|feat|update}({branch}): {what it is}`, where `{branch}` is the branch you commit on: `feat` is a new capability, `fix` is something wrong made right, `update` is everything else. Put the reasoning in the body. Commits older than this rule do not follow it, and nobody rewrites them.
@@ -30,7 +34,7 @@ Research a structural or architectural decision before making it: patterns, data
 
 ## Merging
 
-Run the full check suite at the root (`make test`) before merging or opening a PR: every package's tests, typechecks, and lints. Review every change against `.agents/review.md` first, in a fresh session and never in the context that wrote the change. Judge blast radius by callers, not by files touched.
+Run the full check suite at the root before merging or opening a PR: `make test` for every package's tests, typechecks, and lints, and `make e2e` for the end-to-end suite. Both must pass. Review every change against `.agents/review.md` first, in a fresh session and never in the context that wrote the change. Judge blast radius by callers, not by files touched.
 
 ## Living context
 
