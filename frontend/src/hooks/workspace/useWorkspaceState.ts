@@ -5,7 +5,7 @@ import { broodApi, refusalOf } from '@/api/BroodApi'
 import type { Config } from '@/types/Config'
 import { repoOf, type CreateKind, type DocPath, type DocRef, type DocRoot, type TreeEntry, type TreeRoot } from '@/types/Doc'
 import type { Profile } from '@/types/Profile'
-import type { ProjectSummary } from '@/types/Project'
+import type { Project } from '@/types/Project'
 import type { Refusal } from '@/types/Refusal'
 import { OPAL_HUES } from '@/utils/Opal'
 import { basename, isInsideFolder, joinPath, parentOf, rebasePath } from '@/utils/Path'
@@ -23,7 +23,7 @@ function unusedColor(profiles: Profile[]) {
 export function useWorkspaceState() {
   const [config, setConfig] = useState<Config>(EMPTY_CONFIG)
   const [profiles, setProfiles] = useState<Profile[]>([])
-  const [projects, setProjects] = useState<ProjectSummary[]>([])
+  const [projects, setProjects] = useState<Project[]>([])
   const [roots, setRoots] = useState<TreeRoot[]>([])
   const [current, setCurrent] = useState<DocRef | null>(null)
   const [renaming, setRenaming] = useState<DocRef | null>(null)
@@ -62,7 +62,17 @@ export function useWorkspaceState() {
       .catch(reportFailure)
   }, [])
 
-  const run = (work: Promise<unknown>) => void work.then(() => setFailure(null), reportFailure)
+  const run = (work: Promise<unknown>): Promise<boolean> =>
+    work.then(
+      () => {
+        setFailure(null)
+        return true
+      },
+      (error) => {
+        reportFailure(error)
+        return false
+      },
+    )
 
   async function moveOnServer(root: DocRoot, from: DocPath, to: DocPath) {
     await broodApi.moveDoc(root, from, to)
@@ -70,20 +80,41 @@ export function useWorkspaceState() {
     await loadTree()
   }
 
+  const profile = profiles.find((known) => known.name === config.profile) ?? null
+
   return {
     loaded,
     failure,
     profiles,
-    profile: profiles.find((profile) => profile.name === config.profile) ?? null,
+    profile,
     switchProfile: (name: string) => run(broodApi.openProfile(name).then(setConfig)),
 
     createProfile: (name: string): Promise<Refusal> =>
       refusalOf(
         (async () => {
-          const created = { name, color: unusedColor(profiles) }
-          setConfig(await broodApi.createProfile(created))
-          setProfiles((known) => [...known, created])
+          const created = await broodApi.createProfile({ name, color: unusedColor(profiles) })
+          setProfiles(await broodApi.profiles())
+          setConfig(created)
         })(),
+      ),
+
+    updateProfile: (changes: Partial<Profile>): Promise<Refusal> =>
+      profile === null
+        ? Promise.resolve('No profile is open.')
+        : refusalOf(
+            (async () => {
+              const updated = await broodApi.updateProfile(profile.name, changes)
+              setProfiles(await broodApi.profiles())
+              setConfig(updated)
+            })(),
+          ),
+
+    deleteAllData: () =>
+      run(
+        broodApi.deleteAllData().then(async (emptied) => {
+          setProfiles([])
+          await applyConfig(emptied)
+        }),
       ),
 
     projects,

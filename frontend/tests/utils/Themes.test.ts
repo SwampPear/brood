@@ -1,0 +1,25 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { cssVariablesOf, SAND, THEMES, themeOf } from '@/utils/Themes'
+
+describe('themes', () => {
+  it('names every colour as the custom property Tailwind reads', () => {
+    const variables = cssVariablesOf(themeOf('ink'))
+    expect(variables['--color-sand-200']).toBe('#0a0a09')
+    expect(variables['--color-ink']).toBe('#ece4d3')
+    expect(Object.keys(variables)).toHaveLength(Object.keys(SAND.colors).length)
+  })
+
+  it('falls back to sand for an id it does not know', () => {
+    expect(themeOf('missing')).toBe(SAND)
+  })
+
+  it('has one theme per id', () => {
+    expect(new Set(THEMES.map((theme) => theme.id)).size).toBe(THEMES.length)
+  })
+
+  it('keeps sand in step with the stylesheet the page first paints in', () => {
+    const stylesheet = readFileSync(new URL('../../src/app/globals.css', import.meta.url), 'utf8')
+    for (const [name, value] of Object.entries(cssVariablesOf(SAND))) expect(stylesheet).toContain(`${name}: ${value};`)
+  })
+})

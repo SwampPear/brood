@@ -1,0 +1,170 @@
+import { chmod, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expect } from 'e2e'
+import { test } from '../fixtures/brood.ts'
+
+interface SavedProfile {
+  name: string
+  color: string
+  theme: string
+}
+
+type Disk = Parameters<Parameters<typeof test>[1]>[0]['disk']
+
+const savedProfile = async (disk: Disk, name = 'you') =>
+  (await disk.readJson<{ profiles: SavedProfile[] }>('userData/config.json')).profiles.find((profile) => profile.name === name)
+
+test('settings open from the profile menu on the account and from the project menu on the project, without the sidebar', async ({
+  app,
+  screen,
+  api,
+  browser,
+}) => {
+  await api.createProfile()
+  await api.createProject('handbook')
+  await app.open('/')
+
+  await screen.getByRole('button', 'Profiles').tap()
+  await screen.getByRole('menuitem', 'Settings').tap()
+  await expect(screen.getByRole('tab', 'Account')).toHaveAttribute('aria-selected', 'true')
+  await expect(screen.getByRole('tabpanel', 'Account')).toBeVisible()
+  await expect(screen.getByRole('button', 'Projects')).toBeHidden()
+
+  await screen.getByRole('link', 'Back').tap()
+  await expect(browser).toHaveURL('/')
+  await expect(screen.getByRole('tabpanel')).toBeHidden()
+
+  await screen.getByRole('button', 'Projects').tap()
+  await screen.getByRole('menuitem', 'Settings').tap()
+  await expect(screen.getByRole('tab', 'Project')).toHaveAttribute('aria-selected', 'true')
+  await expect(screen.getByRole('tabpanel', 'Project').getByLabel('Name')).toHaveValue('handbook')
+})
+
+test('with no project open there is no project section', async ({ app, screen, api }) => {
+  await api.createProfile()
+  await app.open('/settings?section=project')
+  await expect(screen.getByRole('tab', 'Account')).toHaveAttribute('aria-selected', 'true')
+  await expect(screen.getByRole('tab', 'Project')).toBeHidden()
+})
+
+test('picking a theme repaints the app, is saved on the profile and outlives a reload', async ({ app, screen, api, disk, browser }) => {
+  await api.createProfile()
+  await app.open('/settings?section=appearance')
+  const ground = () => browser.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  await expect(screen.getByRole('radio', 'Sand')).toHaveAttribute('aria-checked', 'true')
+  await expect.poll(ground).toBe('rgb(246, 240, 228)')
+
+  await screen.getByRole('radio', 'Ink').tap()
+  await expect(screen.getByRole('radio', 'Ink')).toHaveAttribute('aria-checked', 'true')
+  await expect.poll(ground).toBe('rgb(10, 10, 9)')
+  expect((await savedProfile(disk))?.theme).toBe('ink')
+
+  await browser.reload()
+  await expect(screen.getByRole('radio', 'Ink')).toHaveAttribute('aria-checked', 'true')
+  await expect.poll(ground).toBe('rgb(10, 10, 9)')
+})
+
+test('each profile carries its own theme', async ({ app, screen, api }) => {
+  await api.createProfile('you')
+  await api.createProfile('work')
+  await api.request('PUT', '/api/profiles', { from: 'work', name: 'work', color: '#22d3ee', theme: 'groovy' })
+  await app.open('/settings?section=appearance')
+  await expect(screen.getByRole('radio', 'Groovy')).toHaveAttribute('aria-checked', 'true')
+
+  await screen.getByRole('button', 'Profiles').tap()
+  await screen.getByRole('menuitemradio', 'you').tap()
+  await expect(screen.getByRole('radio', 'Sand')).toHaveAttribute('aria-checked', 'true')
+})
+
+test('picking a colour saves it on the profile', async ({ app, screen, api, disk }) => {
+  await api.createProfile()
+  await app.open('/settings?section=appearance')
+  const colors = screen.getByRole('radiogroup', 'Color')
+  await expect(colors.getByRole('radio', '#c084fc')).toHaveAttribute('aria-checked', 'true')
+
+  await colors.getByRole('radio', '#22d3ee').tap()
+  await expect(colors.getByRole('radio', '#22d3ee')).toHaveAttribute('aria-checked', 'true')
+  expect((await savedProfile(disk))?.color).toBe('#22d3ee')
+})
+
+test('renaming the profile saves the new name and keeps it open, and a taken name changes nothing', async ({ app, screen, api, disk }) => {
+  await api.createProfile('work')
+  await api.createProfile('you')
+  await app.open('/settings')
+  const account = screen.getByRole('tabpanel', 'Account')
+  await expect(account.getByLabel('Name')).toHaveValue('you')
+  await expect(account.getByRole('button', 'Rename')).toBeDisabled()
+
+  await account.getByLabel('Name').fill('ada')
+  await account.getByRole('button', 'Rename').tap()
+  await expect(screen.getByText('ada', { exact: true })).toBeVisible()
+  const config = await disk.readJson<{ profile: string; profiles: SavedProfile[] }>('userData/config.json')
+  expect(config.profile).toBe('ada')
+  expect(config.profiles.map((profile) => profile.name)).toEqual(['work', 'ada'])
+
+  await account.getByLabel('Name').fill('work')
+  await account.getByRole('button', 'Rename').tap()
+  await expect(account.getByRole('alert')).toHaveText('work already exists.')
+  expect((await disk.readJson<{ profile: string }>('userData/config.json')).profile).toBe('ada')
+})
+
+test('deleting all data removes the projects, keeps what brood does not own, and asks for a profile again', async ({
+  app,
+  screen,
+  api,
+  disk,
+  browser,
+  sandbox,
+}) => {
+  await api.createProfile()
+  await api.createProject('handbook')
+  await api.createRepo('api')
+  await writeFile(join(sandbox.homeDir, '.keep'), 'mine')
+  await app.open('/settings')
+
+  await screen.getByRole('button', 'Delete All Data…').tap()
+  const confirm = screen.getByRole('dialog', 'Delete all data?')
+  await confirm.getByRole('button', 'Cancel').tap()
+  expect(await disk.list('home')).toEqual(['.keep', 'handbook'])
+
+  await screen.getByRole('button', 'Delete All Data…').tap()
+  await confirm.getByRole('button', 'Delete All Data').tap()
+  await expect(screen.getByRole('dialog', 'Welcome to Brood')).toBeVisible()
+  await expect(browser).toHaveURL('/')
+  expect(await disk.list('home')).toEqual(['.keep'])
+  expect(await disk.read('home/.keep')).toBe('mine')
+  expect(await disk.readJson('userData/config.json')).toEqual({ profile: null, project: null, recentProjects: [], profiles: [] })
+  expect(await disk.read('userData/User/settings.json')).toBe('{}\n')
+})
+
+test('a profile saved before themes existed opens on sand with its colour kept', async ({ app, screen, sandbox, backend, disk }) => {
+  await writeFile(
+    join(sandbox.userDataDir, 'config.json'),
+    JSON.stringify({ profile: 'you', project: null, recentProjects: [], profiles: [{ name: 'you', color: '#22d3ee' }] }),
+  )
+  await backend.restart()
+  await app.open('/settings?section=appearance')
+  await expect(screen.getByRole('radio', 'Sand')).toHaveAttribute('aria-checked', 'true')
+  await expect(screen.getByRole('radiogroup', 'Color').getByRole('radio', '#22d3ee')).toHaveAttribute('aria-checked', 'true')
+
+  await screen.getByRole('radio', 'Ink').tap()
+  await expect(screen.getByRole('radio', 'Ink')).toHaveAttribute('aria-checked', 'true')
+  expect(await savedProfile(disk)).toEqual({ name: 'you', color: '#22d3ee', theme: 'ink' })
+})
+
+test('a delete the disk refuses says why on the settings page and leaves the project open', async ({ app, screen, api, sandbox, disk }) => {
+  await api.createProfile()
+  await api.createProject('handbook')
+  await app.open('/settings?section=project')
+  // The home is made read-only so the project folder cannot be unlinked from it; it is made writable again so the sandbox can be removed.
+  await chmod(sandbox.homeDir, 0o555)
+  try {
+    await screen.getByRole('tabpanel', 'Project').getByRole('button', 'Delete Project').tap()
+    await screen.getByRole('dialog', 'Delete handbook?').getByRole('button', 'Delete Project').tap()
+    await expect(screen.getByRole('tabpanel', 'Project').getByRole('alert')).toContainText('permission denied')
+  } finally {
+    await chmod(sandbox.homeDir, 0o755)
+  }
+  expect(await disk.exists('home/handbook')).toBe(true)
+  await expect(screen.getByRole('tabpanel', 'Project').getByLabel('Name')).toHaveValue('handbook')
+})

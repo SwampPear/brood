@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -48,9 +49,30 @@ func isNotFound(err error) bool {
 	return errors.As(err, &refusal) && refusal.Kind == apperr.NotFound
 }
 
+var (
+	hexColor  = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+	themeName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+)
+
+func assertLooks(profile config.Profile) error {
+	if !hexColor.MatchString(profile.Color) {
+		return apperr.Invalidf("%q is not a colour written as #rrggbb.", profile.Color)
+	}
+	if !themeName.MatchString(profile.Theme) {
+		return apperr.Invalidf("%q is not a theme name.", profile.Theme)
+	}
+	return nil
+}
+
 func (workspace *Workspace) CreateProfile(profile config.Profile) (config.Config, error) {
+	if profile.Theme == "" {
+		profile.Theme = config.DefaultTheme
+	}
 	return workspace.Store.Update(func(next *config.Config) error {
 		if err := home.AssertName("profile", profile.Name); err != nil {
+			return err
+		}
+		if err := assertLooks(profile); err != nil {
 			return err
 		}
 		if next.HasProfile(profile.Name) {
@@ -60,6 +82,66 @@ func (workspace *Workspace) CreateProfile(profile config.Profile) (config.Config
 		next.Profile = &profile.Name
 		return nil
 	})
+}
+
+type ProfileChanges struct {
+	Name  *string `json:"name"`
+	Color *string `json:"color"`
+	Theme *string `json:"theme"`
+}
+
+func apply(field *string, change *string) {
+	if change != nil {
+		*field = *change
+	}
+}
+
+func (workspace *Workspace) UpdateProfile(from string, changes ProfileChanges) (config.Config, error) {
+	return workspace.Store.Update(func(next *config.Config) error {
+		index := slices.IndexFunc(next.Profiles, func(known config.Profile) bool { return known.Name == from })
+		if index < 0 {
+			return apperr.NotFoundf("There is no profile named %s.", from)
+		}
+		profile := next.Profiles[index]
+		apply(&profile.Name, changes.Name)
+		apply(&profile.Color, changes.Color)
+		apply(&profile.Theme, changes.Theme)
+		if err := home.AssertName("profile", profile.Name); err != nil {
+			return err
+		}
+		if err := assertLooks(profile); err != nil {
+			return err
+		}
+		if profile.Name != from && next.HasProfile(profile.Name) {
+			return apperr.Takenf("%s already exists.", profile.Name)
+		}
+		next.Profiles[index] = profile
+		if next.Profile != nil && *next.Profile == from {
+			next.Profile = &profile.Name
+		}
+		return nil
+	})
+}
+
+// DeleteAllData forgets every profile and project, then removes the project folders; the config goes first so a removal that fails partway never leaves it naming a project that is gone. Only the folders brood lists are removed, never anything else in the home, and the user's settings.json stays.
+func (workspace *Workspace) DeleteAllData() (config.Config, error) {
+	emptied, err := workspace.Store.Update(func(next *config.Config) error {
+		*next = config.Default()
+		return nil
+	})
+	if err != nil {
+		return config.Config{}, err
+	}
+	projects, err := home.Folders(workspace.HomeDir)
+	if err != nil {
+		return config.Config{}, err
+	}
+	for _, project := range projects {
+		if err := os.RemoveAll(filepath.Join(workspace.HomeDir, project)); err != nil {
+			return config.Config{}, err
+		}
+	}
+	return emptied, nil
 }
 
 func (workspace *Workspace) OpenProfile(name string) (config.Config, error) {
@@ -72,7 +154,19 @@ func (workspace *Workspace) OpenProfile(name string) (config.Config, error) {
 	})
 }
 
-func (workspace *Workspace) Projects() ([]string, error) { return home.Folders(workspace.HomeDir) }
+type Project struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
+
+func (workspace *Workspace) Projects() ([]Project, error) {
+	names, err := home.Folders(workspace.HomeDir)
+	projects := []Project{}
+	for _, name := range names {
+		projects = append(projects, Project{Name: name, Path: filepath.Join(workspace.HomeDir, name)})
+	}
+	return projects, err
+}
 
 func (workspace *Workspace) CreateProject(name string) (config.Config, error) {
 	return workspace.Store.Update(func(next *config.Config) error {

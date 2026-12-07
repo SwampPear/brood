@@ -47,3 +47,15 @@ func TestAnUpdateIsReadBackByTheNextRun(t *testing.T) {
 		t.Errorf("got %+v, %v", reopened.Config(), err)
 	}
 }
+
+func TestAProfileSavedBeforeThemesExistedOpensOnTheDefault(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "config.json")
+	os.WriteFile(file, []byte(`{"profile":"you","project":null,"recentProjects":[],"profiles":[{"name":"you","color":"#c084fc"}]}`), 0o600)
+	store, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if you := store.Config().Profiles[0]; you.Theme != DefaultTheme || you.Color != "#c084fc" {
+		t.Errorf("got %+v", you)
+	}
+}

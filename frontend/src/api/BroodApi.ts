@@ -1,7 +1,7 @@
 import type { Config } from '@/types/Config'
 import type { DocPath, DocRoot, TreeRoot } from '@/types/Doc'
 import type { Profile } from '@/types/Profile'
-import type { ProjectSummary } from '@/types/Project'
+import type { Project } from '@/types/Project'
 import type { Refusal } from '@/types/Refusal'
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://127.0.0.1:4242'
@@ -47,10 +47,11 @@ export const broodApi = {
   config: () => request<Config>('GET', '/api/config'),
 
   profiles: () => request<{ profiles: Profile[] }>('GET', '/api/profiles').then((answer) => answer.profiles),
-  createProfile: (profile: Profile) => request<Config>('POST', '/api/profiles', profile),
+  createProfile: (profile: Pick<Profile, 'name' | 'color'>) => request<Config>('POST', '/api/profiles', profile),
+  updateProfile: (from: string, changes: Partial<Profile>) => request<Config>('PUT', '/api/profiles', { from, ...changes }),
   openProfile: (name: string) => request<Config>('POST', '/api/profiles/open', { name }),
 
-  projects: () => request<{ projects: ProjectSummary[] }>('GET', '/api/projects').then((answer) => answer.projects),
+  projects: () => request<{ projects: Project[] }>('GET', '/api/projects').then((answer) => answer.projects),
   createProject: (name: string) => request<Config>('POST', '/api/projects', { name }),
   openProject: (name: string) => request<Config>('POST', '/api/projects/open', { name }),
   renameProject: (from: string, to: string) => request<Config>('PUT', '/api/projects', { from, to }),
@@ -63,4 +64,6 @@ export const broodApi = {
   createDoc: (root: DocRoot, path: DocPath, kind: 'file' | 'dir') => request<{ ok: true }>('POST', '/api/doc', { root, path, kind }),
   moveDoc: (root: DocRoot, from: DocPath, to: DocPath) => request<{ ok: true }>('POST', '/api/doc/move', { root, from, to }),
   deleteDoc: (root: DocRoot, path: DocPath) => request<{ ok: true }>('DELETE', `/api/doc?${query({ root, path })}`),
+
+  deleteAllData: () => request<Config>('DELETE', '/api/data'),
 }

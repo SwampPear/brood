@@ -12,9 +12,12 @@ import (
 	"sync"
 )
 
+const DefaultTheme = "sand"
+
 type Profile struct {
 	Name  string `json:"name"`
 	Color string `json:"color"`
+	Theme string `json:"theme"`
 }
 
 type Config struct {
@@ -67,6 +70,11 @@ func Open(file string) (*Store, error) {
 	}
 	if read.Profiles == nil {
 		read.Profiles = []Profile{}
+	}
+	for index := range read.Profiles {
+		if read.Profiles[index].Theme == "" {
+			read.Profiles[index].Theme = DefaultTheme
+		}
 	}
 	store.current = read
 	return store, nil

@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../fixtures/brood.ts'
 
@@ -92,38 +93,35 @@ test('recent projects list the most recent first and reorder on a switch', async
   expect(await recentProjects(screen)).toEqual(['handbook', 'personal', 'research'])
 })
 
-test('renaming a project moves its folder, and a taken name or a cancel changes nothing', async ({ app, screen, api, disk }) => {
+test('renaming a project from its settings moves its folder, and a taken name changes nothing', async ({ app, screen, api, disk, backend, browser }) => {
   await api.createProfile()
   await api.createProject('research')
   await api.createProject('handbook')
   await app.open('/')
 
   await chooseFromProjectsMenu(screen, 'Settings')
-  const settings = screen.getByRole('dialog', 'Project Settings')
+  const settings = screen.getByRole('tabpanel', 'Project')
+  await expect(settings.getByLabel('Name')).toHaveValue('handbook')
+  await expect(settings.getByText(join(backend.homeDir, 'handbook'))).toBeVisible()
   await settings.getByLabel('Name').fill('notes')
-  await settings.getByRole('button', 'Save').tap()
-  await expect(settings).toBeHidden()
-  await expect(screen.getByText('notes')).toBeVisible()
+  await settings.getByRole('button', 'Rename').tap()
+  await expect(settings.getByText(join(backend.homeDir, 'notes'))).toBeVisible()
   expect(await disk.list('home')).toEqual(['notes', 'research'])
-  expect(await recentProjects(screen)).toEqual(['notes', 'research'])
 
-  await chooseFromProjectsMenu(screen, 'Settings')
   await settings.getByLabel('Name').fill('research')
-  await settings.getByRole('button', 'Save').tap()
+  await settings.getByRole('button', 'Rename').tap()
   await expect(settings.getByRole('alert')).toHaveText('research already exists.')
   expect(await disk.list('home')).toEqual(['notes', 'research'])
 
-  await settings.getByRole('button', 'Cancel').tap()
-  await chooseFromProjectsMenu(screen, 'Settings')
+  await browser.reload()
   await expect(settings.getByLabel('Name')).toHaveValue('notes')
-  await settings.getByLabel('Name').fill('discarded')
-  await settings.getByRole('button', 'Cancel').tap()
-  await expect(settings).toBeHidden()
+
+  await screen.getByRole('link', 'Back').tap()
   await expect(screen.getByText('notes')).toBeVisible()
-  expect(await disk.list('home')).toEqual(['notes', 'research'])
+  expect(await recentProjects(screen)).toEqual(['notes', 'research'])
 })
 
-test('deleting a project opens the next recent one, and the last leaves no project', async ({ app, screen, api, disk }) => {
+test('deleting a project from its settings opens the next recent one, and the last leaves no project', async ({ app, screen, api, disk }) => {
   await api.createProfile()
   await api.createProject('handbook')
   await api.createProject('research')
@@ -131,19 +129,20 @@ test('deleting a project opens the next recent one, and the last leaves no proje
   await app.open('/')
 
   await chooseFromProjectsMenu(screen, 'Settings')
-  await screen.getByRole('dialog', 'Project Settings').getByRole('button', 'Delete Project').tap()
+  await screen.getByRole('tabpanel', 'Project').getByRole('button', 'Delete Project').tap()
   const confirm = screen.getByRole('dialog', 'Delete research?')
   await expect(confirm.getByText("research's folder is deleted from disk, with every repo in it.")).toBeVisible()
   await expect(confirm.getByText('This cannot be undone.')).toBeVisible()
   await confirm.getByRole('button', 'Delete Project').tap()
-  await expect(screen.getByText('handbook')).toBeVisible()
+  await expect(screen.getByRole('tabpanel', 'Project').getByLabel('Name')).toHaveValue('handbook')
   expect(await disk.exists('home/research')).toBe(false)
   expect(await disk.exists('home/research/api')).toBe(false)
   expect(await disk.list('home')).toEqual(['handbook'])
 
-  await chooseFromProjectsMenu(screen, 'Settings')
-  await screen.getByRole('dialog', 'Project Settings').getByRole('button', 'Delete Project').tap()
+  await screen.getByRole('tabpanel', 'Project').getByRole('button', 'Delete Project').tap()
   await screen.getByRole('dialog', 'Delete handbook?').getByRole('button', 'Delete Project').tap()
-  await expect(screen.getByText('No project')).toBeVisible()
+  await expect(screen.getByRole('tab', 'Project')).toBeHidden()
   expect(await disk.list('home')).toEqual([])
+  await screen.getByRole('link', 'Back').tap()
+  await expect(screen.getByText('No project')).toBeVisible()
 })

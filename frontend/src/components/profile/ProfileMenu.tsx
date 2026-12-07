@@ -14,10 +14,11 @@ interface ProfileMenuProps {
   profiles: Profile[]
   onSelect: (name: string) => void
   onAdd: () => void
+  onSettings: () => void
 }
 
 // Who you work as, in the corner of the top bar.
-export function ProfileMenu({ profile, profiles, onSelect, onAdd }: ProfileMenuProps) {
+export function ProfileMenu({ profile, profiles, onSelect, onAdd, onSettings }: ProfileMenuProps) {
   const sections: MenuSection[] = [
     ...(profiles.length > 0
       ? [
@@ -32,7 +33,12 @@ export function ProfileMenu({ profile, profiles, onSelect, onAdd }: ProfileMenuP
           },
         ]
       : []),
-    { actions: [{ id: 'new-profile', label: 'New profile', icon: 'plus', onSelect: onAdd }] },
+    {
+      actions: [
+        { id: 'new-profile', label: 'New profile', icon: 'plus', onSelect: onAdd },
+        { id: 'settings', label: 'Settings', icon: 'settings', onSelect: onSettings },
+      ],
+    },
   ]
 
   return (

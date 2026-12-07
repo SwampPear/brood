@@ -1,6 +1,6 @@
 # frontend
 
-brood's web interface, a Next app in TypeScript, styled with Tailwind: a sidebar with a project picker and the file tree of each of the project's repos, a top bar, and an empty main pane. Profiles, projects and files come from the backend, at `NEXT_PUBLIC_API_URL` or `http://127.0.0.1:4242`.
+brood's web interface, a Next app in TypeScript, styled with Tailwind: a sidebar with a project picker and the file tree of each of the project's repos, a top bar, an empty main pane, and a settings page at `/settings` for the profile's account and appearance and the open project. Profiles, projects and files come from the backend, at `NEXT_PUBLIC_API_URL` or `http://127.0.0.1:4242`.
 
 ## Running it
 

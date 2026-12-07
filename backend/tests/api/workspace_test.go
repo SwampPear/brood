@@ -192,3 +192,99 @@ func TestOnlyListedOriginsAreAllowed(t *testing.T) {
 		}
 	}
 }
+
+func TestAProfileStartsOnTheDefaultThemeAndSavesWhatItIsGiven(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
+	you := c.ok("GET", "/api/profiles", "")["profiles"].([]any)[0].(map[string]any)
+	if you["theme"] != "sand" {
+		t.Errorf("got %v", you)
+	}
+
+	c.ok("PUT", "/api/profiles", `{"from":"you","theme":"ink"}`)
+	c.ok("PUT", "/api/profiles", `{"from":"you","color":"#22d3ee"}`)
+	saved := c.ok("GET", "/api/profiles", "")["profiles"].([]any)[0].(map[string]any)
+	if saved["name"] != "you" || saved["color"] != "#22d3ee" || saved["theme"] != "ink" {
+		t.Errorf("one change should leave the others as they were: %v", saved)
+	}
+	c.refused("PUT", "/api/profiles", `{"from":"nobody","theme":"ink"}`, http.StatusNotFound)
+	c.refused("PUT", "/api/profiles", `{"from":"you","color":"teal"}`, http.StatusBadRequest)
+	c.refused("PUT", "/api/profiles", `{"from":"you","theme":"../ink"}`, http.StatusBadRequest)
+}
+
+func TestRenamingAProfileCarriesWhichOneIsOpen(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/profiles", `{"name":"work","color":"#22d3ee"}`)
+	c.ok("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
+
+	renamed := c.ok("PUT", "/api/profiles", `{"from":"you","name":"ada"}`)
+	if renamed["profile"] != "ada" {
+		t.Errorf("got %v", renamed)
+	}
+	names := []any{}
+	for _, profile := range c.ok("GET", "/api/profiles", "")["profiles"].([]any) {
+		names = append(names, profile.(map[string]any)["name"])
+	}
+	if len(names) != 2 || names[0] != "work" || names[1] != "ada" {
+		t.Errorf("got %v", names)
+	}
+	c.refused("PUT", "/api/profiles", `{"from":"ada","name":"work"}`, http.StatusConflict)
+	c.refused("PUT", "/api/profiles", `{"from":"ada","name":".ada"}`, http.StatusBadRequest)
+	c.refused("PUT", "/api/profiles", `{"from":"ada","name":""}`, http.StatusBadRequest)
+}
+
+func TestProjectsAreListedWithTheirFolders(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	project := c.ok("GET", "/api/projects", "")["projects"].([]any)[0].(map[string]any)
+	if project["name"] != "handbook" || project["path"] != filepath.Join(c.home, "handbook") {
+		t.Errorf("got %v", project)
+	}
+}
+
+func TestDeletingAllDataEmptiesTheHomeAndForgetsEveryProfile(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
+	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	c.ok("POST", "/api/repos", `{"name":"api"}`)
+	os.WriteFile(filepath.Join(c.home, ".hidden"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(c.home, "loose.txt"), []byte("x"), 0o644)
+
+	after := c.ok("DELETE", "/api/data", "")
+	if after["profile"] != nil || after["project"] != nil || len(after["recentProjects"].([]any)) != 0 {
+		t.Errorf("got %v", after)
+	}
+	if profiles := c.ok("GET", "/api/profiles", "")["profiles"].([]any); len(profiles) != 0 {
+		t.Errorf("got %v", profiles)
+	}
+	left, _ := os.ReadDir(c.home)
+	if len(left) != 2 || left[0].Name() != ".hidden" || left[1].Name() != "loose.txt" {
+		t.Errorf("only the projects should go: %v", left)
+	}
+}
+
+func TestDeletingAllDataWithTheHomeGoneStillForgetsEveryProfile(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
+	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	os.RemoveAll(c.home)
+	if after := c.ok("DELETE", "/api/data", ""); after["profile"] != nil || after["project"] != nil {
+		t.Errorf("got %v", after)
+	}
+}
+
+func TestAFailedRemovalLeavesNoProjectOpen(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
+	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	os.Chmod(c.home, 0o555)
+	defer os.Chmod(c.home, 0o755)
+	status, _ := c.call("DELETE", "/api/data", "")
+	if status != http.StatusInternalServerError {
+		t.Fatalf("got %d", status)
+	}
+	if config := c.ok("GET", "/api/config", ""); config["project"] != nil {
+		t.Errorf("the config should not name a project that may be half gone: %v", config)
+	}
+	c.ok("GET", "/api/tree", "")
+}

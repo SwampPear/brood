@@ -31,6 +31,11 @@ type renaming struct {
 	To   string `json:"to"`
 }
 
+type profileUpdate struct {
+	From string `json:"from"`
+	app.ProfileChanges
+}
+
 type docCreate struct {
 	Root string    `json:"root"`
 	Path string    `json:"path"`
@@ -112,15 +117,14 @@ func Routes(workspace *app.Workspace, webOrigins []string) http.Handler {
 		return map[string][]config.Profile{"profiles": workspace.Store.Config().Profiles}, nil
 	}))
 	mux.HandleFunc("POST /api/profiles", withBody(func(profile config.Profile) (configView, error) { return asView(workspace.CreateProfile(profile)) }))
+	mux.HandleFunc("PUT /api/profiles", withBody(func(body profileUpdate) (configView, error) {
+		return asView(workspace.UpdateProfile(body.From, body.ProfileChanges))
+	}))
 	mux.HandleFunc("POST /api/profiles/open", withBody(func(body named) (configView, error) { return asView(workspace.OpenProfile(body.Name)) }))
 
-	mux.HandleFunc("GET /api/projects", answer(func(*http.Request) (map[string][]named, error) {
-		names, err := workspace.Projects()
-		projects := []named{}
-		for _, name := range names {
-			projects = append(projects, named{Name: name})
-		}
-		return map[string][]named{"projects": projects}, err
+	mux.HandleFunc("GET /api/projects", answer(func(*http.Request) (map[string][]app.Project, error) {
+		projects, err := workspace.Projects()
+		return map[string][]app.Project{"projects": projects}, err
 	}))
 	mux.HandleFunc("POST /api/projects", withBody(func(body named) (configView, error) { return asView(workspace.CreateProject(body.Name)) }))
 	mux.HandleFunc("POST /api/projects/open", withBody(func(body named) (configView, error) { return asView(workspace.OpenProject(body.Name)) }))
@@ -148,6 +152,8 @@ func Routes(workspace *app.Workspace, webOrigins []string) http.Handler {
 		query := request.URL.Query()
 		return done{Ok: true}, workspace.DeleteDoc(query.Get("root"), query.Get("path"))
 	}))
+
+	mux.HandleFunc("DELETE /api/data", answer(func(*http.Request) (configView, error) { return asView(workspace.DeleteAllData()) }))
 	return allowOrigins(webOrigins, mux)
 }
 

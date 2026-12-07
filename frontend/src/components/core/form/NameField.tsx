@@ -5,9 +5,10 @@ interface NameFieldProps {
   onChange: (value: string) => void
   refusal: Refusal
   placeholder: string
+  autoFocus?: boolean
 }
 
-export function NameField({ value, onChange, refusal, placeholder }: NameFieldProps) {
+export function NameField({ value, onChange, refusal, placeholder, autoFocus = true }: NameFieldProps) {
   return (
     <div className="flex flex-col gap-2">
       <label className="flex flex-col gap-[0.3rem] text-ink-faint">
@@ -19,7 +20,7 @@ export function NameField({ value, onChange, refusal, placeholder }: NameFieldPr
           aria-invalid={refusal ? true : undefined}
           placeholder={placeholder}
           required
-          autoFocus
+          autoFocus={autoFocus}
         />
       </label>
       {refusal && (

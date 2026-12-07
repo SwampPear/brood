@@ -13,10 +13,11 @@ JSON in and out. A refusal is a 400, 404 or 409 with `{"error": "..."}`, worded 
 ```
 GET    /api/health
 GET    /api/config                     {profile, project, recentProjects}
-GET    /api/profiles                   {profiles: [{name, color}]}
-POST   /api/profiles        {name, color}   makes one and switches to it, answers the config
+GET    /api/profiles                   {profiles: [{name, color, theme}]}
+POST   /api/profiles        {name, color}   makes one on the sand theme and switches to it, answers the config
+PUT    /api/profiles        {from, name?, color?, theme?}   changes what is given on the profile named from, answers the config
 POST   /api/profiles/open   {name}          answers the config
-GET    /api/projects                   {projects: [{name}]}
+GET    /api/projects                   {projects: [{name, path}]}
 POST   /api/projects        {name}          makes one and opens it, answers the config
 POST   /api/projects/open   {name}          answers the config
 PUT    /api/projects        {from, to}      renames, answers the config
@@ -27,6 +28,7 @@ DELETE /api/repos           ?name=
 POST   /api/doc             {root, path, kind: "file" | "dir"}
 POST   /api/doc/move        {root, from, to}
 DELETE /api/doc             ?root=&path=    a folder goes with everything in it
+DELETE /api/data                       forgets every profile and project, then removes the project folders, answers the config
 ```
 
 ## Running it
