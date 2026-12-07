@@ -1,4 +1,4 @@
-export type DocRoot = 'project' | `repo:${string}`
+export type DocRoot = `repo:${string}`
 
 export type DocPath = string
 
@@ -13,7 +13,7 @@ export const sameRef = (a: DocRef | null, b: DocRef | null) => a !== null && b !
 
 export const repoRoot = (name: string): DocRoot => `repo:${name}`
 
-export const repoOf = (root: DocRoot): string | null => (root === 'project' ? null : root.slice('repo:'.length))
+export const repoOf = (root: DocRoot) => root.slice('repo:'.length)
 
 interface TreeFile {
   kind: 'file'

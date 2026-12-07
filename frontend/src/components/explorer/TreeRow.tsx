@@ -50,11 +50,9 @@ function menuFor(ref: DocRef, entry: TreeEntry, isRoot: boolean, { onCreate, onC
     entry.kind === 'dir'
       ? [create('note', 'New note here', 'plus'), create('file', 'New file here', 'file'), create('folder', 'New folder here', 'plus')]
       : []
-  // A tree's own row has no name to type. The project's row has nothing to remove either; a repo's row can take the repo away.
+  // A repo's own row has no name to type; it can only take the repo away.
   const acting = isRoot
-    ? ref.root === 'project'
-      ? []
-      : [action('delete-repo', 'Delete repo…', 'close', true)]
+    ? [action('delete-repo', 'Delete repo…', 'close', true)]
     : [action('rename', `Rename ${what}`, 'file-text'), action('delete', `Delete ${what}…`, 'close', true)]
   return [{ actions: [...creating, ...acting] }]
 }
@@ -131,20 +129,10 @@ export function TreeRow({
         ) : (
           <>
             <span className="min-w-0 truncate">{entry.kind === 'file' ? displayName(entry.name) : entry.name}</span>
-            {isRoot ? (
-              <span
-                className={cx('ml-auto flex shrink-0', root === 'project' ? 'text-opal-violet' : 'text-opal-cyan')}
-                title={root === 'project' ? 'project' : 'repo'}
-              >
-                <Icon name={root === 'project' ? 'book' : 'package'} size={14} />
+            {entry.kind === 'file' && fileTag(entry.name) && (
+              <span className="ml-auto shrink-0 rounded-sm bg-ink/9 px-[0.34rem] py-[0.1rem] text-[0.6rem]/[1.2] font-normal tracking-[0.05em] text-ink/45">
+                {fileTag(entry.name)}
               </span>
-            ) : (
-              entry.kind === 'file' &&
-              fileTag(entry.name) && (
-                <span className="ml-auto shrink-0 rounded-sm bg-ink/9 px-[0.34rem] py-[0.1rem] text-[0.6rem]/[1.2] font-normal tracking-[0.05em] text-ink/45">
-                  {fileTag(entry.name)}
-                </span>
-              )
             )}
           </>
         )}

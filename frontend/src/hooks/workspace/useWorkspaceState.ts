@@ -5,35 +5,31 @@ import type { CreateKind, DocPath, DocRef, DocRoot, TreeEntry } from '@/types/Do
 import { repoOf, repoRoot } from '@/types/Doc'
 import type { Project } from '@/types/Project'
 import type { Refusal } from '@/types/Refusal'
-import { DUMMY_HOME, DUMMY_PROJECTS } from '@/utils/Dummy'
+import { DUMMY_PROJECTS } from '@/utils/Dummy'
 import { basename, isInsideFolder, joinPath, parentOf, rebasePath } from '@/utils/Path'
 import { dirEntry, fileEntry, folderOf, insertEntry, isNameTaken, moveEntry, removeEntry, treeOf, untitledIn } from '@/utils/Tree'
 
+const RECENT_LIMIT = 5
+
 export function useWorkspaceState() {
   const [projects, setProjects] = useState<Project[]>(DUMMY_PROJECTS)
-  const [activePath, setActivePath] = useState<string | null>(DUMMY_PROJECTS[0]?.path ?? null)
+  const [activeName, setActiveName] = useState<string | null>(DUMMY_PROJECTS[0]?.name ?? null)
+  // Most recently opened first.
+  const [recentNames, setRecentNames] = useState<string[]>(() => DUMMY_PROJECTS.map((project) => project.name))
   const [current, setCurrent] = useState<DocRef | null>(null)
   const [renaming, setRenaming] = useState<DocRef | null>(null)
 
-  const active = projects.find((project) => project.path === activePath) ?? null
+  const active = projects.find((project) => project.name === activeName) ?? null
 
-  function entriesOf(root: DocRoot): TreeEntry[] {
-    if (!active) return []
-    const repo = repoOf(root)
-    return repo === null ? active.entries : (active.repos[repo] ?? [])
-  }
+  const entriesOf = (root: DocRoot): TreeEntry[] => active?.repos[repoOf(root)] ?? []
 
   function updateActiveProject(edit: (project: Project) => Project) {
-    setProjects((all) => all.map((project) => (project.path === activePath ? edit(project) : project)))
+    setProjects((all) => all.map((project) => (project.name === activeName ? edit(project) : project)))
   }
 
   function editTree(root: DocRoot, edit: (entries: TreeEntry[]) => TreeEntry[]) {
     const repo = repoOf(root)
-    updateActiveProject((project) =>
-      repo === null
-        ? { ...project, entries: edit(project.entries) }
-        : { ...project, repos: { ...project.repos, [repo]: edit(project.repos[repo] ?? []) } },
-    )
+    updateActiveProject((project) => ({ ...project, repos: { ...project.repos, [repo]: edit(project.repos[repo] ?? []) } }))
   }
 
   function relocate(root: DocRoot, from: DocPath, to: DocPath) {
@@ -41,24 +37,20 @@ export function useWorkspaceState() {
     if (current?.root === root) setCurrent({ root, path: rebasePath(current.path, from, to) })
   }
 
-  function switchTo(path: string | null) {
-    setActivePath(path)
+  function switchTo(name: string | null) {
+    setActiveName(name)
+    if (name !== null) setRecentNames((names) => [name, ...names.filter((recent) => recent !== name)])
     setCurrent(null)
     setRenaming(null)
   }
 
   return {
-    home: DUMMY_HOME,
-    projects: projects.map(({ name, path }) => ({ name, path })),
+    projects: projects.map(({ name }) => ({ name })),
+    recentProjects: recentNames.slice(0, RECENT_LIMIT).map((name) => ({ name })),
     active,
     current,
     renaming,
-    roots: active
-      ? [
-          { root: 'project' as const, label: active.name, entries: active.entries },
-          ...Object.entries(active.repos).map(([name, entries]) => ({ root: repoRoot(name), label: name, entries })),
-        ]
-      : [],
+    roots: Object.entries(active?.repos ?? {}).map(([name, entries]) => ({ root: repoRoot(name), label: name, entries })),
 
     open: setCurrent,
     startRename: setRenaming,
@@ -100,7 +92,6 @@ export function useWorkspaceState() {
 
     removeRepo(root: DocRoot) {
       const repo = repoOf(root)
-      if (repo === null) return
       updateActiveProject((project) => ({ ...project, repos: Object.fromEntries(Object.entries(project.repos).filter(([name]) => name !== repo)) }))
       if (current?.root === root) setCurrent(null)
     },
@@ -109,18 +100,28 @@ export function useWorkspaceState() {
 
     createProject(name: string): Refusal {
       if (!name) return 'A project needs a name.'
-      if (name.includes('/')) return 'A project name cannot hold a slash.'
-      const path = `${DUMMY_HOME}/${name}`
-      if (projects.some((project) => project.path === path)) return `${name} already exists.`
-      setProjects((all) => [...all, { name, path, entries: treeOf(['README.md']), repos: {} }])
-      switchTo(path)
+      if (projects.some((project) => project.name === name)) return `${name} already exists.`
+      setProjects((all) => [...all, { name, repos: {} }])
+      switchTo(name)
       return null
     },
 
-    removeProject(path: string) {
-      const rest = projects.filter((project) => project.path !== path)
+    renameProject(from: string, to: string): Refusal {
+      if (to === from) return null
+      if (!to) return 'A project needs a name.'
+      if (projects.some((project) => project.name === to)) return `${to} already exists.`
+      setProjects((all) => all.map((project) => (project.name === from ? { ...project, name: to } : project)))
+      setRecentNames((names) => names.map((name) => (name === from ? to : name)))
+      if (activeName === from) setActiveName(to)
+      return null
+    },
+
+    removeProject(name: string) {
+      const rest = projects.filter((project) => project.name !== name)
       setProjects(rest)
-      if (path === activePath) switchTo(rest[0]?.path ?? null)
+      const recentRest = recentNames.filter((recent) => recent !== name)
+      setRecentNames(recentRest)
+      if (name === activeName) switchTo(recentRest[0] ?? null)
     },
   }
 }

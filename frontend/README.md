@@ -1,6 +1,6 @@
 # frontend
 
-brood's web interface, a Next app in TypeScript, styled with Tailwind: a sidebar with a project picker and the file tree of the project and each of its repos, a top bar, and an empty main pane. The projects behind the sidebar are an in-memory dummy for now.
+brood's web interface, a Next app in TypeScript, styled with Tailwind: a sidebar with a project picker and the file tree of each of the project's repos, a top bar, and an empty main pane. The projects behind the sidebar are an in-memory dummy for now.
 
 ## Running it
 

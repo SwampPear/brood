@@ -29,13 +29,10 @@ interface ExplorerProps {
 const rebaseKeys = (keys: Set<string>, root: DocRoot, from: DocPath, to: DocPath) =>
   new Set([...keys].map((key) => (key.startsWith(`${root}:`) ? refKey({ root, path: rebasePath(key.slice(root.length + 1), from, to) }) : key)))
 
-const PROJECT_TOP: DocRef = { root: 'project', path: '' }
-
 export function Explorer({ roots, current, onOpen, onCreate, onCommand, onCreateRepo, onMove, isTaken, pendingRename, onRename }: ExplorerProps) {
-  // The project's row starts open; repos start closed.
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set([refKey(PROJECT_TOP)]))
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   // Held by the row it sits on, so rows coming and going above it do not move it; the index is where it falls back to when its row goes away.
-  const [cursor, setCursor] = useState({ key: refKey(PROJECT_TOP), index: 0 })
+  const [cursor, setCursor] = useState({ key: '', index: 0 })
   const list = useRef<HTMLUListElement>(null)
 
   const rows = flatten(roots, expanded)
@@ -129,11 +126,8 @@ export function Explorer({ roots, current, onOpen, onCreate, onCommand, onCreate
           ref={list}
           role="tree"
           tabIndex={0}
-          className="m-0 flex flex-1 list-none flex-col gap-inset overflow-auto p-0 outline-none data-drop:rounded-sm data-drop:ring-1 data-drop:ring-ink/20 data-drop:ring-inset"
+          className="m-0 flex flex-1 list-none flex-col gap-inset overflow-auto p-0 outline-none"
           onKeyDown={onKeyDown}
-          data-drop={drag.target?.root === 'project' && drag.target.path === '' ? true : undefined}
-          onDragOver={drag.overRoot}
-          onDrop={(event) => drag.drop(event, PROJECT_TOP)}
           onDragLeave={drag.leaveList}
         >
           {rows.map((row, index) => {

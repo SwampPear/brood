@@ -3,7 +3,9 @@
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
 import type { ReactNode } from 'react'
 import { useTwoGestures } from '@/hooks/core/useTwoGestures'
+import { cx } from '@/utils/Cx'
 import { Icon, type IconName } from './Icon'
+import { PANEL } from './Panel'
 
 export interface MenuBadge {
   text: string
@@ -29,15 +31,17 @@ export interface MenuSection {
   actions: MenuAction[]
 }
 
-export const SURFACE =
-  'z-50 min-w-48 max-w-80 origin-(--radix-dropdown-menu-content-transform-origin) rounded-sm border border-ink/10 bg-raised/88 p-1 text-ink shadow-lg shadow-ink/10 backdrop-blur-lg outline-none data-[state=open]:animate-menu-in'
+export const SURFACE = cx(
+  PANEL,
+  'z-50 flex min-w-40 max-w-80 origin-(--radix-dropdown-menu-content-transform-origin) flex-col gap-px p-inset text-xs text-ink shadow-lg shadow-ink/10 outline-none data-[state=open]:animate-menu-in',
+)
 
-export const SECTION = '[&+&]:mt-[0.35rem]'
+export const SECTION = 'flex flex-col gap-px'
 
-export const HEADING = 'px-[0.45rem] pt-[0.3rem] pb-[0.35rem] text-[0.56rem] font-semibold tracking-[0.08em] text-ink/30'
+export const HEADING = 'px-[0.35rem] pt-[0.25rem] pb-[0.1rem] text-[0.6rem] font-semibold tracking-[0.08em] text-ink/30'
 
 export const ITEM =
-  'flex cursor-default select-none items-center gap-2 rounded-sm px-[0.45rem] py-[0.35rem] text-xs/[1.3] text-ink/80 outline-none data-highlighted:bg-ink/10 data-highlighted:text-ink data-disabled:pointer-events-none data-disabled:text-ink/30 data-danger:text-danger data-danger:data-highlighted:bg-danger/15 data-danger:data-highlighted:text-danger'
+  'flex cursor-default select-none items-center gap-[0.35rem] rounded-sm px-[0.35rem] py-[0.2rem] font-medium text-ink/78 outline-none data-highlighted:bg-ink/6 data-highlighted:text-ink data-disabled:pointer-events-none data-disabled:text-ink/30 data-danger:text-danger data-danger:data-highlighted:bg-danger/12 data-danger:data-highlighted:text-danger'
 
 export function Badge({ badge }: { badge: MenuBadge }) {
   return (
@@ -54,13 +58,7 @@ export function Badge({ badge }: { badge: MenuBadge }) {
 export function MenuRow({ action }: { action: MenuAction }) {
   return (
     <>
-      {action.badge ? (
-        <Badge badge={action.badge} />
-      ) : (
-        action.icon && (
-          <Icon name={action.icon} size={14} className="shrink-0 text-ink/30 in-data-highlighted:text-ink/45 in-data-danger:text-current" />
-        )
-      )}
+      {action.badge ? <Badge badge={action.badge} /> : action.icon && <Icon name={action.icon} size={12} className="shrink-0" />}
       <span className="min-w-0 truncate">{action.label}</span>
     </>
   )
@@ -103,6 +101,8 @@ function Section({ section }: { section: MenuSection }) {
 interface MenuProps {
   label: string
   sections: MenuSection[]
+  // Which edge of the trigger the menu lines up with.
+  align?: 'start' | 'end'
   anchorClass?: string
   // Needed where the trigger is an icon with no text of its own.
   anchorLabel?: string
@@ -111,7 +111,7 @@ interface MenuProps {
   children: ReactNode
 }
 
-export function Menu({ label, sections, anchorClass, anchorLabel, open, onOpenChange, children }: MenuProps) {
+export function Menu({ label, sections, align = 'start', anchorClass, anchorLabel, open, onOpenChange, children }: MenuProps) {
   return (
     <Dropdown.Root open={open} onOpenChange={onOpenChange}>
       <Dropdown.Trigger asChild>
@@ -126,7 +126,7 @@ export function Menu({ label, sections, anchorClass, anchorLabel, open, onOpenCh
           // The primitive names the surface after its trigger, which for a select is the current choice rather than what is on offer.
           aria-labelledby={undefined}
           aria-label={label}
-          align="start"
+          align={align}
           sideOffset={4}
           collisionPadding={8}
           loop

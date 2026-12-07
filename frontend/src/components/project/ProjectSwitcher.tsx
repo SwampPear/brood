@@ -2,33 +2,30 @@
 
 import { useState } from 'react'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import { ProjectMenu } from './ProjectMenu'
+import { NewProject } from './NewProject'
+import { ProjectMenu, type ProjectCommand } from './ProjectMenu'
 import { ProjectPicker } from './ProjectPicker'
+import { ProjectSettings } from './ProjectSettings'
 
 export function ProjectSwitcher() {
   const workspace = useWorkspace()
-  const [picking, setPicking] = useState(false)
-  const activePath = workspace.active?.path ?? null
+  const [dialog, setDialog] = useState<ProjectCommand | null>(null)
+  const activeName = workspace.active?.name ?? null
+  const close = () => setDialog(null)
 
   return (
     <>
-      <ProjectMenu
-        projects={workspace.projects}
-        activePath={activePath}
-        onSelect={workspace.switchTo}
-        onAdd={() => setPicking(true)}
-        onDelete={workspace.removeProject}
-      />
-      {picking && (
-        <ProjectPicker
-          projects={workspace.projects}
-          activePath={activePath}
-          home={workspace.home}
-          onOpen={workspace.switchTo}
-          onCreate={workspace.createProject}
-          onClose={() => setPicking(false)}
+      <ProjectMenu recentProjects={workspace.recentProjects} activeName={activeName} onSelect={workspace.switchTo} onCommand={setDialog} />
+      {dialog === 'settings' && activeName !== null && (
+        <ProjectSettings
+          name={activeName}
+          onRename={(to) => workspace.renameProject(activeName, to)}
+          onDelete={() => workspace.removeProject(activeName)}
+          onClose={close}
         />
       )}
+      {dialog === 'open' && <ProjectPicker projects={workspace.projects} activeName={activeName} onOpen={workspace.switchTo} onClose={close} />}
+      {dialog === 'new' && <NewProject onCreate={workspace.createProject} onClose={close} />}
     </>
   )
 }

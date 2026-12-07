@@ -13,7 +13,6 @@ export interface TreeDrag {
   target: DocRef | null
   start(event: DragEvent, ref: DocRef): void
   overRow(event: DragEvent, root: DocRoot, entry: TreeEntry): void
-  overRoot(event: DragEvent): void
   leaveList(event: DragEvent): void
   drop(event: DragEvent, to: DocRef): void
   end(): void
@@ -82,11 +81,6 @@ export function useTreeDrag({ expanded, onExpand, onMove, isTaken }: TreeDragOpt
       event.stopPropagation()
       armSpring(root, entry)
       claim(event, dragging, { root, path: dropFolder(entry) })
-    },
-
-    // The empty pane behind the rows is the project's root, so a file dropped there comes back out to the top.
-    overRoot(event) {
-      if (dragging !== null) claim(event, dragging, { root: 'project', path: '' })
     },
 
     // Drag-leave also fires stepping from a row onto one of its own spans.

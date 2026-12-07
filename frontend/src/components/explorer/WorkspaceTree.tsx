@@ -21,12 +21,12 @@ export function WorkspaceTree() {
     else setPendingDelete({ ref, repo: command === 'delete-repo' })
   }
 
-  const deletingName = pendingDelete && (pendingDelete.repo ? (repoOf(pendingDelete.ref.root) ?? '') : basename(pendingDelete.ref.path))
+  const deletingName = pendingDelete && (pendingDelete.repo ? repoOf(pendingDelete.ref.root) : basename(pendingDelete.ref.path))
 
   return (
     <>
       <Explorer
-        key={workspace.active?.path}
+        key={workspace.active?.name}
         roots={workspace.roots}
         current={workspace.current}
         onOpen={workspace.open}
