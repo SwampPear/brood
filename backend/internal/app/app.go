@@ -65,9 +65,7 @@ func assertLooks(profile config.Profile) error {
 }
 
 func (workspace *Workspace) CreateProfile(profile config.Profile) (config.Config, error) {
-	if profile.Theme == "" {
-		profile.Theme = config.DefaultTheme
-	}
+	profile = profile.WithDefaults()
 	return workspace.Store.Update(func(next *config.Config) error {
 		if err := home.AssertName("profile", profile.Name); err != nil {
 			return err
@@ -88,12 +86,28 @@ type ProfileChanges struct {
 	Name  *string `json:"name"`
 	Color *string `json:"color"`
 	Theme *string `json:"theme"`
+	// An empty line puts that agent back on its default.
+	AgentCommands map[string]string `json:"agentCommands"`
 }
 
 func apply(field *string, change *string) {
 	if change != nil {
 		*field = *change
 	}
+}
+
+func applyAgentCommands(commands map[string]string, changes map[string]string) error {
+	for id, line := range changes {
+		if _, known := config.DefaultCommands[id]; !known {
+			return apperr.Invalidf("There is no agent named %s.", id)
+		}
+		if line = strings.TrimSpace(line); line == "" {
+			delete(commands, id)
+		} else {
+			commands[id] = line
+		}
+	}
+	return nil
 }
 
 func (workspace *Workspace) UpdateProfile(from string, changes ProfileChanges) (config.Config, error) {
@@ -106,6 +120,9 @@ func (workspace *Workspace) UpdateProfile(from string, changes ProfileChanges) (
 		apply(&profile.Name, changes.Name)
 		apply(&profile.Color, changes.Color)
 		apply(&profile.Theme, changes.Theme)
+		if err := applyAgentCommands(profile.AgentCommands, changes.AgentCommands); err != nil {
+			return err
+		}
 		if err := home.AssertName("profile", profile.Name); err != nil {
 			return err
 		}
@@ -234,6 +251,26 @@ func (workspace *Workspace) DeleteProject(name string) (config.Config, error) {
 
 func (workspace *Workspace) ProjectDirOf(name string) (string, error) {
 	return home.Find("project", workspace.HomeDir, name)
+}
+
+// AgentCommand is the line a new shell of this agent is handed, the open profile's own or the default; an empty agent is a plain shell and is handed nothing.
+func (workspace *Workspace) AgentCommand(agentID string) (string, error) {
+	if agentID == "" {
+		return "", nil
+	}
+	fallback, known := config.DefaultCommands[agentID]
+	if !known {
+		return "", apperr.NotFoundf("There is no agent named %s.", agentID)
+	}
+	held := workspace.Store.Config()
+	for _, profile := range held.Profiles {
+		if held.Profile != nil && profile.Name == *held.Profile {
+			if line, written := profile.AgentCommands[agentID]; written {
+				return line, nil
+			}
+		}
+	}
+	return fallback, nil
 }
 
 func (workspace *Workspace) ProjectDir() (string, error) {

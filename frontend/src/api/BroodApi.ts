@@ -1,9 +1,10 @@
 import type { Config } from '@/types/Config'
 import type { DocPath, DocRoot, TreeRoot } from '@/types/Doc'
+import type { AgentInfo } from '@/types/Agent'
 import type { Profile } from '@/types/Profile'
 import type { Project } from '@/types/Project'
 import type { Refusal } from '@/types/Refusal'
-import type { TerminalClientMessage, TerminalServerMessage, TerminalSize } from '@/types/Terminal'
+import type { TerminalClientMessage, TerminalOpening, TerminalServerMessage, TerminalSize } from '@/types/Terminal'
 import { openReconnectingSocket, type SocketHandlers } from './ReconnectingSocket'
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://127.0.0.1:4242'
@@ -67,12 +68,16 @@ export const broodApi = {
   moveDoc: (root: DocRoot, from: DocPath, to: DocPath) => request<{ ok: true }>('POST', '/api/doc/move', { root, from, to }),
   deleteDoc: (root: DocRoot, path: DocPath) => request<{ ok: true }>('DELETE', `/api/doc?${query({ root, path })}`),
 
+  agents: () => request<{ agents: AgentInfo[] }>('GET', '/api/agents').then((answer) => answer.agents),
+
   deleteAllData: () => request<Config>('DELETE', '/api/data'),
-  // The project and size are asked for on each reconnect, since either may have changed while the socket was away.
-  terminal: (session: string, project: () => string, size: () => TerminalSize, handlers: SocketHandlers<TerminalServerMessage>) =>
+  // The opening and size are asked for on each reconnect, since either may have changed while the socket was away.
+  terminal: (session: string, opening: () => TerminalOpening, size: () => TerminalSize, handlers: SocketHandlers<TerminalServerMessage>) =>
     openReconnectingSocket<TerminalClientMessage, TerminalServerMessage>(() => {
+      const { project, agent, scheme } = opening()
       const { cols, rows } = size()
-      return `${BASE_URL.replace(/^http/, 'ws')}/api/terminal?${query({ session, project: project(), cols: String(cols), rows: String(rows) })}`
+      const params = { session, project, scheme, cols: String(cols), rows: String(rows), ...(agent && { agent }) }
+      return `${BASE_URL.replace(/^http/, 'ws')}/api/terminal?${query(params)}`
     }, handlers),
   closeTerminal: (session: string) => request<{ closed: boolean }>('DELETE', `/api/terminal?${query({ session })}`),
 }

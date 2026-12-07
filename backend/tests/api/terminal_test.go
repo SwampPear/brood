@@ -68,9 +68,19 @@ func (server terminalServer) socketURL(session, project string) string {
 
 func (server terminalServer) dial(session, project string) (*websocket.Conn, func() serverFrame) {
 	server.t.Helper()
+	return server.dialURL(server.socketURL(session, project))
+}
+
+func (server terminalServer) dialAgent(session, project, agent string) (*websocket.Conn, func() serverFrame) {
+	server.t.Helper()
+	return server.dialURL(server.socketURL(session, project) + "&agent=" + agent)
+}
+
+func (server terminalServer) dialURL(url string) (*websocket.Conn, func() serverFrame) {
+	server.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	server.t.Cleanup(cancel)
-	socket, _, err := websocket.Dial(ctx, server.socketURL(session, project), &websocket.DialOptions{
+	socket, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{
 		HTTPHeader: http.Header{"Origin": {"http://site.test"}},
 	})
 	if err != nil {
@@ -254,5 +264,40 @@ func TestATerminalRefusesAnOriginItDoesNotServe(t *testing.T) {
 	})
 	if err == nil {
 		t.Error("a foreign origin was let in")
+	}
+}
+
+func TestAnAgentTabTypesTheProfilesLineIntoItsNewShell(t *testing.T) {
+	server := newTerminalServer(t)
+	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
+	server.do("PUT", "/api/profiles", `{"from":"you","agentCommands":{"claude":"echo agent-$((40+2))"}}`)
+	server.do("POST", "/api/projects", `{"name":"p"}`)
+
+	_, next := server.dialAgent("tab", "p", "claude")
+	next()
+	readUntil(t, next, "agent-42")
+}
+
+func TestAnAgentWithNoLineOfItsOwnRunsItsDefault(t *testing.T) {
+	server := newTerminalServer(t)
+	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
+	server.do("POST", "/api/projects", `{"name":"p"}`)
+
+	_, next := server.dialAgent("tab", "p", "codex")
+	next()
+	readUntil(t, next, "codex --yolo")
+}
+
+func TestAnUnknownAgentOpensNoShell(t *testing.T) {
+	server := newTerminalServer(t)
+	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
+	server.do("POST", "/api/projects", `{"name":"p"}`)
+
+	socket, _ := server.dialAgent("tab", "p", "nobody")
+	if status := closeStatusOf(t, socket); status != 4004 {
+		t.Errorf("closed with %d", status)
+	}
+	if server.shells.Count() != 0 {
+		t.Errorf("%d shells were started", server.shells.Count())
 	}
 }

@@ -83,3 +83,12 @@ export const themeOf = (id: string) => THEMES.find((theme) => theme.id === id) ?
 // The custom properties Tailwind's colour utilities read, so setting them on the root repaints every class at once.
 export const cssVariablesOf = (theme: Theme): Record<string, string> =>
   Object.fromEntries(Object.entries(theme.colors).map(([slot, value]) => [`--color-${slot}`, value]))
+
+// xterm paints on a canvas and cannot read CSS variables, so it is handed the colours themselves.
+export const terminalThemeOf = (theme: Theme) => ({
+  background: theme.colors['sand-50'],
+  foreground: theme.colors.ink,
+  cursor: theme.colors.ink,
+  cursorAccent: theme.colors['sand-50'],
+  selectionBackground: theme.colors['sand-300'],
+})

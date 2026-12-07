@@ -21,7 +21,10 @@ async function waitForFile(disk: Fixtures['disk'], path: string) {
 }
 
 async function openTerminals(screen: Fixtures['screen'], count: number) {
-  for (let made = 0; made < count; made++) await screen.getByRole('button', 'New terminal').click()
+  for (let made = 0; made < count; made++) {
+    await screen.getByRole('button', 'New tab').click()
+    await screen.getByRole('menuitem', 'Terminal').click()
+  }
   const tabs = screen.getByRole('tab', 'Terminal')
   await expect(tabs).toHaveCount(count)
   return tabs
@@ -48,15 +51,27 @@ test.beforeEach(async ({ api }) => {
   await api.createProject('p')
 })
 
-test('the new terminal button stands at the left of the strip, square and as tall as a tab', async ({ app, screen }) => {
+test('the new tab button stands after the last tab, square and as tall as a tab', async ({ app, screen }) => {
   await app.open('/')
   await openTerminals(screen, 1)
 
-  const button = await screen.getByRole('button', 'New terminal').boundingBox()
-  const firstTab = await screen.getByRole('tab', 'Terminal').nth(0).boundingBox()
-  expect(button!.x).toBeLessThan(firstTab!.x)
-  expect(button!.height).toBe(firstTab!.height)
+  const button = await screen.getByRole('button', 'New tab').boundingBox()
+  const lastTab = await screen.getByRole('tab', 'Terminal').nth(0).boundingBox()
+  expect(button!.x).toBeGreaterThan(lastTab!.x + lastTab!.width)
+  expect(button!.height).toBe(lastTab!.height)
   expect(button!.width).toBe(button!.height)
+})
+
+test('the new tab button opens its menu on hover and offers a terminal and each agent', async ({ app, screen }) => {
+  await app.open('/')
+  await screen.getByRole('button', 'New tab').hover()
+
+  const menu = screen.getByRole('menu', 'New tab')
+  await expect(menu).toBeVisible()
+  await expect(menu.getByRole('menuitem', 'Terminal')).toBeVisible()
+  await expect(menu.getByRole('menuitem', 'Claude Code')).toBeVisible()
+  await expect(menu.getByRole('menuitem', 'Muse Code')).toBeVisible()
+  await expect(menu.getByRole('menuitem', 'Codex')).toBeVisible()
 })
 
 test('the top bar is one row: tab, button and profile picker share a height and a centre line', async ({ app, screen }) => {
@@ -64,7 +79,7 @@ test('the top bar is one row: tab, button and profile picker share a height and 
   await openTerminals(screen, 1)
 
   const tab = await screen.getByRole('tab', 'Terminal').boundingBox()
-  const button = await screen.getByRole('button', 'New terminal').boundingBox()
+  const button = await screen.getByRole('button', 'New tab').boundingBox()
   const profile = await screen.getByRole('group', 'Profile').boundingBox()
   const centre = (box: typeof tab) => box!.y + box!.height / 2
   expect(button!.height).toBe(tab!.height)
@@ -83,15 +98,15 @@ test('the top bar stands a gutter from the window edge and from the pane below i
   expect(pane!.y - (tab!.y + tab!.height)).toBe(GUTTER)
 })
 
-test('the button and the tabs stand a gutter apart', async ({ app, screen }) => {
+test('the tabs and the button stand a gutter apart', async ({ app, screen }) => {
   await app.open('/')
   const tabs = await openTerminals(screen, 2)
 
-  const button = await screen.getByRole('button', 'New terminal').boundingBox()
+  const button = await screen.getByRole('button', 'New tab').boundingBox()
   const first = await tabs.nth(0).boundingBox()
   const second = await tabs.nth(1).boundingBox()
-  expect(first!.x - (button!.x + button!.width)).toBe(GUTTER)
   expect(second!.x - (first!.x + first!.width)).toBe(GUTTER)
+  expect(button!.x - (second!.x + second!.width)).toBe(GUTTER)
 })
 
 test('each tab runs a shell of its own, and picking a tab shows it', async ({ app, screen, browser, disk }) => {

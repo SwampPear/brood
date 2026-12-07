@@ -59,3 +59,19 @@ func TestAProfileSavedBeforeThemesExistedOpensOnTheDefault(t *testing.T) {
 		t.Errorf("got %+v", you)
 	}
 }
+
+func TestAProfileSavedBeforeAgentsExistedOpensWithNoLinesAndForgetsAgentsThatAreGone(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "config.json")
+	os.WriteFile(file, []byte(`{"profile":"you","project":null,"recentProjects":[],"profiles":[{"name":"you","color":"#c084fc"},{"name":"work","color":"#22d3ee","agentCommands":{"muse":"muse","gone":"x"}}]}`), 0o600)
+	store, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profiles := store.Config().Profiles
+	if profiles[0].AgentCommands == nil || len(profiles[0].AgentCommands) != 0 {
+		t.Errorf("got %#v", profiles[0].AgentCommands)
+	}
+	if len(profiles[1].AgentCommands) != 1 || profiles[1].AgentCommands["muse"] != "muse" {
+		t.Errorf("got %#v", profiles[1].AgentCommands)
+	}
+}

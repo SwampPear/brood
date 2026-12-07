@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { broodApi } from '@/api/BroodApi'
 import type { ProjectChange } from '@/types/Project'
 import { forgetShell } from '@/utils/KnownShells'
-import { newPanelShell, parseStoredPanelShells } from '@/utils/PanelShells'
+import { newPanelShell, PANEL_KINDS, panelShellOf, parseStoredPanelShells } from '@/utils/PanelShells'
 
 const PANEL_HEIGHT_KEY = 'brood.terminal.height'
 const PANEL_SHELLS_KEY = 'brood.terminal.panels'
@@ -48,10 +48,13 @@ export function useTerminalsState(project: string | null, projectChange: Project
     }
     if (projectChange?.kind === 'removed') {
       for (const name of projectChange.names) {
-        const shell = panelShells[name]
-        if (!shell) continue
-        forgetShell(shell)
-        void broodApi.closeTerminal(shell).catch(() => {})
+        const panel = panelShells[name]
+        if (!panel) continue
+        for (const kind of PANEL_KINDS) {
+          const shell = panelShellOf(panel, kind)
+          forgetShell(shell)
+          void broodApi.closeTerminal(shell).catch(() => {})
+        }
       }
       setPanels((current) => projectChange.names.reduce(without, current))
       setPanelShells((current) => projectChange.names.reduce(without, current))

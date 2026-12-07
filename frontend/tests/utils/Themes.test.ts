@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { cssVariablesOf, SAND, THEMES, themeOf } from '@/utils/Themes'
+import { cssVariablesOf, SAND, terminalThemeOf, THEMES, themeOf } from '@/utils/Themes'
 
 describe('themes', () => {
   it('names every colour as the custom property Tailwind reads', () => {
@@ -21,5 +21,10 @@ describe('themes', () => {
   it('keeps sand in step with the stylesheet the page first paints in', () => {
     const stylesheet = readFileSync(new URL('../../src/app/globals.css', import.meta.url), 'utf8')
     for (const [name, value] of Object.entries(cssVariablesOf(SAND))) expect(stylesheet).toContain(`${name}: ${value};`)
+  })
+
+  it('paints the terminal in the theme it is shown in', () => {
+    const ink = themeOf('ink')
+    expect(terminalThemeOf(ink)).toMatchObject({ background: ink.colors['sand-50'], foreground: ink.colors.ink })
   })
 })

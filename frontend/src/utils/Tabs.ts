@@ -1,4 +1,5 @@
 import type { OpenTabs, Tab, TabKindName } from '@/types/Tab'
+import { isAgentId } from './Agents'
 
 export const NO_TABS: OpenTabs = { tabsByScope: {}, activeByScope: {} }
 
@@ -56,7 +57,11 @@ export function withScopeRemoved(tabs: OpenTabs, scope: string): OpenTabs {
 }
 
 const isTab = (value: unknown): value is Tab =>
-  typeof value === 'object' && value !== null && TAB_KIND_NAMES.includes((value as Tab).kind) && typeof (value as Tab).id === 'string'
+  typeof value === 'object' &&
+  value !== null &&
+  TAB_KIND_NAMES.includes((value as Tab).kind) &&
+  typeof (value as Tab).id === 'string' &&
+  ((value as Tab).agent === undefined || isAgentId((value as Tab).agent))
 
 export function parseStoredTabs(stored: string | null): OpenTabs {
   try {

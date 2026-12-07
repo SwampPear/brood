@@ -3,23 +3,18 @@
 import '@xterm/xterm/css/xterm.css'
 import { useEffect, useRef, useState } from 'react'
 import { broodApi } from '@/api/BroodApi'
+import { useWorkspace } from '@/hooks/workspace/useWorkspace'
+import type { AgentId } from '@/types/Agent'
 import { TERMINAL_ENDED, TERMINAL_TAKEN } from '@/types/Terminal'
 import { isShellExpected, forgetShell, rememberShell } from '@/utils/KnownShells'
+import { SAND, terminalThemeOf, themeOf } from '@/utils/Themes'
 
 const FONT_FAMILY = "ui-monospace, 'SF Mono', Menlo, monospace"
-
-// The sand palette: xterm draws on a canvas-measured grid and cannot read CSS variables.
-const THEME = {
-  background: '#fefcf8',
-  foreground: '#2b2419',
-  cursor: '#2b2419',
-  cursorAccent: '#fefcf8',
-  selectionBackground: '#ede4d3',
-}
 
 interface TerminalHandle {
   fit: () => void
   focus: () => void
+  paint: (theme: ReturnType<typeof terminalThemeOf>) => void
 }
 
 // One shell, kept attached while it is hidden: unmounting lets go of the socket, and only closing its tab ends the shell.
@@ -27,20 +22,25 @@ interface TerminalSessionProps {
   name: string
   // Where a new shell opens if this one is gone.
   project: string
+  // Started in a new shell; a shell already running is left as it is.
+  agent?: AgentId
   active: boolean
   onExit: () => void
 }
 
 const dim = (line: string) => `\r\n\x1b[2m— ${line} —\x1b[0m\r\n`
 
-export function TerminalSession({ name, project, active, onExit }: TerminalSessionProps) {
+export function TerminalSession({ name, project, agent, active, onExit }: TerminalSessionProps) {
+  const theme = themeOf(useWorkspace().profile?.theme ?? SAND.id)
   const host = useRef<HTMLDivElement>(null)
   const handle = useRef<TerminalHandle | null>(null)
   const [reconnecting, setReconnecting] = useState(false)
   const exited = useRef(onExit)
   exited.current = onExit
-  const projectNow = useRef(project)
-  projectNow.current = project
+  const opening = useRef({ project, agent, scheme: theme.scheme })
+  opening.current = { project, agent, scheme: theme.scheme }
+  const themeNow = useRef(theme)
+  themeNow.current = theme
 
   useEffect(() => {
     const node = host.current
@@ -53,7 +53,13 @@ export function TerminalSession({ name, project, active, onExit }: TerminalSessi
       if (unmounted) return
 
       // A line height of 1, so box-drawing characters join up between rows.
-      const terminal = new Terminal({ theme: THEME, fontFamily: FONT_FAMILY, fontSize: 12, lineHeight: 1, cursorBlink: true })
+      const terminal = new Terminal({
+        theme: terminalThemeOf(themeNow.current),
+        fontFamily: FONT_FAMILY,
+        fontSize: 12,
+        lineHeight: 1,
+        cursorBlink: true,
+      })
       const fit = new FitAddon()
       terminal.loadAddon(fit)
       terminal.open(node)
@@ -76,7 +82,7 @@ export function TerminalSession({ name, project, active, onExit }: TerminalSessi
       }
       const connection = broodApi.terminal(
         name,
-        () => projectNow.current,
+        () => opening.current,
         () => ({ cols: terminal.cols, rows: terminal.rows }),
         {
           onMessage(message) {
@@ -100,7 +106,13 @@ export function TerminalSession({ name, project, active, onExit }: TerminalSessi
 
       const observer = new ResizeObserver(resize)
       observer.observe(node)
-      handle.current = { fit: resize, focus: () => terminal.focus() }
+      handle.current = {
+        fit: resize,
+        focus: () => terminal.focus(),
+        paint: (colors) => {
+          terminal.options.theme = colors
+        },
+      }
       if (node.clientHeight) terminal.focus()
 
       dispose = () => {
@@ -120,6 +132,10 @@ export function TerminalSession({ name, project, active, onExit }: TerminalSessi
   useEffect(() => {
     if (active) handle.current?.focus()
   }, [active])
+
+  useEffect(() => {
+    handle.current?.paint(terminalThemeOf(theme))
+  }, [theme])
 
   return (
     <div className="relative min-h-0 flex-1" hidden={!active}>

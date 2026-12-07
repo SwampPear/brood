@@ -213,6 +213,42 @@ func TestAProfileStartsOnTheDefaultThemeAndSavesWhatItIsGiven(t *testing.T) {
 	c.refused("PUT", "/api/profiles", `{"from":"you","theme":"../ink"}`, http.StatusBadRequest)
 }
 
+func TestAProfileKeepsOnlyTheAgentLinesItWrote(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
+	commandsOf := func() map[string]any {
+		return c.ok("GET", "/api/profiles", "")["profiles"].([]any)[0].(map[string]any)["agentCommands"].(map[string]any)
+	}
+	if written := commandsOf(); len(written) != 0 {
+		t.Errorf("a new profile wrote %v", written)
+	}
+
+	c.ok("PUT", "/api/profiles", `{"from":"you","agentCommands":{"claude":"  claude --model opus  ","muse":"muse"}}`)
+	if written := commandsOf(); written["claude"] != "claude --model opus" || written["muse"] != "muse" {
+		t.Errorf("got %v", written)
+	}
+	c.ok("PUT", "/api/profiles", `{"from":"you","agentCommands":{"muse":""}}`)
+	if written := commandsOf(); len(written) != 1 || written["claude"] != "claude --model opus" {
+		t.Errorf("an empty line should put muse back on its default and leave claude: %v", written)
+	}
+	c.refused("PUT", "/api/profiles", `{"from":"you","agentCommands":{"nobody":"x"}}`, http.StatusBadRequest)
+}
+
+func TestTheAgentsAreListedWithTheirDefaults(t *testing.T) {
+	c := newClient(t)
+	agents := c.ok("GET", "/api/agents", "")["agents"].([]any)
+	ids := []any{}
+	for _, agent := range agents {
+		ids = append(ids, agent.(map[string]any)["id"])
+	}
+	if len(ids) != 3 || ids[0] != "claude" || ids[1] != "muse" || ids[2] != "codex" {
+		t.Errorf("got %v", ids)
+	}
+	if line := agents[0].(map[string]any)["defaultCommand"]; line != "claude --dangerously-skip-permissions" {
+		t.Errorf("got %v", line)
+	}
+}
+
 func TestRenamingAProfileCarriesWhichOneIsOpen(t *testing.T) {
 	c := newClient(t)
 	c.ok("POST", "/api/profiles", `{"name":"work","color":"#22d3ee"}`)

@@ -13,9 +13,9 @@ JSON in and out. A refusal is a 400, 404 or 409 with `{"error": "..."}`, worded 
 ```
 GET    /api/health
 GET    /api/config                     {profile, project, recentProjects}
-GET    /api/profiles                   {profiles: [{name, color, theme}]}
+GET    /api/profiles                   {profiles: [{name, color, theme, agentCommands: {<agent>: line}}]}, holding only the lines a profile wrote
 POST   /api/profiles        {name, color}   makes one on the sand theme and switches to it, answers the config
-PUT    /api/profiles        {from, name?, color?, theme?}   changes what is given on the profile named from, answers the config
+PUT    /api/profiles        {from, name?, color?, theme?, agentCommands?: {<agent>: line}}   changes what is given on the profile named from, an empty line putting that agent back on its default, answers the config
 POST   /api/profiles/open   {name}          answers the config
 GET    /api/projects                   {projects: [{name, path}]}
 POST   /api/projects        {name}          makes one and opens it, answers the config
@@ -28,12 +28,13 @@ DELETE /api/repos           ?name=
 POST   /api/doc             {root, path, kind: "file" | "dir"}
 POST   /api/doc/move        {root, from, to}
 DELETE /api/doc             ?root=&path=    a folder goes with everything in it
+GET    /api/agents                     {agents: [{id, defaultCommand}]}, the agents a terminal can open as, in the order they are offered
 DELETE /api/data                       forgets every profile and project, then removes the project folders, answers the config
-GET    /api/terminal        ?session=&project=&cols=&rows=   a WebSocket onto a login shell, a new one opening in the named project's folder
+GET    /api/terminal        ?session=&project=&agent=&scheme=&cols=&rows=   a WebSocket onto a login shell, a new one opening in the named project's folder, told its ground is light or dark by scheme and, given an agent, typing the open profile's line for it or else its default
 DELETE /api/terminal        ?session=       ends the shell, answers {closed}
 ```
 
-A terminal socket sends `{type: "ready", session, resumed}` first, then `{type: "output", data}` and finally `{type: "exit", code}`, and takes `{type: "input", data}` and `{type: "resize", cols, rows}`. A shell is named by the client and outlives its socket: asking for the same session again resumes it and replays the last 256 KB it said. It ends when it exits, when its session is deleted, or after a day with nobody attached. A close code from 4000 up means do not reconnect: 4000 another socket took the shell, 4001 the shell was ended, 4004 there is no such project to open a new one in. Any other close is worth reconnecting after.
+A terminal socket sends `{type: "ready", session, resumed}` first, then `{type: "output", data}` and finally `{type: "exit", code}`, and takes `{type: "input", data}` and `{type: "resize", cols, rows}`. A shell is named by the client and outlives its socket: asking for the same session again resumes it and replays the last 256 KB it said. It ends when it exits, when its session is deleted, or after a day with nobody attached. A close code from 4000 up means do not reconnect: 4000 another socket took the shell, 4001 the shell was ended, 4004 there is no such project to open a new one in, or no such agent. Any other close is worth reconnecting after.
 
 ## Running it
 

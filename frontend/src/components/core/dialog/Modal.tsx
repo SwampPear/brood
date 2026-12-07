@@ -4,7 +4,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { useId, type ReactNode } from 'react'
 import { Icon } from '@/components/core/icon/Icon'
 import { ICON_BUTTON } from '@/components/core/surface/IconButton'
-import { PANEL } from '@/components/core/surface/Panel'
+import { FLOATING, PANEL } from '@/components/core/surface/Panel'
 import { ROW_LAYOUT } from '@/components/core/surface/Row'
 import { cx } from '@/utils/Cx'
 
@@ -31,7 +31,8 @@ export function Modal({ title, description, size = 'medium', onClose, footer, ch
         <Dialog.Content
           className={cx(
             PANEL,
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] max-w-[calc(100vw-2rem)] -translate-1/2 flex-col gap-inset p-inset text-xs text-ink shadow-lg shadow-ink/10 outline-none data-[state=open]:animate-menu-in',
+            FLOATING,
+            'fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] max-w-[calc(100vw-2rem)] -translate-1/2 flex-col gap-inset p-inset text-xs text-ink outline-none data-[state=open]:animate-menu-in',
             WIDTH[size],
           )}
           aria-describedby={description ? said : undefined}

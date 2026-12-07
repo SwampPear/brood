@@ -149,7 +149,7 @@ test('a profile saved before themes existed opens on sand with its colour kept',
 
   await screen.getByRole('radio', 'Ink').tap()
   await expect(screen.getByRole('radio', 'Ink')).toHaveAttribute('aria-checked', 'true')
-  expect(await savedProfile(disk)).toEqual({ name: 'you', color: '#22d3ee', theme: 'ink' })
+  expect(await savedProfile(disk)).toMatchObject({ name: 'you', color: '#22d3ee', theme: 'ink' })
 })
 
 test('a delete the disk refuses says why on the settings page and leaves the project open', async ({ app, screen, api, sandbox, disk }) => {
@@ -167,4 +167,49 @@ test('a delete the disk refuses says why on the settings page and leaves the pro
   }
   expect(await disk.exists('home/handbook')).toBe(true)
   await expect(screen.getByRole('tabpanel', 'Project').getByLabel('Name')).toHaveValue('handbook')
+})
+
+interface SavedAgentCommands {
+  agentCommands: Record<string, string>
+}
+
+const savedAgentCommands = async (disk: Disk) =>
+  (await disk.readJson<{ profiles: (SavedProfile & SavedAgentCommands)[] }>('userData/config.json')).profiles.find((profile) => profile.name === 'you')
+    ?.agentCommands
+
+test('each terminal agent is listed with the line it runs, its default until one is written', async ({ app, screen, api }) => {
+  await api.createProfile()
+  await app.open('/settings?section=agents')
+  const panel = screen.getByRole('tabpanel', 'Agents')
+
+  await expect(panel.getByText('Claude Code')).toBeVisible()
+  await expect(panel.getByText('claude --dangerously-skip-permissions')).toBeVisible()
+  await expect(panel.getByText('Muse Code')).toBeVisible()
+  await expect(panel.getByText('muse --yolo')).toBeVisible()
+  await expect(panel.getByText('Codex')).toBeVisible()
+  await expect(panel.getByText('codex --yolo')).toBeVisible()
+  await expect(panel.getByText('Default')).toHaveCount(3)
+})
+
+test("an agent's line is edited from its menu, saved on the profile, and reset to the default", async ({ app, screen, api, disk, browser }) => {
+  await api.createProfile()
+  await app.open('/settings?section=agents')
+  const panel = screen.getByRole('tabpanel', 'Agents')
+
+  await panel.getByRole('button', 'Options for Claude Code').click()
+  await screen.getByRole('menuitem', 'Edit agent').click()
+  await screen.getByLabel('Claude Code command').fill('claude --model opus')
+  await screen.getByRole('button', 'Save').click()
+
+  await expect(panel.getByText('claude --model opus')).toBeVisible()
+  await expect(panel.getByText('Default')).toHaveCount(2)
+  await expect.poll(async () => (await savedAgentCommands(disk))?.claude).toBe('claude --model opus')
+
+  await browser.reload()
+  await expect(panel.getByText('claude --model opus')).toBeVisible()
+
+  await panel.getByRole('button', 'Options for Claude Code').click()
+  await screen.getByRole('menuitem', 'Reset to default').click()
+  await expect(panel.getByText('claude --dangerously-skip-permissions')).toBeVisible()
+  await expect.poll(async () => (await savedAgentCommands(disk))?.claude).toBeUndefined()
 })

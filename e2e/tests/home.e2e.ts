@@ -11,7 +11,8 @@ test('the empty main pane shows the logo, and a tab covers it', async ({ app, sc
   const logo = screen.getByRole('img', 'brood')
   await expect(logo).toBeVisible()
 
-  await screen.getByRole('button', 'New terminal').click()
+  await screen.getByRole('button', 'New tab').click()
+  await screen.getByRole('menuitem', 'Terminal').click()
   await expect(logo).toBeHidden()
 })
 

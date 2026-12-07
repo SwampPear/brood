@@ -8,6 +8,11 @@ async function run(browser: Fixtures['browser'], line: string) {
   await browser.keyboard.press('Enter')
 }
 
+async function openNewTab(screen: Fixtures['screen'], item: string) {
+  await screen.getByRole('button', 'New tab').click()
+  await screen.getByRole('menuitem', item).click()
+}
+
 async function waitForFile(disk: Fixtures['disk'], path: string) {
   const deadline = Date.now() + 10_000
   while (!(await disk.exists(path))) {
@@ -24,7 +29,7 @@ test.beforeEach(async ({ api }) => {
 
 test('a new terminal tab runs a shell in the project folder', async ({ app, screen, browser, disk }) => {
   await app.open('/')
-  await screen.getByRole('button', 'New terminal').click()
+  await openNewTab(screen, 'Terminal')
 
   await expect(screen.getByRole('tab', 'Terminal')).toHaveAttribute('aria-selected', 'true')
   await screen.getByRole('tabpanel', 'Terminal').click()
@@ -35,7 +40,7 @@ test('a new terminal tab runs a shell in the project folder', async ({ app, scre
 
 test('a reload brings the tab back attached to the same shell', async ({ app, screen, browser }) => {
   await app.open('/')
-  await screen.getByRole('button', 'New terminal').click()
+  await openNewTab(screen, 'Terminal')
   await screen.getByRole('tabpanel', 'Terminal').click()
   await run(browser, 'export MARK=still-the-same-shell')
 
@@ -50,7 +55,7 @@ test('a reload brings the tab back attached to the same shell', async ({ app, sc
 
 test('closing a tab ends its shell', async ({ app, screen, api }) => {
   await app.open('/')
-  await screen.getByRole('button', 'New terminal').click()
+  await openNewTab(screen, 'Terminal')
   await expect(screen.getByRole('tabpanel', 'Terminal')).toBeVisible()
 
   await screen.getByRole('button', 'Close Terminal').click()
@@ -84,6 +89,26 @@ test('⌘J shows and hides the bottom terminal, which keeps its shell while hidd
   await expect(panel).toBeHidden()
 })
 
+test('the bottom terminal opens an agent beside its shell from the agent buttons, and keeps both', async ({ app, screen, api, browser, disk }) => {
+  await setProfile(api, { agentCommands: { claude: 'echo agent-$((40+2))' } })
+  await app.open('/')
+  await browser.keyboard.press('Meta+j')
+  const panel = screen.getByRole('region', 'Terminal panel')
+  await expect(panel.getByRole('button', 'Muse Code')).toBeVisible()
+  await expect(panel.getByRole('button', 'Codex')).toBeVisible()
+  await panel.click()
+  await run(browser, 'export MARK=the-panel-shell')
+
+  await panel.getByRole('button', 'Claude Code').click()
+  await expect(panel.getByRole('button', 'Claude Code')).toHaveAttribute('aria-pressed', 'true')
+  await expect(panel.getByText('agent-42')).toBeVisible()
+
+  await panel.getByRole('button', 'Shell').click()
+  await panel.click()
+  await run(browser, 'echo "$MARK" > panel.txt')
+  expect(await waitForFile(disk, 'home/p/panel.txt')).toBe('the-panel-shell\n')
+})
+
 test('the bottom terminal goes away when its shell exits', async ({ app, screen, browser }) => {
   await app.open('/')
   await browser.keyboard.press('Meta+j')
@@ -91,4 +116,53 @@ test('the bottom terminal goes away when its shell exits', async ({ app, screen,
   await panel.click()
   await run(browser, 'exit')
   await expect(panel).toBeHidden()
+})
+
+async function setProfile(api: Fixtures['api'], changes: Record<string, unknown>) {
+  await api.request('PUT', '/api/profiles', { from: 'tester', ...changes })
+}
+
+const terminalGround = (browser: Fixtures['browser']) =>
+  browser.evaluate(() => {
+    const surface = document.querySelector<HTMLElement>('.xterm-scrollable-element')
+    return surface ? getComputedStyle(surface).backgroundColor : null
+  })
+
+test('an agent picked from the new tab menu starts in its own tab, once', async ({ app, screen, api, browser }) => {
+  await setProfile(api, { agentCommands: { claude: 'echo agent-$((40+2))' } })
+  await app.open('/')
+  await openNewTab(screen, 'Claude Code')
+
+  await expect(screen.getByRole('tab', 'Claude Code')).toHaveAttribute('aria-selected', 'true')
+  await expect(screen.getByText('agent-42')).toBeVisible()
+
+  await browser.reload()
+  await screen.getByRole('tab', 'Claude Code').click()
+  await screen.getByRole('tabpanel', 'Claude Code').click()
+  await run(browser, 'echo replayed-after-reload')
+  await expect(screen.getByText('replayed-after-reload')).toHaveCount(1)
+  await expect(screen.getByText('agent-42')).toHaveCount(1)
+})
+
+test('an agent with no line of its own runs its default', async ({ app, screen }) => {
+  await app.open('/')
+  await openNewTab(screen, 'Codex')
+
+  await expect(screen.getByRole('tab', 'Codex')).toHaveAttribute('aria-selected', 'true')
+  await expect(screen.getByText(/codex --yolo/)).toBeVisible()
+})
+
+test('a terminal takes the ground of the theme and repaints when it changes', async ({ app, screen, api, browser }) => {
+  await api.createProfile('night')
+  await api.request('PUT', '/api/profiles', { from: 'night', theme: 'ink' })
+  await app.open('/')
+  await openNewTab(screen, 'Terminal')
+  await expect.poll(() => terminalGround(browser)).toBe('rgb(22, 21, 20)')
+  await screen.getByRole('tabpanel', 'Terminal').click()
+  await run(browser, 'echo "[$COLORFGBG]"')
+  await expect(screen.getByText('[15;0]')).toBeVisible()
+
+  await screen.getByRole('button', 'Profiles').tap()
+  await screen.getByRole('menuitemradio', 'tester').tap()
+  await expect.poll(() => terminalGround(browser)).toBe('rgb(254, 252, 248)')
 })

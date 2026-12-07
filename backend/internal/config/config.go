@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,6 +19,23 @@ type Profile struct {
 	Name  string `json:"name"`
 	Color string `json:"color"`
 	Theme string `json:"theme"`
+	// AgentCommands holds only the lines this profile has written; an agent missing from it runs its default.
+	AgentCommands map[string]string `json:"agentCommands"`
+}
+
+// WithDefaults fills in what a profile saved before a setting existed, or made without naming it, leaves out.
+func (profile Profile) WithDefaults() Profile {
+	if profile.Theme == "" {
+		profile.Theme = DefaultTheme
+	}
+	commands := map[string]string{}
+	for id, command := range profile.AgentCommands {
+		if _, known := DefaultCommands[id]; known {
+			commands[id] = command
+		}
+	}
+	profile.AgentCommands = commands
+	return profile
 }
 
 type Config struct {
@@ -35,6 +53,9 @@ func Default() Config {
 func (config Config) Clone() Config {
 	config.RecentProjects = append([]string{}, config.RecentProjects...)
 	config.Profiles = append([]Profile{}, config.Profiles...)
+	for index := range config.Profiles {
+		config.Profiles[index].AgentCommands = maps.Clone(config.Profiles[index].AgentCommands)
+	}
 	return config
 }
 
@@ -72,9 +93,7 @@ func Open(file string) (*Store, error) {
 		read.Profiles = []Profile{}
 	}
 	for index := range read.Profiles {
-		if read.Profiles[index].Theme == "" {
-			read.Profiles[index].Theme = DefaultTheme
-		}
+		read.Profiles[index] = read.Profiles[index].WithDefaults()
 	}
 	store.current = read
 	return store, nil

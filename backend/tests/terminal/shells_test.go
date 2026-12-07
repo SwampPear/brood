@@ -250,3 +250,26 @@ func TestStoppingLetsWatchersGoToComeBack(t *testing.T) {
 		t.Error("the watcher was not let go as stopping")
 	}
 }
+
+func TestALaunchLineIsTypedOnceTheShellIsUpAndNotAgainOnReturn(t *testing.T) {
+	shells, dir := newShells(t)
+	first := &recorder{}
+	id, _, _ := shells.Attach(first, Request{Session: "agent", Dir: dir, Launch: "echo launched-$((40+2))"})
+	waitFor(t, first, "launched-42")
+
+	shells.Detach(id, first)
+	second := &recorder{}
+	_, resumed, missed := shells.Attach(second, Request{Session: "agent", Dir: dir, Launch: "echo launched-$((40+2))"})
+	time.Sleep(150 * time.Millisecond)
+	if !resumed || strings.Count(missed+second.said(), "launched-42") != 1 {
+		t.Errorf("resumed %v, said %q then %q", resumed, missed, second.said())
+	}
+}
+
+func TestADarkShellIsToldItsGroundIsDark(t *testing.T) {
+	shells, dir := newShells(t)
+	watcher := &recorder{}
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir, Dark: true})
+	shells.Write(id, "echo \"[$COLORFGBG]\"\n")
+	waitFor(t, watcher, "[15;0]")
+}

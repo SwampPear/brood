@@ -7,6 +7,7 @@ import { ROW } from '@/components/core/surface/Row'
 import { useWorkspace, type Workspace } from '@/hooks/workspace/useWorkspace'
 import { cx } from '@/utils/Cx'
 import { AccountPanel } from './AccountPanel'
+import { AgentsPanel } from './AgentsPanel'
 import { AppearancePanel } from './AppearancePanel'
 import { ProjectPanel } from './ProjectPanel'
 
@@ -14,15 +15,15 @@ interface Section {
   id: string
   label: string
   icon: IconName
-  // General is the profile's and follows you everywhere; Organization is the open project's and belongs to everyone in it.
-  group: 'General' | 'Organization'
+  // General is the profile's and follows you everywhere; Workflow is how the profile gets work done; Organization is the open project's and belongs to everyone in it.
+  group: (typeof GROUPS)[number]
   shown: (workspace: Workspace) => boolean
   // Remounting a panel when this changes throws away a draft made for the profile or project that is no longer open.
   subject: (workspace: Workspace) => string
   Panel: ComponentType
 }
 
-const GROUPS = ['General', 'Organization'] as const
+const GROUPS = ['General', 'Workflow', 'Organization'] as const
 
 const SECTIONS: Section[] = [
   {
@@ -42,6 +43,15 @@ const SECTIONS: Section[] = [
     shown: (workspace) => workspace.profile !== null,
     subject: (workspace) => workspace.profile?.name ?? '',
     Panel: AppearancePanel,
+  },
+  {
+    id: 'agents',
+    label: 'Agents',
+    icon: 'bot',
+    group: 'Workflow',
+    shown: (workspace) => workspace.profile !== null,
+    subject: (workspace) => workspace.profile?.name ?? '',
+    Panel: AgentsPanel,
   },
   {
     id: 'project',

@@ -1,10 +1,11 @@
 'use client'
 
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
-import type { ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Avatar } from '@/components/core/icon/Avatar'
 import { Icon, type IconName } from '@/components/core/icon/Icon'
-import { PANEL } from '@/components/core/surface/Panel'
+import { FLOATING, PANEL } from '@/components/core/surface/Panel'
+import { useHoverOpen } from '@/hooks/core/useHoverOpen'
 import { useTwoGestures } from '@/hooks/core/useTwoGestures'
 import { cx } from '@/utils/Cx'
 
@@ -45,7 +46,8 @@ const isBranch = (entry: MenuEntry): entry is MenuBranch => 'sections' in entry
 
 export const SURFACE = cx(
   PANEL,
-  'z-50 flex min-w-40 max-w-80 origin-(--radix-dropdown-menu-content-transform-origin) flex-col gap-px p-inset text-xs text-ink shadow-lg shadow-ink/10 outline-none data-[state=open]:animate-menu-in',
+  FLOATING,
+  'z-50 flex min-w-40 max-w-80 origin-(--radix-dropdown-menu-content-transform-origin) flex-col gap-px p-inset text-xs text-ink outline-none data-[state=open]:animate-menu-in',
 )
 
 export const SECTION = 'flex flex-col gap-px'
@@ -131,22 +133,44 @@ interface MenuProps {
   anchorClass?: string
   // Needed where the trigger is an icon with no text of its own.
   anchorLabel?: string
+  // Opens as the pointer arrives, for a control that does nothing but open this menu.
+  hover?: boolean
   open?: boolean
   onOpenChange?: (open: boolean) => void
   children: ReactNode
 }
 
-export function Menu({ label, sections, align = 'start', anchorClass, anchorLabel, open, onOpenChange, children }: MenuProps) {
+export function Menu({ label, sections, align = 'start', anchorClass, anchorLabel, hover = false, open, onOpenChange, children }: MenuProps) {
+  const anchor = useRef<HTMLButtonElement>(null)
+  const [hovered, setHovered] = useState(false)
+  const tell = (next: boolean) => {
+    if (hover) setHovered(next)
+    onOpenChange?.(next)
+  }
+  const pointer = useHoverOpen(hover, tell)
+
   return (
-    <Dropdown.Root open={open} onOpenChange={onOpenChange}>
-      <Dropdown.Trigger asChild>
-        <button type="button" className={anchorClass} aria-label={anchorLabel}>
+    // A hover menu cannot make the window inert behind it: leaving is how it closes.
+    <Dropdown.Root open={open ?? (hover ? hovered : undefined)} onOpenChange={tell} modal={hover ? false : undefined}>
+      {/* A hover menu is already open when its trigger is pressed, and the primitive would toggle it shut; refusing the press on the trigger, not the button, makes the primitive skip its own handler. */}
+      <Dropdown.Trigger asChild onPointerDown={hover ? (event) => event.preventDefault() : undefined}>
+        <button ref={anchor} type="button" className={anchorClass} aria-label={anchorLabel} {...pointer}>
           {children}
         </button>
       </Dropdown.Trigger>
 
       <Dropdown.Portal>
         <Dropdown.Content
+          {...pointer}
+          // The trigger is outside the surface, so a press on it would read as a click away.
+          onInteractOutside={
+            hover
+              ? (event) => {
+                  const target = event.detail.originalEvent.target
+                  if (target instanceof Node && anchor.current?.contains(target)) event.preventDefault()
+                }
+              : undefined
+          }
           className={SURFACE}
           // The primitive names the surface after its trigger, which for a select is the current choice rather than what is on offer.
           aria-labelledby={undefined}

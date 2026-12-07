@@ -18,8 +18,11 @@ import (
 
 const term = "xterm-256color"
 
-// The terminal is drawn on a light ground; a COLORFGBG inherited from a dark terminal makes TUIs that read it pick a dark theme.
-const colorfgbg = "0;15"
+// What TUIs that read COLORFGBG take the ground to be; one inherited from the terminal the server was started in would describe that terminal instead.
+const (
+	lightGround = "0;15"
+	darkGround  = "15;0"
+)
 
 const (
 	defaultCols = 80
@@ -59,11 +62,14 @@ func shellPath() string {
 }
 
 // Cols and Rows are the size of the terminal that will show the shell: it draws its first prompt before a resize can arrive.
+// Launch is typed into a new shell once it has drawn its prompt, so the shell is still there when the program it starts exits.
 type Request struct {
 	Session string
 	Dir     string
 	Cols    int
 	Rows    int
+	Launch  string
+	Dark    bool
 }
 
 // Why a watcher is let go: the shell went to another watcher, the shell was ended on purpose, or the server is stopping and a new one will answer.
@@ -91,6 +97,7 @@ type shell struct {
 	backlog    []byte
 	watcher    Watcher
 	detachedAt time.Time
+	launch     string
 }
 
 type Shells struct {
@@ -231,7 +238,11 @@ func (shells *Shells) shell(id string) *shell {
 func (shells *Shells) spawn(request Request, id string) *shell {
 	command := exec.Command(shellPath(), "-l")
 	command.Dir = request.Dir
-	command.Env = append(Ambient(), "TERM="+term, "COLORFGBG="+colorfgbg)
+	ground := lightGround
+	if request.Dark {
+		ground = darkGround
+	}
+	command.Env = append(Ambient(), "TERM="+term, "COLORFGBG="+ground)
 	cols, rows := request.Cols, request.Rows
 	if cols <= 0 {
 		cols = defaultCols
@@ -239,7 +250,7 @@ func (shells *Shells) spawn(request Request, id string) *shell {
 	if rows <= 0 {
 		rows = defaultRows
 	}
-	one := &shell{id: id, cmd: command}
+	one := &shell{id: id, cmd: command, launch: request.Launch}
 	file, err := pty.StartWithSize(command, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
 	if err != nil {
 		// Filed anyway so the tab asking is answered; the message says why, and it reaps like any other.
@@ -268,9 +279,14 @@ func (shells *Shells) pump(one *shell) {
 				one.mutex.Lock()
 				one.backlog = tail(append(one.backlog, whole...))
 				watcher := one.watcher
+				launch := one.launch
+				one.launch = ""
 				one.mutex.Unlock()
 				if watcher != nil {
 					watcher.Output(string(whole))
+				}
+				if launch != "" {
+					one.pty.WriteString(launch + "\r")
 				}
 			}
 		}
