@@ -1,12 +1,36 @@
 @import 'tailwindcss';
 
 @theme inline {
-  --font-sans: var(--font-liter), sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-outfit), sans-serif;
 }
 
 @theme {
+  --spacing-gutter: 4px;
+  --spacing-inset: 3px;
+  --spacing-row: 1.6rem;
+
+  --color-sand-50: #fefcf8;
+  --color-sand-100: #fbf7ef;
+  --color-sand-200: #f6f0e4;
+  --color-sand-300: #ede4d3;
+  --color-sand-400: #dfd2bb;
+  --color-sand-500: #c4b394;
+  --color-sand-600: #8c7a5c;
+  --color-ink: #2b2419;
+  --color-ink-soft: #4c4234;
+  --color-ink-faint: #6e624e;
+  --color-opal-violet: #c084fc;
+  --color-opal-indigo: #818cf8;
+  --color-opal-cyan: #22d3ee;
+  --color-opal-mint: #34d399;
+  --color-opal-gold: #b39051;
+  --color-opal-rose: #f472b6;
+  --color-accent: var(--color-opal-violet);
   --color-danger: #f85149;
+
+  --color-ground: var(--color-sand-200);
+  --color-raised: var(--color-sand-50);
 
   --animate-sweep: sweep 420ms cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
   --animate-menu-in: menu-in 110ms ease-out;
@@ -25,5 +49,12 @@
       opacity: 0;
       transform: scale(0.97);
     }
+  }
+}
+
+@layer base {
+  *:focus,
+  *:focus-visible {
+    outline: none;
   }
 }

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { cx } from '@/Cx'
+import { cx } from '@/utils/Cx'
 
 const SHAPE =
   'group relative isolate w-fit self-start overflow-hidden rounded-sm border border-current/10 px-[0.55rem] py-[0.22rem] text-[0.8rem] transition-colors hover:border-current/20 focus-visible:outline-none'
@@ -40,14 +40,5 @@ export function Button({ children, onClick, danger = false, disabled = false, su
       <Sweep danger={danger} />
       {children}
     </button>
-  )
-}
-
-export function LinkButton({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <a className={cx(SHAPE, 'no-underline')} href={href} target="_blank" rel="noreferrer">
-      <Sweep danger={false} />
-      {children}
-    </a>
   )
 }

@@ -1,23 +1,28 @@
 import type { ReactNode } from 'react'
-import { Liter, Outfit } from 'next/font/google'
+import { Outfit } from 'next/font/google'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { TopBar } from '@/components/layout/TopBar'
+import { WorkspaceProvider } from '@/components/workspace/WorkspaceProvider'
 import './globals.css'
 
-const liter = Liter({ weight: '400', subsets: ['latin'], variable: '--font-liter' })
 const outfit = Outfit({ weight: '500', subsets: ['latin'], variable: '--font-outfit' })
 
 export const metadata = { title: 'brood' }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`h-full ${liter.variable} ${outfit.variable}`}>
-      <body className="flex h-full gap-2 bg-black p-2 font-sans text-white antialiased">
-        <Sidebar />
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <TopBar />
-          {children}
-        </div>
+    <html lang="en" className={`h-full scheme-light ${outfit.variable}`}>
+      <body className="h-full bg-ground font-sans text-ink antialiased">
+        <WorkspaceProvider>
+          {/* Radix rewrites the body's padding while a menu or dialog locks scrolling, so the layout lives one level in. */}
+          <div className="flex h-full gap-gutter p-gutter">
+            <Sidebar />
+            <div className="flex min-w-0 flex-1 flex-col gap-gutter">
+              <TopBar />
+              {children}
+            </div>
+          </div>
+        </WorkspaceProvider>
       </body>
     </html>
   )

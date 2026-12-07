@@ -1,0 +1,165 @@
+'use client'
+
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { ContextMenu } from '@/components/core/ContextMenu'
+import type { MenuSection } from '@/components/core/Menu'
+import { useTreeDrag } from '@/hooks/explorer/useTreeDrag'
+import { refKey, sameRef, type CreateKind, type DocPath, type DocRef, type DocRoot } from '@/types/Doc'
+import type { Refusal } from '@/types/Refusal'
+import { ancestorsOf, joinPath, parentOf, rebasePath } from '@/utils/Path'
+import { flatten, folderKeys, type Row, type TreeRoot } from './Rows'
+import { TreeRow, type TreeCommand } from './TreeRow'
+
+export type { TreeCommand }
+
+interface ExplorerProps {
+  roots: TreeRoot[]
+  current: DocRef | null
+  onOpen: (ref: DocRef) => void
+  onCreate: (kind: CreateKind, at: DocRef) => void
+  onCommand: (command: TreeCommand, ref: DocRef) => void
+  onCreateRepo: () => void
+  onMove: (root: DocRoot, from: DocPath, to: DocPath) => void
+  isTaken: (root: DocRoot, path: DocPath) => boolean
+  pendingRename: DocRef | null
+  // The name typed into the pending row, or null if it was abandoned.
+  onRename: (ref: DocRef, name: string | null) => Refusal
+}
+
+const rebaseKeys = (keys: Set<string>, root: DocRoot, from: DocPath, to: DocPath) =>
+  new Set([...keys].map((key) => (key.startsWith(`${root}:`) ? refKey({ root, path: rebasePath(key.slice(root.length + 1), from, to) }) : key)))
+
+const PROJECT_TOP: DocRef = { root: 'project', path: '' }
+
+export function Explorer({ roots, current, onOpen, onCreate, onCommand, onCreateRepo, onMove, isTaken, pendingRename, onRename }: ExplorerProps) {
+  // The project's row starts open; repos start closed.
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set([refKey(PROJECT_TOP)]))
+  // Held by the row it sits on, so rows coming and going above it do not move it; the index is where it falls back to when its row goes away.
+  const [cursor, setCursor] = useState({ key: refKey(PROJECT_TOP), index: 0 })
+  const list = useRef<HTMLUListElement>(null)
+
+  const rows = flatten(roots, expanded)
+  const keyOf = (row: Row) => refKey({ root: row.root, path: row.entry.path })
+  const found = rows.findIndex((row) => keyOf(row) === cursor.key)
+  const cursorIndex = found === -1 ? Math.min(cursor.index, rows.length - 1) : found
+  const cursorRow = rows[cursorIndex]
+
+  const moveCursor = (index: number) => {
+    const row = rows[index]
+    if (row) setCursor({ key: keyOf(row), index })
+  }
+
+  function toggle(ref: DocRef, open: boolean) {
+    setExpanded((previous) => {
+      const next = new Set(previous)
+      if (open) next.add(refKey(ref))
+      else next.delete(refKey(ref))
+      return next
+    })
+  }
+
+  function move(root: DocRoot, from: DocPath, to: DocPath) {
+    setExpanded((previous) => rebaseKeys(previous, root, from, to))
+    onMove(root, from, to)
+  }
+
+  function rename(ref: DocRef, name: string | null): Refusal {
+    const refusal = onRename(ref, name)
+    if (refusal === null && name !== null) setExpanded((previous) => rebaseKeys(previous, ref.root, ref.path, joinPath(parentOf(ref.path), name)))
+    return refusal
+  }
+
+  const drag = useTreeDrag({ expanded, onExpand: (ref) => toggle(ref, true), onMove: move, isTaken })
+
+  function activate(row: Row) {
+    const ref = { root: row.root, path: row.entry.path }
+    if (row.entry.kind !== 'dir') return onOpen(ref)
+    toggle(ref, !expanded.has(refKey(ref)))
+  }
+
+  // A deleted folder's key would otherwise open a later folder made at the same path.
+  const existingFolders = folderKeys(roots)
+  useEffect(() => {
+    setExpanded((previous) => {
+      const kept = [...previous].filter((key) => existingFolders.has(key))
+      return kept.length === previous.size ? previous : new Set(kept)
+    })
+  })
+
+  // A row cannot be typed into while the folder holding it is shut.
+  useEffect(() => {
+    if (pendingRename === null) return
+    setExpanded(
+      (previous) =>
+        new Set([
+          ...previous,
+          refKey({ root: pendingRename.root, path: '' }),
+          ...ancestorsOf(pendingRename.path).map((path) => refKey({ root: pendingRename.root, path })),
+        ]),
+    )
+  }, [pendingRename?.root, pendingRename?.path])
+
+  function onKeyDown(event: KeyboardEvent<HTMLUListElement>) {
+    if (!cursorRow) return
+    const ref: DocRef = { root: cursorRow.root, path: cursorRow.entry.path }
+    const keys: Record<string, () => void> = {
+      ArrowDown: () => moveCursor(Math.min(cursorIndex + 1, rows.length - 1)),
+      ArrowUp: () => moveCursor(Math.max(cursorIndex - 1, 0)),
+      ArrowRight: () => cursorRow.entry.kind === 'dir' && toggle(ref, true),
+      ArrowLeft: () => cursorRow.entry.kind === 'dir' && toggle(ref, false),
+      Enter: () => activate(cursorRow),
+      n: () => onCreate('note', ref),
+      f: () => onCreate('folder', ref),
+      // A tree's own row has no path to rename or delete.
+      r: () => ref.path && onCommand('rename', ref),
+      d: () => ref.path && onCommand('delete', ref),
+    }
+    const handler = keys[event.key]
+    if (!handler) return
+    event.preventDefault()
+    handler()
+  }
+
+  const paneMenu: MenuSection[] = [{ actions: [{ id: 'new-repo', label: 'New repo…', icon: 'plus', onSelect: onCreateRepo }] }]
+
+  return (
+    <nav className="flex min-h-0 flex-1 flex-col text-sm select-none" aria-label="project">
+      <ContextMenu label="Project" sections={paneMenu}>
+        <ul
+          ref={list}
+          role="tree"
+          tabIndex={0}
+          className="m-0 flex flex-1 list-none flex-col gap-inset overflow-auto p-0 outline-none data-drop:rounded-sm data-drop:ring-1 data-drop:ring-ink/20 data-drop:ring-inset"
+          onKeyDown={onKeyDown}
+          data-drop={drag.target?.root === 'project' && drag.target.path === '' ? true : undefined}
+          onDragOver={drag.overRoot}
+          onDrop={(event) => drag.drop(event, PROJECT_TOP)}
+          onDragLeave={drag.leaveList}
+        >
+          {rows.map((row, index) => {
+            const ref: DocRef = { root: row.root, path: row.entry.path }
+            return (
+              <TreeRow
+                key={refKey(ref)}
+                entry={row.entry}
+                root={row.root}
+                depth={row.depth}
+                expanded={expanded.has(refKey(ref))}
+                selected={sameRef(ref, current)}
+                cursor={index === cursorIndex}
+                renaming={sameRef(ref, pendingRename)}
+                drag={drag}
+                onActivate={() => activate(row)}
+                onFocus={() => moveCursor(index)}
+                onCreate={onCreate}
+                onCommand={onCommand}
+                onRename={(name) => rename(ref, name)}
+                returnFocusTo={list}
+              />
+            )
+          })}
+        </ul>
+      </ContextMenu>
+    </nav>
+  )
+}

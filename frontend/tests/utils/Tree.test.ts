@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { entryAt, fileEntry, folderOf, insertEntry, isNameTaken, moveEntry, removeEntry, treeOf, untitledIn } from '@/fs/Tree'
 import type { TreeEntry } from '@/types/Doc'
+import { entryAt, fileEntry, folderOf, insertEntry, isNameTaken, moveEntry, removeEntry, treeOf, untitledIn } from '@/utils/Tree'
 
 const names = (entries: TreeEntry[]) => entries.map((entry) => entry.name)
 

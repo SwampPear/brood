@@ -1,9 +1,9 @@
 'use client'
 
 import { useRef, useState, type DragEvent } from 'react'
-import { dropFolder, landingPath, movable } from '@/fs/Moves'
-import { refKey, type DocPath, type DocRef, type DocRoot, type TreeEntry } from '@/types/Doc'
 import { useTimeout } from '@/hooks/core/useTimeout'
+import { refKey, type DocPath, type DocRef, type DocRoot, type TreeEntry } from '@/types/Doc'
+import { dropFolder, landingPath, movable } from '@/utils/Moves'
 
 const SPRING_MS = 600
 
@@ -13,6 +13,7 @@ export interface TreeDrag {
   target: DocRef | null
   start(event: DragEvent, ref: DocRef): void
   overRow(event: DragEvent, root: DocRoot, entry: TreeEntry): void
+  overRoot(event: DragEvent): void
   leaveList(event: DragEvent): void
   drop(event: DragEvent, to: DocRef): void
   end(): void
@@ -81,6 +82,11 @@ export function useTreeDrag({ expanded, onExpand, onMove, isTaken }: TreeDragOpt
       event.stopPropagation()
       armSpring(root, entry)
       claim(event, dragging, { root, path: dropFolder(entry) })
+    },
+
+    // The empty pane behind the rows is the project's root, so a file dropped there comes back out to the top.
+    overRoot(event) {
+      if (dragging !== null) claim(event, dragging, { root: 'project', path: '' })
     },
 
     // Drag-leave also fires stepping from a row onto one of its own spans.

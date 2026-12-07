@@ -1,0 +1,54 @@
+'use client'
+
+import { useState } from 'react'
+import { Confirm } from '@/components/core/Confirm'
+import { useWorkspace } from '@/hooks/workspace/useWorkspace'
+import { repoOf, type DocRef } from '@/types/Doc'
+import { basename } from '@/utils/Path'
+import { Explorer, type TreeCommand } from './Explorer'
+
+interface PendingDelete {
+  ref: DocRef
+  repo: boolean
+}
+
+export function WorkspaceTree() {
+  const workspace = useWorkspace()
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null)
+
+  function onCommand(command: TreeCommand, ref: DocRef) {
+    if (command === 'rename') workspace.startRename(ref)
+    else setPendingDelete({ ref, repo: command === 'delete-repo' })
+  }
+
+  const deletingName = pendingDelete && (pendingDelete.repo ? (repoOf(pendingDelete.ref.root) ?? '') : basename(pendingDelete.ref.path))
+
+  return (
+    <>
+      <Explorer
+        key={workspace.active?.path}
+        roots={workspace.roots}
+        current={workspace.current}
+        onOpen={workspace.open}
+        onCreate={workspace.create}
+        onCommand={onCommand}
+        onCreateRepo={workspace.createRepo}
+        onMove={workspace.move}
+        isTaken={workspace.isTaken}
+        pendingRename={workspace.renaming}
+        onRename={workspace.rename}
+      />
+      {pendingDelete && (
+        <Confirm
+          title={`Delete ${deletingName}?`}
+          description={pendingDelete.repo ? 'The repo and every file in it are removed from the project.' : `${pendingDelete.ref.path} is removed.`}
+          confirmLabel={pendingDelete.repo ? 'Delete Repo' : 'Delete'}
+          onConfirm={() => (pendingDelete.repo ? workspace.removeRepo(pendingDelete.ref.root) : workspace.remove(pendingDelete.ref))}
+          onClose={() => setPendingDelete(null)}
+        >
+          This is the dummy filesystem, so nothing on disk changes, and a reload brings it back.
+        </Confirm>
+      )}
+    </>
+  )
+}

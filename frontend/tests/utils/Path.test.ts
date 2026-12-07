@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ancestorsOf, isInsideFolder, joinPath, parentOf, rebasePath } from '@/Path'
+import { ancestorsOf, isInsideFolder, joinPath, parentOf, rebasePath } from '@/utils/Path'
 
 describe('paths', () => {
   it('joins onto the root without a leading slash', () => {

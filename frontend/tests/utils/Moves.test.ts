@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dropFolder, movable } from '@/fs/Moves'
+import { dropFolder, movable } from '@/utils/Moves'
 
 describe('movable', () => {
   it('refuses moves that do nothing or cannot be done', () => {
