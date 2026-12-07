@@ -8,7 +8,7 @@ import './globals.css'
 
 const outfit = Outfit({ weight: '500', subsets: ['latin'], variable: '--font-outfit' })
 
-export const metadata = { title: 'brood' }
+export const metadata = { title: 'brood', icons: { icon: '/icon.png' } }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
