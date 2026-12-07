@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/SwampPear/brood/backend/internal/api"
+	"github.com/SwampPear/brood/backend/internal/settings"
 )
 
 func port() (int, error) {
@@ -24,7 +25,30 @@ func port() (int, error) {
 	return chosen, nil
 }
 
+func userDataDirRoot() (string, error) {
+	raw, ok := os.LookupEnv("BROOD_USER_DATA_DIR")
+	if !ok {
+		return settings.DefaultUserDataDirRoot()
+	}
+	if raw == "" {
+		return "", fmt.Errorf("BROOD_USER_DATA_DIR is set but empty")
+	}
+	return raw, nil
+}
+
 func main() {
+	root, err := userDataDirRoot()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "brood:", err)
+		os.Exit(1)
+	}
+	userData, err := settings.Ensure(root)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "brood:", err)
+		os.Exit(1)
+	}
+	fmt.Printf("brood settings in %s\n", userData.Root)
+
 	chosen, err := port()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "brood:", err)
