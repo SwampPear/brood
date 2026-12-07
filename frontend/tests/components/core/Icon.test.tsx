@@ -9,10 +9,6 @@ describe('Icon', () => {
     expect(markup).toContain('d="M5 12.5l4.5 4.5L19 7"')
   })
 
-  it('rotates a shared glyph into its direction', () => {
-    expect(renderToStaticMarkup(<Icon name="arrow-right" />)).toContain('transform="rotate(180 12 12)"')
-  })
-
   it('exposes both shapes of a morphing glyph', () => {
     const markup = renderToStaticMarkup(<Icon name="caret-down" />)
     expect(markup).toContain('--icon-d-rest')

@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { metadata } from '../../src/app/layout'
+import { metadata } from '@/app/layout'
 
 vi.mock('next/font/google', () => ({
-  Liter: () => ({ variable: '' }),
   Outfit: () => ({ variable: '' }),
 }))
 
