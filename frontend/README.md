@@ -1,6 +1,6 @@
 # frontend
 
-brood's web interface, a Next app in TypeScript. Blank for now.
+brood's web interface, a Next app in TypeScript, styled with Tailwind. Blank for now.
 
 ## Running it
 
@@ -16,6 +16,7 @@ npm run fmt
 ## Layout
 
 ```
-src/app/      Next's router
-tests/        Vitest tests, mirroring src/
+src/app/          Next's router
+src/components/   UI, by domain; core/ is the design system
+tests/            Vitest tests, mirroring src/
 ```
