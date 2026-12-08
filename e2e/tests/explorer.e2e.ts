@@ -124,6 +124,7 @@ test('rename, move and delete from the tree reach the disk', async ({ app, scree
   expect(await disk.exists('home/p/.repos/r/local/final.md')).toBe(false)
 
   await chooseFromRowMenu(screen, 'old', 'Delete folder')
+  await screen.getByRole('dialog').getByLabel('Type old to confirm').fill('old')
   await screen.getByRole('dialog').getByRole('button', 'Delete').click()
   await expect(row(screen, 'old')).toBeHidden()
   await expect.poll(() => disk.exists('home/p/.repos/r/local/old')).toBe(false)

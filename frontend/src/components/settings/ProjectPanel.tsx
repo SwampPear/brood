@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Confirm } from '@/components/core/dialog/Confirm'
+import { DeleteConfirm } from '@/components/core/dialog/DeleteConfirm'
 import { Button } from '@/components/core/form/Button'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import { Caption, Group, Hint, Panel } from './Layout'
@@ -13,21 +13,7 @@ export function ProjectPanel() {
   if (!workspace.active) return null
   const { name } = workspace.active
 
-  const project = workspace.projects.find((known) => known.name === name)
-  const path = project?.path
-  const removal = project?.linked
-    ? {
-        verb: 'Remove',
-        hint: 'Brood forgets the project; its folder stays on disk.',
-        description: `Brood forgets ${name}; its folder stays on disk.`,
-        consequence: 'Open the folder again to bring it back.',
-      }
-    : {
-        verb: 'Delete',
-        hint: 'The project’s folder is deleted from disk, with every repo in it.',
-        description: `${name}'s folder is deleted from disk, with every repo in it.`,
-        consequence: 'This cannot be undone.',
-      }
+  const path = workspace.projects.find((known) => known.name === name)?.path
   return (
     <Panel>
       <RenameForm name={name} placeholder="handbook" onRename={(to) => workspace.renameProject(name, to)} />
@@ -39,22 +25,20 @@ export function ProjectPanel() {
       )}
 
       <Group legend="Danger zone" danger>
-        <Hint>{removal.hint}</Hint>
+        <Hint>The project’s folder is deleted from disk, with every repo in it.</Hint>
         <Button danger onClick={() => setConfirmingDelete(true)}>
-          {removal.verb} Project
+          Delete Project
         </Button>
       </Group>
 
       {confirmingDelete && (
-        <Confirm
-          title={`${removal.verb} ${name}?`}
-          description={removal.description}
-          confirmLabel={`${removal.verb} Project`}
+        <DeleteConfirm
+          title={`Delete ${name}?`}
+          confirmLabel="Delete Project"
+          phraseToType={name}
           onConfirm={() => workspace.removeProject(name)}
           onClose={() => setConfirmingDelete(false)}
-        >
-          {removal.consequence}
-        </Confirm>
+        />
       )}
     </Panel>
   )

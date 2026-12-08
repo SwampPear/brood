@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { Confirm } from '@/components/core/dialog/Confirm'
+import { DeleteConfirm } from '@/components/core/dialog/DeleteConfirm'
 import { Button } from '@/components/core/form/Button'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import { Group, Hint, Panel } from './Layout'
@@ -26,17 +26,16 @@ export function AccountPanel() {
       </Group>
 
       {confirmingWipe && (
-        <Confirm
+        <DeleteConfirm
           title="Delete all data?"
-          description="Every project, every repo in them and every profile is removed from disk."
+          description="Remove everything from this device."
           confirmLabel="Delete All Data"
+          phraseToType="delete all data"
           onConfirm={async () => {
             if (await workspace.deleteAllData()) router.push('/')
           }}
           onClose={() => setConfirmingWipe(false)}
-        >
-          There is no undo. A repo you pushed is still on its remote; anything you never pushed goes with it.
-        </Confirm>
+        />
       )}
     </Panel>
   )

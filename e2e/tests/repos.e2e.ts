@@ -129,5 +129,5 @@ test('a linked folder from before .repos is shown as it stands and nothing in it
 
   await expect(row(screen, 'api')).toBeVisible()
   await expect(row(screen, 'vault')).toBeHidden()
-  expect(await disk.list('vault')).toEqual(['api'])
+  expect(await disk.list('vault')).toEqual(['.brood', 'api'])
 })

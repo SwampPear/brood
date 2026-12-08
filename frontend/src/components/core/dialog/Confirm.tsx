@@ -6,14 +6,16 @@ import { Modal } from './Modal'
 
 interface ConfirmProps {
   title: string
-  description: string
+  description?: string
   confirmLabel: string
   onConfirm: () => void
   onClose: () => void
-  children: ReactNode
+  confirmDisabled?: boolean
+  field?: ReactNode
+  children?: ReactNode
 }
 
-export function Confirm({ title, description, confirmLabel, onConfirm, onClose, children }: ConfirmProps) {
+export function Confirm({ title, description, confirmLabel, onConfirm, onClose, confirmDisabled, field, children }: ConfirmProps) {
   return (
     <Modal
       title={title}
@@ -22,9 +24,9 @@ export function Confirm({ title, description, confirmLabel, onConfirm, onClose, 
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
           <Button
             danger
+            disabled={confirmDisabled}
             onClick={() => {
               onConfirm()
               onClose()
@@ -35,7 +37,8 @@ export function Confirm({ title, description, confirmLabel, onConfirm, onClose, 
         </>
       }
     >
-      <p className="m-0 text-ink-soft">{children}</p>
+      {children && <p className="m-0 text-ink-soft">{children}</p>}
+      {field && <div className="mt-2">{field}</div>}
     </Modal>
   )
 }

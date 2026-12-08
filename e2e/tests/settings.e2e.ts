@@ -125,10 +125,12 @@ test('deleting all data removes the projects, keeps what brood does not own, and
 
   await screen.getByRole('button', 'Delete All Data…').tap()
   const confirm = screen.getByRole('dialog', 'Delete all data?')
-  await confirm.getByRole('button', 'Cancel').tap()
+  await confirm.getByRole('button', 'Close').tap()
   expect(await disk.list('home')).toEqual(['.keep', 'handbook'])
 
   await screen.getByRole('button', 'Delete All Data…').tap()
+  await expect(confirm.getByRole('button', 'Delete All Data')).toBeDisabled()
+  await confirm.getByLabel('Type delete all data to confirm').fill('delete all data')
   await confirm.getByRole('button', 'Delete All Data').tap()
   await expect(screen.getByRole('dialog', 'Welcome to Brood')).toBeVisible()
   await expect(browser).toHaveURL('/')
@@ -168,6 +170,7 @@ test('a delete the disk refuses says why on the settings page and leaves the pro
   await chmod(sandbox.homeDir, 0o555)
   try {
     await screen.getByRole('tabpanel', 'Project').getByRole('button', 'Delete Project').tap()
+    await screen.getByRole('dialog', 'Delete handbook?').getByLabel('Type handbook to confirm').fill('handbook')
     await screen.getByRole('dialog', 'Delete handbook?').getByRole('button', 'Delete Project').tap()
     await expect(screen.getByRole('tabpanel', 'Project').getByRole('alert')).toContainText('permission denied')
   } finally {

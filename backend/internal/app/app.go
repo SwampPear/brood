@@ -55,9 +55,13 @@ func without(names []string, name string) []string {
 	return slices.DeleteFunc(slices.Clone(names), func(recent string) bool { return recent == name })
 }
 
-func open(config *config.Config, project string) {
+func open(config *config.Config, project, dir string) error {
+	if err := home.Prepare(dir); err != nil {
+		return err
+	}
 	config.Project = &project
 	config.RecentProjects = append([]string{project}, without(config.RecentProjects, project)...)
+	return nil
 }
 
 func isNotFound(err error) bool {
@@ -190,7 +194,7 @@ func (workspace *Workspace) OpenProfile(name string) (config.Config, error) {
 type Project struct {
 	Name string `json:"name"`
 	Path string `json:"path"`
-	// Linked is a folder brood opens where it stands and only forgets on delete.
+	// Linked is a folder brood opens where it stands rather than one in the home.
 	Linked bool `json:"linked"`
 }
 
@@ -205,7 +209,9 @@ func (workspace *Workspace) Projects() ([]Project, error) {
 		}
 	}
 	for _, linked := range held.LinkedProjects {
-		projects = append(projects, Project{Name: linked.Name, Path: linked.Path, Linked: true})
+		if info, err := os.Stat(linked.Path); err == nil && info.IsDir() {
+			projects = append(projects, Project{Name: linked.Name, Path: linked.Path, Linked: true})
+		}
 	}
 	return projects, err
 }
@@ -249,21 +255,21 @@ func (workspace *Workspace) CreateProject(name string) (config.Config, error) {
 		if err := assertNotLinked(*next, name); err != nil {
 			return err
 		}
-		if _, err := home.Create("project", workspace.HomeDir, name); err != nil {
+		dir, err := home.Create("project", workspace.HomeDir, name)
+		if err != nil {
 			return err
 		}
-		open(next, name)
-		return nil
+		return open(next, name, dir)
 	})
 }
 
 func (workspace *Workspace) OpenProject(name string) (config.Config, error) {
 	return workspace.Store.Update(func(next *config.Config) error {
-		if _, err := workspace.projectDir(*next, name); err != nil {
+		dir, err := workspace.projectDir(*next, name)
+		if err != nil {
 			return err
 		}
-		open(next, name)
-		return nil
+		return open(next, name, dir)
 	})
 }
 
@@ -276,7 +282,7 @@ func within(parent, path string) (string, bool) {
 	return relative, true
 }
 
-// LinkProject opens a folder as a project where it stands, named after the folder; a folder already known, linked or in the home, is opened rather than linked twice. Paths are compared with their links resolved, the way the folder dialog answers. The home, a folder holding it and a folder inside a home project are refused, since brood removes those itself.
+// LinkProject opens a folder as a project where it stands, named after the folder; a folder already known, linked or in the home, is opened rather than linked twice. Paths are compared with their links resolved, the way the folder dialog answers. The home, a folder holding it and a folder inside a home project are refused, since each is or holds a project of the home's.
 func (workspace *Workspace) LinkProject(path string) (config.Config, error) {
 	if !filepath.IsAbs(path) {
 		return config.Config{}, apperr.Invalidf("%q is not an absolute path.", path)
@@ -306,19 +312,18 @@ func (workspace *Workspace) LinkProject(path string) (config.Config, error) {
 			case nested:
 				return apperr.Invalidf("%s is inside the project %s.", path, project)
 			}
-			if _, err := home.Find("project", workspace.HomeDir, project); err != nil {
+			dir, err := home.Find("project", workspace.HomeDir, project)
+			if err != nil {
 				return err
 			}
-			open(next, project)
-			return nil
+			return open(next, project, dir)
 		}
 		if _, holdsHome := within(resolved, homeDir); holdsHome {
 			return apperr.Invalidf("%s holds the projects home.", path)
 		}
 		for _, linked := range next.LinkedProjects {
 			if linked.Path == resolved {
-				open(next, linked.Name)
-				return nil
+				return open(next, linked.Name, resolved)
 			}
 		}
 		name := filepath.Base(resolved)
@@ -329,8 +334,7 @@ func (workspace *Workspace) LinkProject(path string) (config.Config, error) {
 			return err
 		}
 		next.LinkedProjects = append(next.LinkedProjects, config.LinkedProject{Name: name, Path: resolved})
-		open(next, name)
-		return nil
+		return open(next, name, resolved)
 	})
 }
 
@@ -398,13 +402,19 @@ func reportRepairs(project string, err error) {
 	}
 }
 
-// DeleteProject also forgets a project whose folder went away outside the app, which would otherwise stay open in the config with no way to clear it. A linked project is only forgotten: its folder is the user's and stays where it is.
+// DeleteProject removes a project's folder, a linked one's where it stands, and also forgets a project whose folder went away outside the app, which would otherwise stay open in the config with no way to clear it.
 func (workspace *Workspace) DeleteProject(name string) (config.Config, error) {
 	return workspace.Store.Update(func(next *config.Config) error {
-		if dir, err := workspace.projectDir(*next, name); err == nil {
+		dir, dirErr := workspace.projectDir(*next, name)
+		if dirErr == nil {
 			moveRepoKeys(next, dir, "")
 		}
 		if _, isLinked := next.LinkedProject(name); isLinked {
+			if dirErr == nil {
+				if err := os.RemoveAll(dir); err != nil {
+					return err
+				}
+			}
 			next.LinkedProjects = slices.DeleteFunc(next.LinkedProjects, func(linked config.LinkedProject) bool { return linked.Name == name })
 		} else {
 			err := home.Delete("project", workspace.HomeDir, name)
@@ -419,9 +429,9 @@ func (workspace *Workspace) DeleteProject(name string) (config.Config, error) {
 		}
 		next.Project = nil
 		for _, recent := range next.RecentProjects {
-			if _, err := workspace.projectDir(*next, recent); err == nil {
+			if dir, err := workspace.projectDir(*next, recent); err == nil {
 				next.Project = &recent
-				return nil
+				return home.Prepare(dir)
 			}
 		}
 		return nil

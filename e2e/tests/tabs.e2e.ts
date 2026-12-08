@@ -302,6 +302,7 @@ test('deleting a project closes its tabs and ends their shells', async ({ app, s
 
   await chooseFromProjectsMenu(screen, 'Settings')
   await screen.getByRole('tabpanel', 'Project').getByRole('button', 'Delete Project').tap()
+  await screen.getByRole('dialog', 'Delete p?').getByLabel('Type p to confirm').fill('p')
   await screen.getByRole('dialog', 'Delete p?').getByRole('button', 'Delete Project').tap()
   await expect(screen.getByRole('tabpanel', 'Project').getByLabel('Name')).toHaveValue('q')
   await screen.getByRole('link', 'Back').tap()
@@ -347,6 +348,7 @@ test('deleting all data closes every tab and ends their shells', async ({ app, s
   await chooseFromProjectsMenu(screen, 'Settings')
   await screen.getByRole('tab', 'Account').tap()
   await screen.getByRole('button', 'Delete All Data…').tap()
+  await screen.getByRole('dialog', 'Delete all data?').getByLabel('Type delete all data to confirm').fill('delete all data')
   await screen.getByRole('dialog', 'Delete all data?').getByRole('button', 'Delete All Data').tap()
   await expect(screen.getByRole('dialog', 'Welcome to Brood')).toBeVisible()
 

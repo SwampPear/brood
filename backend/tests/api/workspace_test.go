@@ -200,7 +200,7 @@ func TestLinkingRefusesWhatIsNotAFolderOrNameIsTaken(t *testing.T) {
 	}
 }
 
-func TestDeletingOrRenamingALinkedProjectLeavesItsFolder(t *testing.T) {
+func TestRenamingALinkedProjectLeavesItsFolderAndDeletingRemovesIt(t *testing.T) {
 	c := newClient(t)
 	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
 	folder := filepath.Join(t.TempDir(), "vault")
@@ -221,10 +221,41 @@ func TestDeletingOrRenamingALinkedProjectLeavesItsFolder(t *testing.T) {
 	if after["project"] != "handbook" {
 		t.Errorf("deleting the open project should open the next recent one: %v", after)
 	}
-	if _, err := os.Stat(folder); err != nil {
-		t.Errorf("deleting should only forget the folder: %v", err)
+	if _, err := os.Stat(folder); !os.IsNotExist(err) {
+		t.Errorf("deleting should remove the folder: %v", err)
 	}
 	c.refused("POST", "/api/projects/open", `{"name":"notes"}`, http.StatusNotFound)
+}
+
+func TestALinkedProjectWhoseFolderIsGoneIsNotListed(t *testing.T) {
+	c := newClient(t)
+	folder := filepath.Join(t.TempDir(), "vault")
+	os.Mkdir(folder, 0o755)
+	c.ok("POST", "/api/projects/link", linkBody(folder))
+	os.RemoveAll(folder)
+	if projects := c.ok("GET", "/api/projects", "")["projects"].([]any); len(projects) != 0 {
+		t.Errorf("a project whose folder is gone should not be listed: %v", projects)
+	}
+	c.ok("DELETE", "/api/projects?name=vault", "")
+}
+
+func TestSettingAProjectMakesItsContextFolder(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	c.ok("POST", "/api/projects", `{"name":"research"}`)
+	folder := filepath.Join(t.TempDir(), "vault")
+	os.Mkdir(folder, 0o755)
+	c.ok("POST", "/api/projects/link", linkBody(folder))
+	os.RemoveAll(filepath.Join(c.home, "handbook", ".brood"))
+	c.ok("POST", "/api/projects/open", `{"name":"handbook"}`)
+	for _, project := range []string{filepath.Join(c.home, "handbook"), filepath.Join(c.home, "research"), folder} {
+		if info, err := os.Stat(filepath.Join(project, ".brood")); err != nil || !info.IsDir() {
+			t.Errorf("%s should hold a .brood folder: %v", project, err)
+		}
+	}
+	if projects := c.ok("GET", "/api/projects", "")["projects"].([]any); len(projects) != 3 {
+		t.Errorf("a .brood folder should not be listed as a project: %v", projects)
+	}
 }
 
 func TestLinkingRefusesTheHomeWhatHoldsItAndWhatIsInsideAProject(t *testing.T) {

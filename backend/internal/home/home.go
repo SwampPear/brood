@@ -1,4 +1,4 @@
-// Package home is where the projects live: one folder per project, and in it the project's own notes and a .repos folder holding one folder per repo, each with its checkouts side by side.
+// Package home is where the projects live: one folder per project, and in it the project's own notes and a .repos folder holding one folder per repo with its primary checkout, local; a branch's own checkouts are in .brood/worktrees/<repo>.
 package home
 
 import (
@@ -18,6 +18,8 @@ const (
 	ReposFolder     = ".repos"
 	PrimaryCheckout = "local"
 	movingFolder    = ".repos-moving"
+	ContextFolder   = ".brood"
+	WorktreesFolder = "worktrees"
 )
 
 func DefaultDir() (string, error) {
@@ -113,6 +115,11 @@ func Rename(what, parent, from, to string) error {
 	return os.Rename(source, target)
 }
 
+// Prepare gives a project the folder brood keeps its context in.
+func Prepare(project string) error {
+	return os.MkdirAll(filepath.Join(project, ContextFolder), 0o755)
+}
+
 func Delete(what, parent, name string) error {
 	dir, err := Find(what, parent, name)
 	if err != nil {
@@ -157,8 +164,12 @@ func CreateRepo(project, name string) (string, error) {
 	return checkout, os.Mkdir(checkout, 0o755)
 }
 
+// DeleteRepo takes a repo's folder in .repos and its worktrees in .brood with it.
 func DeleteRepo(project, name string) error {
-	return Delete("repo", reposParent(project), name)
+	if err := Delete("repo", reposParent(project), name); err != nil {
+		return err
+	}
+	return os.RemoveAll(filepath.Join(project, ContextFolder, WorktreesFolder, name))
 }
 
 // LayOut moves a project's top-level folders, its repos from before .repos, each to .repos/<name>/local. They are gathered under .repos-moving and renamed into place last, so a project is never read half laid out, and a run that stopped part way is finished by the next. The worktrees of every repository moved, and every folder moved that is itself a worktree, are mended afterwards; that failing is answered as repairs, apart from err, since the move itself is done and stays done.

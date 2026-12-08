@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Confirm } from '@/components/core/dialog/Confirm'
+import { DeleteConfirm } from '@/components/core/dialog/DeleteConfirm'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import { repoOf, type DocRef } from '@/types/Doc'
@@ -29,7 +29,7 @@ export function WorkspaceTree() {
     else setPendingDelete({ ref, repo: command === 'delete-repo' })
   }
 
-  const deletingName = pendingDelete && (pendingDelete.repo ? repoOf(pendingDelete.ref.root) : basename(pendingDelete.ref.path))
+  const deletingName = pendingDelete ? (pendingDelete.repo ? repoOf(pendingDelete.ref.root) : basename(pendingDelete.ref.path)) : ''
 
   return (
     <>
@@ -53,15 +53,14 @@ export function WorkspaceTree() {
       )}
       {creatingRepo && <CreateRepoDialog onSubmit={workspace.createRepo} onClose={() => setCreatingRepo(false)} />}
       {pendingDelete && (
-        <Confirm
+        <DeleteConfirm
           title={`Delete ${deletingName}?`}
           description={pendingDelete.repo ? 'The repo and every file in it are removed from the project.' : `${pendingDelete.ref.path} is removed.`}
           confirmLabel={pendingDelete.repo ? 'Delete Repo' : 'Delete'}
+          phraseToType={deletingName}
           onConfirm={() => (pendingDelete.repo ? workspace.removeRepo(pendingDelete.ref.root) : workspace.remove(pendingDelete.ref))}
           onClose={() => setPendingDelete(null)}
-        >
-          This deletes it from disk, and it cannot be brought back.
-        </Confirm>
+        />
       )}
     </>
   )

@@ -96,6 +96,7 @@ test('a note deleted while open closes its tab', async ({ app, screen, sandbox }
 
   await row(screen, 'gone.md').secondaryTap()
   await screen.getByRole('menuitem', 'Delete note').click()
+  await screen.getByRole('dialog').getByLabel('Type gone.md to confirm').fill('gone.md')
   await screen.getByRole('dialog').getByRole('button', 'Delete').click()
 
   await expect(screen.getByRole('tab', 'gone')).toHaveCount(0)

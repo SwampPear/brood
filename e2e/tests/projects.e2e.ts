@@ -34,6 +34,7 @@ test('creating a project makes its folder, opens it and lists it as recent', asy
   await expect(screen.getByRole('dialog', 'New Project')).toBeHidden()
   await expect(screen.getByText('handbook')).toBeVisible()
   expect(await disk.exists('home/handbook')).toBe(true)
+  expect(await disk.exists('home/handbook/.brood')).toBe(true)
   expect(await recentProjects(screen)).toEqual(['handbook'])
 })
 
@@ -71,7 +72,7 @@ test('cancelling the folder dialog from Open Project changes nothing', async ({ 
   expect(await disk.list('home')).toEqual(['handbook'])
 })
 
-test('a folder chosen from Open Project opens where it stands, and removing it leaves the folder', async ({ app, screen, api, sandbox, disk }) => {
+test('a folder chosen from Open Project opens where it stands, and deleting it removes the folder', async ({ app, screen, api, sandbox, disk }) => {
   await api.createProfile()
   await api.createProject('handbook')
   const vault = join(sandbox.root, 'elsewhere', 'vault')
@@ -90,16 +91,17 @@ test('a folder chosen from Open Project opens where it stands, and removing it l
   await chooseFromProjectsMenu(screen, 'Settings')
   const panel = screen.getByRole('tabpanel', 'Project')
   await expect(panel.getByText(vault)).toBeVisible()
-  await panel.getByRole('button', 'Remove Project').tap()
-  const confirm = screen.getByRole('dialog', 'Remove vault?')
-  await expect(confirm.getByText('Brood forgets vault; its folder stays on disk.')).toBeVisible()
-  await confirm.getByRole('button', 'Remove Project').tap()
+  expect(await disk.exists('elsewhere/vault/.brood')).toBe(true)
+  await panel.getByRole('button', 'Delete Project').tap()
+  const confirm = screen.getByRole('dialog', 'Delete vault?')
+  await confirm.getByLabel('Type vault to confirm').fill('vault')
+  await confirm.getByRole('button', 'Delete Project').tap()
   await expect(panel.getByLabel('Name')).toHaveValue('handbook')
-  expect(await disk.exists('elsewhere/vault/notes')).toBe(true)
+  expect(await disk.exists('elsewhere/vault')).toBe(false)
   expect(await disk.list('home')).toEqual(['handbook'])
 })
 
-test('a linked folder that went away still lets the app load and can be removed from its settings', async ({ app, screen, api, sandbox, disk }) => {
+test('a linked folder that went away still lets the app load and can be deleted from its settings', async ({ app, screen, api, sandbox, disk }) => {
   await api.createProfile()
   await api.createProject('handbook')
   const vault = join(sandbox.root, 'elsewhere', 'vault')
@@ -113,8 +115,9 @@ test('a linked folder that went away still lets the app load and can be removed 
   await app.open('/')
   await expect(screen.getByText(`vault is no longer at ${vault}.`)).toBeVisible()
   await chooseFromProjectsMenu(screen, 'Settings')
-  await screen.getByRole('tabpanel', 'Project').getByRole('button', 'Remove Project').tap()
-  await screen.getByRole('dialog', 'Remove vault?').getByRole('button', 'Remove Project').tap()
+  await screen.getByRole('tabpanel', 'Project').getByRole('button', 'Delete Project').tap()
+  await screen.getByRole('dialog', 'Delete vault?').getByLabel('Type vault to confirm').fill('vault')
+  await screen.getByRole('dialog', 'Delete vault?').getByRole('button', 'Delete Project').tap()
   await expect(screen.getByRole('tabpanel', 'Project').getByLabel('Name')).toHaveValue('handbook')
   expect(await disk.list('home')).toEqual(['handbook'])
 })
@@ -170,8 +173,10 @@ test('deleting a project from its settings opens the next recent one, and the la
   await chooseFromProjectsMenu(screen, 'Settings')
   await screen.getByRole('tabpanel', 'Project').getByRole('button', 'Delete Project').tap()
   const confirm = screen.getByRole('dialog', 'Delete research?')
-  await expect(confirm.getByText("research's folder is deleted from disk, with every repo in it.")).toBeVisible()
-  await expect(confirm.getByText('This cannot be undone.')).toBeVisible()
+  await expect(confirm.getByRole('button', 'Delete Project')).toBeDisabled()
+  await confirm.getByLabel('Type research to confirm').fill('researc')
+  await expect(confirm.getByRole('button', 'Delete Project')).toBeDisabled()
+  await confirm.getByLabel('Type research to confirm').fill('research')
   await confirm.getByRole('button', 'Delete Project').tap()
   await expect(screen.getByRole('tabpanel', 'Project').getByLabel('Name')).toHaveValue('handbook')
   expect(await disk.exists('home/research')).toBe(false)
@@ -179,6 +184,7 @@ test('deleting a project from its settings opens the next recent one, and the la
   expect(await disk.list('home')).toEqual(['handbook'])
 
   await screen.getByRole('tabpanel', 'Project').getByRole('button', 'Delete Project').tap()
+  await screen.getByRole('dialog', 'Delete handbook?').getByLabel('Type handbook to confirm').fill('handbook')
   await screen.getByRole('dialog', 'Delete handbook?').getByRole('button', 'Delete Project').tap()
   await expect(screen.getByRole('tab', 'Project')).toBeHidden()
   expect(await disk.list('home')).toEqual([])
