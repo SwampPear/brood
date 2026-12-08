@@ -60,7 +60,6 @@ function paintGround(monaco: MonacoApi, shiki: Highlighter) {
         'editorOverviewRuler.background': paint.ground,
         'editor.lineHighlightBackground': paint.caretLine,
         'editor.lineHighlightBorder': '#00000000',
-        'editorRuler.foreground': paint.ruler,
         'scrollbar.shadow': '#00000000',
       },
     })

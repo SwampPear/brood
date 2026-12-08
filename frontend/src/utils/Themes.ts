@@ -123,5 +123,4 @@ export const editorPaintOf = (theme: Theme) => ({
   syntax: theme.scheme === 'dark' ? 'dark-plus' : 'light-plus',
   ground: theme.colors['sand-50'],
   caretLine: theme.colors['sand-100'],
-  ruler: theme.colors['sand-300'],
 })
