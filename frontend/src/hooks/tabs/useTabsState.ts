@@ -7,7 +7,7 @@ import type { ProjectChange } from '@/types/Project'
 import type { OpenTabs, Tab } from '@/types/Tab'
 import {
   NO_TABS,
-  docTabsRemoved,
+  tabsRemoved,
   parseStoredTabs,
   withDocOpened,
   withDocsMoved,
@@ -40,7 +40,7 @@ export function useTabsState(
     if (docChange === null) return
     const { project } = docChange
     if (docChange.kind === 'moved') return setOpenTabs((current) => withDocsMoved(current, project, docChange))
-    const closing = docTabsRemoved(openTabs.tabsByScope[project] ?? [], docChange)
+    const closing = tabsRemoved(openTabs.tabsByScope[project] ?? [], docChange)
     onTabsClosed(closing)
     setOpenTabs((current) =>
       withTabsClosed(

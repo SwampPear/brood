@@ -186,7 +186,11 @@ test('the branch menu offers no way to remove a checkout', async ({ app, screen,
   expect(await disk.exists('projects/p/.brood/worktrees/api/feature/.git')).toBe(true)
 })
 
-test('closing a worktree from its three-dot menu takes its checkout and its row at once, with no confirmation, and keeps its branch', async ({ app, screen, disk }) => {
+test('closing a worktree from its three-dot menu takes its checkout and its row at once, with no confirmation, and keeps its branch', async ({
+  app,
+  screen,
+  disk,
+}) => {
   await app.open('/')
   await newBranch(screen, 'feature')
   await expect(row(screen, 'api · feature')).toBeVisible()
@@ -224,7 +228,11 @@ test('the repo row offers no close, and a worktree row offers no repo delete', a
   await expect(screen.getByRole('menuitem', 'Delete Repo')).toBeHidden()
 })
 
-test('deleting a worktree from its three-dot menu, once its branch is typed, takes its checkout, its row and its branch', async ({ app, screen, disk }) => {
+test('deleting a worktree from its three-dot menu, once its branch is typed, takes its checkout, its row and its branch', async ({
+  app,
+  screen,
+  disk,
+}) => {
   await app.open('/')
   await newBranch(screen, 'feature')
   await expect(row(screen, 'api · feature')).toBeVisible()
@@ -267,6 +275,20 @@ test('a terminal opened from a worktree starts in its checkout', async ({ app, s
   await browser.keyboard.press('Enter')
 
   expect(await waitForFile(disk, 'projects/p/.brood/worktrees/api/feature/where.txt')).toMatch(/\/p\/\.brood\/worktrees\/api\/feature\n$/)
+})
+
+test('closing a worktree closes the terminals opened in it, and keeps the repo’s', async ({ app, screen }) => {
+  await app.open('/')
+  await newBranch(screen, 'feature')
+  await expect(row(screen, 'api · feature')).toBeVisible()
+  await terminalFrom(screen, 'api')
+  await terminalFrom(screen, 'api · feature')
+
+  await closeWorktree(screen, 'api · feature')
+
+  await expect(row(screen, 'api · feature')).toBeHidden()
+  await expect(screen.getByRole('tab', 'Terminal · api · feature')).toBeHidden()
+  await expect(screen.getByRole('tab', 'Terminal · api')).toBeVisible()
 })
 
 test('a renamed project keeps every worktree working and open', async ({ app, screen, api }) => {

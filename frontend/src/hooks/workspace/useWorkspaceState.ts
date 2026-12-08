@@ -202,14 +202,7 @@ export function useWorkspaceState() {
     createRepo: (repo: RepoCreate): Promise<Refusal> => refusalOf(broodApi.createRepo(repo).then(loadTree)),
 
     branches: (root: DocRoot) => broodApi.branches(root),
-    // A branch is cut off the one the repo is open on, then opened.
-    createBranch: (root: DocRoot, name: string): Promise<Refusal> =>
-      refusalOf(
-        broodApi
-          .createBranch(root, name)
-          .then(() => broodApi.openBranch(root, name))
-          .then(loadTree),
-      ),
+    createBranch: (root: DocRoot, name: string): Promise<Refusal> => refusalOf(broodApi.createBranch(root, name).then(loadTree)),
     openBranch: (root: DocRoot, name: string) => run(broodApi.openBranch(root, name).then(loadTree)),
     closeWorktree: (root: DocRoot) =>
       run(changeTree(broodApi.closeWorktree(repoRoot(repoOf(root)), worktreeBranchOf(root) ?? ''), { kind: 'removed', root })),

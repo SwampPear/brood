@@ -31,6 +31,7 @@ func (workspace *Workspace) MigrateLegacyProjects(projectsHome string) error {
 	if !workspace.Store.NeedsProjectMigration() {
 		return nil
 	}
+	projectsHome = home.Real(projectsHome)
 	names, err := home.Folders(projectsHome)
 	if err != nil {
 		return err

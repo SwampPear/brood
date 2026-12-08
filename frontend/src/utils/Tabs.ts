@@ -35,9 +35,13 @@ export function withDocsMoved(tabs: OpenTabs, scope: string, change: Extract<Doc
   return { ...tabs, tabsByScope: { ...tabs.tabsByScope, [scope]: moved } }
 }
 
-export function docTabsRemoved(open: Tab[], change: Extract<DocTreeChange, { kind: 'removed' }>): Tab[] {
+export function tabsRemoved(open: Tab[], change: Extract<DocTreeChange, { kind: 'removed' }>): Tab[] {
   const { root, path } = change
-  return open.filter(isDocTab).filter((tab) => tab.root === root && (path === undefined || tab.path === path || isInsideFolder(tab.path, path)))
+  return open.filter((tab) =>
+    isDocTab(tab)
+      ? tab.root === root && (path === undefined || tab.path === path || isInsideFolder(tab.path, path))
+      : path === undefined && tab.root === root,
+  )
 }
 
 export function withTabOpened(tabs: OpenTabs, scope: string, tab: Tab): OpenTabs {
