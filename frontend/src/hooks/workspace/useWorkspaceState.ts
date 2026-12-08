@@ -80,6 +80,17 @@ export function useWorkspaceState() {
       .catch(reportFailure)
   }, [])
 
+  // What changes on disk outside the app, an agent's edit or a shell's, shows in the sidebar without a reload; a reconnect reads the tree again for whatever changed while the socket was away.
+  useEffect(() => {
+    const reload = () => void broodApi.tree().then(setRoots, reportFailure)
+    const watch = broodApi.watchTree({
+      onMessage: reload,
+      onLive: (live) => live && reload(),
+      onClosedForGood: () => {},
+    })
+    return () => watch.close()
+  }, [])
+
   const run = (work: Promise<unknown>): Promise<boolean> =>
     work.then(
       () => {

@@ -432,23 +432,11 @@ func (workspace *Workspace) Tree() ([]RepoTree, error) {
 	if workspace.Store.Config().Project == nil {
 		return []RepoTree{}, nil
 	}
-	project, err := workspace.ProjectDir()
+	docs, err := workspace.openDocs()
 	if err != nil {
 		return nil, err
 	}
-	repos, err := home.Folders(project)
-	if err != nil {
-		return nil, err
-	}
-	trees := []RepoTree{}
-	for _, name := range repos {
-		repo, err := repoTree(name, filepath.Join(project, name))
-		if err != nil {
-			return nil, err
-		}
-		trees = append(trees, repo)
-	}
-	return trees, nil
+	return docs.Tree()
 }
 
 func (workspace *Workspace) CreateRepo(name string) (RepoTree, error) {
@@ -471,65 +459,166 @@ func (workspace *Workspace) DeleteRepo(name string) error {
 	return home.Delete("repo", project, name)
 }
 
-func (workspace *Workspace) repoDir(root string) (string, error) {
-	project, err := workspace.ProjectDir()
-	if err != nil {
-		return "", err
-	}
-	return repoDirIn(project, root)
+func (workspace *Workspace) openDocs() (Docs, error) {
+	dir, err := workspace.ProjectDir()
+	return Docs{dir: dir}, err
 }
 
-func repoDirIn(project, root string) (string, error) {
+// DocsOf is one project's repos and their documents, whether or not it is the project open in the app.
+func (workspace *Workspace) DocsOf(project string) (Docs, error) {
+	dir, err := workspace.ProjectDirOf(project)
+	return Docs{dir: dir}, err
+}
+
+func (workspace *Workspace) CreateDoc(root, docPath string, kind tree.Kind) error {
+	docs, err := workspace.openDocs()
+	if err != nil {
+		return err
+	}
+	return docs.CreateDoc(root, docPath, kind)
+}
+
+func (workspace *Workspace) MoveDoc(root, from, to string) error {
+	docs, err := workspace.openDocs()
+	if err != nil {
+		return err
+	}
+	return docs.MoveDoc(root, from, to)
+}
+
+func (workspace *Workspace) DeleteDoc(root, docPath string) error {
+	docs, err := workspace.openDocs()
+	if err != nil {
+		return err
+	}
+	return docs.DeleteDoc(root, docPath)
+}
+
+type Docs struct {
+	dir string
+}
+
+func (docs Docs) Tree() ([]RepoTree, error) {
+	repos, err := home.Folders(docs.dir)
+	if err != nil {
+		return nil, err
+	}
+	trees := []RepoTree{}
+	for _, name := range repos {
+		repo, err := repoTree(name, filepath.Join(docs.dir, name))
+		if err != nil {
+			return nil, err
+		}
+		trees = append(trees, repo)
+	}
+	return trees, nil
+}
+
+func (docs Docs) repoDir(root string) (string, error) {
 	name, isRepo := strings.CutPrefix(root, repoPrefix)
 	if !isRepo {
 		return "", apperr.Invalidf("%q is not a repo root.", root)
 	}
-	return home.Find("repo", project, name)
+	return home.Find("repo", docs.dir, name)
 }
 
-// A document's text is addressed by its project as well as its root, so a save still in flight when another project opens lands where it was typed.
-func (workspace *Workspace) docRepoDir(project, root string) (string, error) {
-	dir, err := workspace.ProjectDirOf(project)
-	if err != nil {
-		return "", err
-	}
-	return repoDirIn(dir, root)
-}
-
-func (workspace *Workspace) CreateDoc(root, docPath string, kind tree.Kind) error {
-	dir, err := workspace.repoDir(root)
+func (docs Docs) CreateDoc(root, docPath string, kind tree.Kind) error {
+	dir, err := docs.repoDir(root)
 	if err != nil {
 		return err
 	}
 	return tree.Create(dir, docPath, kind)
 }
 
-func (workspace *Workspace) MoveDoc(root, from, to string) error {
-	dir, err := workspace.repoDir(root)
+func (docs Docs) MoveDoc(root, from, to string) error {
+	dir, err := docs.repoDir(root)
 	if err != nil {
 		return err
 	}
 	return tree.Move(dir, from, to)
 }
 
-func (workspace *Workspace) DeleteDoc(root, docPath string) error {
-	dir, err := workspace.repoDir(root)
+func (docs Docs) DeleteDoc(root, docPath string) error {
+	dir, err := docs.repoDir(root)
 	if err != nil {
 		return err
 	}
 	return tree.Remove(dir, docPath)
 }
 
-func (workspace *Workspace) ReadDoc(project, root, docPath string) (string, error) {
-	dir, err := workspace.docRepoDir(project, root)
+func (docs Docs) ReadDoc(root, docPath string) (string, error) {
+	dir, err := docs.repoDir(root)
+	if err != nil {
+		return "", err
+	}
+	return tree.ReadText(dir, docPath)
+}
+
+func (docs Docs) WriteDoc(root, docPath, text string) error {
+	dir, err := docs.repoDir(root)
+	if err != nil {
+		return err
+	}
+	return tree.WriteText(dir, docPath, text)
+}
+
+type DocMatch struct {
+	Root string
+	tree.Match
+}
+
+// SearchDocs looks through one repo, or through every repo when root is empty, stopping at limit matches.
+func (docs Docs) SearchDocs(root, query string, limit int) ([]DocMatch, error) {
+	if strings.TrimSpace(query) == "" {
+		return nil, apperr.Invalidf("Say what to search for.")
+	}
+	roots := []string{root}
+	if root == "" {
+		trees, err := docs.Tree()
+		if err != nil {
+			return nil, err
+		}
+		roots = []string{}
+		for _, repo := range trees {
+			roots = append(roots, repo.Root)
+		}
+	}
+	found := []DocMatch{}
+	for _, each := range roots {
+		dir, err := docs.repoDir(each)
+		if err != nil {
+			return nil, err
+		}
+		matches, err := tree.Search(dir, query, limit-len(found))
+		if err != nil {
+			return nil, err
+		}
+		for _, match := range matches {
+			found = append(found, DocMatch{Root: each, Match: match})
+		}
+		if len(found) == limit {
+			break
+		}
+	}
+	return found, nil
+}
+
+// Repos are the repos a project folder holds, by name, whether or not it is the open project.
+func (workspace *Workspace) Repos(projectDir string) ([]string, error) {
+	return home.Folders(projectDir)
+}
+
+// OpenText and SaveText are the editor's, with stricter rules than an agent's ReadDoc and WriteDoc: only a regular UTF-8 file opens, and a save never makes a file, so one in flight when its file was moved or deleted cannot bring it back.
+func (docs Docs) OpenText(root, docPath string) (string, error) {
+	dir, err := docs.repoDir(root)
 	if err != nil {
 		return "", err
 	}
 	return tree.ReadFile(dir, docPath)
 }
 
-func (workspace *Workspace) WriteDoc(project, root, docPath, text string) error {
-	dir, err := workspace.docRepoDir(project, root)
+func (docs Docs) SaveText(root, docPath, text string) error {
+	dir, err := docs.repoDir(root)
 	if err != nil {
 		return err
 	}

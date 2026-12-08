@@ -1,5 +1,5 @@
 import type { Config } from '@/types/Config'
-import type { DocPath, DocRoot, TreeRoot } from '@/types/Doc'
+import type { DocPath, DocRoot, TreeRoot, TreeWatchMessage } from '@/types/Doc'
 import type { AgentInfo } from '@/types/Agent'
 import type { Profile } from '@/types/Profile'
 import type { Project } from '@/types/Project'
@@ -70,6 +70,8 @@ export const broodApi = {
   deleteProject: (name: string) => request<Config>('DELETE', `/api/projects?${query({ name })}`),
 
   tree: () => request<{ roots: TreeRoot[] }>('GET', '/api/tree').then((answer) => answer.roots),
+  watchTree: (handlers: SocketHandlers<TreeWatchMessage>) =>
+    openReconnectingSocket<never, TreeWatchMessage>(() => `${BASE_URL.replace(/^http/, 'ws')}/api/tree/watch`, handlers),
   createRepo: (name: string) => request<TreeRoot>('POST', '/api/repos', { name }),
   deleteRepo: (name: string) => request<{ ok: true }>('DELETE', `/api/repos?${query({ name })}`),
 

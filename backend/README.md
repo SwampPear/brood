@@ -27,6 +27,7 @@ DELETE /api/projects        ?name=          opens the next recent one if it was 
 GET    /api/tree                       {roots: [{root: "repo:<name>", label, entries}]} for the open project
 POST   /api/repos           {name}          makes one with a README.md, answers its root
 DELETE /api/repos           ?name=
+GET    /api/tree/watch                 a WebSocket that sends {type: "changed"} each time the open project's tree changes on disk, whoever changed it
 GET    /api/doc             ?project=&root=&path=    {text}, from the named project whether or not it is open; refuses a folder, a file over 4 MB and one that is not UTF-8 text
 PUT    /api/doc             {project, root, path, text}   replaces a file's text in the named project, keeping its mode; refuses one that is not there
 POST   /api/doc             {root, path, kind: "file" | "dir"}
@@ -36,7 +37,10 @@ GET    /api/agents                     {agents: [{id, defaultCommand}]}, the age
 DELETE /api/data                       forgets every profile and project, then removes the project folders, answers the config
 GET    /api/terminal        ?session=&project=&agent=&scheme=&cols=&rows=   a WebSocket onto a login shell, a new one opening in the named project's folder, told its ground is light or dark by scheme and, given an agent, typing the open profile's line for it or else its default once the shell's output has settled
 DELETE /api/terminal        ?session=       ends the shell, answers {closed}
+*      /mcp/<token>/<project>          brood's MCP tools for one project, over streamable HTTP, for the agents brood launches
 ```
+
+A new shell is born with brood's brief and where its tools are: `BROOD_BRIEF`, the same as a TOML string in `BROOD_BRIEF_TOML` for Codex, with a closing line for Muse in `BROOD_BRIEF_MUSE`, and `BROOD_MCP_URL` and `BROOD_MCP_CONFIG`. Each agent's default line hands these over the way that agent takes them. A shell running a default line is given the brief that names the MCP tools; a plain shell, or a line the profile wrote, is given the one that names the routes. The MCP URL names the shell's project, so an agent's tools stay on its own project whichever one the app opens later. Its token is made fresh each time the server starts, so only shells it opened can reach the tools, and a request carrying an `Origin`, which every page sends, is refused. The tools are `list_tree`, `read_doc`, `search_docs`, `edit_doc`, `write_doc`, `move_doc` and `delete_doc` on that project's repos, and `api` for the routes `internal/mcp/allowed.go` lists.
 
 A terminal socket sends `{type: "ready", session, resumed}` first, then `{type: "output", data}` and finally `{type: "exit", code}`, and takes `{type: "input", data}` and `{type: "resize", cols, rows}`. A shell is named by the client and outlives its socket: asking for the same session again resumes it and replays the last 256 KB it said. It ends when it exits, when its session is deleted, or after a day with nobody attached. A close code from 4000 up means do not reconnect: 4000 another socket took the shell, 4001 the shell was ended, 4004 there is no such project to open a new one in, or no such agent. Any other close is worth reconnecting after.
 
@@ -56,9 +60,12 @@ cmd/server/        The entry point
 internal/api/      The HTTP server and its routes
 internal/app/      The workspace: the projects home and the config, kept in step
 internal/apperr/   Refusals, by kind
+internal/brief/    What an agent opened in a terminal is told about where it stands
+internal/catalog/  The skills and personas a project carries
 internal/chooser/  The system's own folder dialog
 internal/config/   config.json, read and written
 internal/home/     Projects and repos as folders
+internal/mcp/      brood's MCP tools, and the routes the api tool may call
 internal/settings/ The user data directory and the settings file in it
 internal/terminal/ Login shells in ptys that outlive the sockets watching them
 internal/tree/     A repo's files as the sidebar draws them, and changes to them

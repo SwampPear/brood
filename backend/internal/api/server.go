@@ -18,6 +18,7 @@ type Options struct {
 	WebOrigins []string
 	Workspace  *app.Workspace
 	Shells     *terminal.Shells
+	MCPToken   string
 }
 
 type Server struct {
@@ -38,7 +39,7 @@ func Start(options Options) (*Server, error) {
 	server := &Server{
 		URL: "http://" + listener.Addr().String(),
 		http: &http.Server{
-			Handler:     Routes(options.Workspace, options.Shells, options.WebOrigins),
+			Handler:     Routes(options.Workspace, options.Shells, options.WebOrigins, options.MCPToken),
 			BaseContext: func(net.Listener) context.Context { return requests },
 		},
 	}

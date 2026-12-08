@@ -48,7 +48,7 @@ func newTerminalServer(t *testing.T) terminalServer {
 	}
 	shells := terminal.NewShells()
 	t.Cleanup(shells.Close)
-	server := httptest.NewServer(Routes(workspace, shells, []string{"http://site.test"}))
+	server := httptest.NewServer(Routes(workspace, shells, []string{"http://site.test"}, "test-token"))
 	t.Cleanup(server.Close)
 	return terminalServer{t: t, url: server.URL, home: home, shells: shells}
 }

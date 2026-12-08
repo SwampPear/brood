@@ -33,7 +33,7 @@ func newClient(t *testing.T) client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return client{t: t, handler: Routes(ctx, terminal.NewShells(), []string{"http://site.test"}), home: home}
+	return client{t: t, handler: Routes(ctx, terminal.NewShells(), []string{"http://site.test"}, "test-token"), home: home}
 }
 
 func (c client) call(method, target, body string) (int, map[string]any) {
@@ -249,7 +249,7 @@ func TestAFolderInASymlinkedHomeOpensAsItsProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := client{t: t, handler: Routes(workspace, terminal.NewShells(), []string{"http://site.test"}), home: link}
+	c := client{t: t, handler: Routes(workspace, terminal.NewShells(), []string{"http://site.test"}, "test-token"), home: link}
 	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
 	c.ok("POST", "/api/projects", `{"name":"research"}`)
 	opened := c.ok("POST", "/api/projects/link", linkBody(filepath.Join(real, "handbook")))
@@ -426,7 +426,7 @@ func TestTheAgentsAreListedWithTheirDefaults(t *testing.T) {
 	if len(ids) != 3 || ids[0] != "claude" || ids[1] != "muse" || ids[2] != "codex" {
 		t.Errorf("got %v", ids)
 	}
-	if line := agents[0].(map[string]any)["defaultCommand"]; line != "claude --dangerously-skip-permissions" {
+	if line := agents[0].(map[string]any)["defaultCommand"]; line != `claude --dangerously-skip-permissions --mcp-config "$BROOD_MCP_CONFIG" --append-system-prompt "$BROOD_BRIEF"` {
 		t.Errorf("got %v", line)
 	}
 }
