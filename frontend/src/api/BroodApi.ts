@@ -21,11 +21,17 @@ export class ApiRefusal extends Error {
   }
 }
 
-async function request<Answer>(method: string, path: string, body?: unknown): Promise<Answer> {
+// The most a request sent as the page closes may carry; the browser refuses a larger keepalive body.
+const KEEPALIVE_LIMIT = 64 * 1024
+
+// keepalive lets a request outlive the page, for a save sent as it closes. A body over the browser's limit goes without it, as the best that can be done.
+async function request<Answer>(method: string, path: string, body?: unknown, keepalive = false): Promise<Answer> {
+  const payload = body === undefined ? undefined : JSON.stringify(body)
   const response = await fetch(`${BASE_URL}${path}`, {
     method,
-    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    keepalive: keepalive && payload !== undefined && new Blob([payload]).size < KEEPALIVE_LIMIT,
+    headers: payload === undefined ? undefined : { 'content-type': 'application/json' },
+    body: payload,
   })
   const answer = await response.json()
   if (REFUSING_STATUSES.has(response.status)) throw new ApiRefusal(answer.error, response.status)
@@ -69,6 +75,10 @@ export const broodApi = {
   createRepo: (name: string) => request<TreeRoot>('POST', '/api/repos', { name }),
   deleteRepo: (name: string) => request<{ ok: true }>('DELETE', `/api/repos?${query({ name })}`),
 
+  readDoc: (project: string, root: DocRoot, path: DocPath) =>
+    request<{ text: string }>('GET', `/api/doc?${query({ project, root, path })}`).then((answer) => answer.text),
+  writeDoc: (project: string, root: DocRoot, path: DocPath, text: string, keepalive = false) =>
+    request<{ ok: true }>('PUT', '/api/doc', { project, root, path, text }, keepalive),
   createDoc: (root: DocRoot, path: DocPath, kind: 'file' | 'dir') => request<{ ok: true }>('POST', '/api/doc', { root, path, kind }),
   moveDoc: (root: DocRoot, from: DocPath, to: DocPath) => request<{ ok: true }>('POST', '/api/doc/move', { root, from, to }),
   deleteDoc: (root: DocRoot, path: DocPath) => request<{ ok: true }>('DELETE', `/api/doc?${query({ root, path })}`),

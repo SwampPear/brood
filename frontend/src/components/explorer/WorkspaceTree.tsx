@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { Confirm } from '@/components/core/dialog/Confirm'
+import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import { repoOf, type DocRef } from '@/types/Doc'
 import { basename } from '@/utils/Path'
@@ -14,6 +15,9 @@ interface PendingDelete {
 
 export function WorkspaceTree() {
   const workspace = useWorkspace()
+  const tabs = useTabs()
+  const shownTab = tabs.tabs.find((tab) => tab.id === tabs.activeId)
+  const shownDoc = shownTab?.kind === 'doc' ? shownTab : null
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null)
 
   function onCommand(command: TreeCommand, ref: DocRef) {
@@ -28,8 +32,8 @@ export function WorkspaceTree() {
       <Explorer
         key={workspace.active?.name}
         roots={workspace.roots}
-        current={workspace.current}
-        onOpen={workspace.open}
+        current={shownDoc}
+        onOpen={tabs.openDoc}
         onCreate={workspace.create}
         onCommand={onCommand}
         onCreateRepo={workspace.createRepo}

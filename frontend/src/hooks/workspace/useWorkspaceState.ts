@@ -4,12 +4,22 @@ import { useEffect, useState } from 'react'
 import { broodApi, refusalOf } from '@/api/BroodApi'
 import type { AgentInfo } from '@/types/Agent'
 import type { Config } from '@/types/Config'
-import { repoOf, type CreateKind, type DocPath, type DocRef, type DocRoot, type TreeEntry, type TreeRoot } from '@/types/Doc'
+import {
+  repoOf,
+  type CreateKind,
+  type DocChange,
+  type DocPath,
+  type DocTreeChange,
+  type DocRef,
+  type DocRoot,
+  type TreeEntry,
+  type TreeRoot,
+} from '@/types/Doc'
 import type { Profile } from '@/types/Profile'
 import type { Project, ProjectChange } from '@/types/Project'
 import type { Refusal } from '@/types/Refusal'
 import { OPAL_HUES } from '@/utils/Opal'
-import { basename, isInsideFolder, joinPath, parentOf, rebasePath } from '@/utils/Path'
+import { basename, joinPath, parentOf } from '@/utils/Path'
 import { folderOf, isNameTaken, untitledIn } from '@/utils/Tree'
 
 const RECENT_LIMIT = 5
@@ -27,13 +37,14 @@ export function useWorkspaceState() {
   const [projects, setProjects] = useState<Project[]>([])
   const [roots, setRoots] = useState<TreeRoot[]>([])
   const [agents, setAgents] = useState<AgentInfo[]>([])
-  const [current, setCurrent] = useState<DocRef | null>(null)
   const [renaming, setRenaming] = useState<DocRef | null>(null)
   // What went wrong that nobody asked to be told about in a field: the server down, or an answer that was not a refusal.
   const [failure, setFailure] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
   // The last project renamed or deleted, for state filed under project names to follow.
   const [projectChange, setProjectChange] = useState<ProjectChange | null>(null)
+  // The last document moved or deleted, for open tabs to follow.
+  const [docChange, setDocChange] = useState<DocChange | null>(null)
 
   const entriesOf = (root: DocRoot): TreeEntry[] => roots.find((tree) => tree.root === root)?.entries ?? []
 
@@ -44,10 +55,7 @@ export function useWorkspaceState() {
   const loadTree = async () => setRoots(await broodApi.tree())
 
   async function applyConfig(next: Config) {
-    if (next.project !== config.project) {
-      setCurrent(null)
-      setRenaming(null)
-    }
+    if (next.project !== config.project) setRenaming(null)
     setConfig(next)
     const [nextProjects, nextRoots] = await Promise.all([broodApi.projects(), broodApi.tree()])
     setProjects(nextProjects)
@@ -95,9 +103,13 @@ export function useWorkspaceState() {
       },
     )
 
+  // The project is read before the request, since another may open while it is out.
+  const reportDocChange = (project: string | null, change: DocTreeChange) => project !== null && setDocChange({ ...change, project })
+
   async function moveOnServer(root: DocRoot, from: DocPath, to: DocPath) {
+    const project = config.project
     await broodApi.moveDoc(root, from, to)
-    if (current?.root === root) setCurrent({ root, path: rebasePath(current.path, from, to) })
+    reportDocChange(project, { kind: 'moved', root, from, to })
     await loadTree()
   }
 
@@ -144,11 +156,10 @@ export function useWorkspaceState() {
     recentProjects: config.recentProjects.slice(0, RECENT_LIMIT).map((name) => ({ name })),
     active: config.project === null ? null : { name: config.project },
     projectChange,
-    current,
+    docChange,
     renaming,
     roots,
 
-    open: setCurrent,
     startRename: setRenaming,
     isTaken: (root: DocRoot, path: DocPath) => isNameTaken(entriesOf(root), path),
 
@@ -177,9 +188,10 @@ export function useWorkspaceState() {
     move: (root: DocRoot, from: DocPath, to: DocPath) => run(moveOnServer(root, from, to)),
 
     remove(ref: DocRef) {
+      const project = config.project
       run(
         broodApi.deleteDoc(ref.root, ref.path).then(async () => {
-          if (current?.root === ref.root && (current.path === ref.path || isInsideFolder(current.path, ref.path))) setCurrent(null)
+          reportDocChange(project, { kind: 'removed', root: ref.root, path: ref.path })
           await loadTree()
         }),
       )
@@ -193,9 +205,10 @@ export function useWorkspaceState() {
     },
 
     removeRepo(root: DocRoot) {
+      const project = config.project
       run(
         broodApi.deleteRepo(repoOf(root)).then(async () => {
-          if (current?.root === root) setCurrent(null)
+          reportDocChange(project, { kind: 'removed', root })
           await loadTree()
         }),
       )

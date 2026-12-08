@@ -1,0 +1,9 @@
+.monaco-host {
+  background: var(--color-sand-50);
+}
+
+/* Monaco's focus ring lands on the hidden element it types into, which is the width of the caret's line. */
+.monaco-host .monaco-editor .native-edit-context:focus,
+.monaco-host .monaco-editor .ime-text-area:focus {
+  outline: none;
+}

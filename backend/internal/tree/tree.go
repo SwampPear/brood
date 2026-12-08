@@ -3,6 +3,7 @@ package tree
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -10,6 +11,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
 )
@@ -245,4 +247,72 @@ func Search(dir, query string, limit int) ([]Match, error) {
 		return nil
 	})
 	return found, err
+}
+
+// The largest file opened as text; an open document is re-read every second while it is shown.
+const MaxTextBytes = 4 << 20
+
+func ReadFile(dir, entryPath string) (string, error) {
+	if err := checkPath(entryPath); err != nil {
+		return "", err
+	}
+	var text string
+	err := within(dir, func(confined *os.Root) error {
+		info, err := confined.Stat(entryPath)
+		if err != nil {
+			return apperr.NotFoundf("%s is not here.", entryPath)
+		}
+		if info.IsDir() {
+			return apperr.Invalidf("%s is a folder.", path.Base(entryPath))
+		}
+		if !info.Mode().IsRegular() {
+			return apperr.Invalidf("%s is not a file that can be opened as text.", path.Base(entryPath))
+		}
+		if info.Size() > MaxTextBytes {
+			return apperr.Invalidf("%s is too large to open.", path.Base(entryPath))
+		}
+		content, err := confined.ReadFile(entryPath)
+		if err != nil {
+			return err
+		}
+		if !utf8.Valid(content) {
+			return apperr.Invalidf("%s is not text.", path.Base(entryPath))
+		}
+		text = string(content)
+		return nil
+	})
+	return text, err
+}
+
+// WriteFile replaces a file's text in one step, through a hidden file beside it that is renamed over it, so a reader never sees it half written and a failed write leaves it as it was. It refuses a file that is gone rather than making it again: a save still in flight when the file was moved or deleted would otherwise bring it back.
+func WriteFile(dir, entryPath, text string) error {
+	if err := checkPath(entryPath); err != nil {
+		return err
+	}
+	return within(dir, func(confined *os.Root) error {
+		info, err := confined.Stat(entryPath)
+		if err != nil {
+			return apperr.NotFoundf("%s is not here.", entryPath)
+		}
+		if info.IsDir() {
+			return apperr.Invalidf("%s is a folder.", path.Base(entryPath))
+		}
+		if !info.Mode().IsRegular() {
+			return apperr.Invalidf("%s is not a file that can be opened as text.", path.Base(entryPath))
+		}
+		saving := path.Join(path.Dir(entryPath), "."+path.Base(entryPath)+"."+rand.Text()+".saving")
+		file, err := confined.OpenFile(saving, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm())
+		if err != nil {
+			return err
+		}
+		_, err = file.WriteString(text)
+		err = errors.Join(err, file.Sync(), file.Close(), confined.Chmod(saving, info.Mode().Perm()))
+		if err == nil {
+			err = confined.Rename(saving, entryPath)
+		}
+		if err != nil {
+			confined.Remove(saving)
+		}
+		return err
+	})
 }

@@ -85,3 +85,56 @@ func TestSearchFindsLinesWithoutCaseAndStopsAtTheLimit(t *testing.T) {
 		t.Errorf("got %+v", limited)
 	}
 }
+
+func TestFilesReadAndWriteAsText(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "notes"), 0o755)
+	os.WriteFile(filepath.Join(dir, "notes", "a.md"), []byte("# A\n"), 0o600)
+	os.WriteFile(filepath.Join(dir, "logo.png"), []byte{0xff, 0xfe, 0x00}, 0o644)
+
+	if err := WriteFile(dir, "notes/a.md", "# B\n"); err != nil {
+		t.Fatal(err)
+	}
+	if text, err := ReadFile(dir, "notes/a.md"); err != nil || text != "# B\n" {
+		t.Errorf("got %q, %v", text, err)
+	}
+	if info, _ := os.Stat(filepath.Join(dir, "notes", "a.md")); info.Mode().Perm() != 0o600 {
+		t.Errorf("mode became %v", info.Mode().Perm())
+	}
+	for _, path := range []string{"notes", "logo.png", "gone.md", "../out.md"} {
+		if _, err := ReadFile(dir, path); err == nil {
+			t.Errorf("%q was read", path)
+		}
+	}
+	for _, path := range []string{"notes", "gone.md", "../out.md"} {
+		if WriteFile(dir, path, "x") == nil {
+			t.Errorf("%q was written", path)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "gone.md")); err == nil {
+		t.Error("a write made a file that was not there")
+	}
+}
+
+func TestReadFileRefusesAFileTooLargeToOpen(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "big.log"), make([]byte, MaxTextBytes+1), 0o644)
+	if _, err := ReadFile(dir, "big.log"); err == nil {
+		t.Error("a file over the limit was read")
+	}
+}
+
+func TestWriteFileLeavesNoSavingFileBehind(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "a.md"), []byte("old"), 0o640)
+	if err := WriteFile(dir, "a.md", "new"); err != nil {
+		t.Fatal(err)
+	}
+	names, _ := os.ReadDir(dir)
+	if len(names) != 1 {
+		t.Errorf("left %v", names)
+	}
+	if info, _ := os.Stat(filepath.Join(dir, "a.md")); info.Mode().Perm() != 0o640 {
+		t.Errorf("mode became %v", info.Mode().Perm())
+	}
+}

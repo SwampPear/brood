@@ -28,6 +28,8 @@ GET    /api/tree                       {roots: [{root: "repo:<name>", label, ent
 POST   /api/repos           {name}          makes one with a README.md, answers its root
 DELETE /api/repos           ?name=
 GET    /api/tree/watch                 a WebSocket that sends {type: "changed"} each time the open project's tree changes on disk, whoever changed it
+GET    /api/doc             ?project=&root=&path=    {text}, from the named project whether or not it is open; refuses a folder, a file over 4 MB and one that is not UTF-8 text
+PUT    /api/doc             {project, root, path, text}   replaces a file's text in the named project, keeping its mode; refuses one that is not there
 POST   /api/doc             {root, path, kind: "file" | "dir"}
 POST   /api/doc/move        {root, from, to}
 DELETE /api/doc             ?root=&path=    a folder goes with everything in it

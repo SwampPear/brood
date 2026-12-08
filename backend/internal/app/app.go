@@ -607,3 +607,20 @@ func (docs Docs) SearchDocs(root, query string, limit int) ([]DocMatch, error) {
 func (workspace *Workspace) Repos(projectDir string) ([]string, error) {
 	return home.Folders(projectDir)
 }
+
+// OpenText and SaveText are the editor's, with stricter rules than an agent's ReadDoc and WriteDoc: only a regular UTF-8 file opens, and a save never makes a file, so one in flight when its file was moved or deleted cannot bring it back.
+func (docs Docs) OpenText(root, docPath string) (string, error) {
+	dir, err := docs.repoDir(root)
+	if err != nil {
+		return "", err
+	}
+	return tree.ReadFile(dir, docPath)
+}
+
+func (docs Docs) SaveText(root, docPath, text string) error {
+	dir, err := docs.repoDir(root)
+	if err != nil {
+		return err
+	}
+	return tree.WriteFile(dir, docPath, text)
+}

@@ -42,3 +42,9 @@ export interface TreeRoot {
   // The name of the row heading the tree. Without one the entries stand on their own.
   label?: string
 }
+
+// A repo removed takes every document in it, so it names no path.
+export type DocTreeChange = { kind: 'moved'; root: DocRoot; from: DocPath; to: DocPath } | { kind: 'removed'; root: DocRoot; path?: DocPath }
+
+// The project is the one the change was made in, which may no longer be open by the time it is reported.
+export type DocChange = DocTreeChange & { project: string }

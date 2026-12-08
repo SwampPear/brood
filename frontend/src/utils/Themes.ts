@@ -92,3 +92,11 @@ export const terminalThemeOf = (theme: Theme) => ({
   cursorAccent: theme.colors['sand-50'],
   selectionBackground: theme.colors['sand-300'],
 })
+
+// Monaco takes hex colours rather than CSS variables. The syntax colours are VS Code's own defaults for the scheme; the ground is the theme's.
+export const editorPaintOf = (theme: Theme) => ({
+  syntax: theme.scheme === 'dark' ? 'dark-plus' : 'light-plus',
+  ground: theme.colors['sand-50'],
+  caretLine: theme.colors['sand-100'],
+  ruler: theme.colors['sand-300'],
+})

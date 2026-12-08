@@ -3,10 +3,13 @@
 import type { ReactNode } from 'react'
 import { broodApi } from '@/api/BroodApi'
 import type { IconName } from '@/components/core/icon/Icon'
+import { DocView } from '@/components/doc/DocView'
+import { displayName, iconFor } from '@/components/explorer/Files'
 import { agentLookOf } from '@/components/terminal/AgentLooks'
 import { TerminalSession } from '@/components/terminal/TerminalSession'
 import type { Tab, TabKindName } from '@/types/Tab'
 import { forgetShell } from '@/utils/KnownShells'
+import { basename } from '@/utils/Path'
 
 interface TabKind<KindTab extends Tab> {
   label: (tab: KindTab) => string
@@ -37,6 +40,12 @@ const TAB_KINDS: TabKinds = {
       forgetShell(tab.id)
       void broodApi.closeTerminal(tab.id).catch(() => {})
     },
+  },
+  doc: {
+    label: (tab) => displayName(basename(tab.path)),
+    icon: (tab) => iconFor(tab.path),
+    Pane: ({ tab, scope, active }) => <DocView project={scope} root={tab.root} path={tab.path} shown={active} />,
+    closed: () => {},
   },
 }
 

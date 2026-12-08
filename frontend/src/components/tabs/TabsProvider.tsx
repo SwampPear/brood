@@ -11,6 +11,6 @@ const closeEach = (closed: Tab[]) => closed.forEach((tab) => tabKindOf(tab).clos
 
 export function TabsProvider({ children }: { children: ReactNode }) {
   const workspace = useWorkspace()
-  const tabs = useTabsState(workspace.active?.name ?? null, workspace.projectChange, closeEach)
+  const tabs = useTabsState(workspace.active?.name ?? null, workspace.projectChange, workspace.docChange, closeEach)
   return <TabsContext value={tabs}>{children}</TabsContext>
 }

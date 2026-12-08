@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { Tab } from '@/types/Tab'
 import {
   NO_TABS,
+  docTabsRemoved,
   nextTerminalId,
+  withDocOpened,
+  withDocsMoved,
   parseStoredTabs,
   withScopeRemoved,
   withScopeRenamed,
@@ -79,5 +82,40 @@ describe('tabs', () => {
     const unknownAgent: Tab = { kind: 'terminal', id: 'terminal:5', agent: 'gone' }
     const stored = { tabsByScope: { p: [agentTab, unknownAgent, { kind: 'terminal', id: 'terminal:6', agent: 7 }] }, activeByScope: {} }
     expect(parseStoredTabs(JSON.stringify(stored)).tabsByScope.p).toEqual([agentTab, unknownAgent])
+  })
+
+  it('opens a document once, numbered rather than named for its path', () => {
+    const opened = withDocOpened(three, 'p', { root: 'repo:api', path: 'a.md' })
+    const again = withDocOpened(withTabPicked(opened, 'p', 'terminal:1'), 'p', { root: 'repo:api', path: 'a.md' })
+    expect(ids(again.tabsByScope.p)).toEqual(['terminal:1', 'terminal:2', 'terminal:3', 'doc:1'])
+    expect(again.activeByScope.p).toBe('doc:1')
+  })
+
+  it('follows a document moved, or the folder it is in, and keeps its tab', () => {
+    const opened = ['notes/a.md', 'b.md'].reduce((tabs, path) => withDocOpened(tabs, 'p', { root: 'repo:api', path }), NO_TABS)
+    const moved = withDocsMoved(opened, 'p', { kind: 'moved', root: 'repo:api', from: 'notes', to: 'archive' })
+    expect(moved.tabsByScope.p).toEqual([
+      { kind: 'doc', id: 'doc:1', root: 'repo:api', path: 'archive/a.md' },
+      { kind: 'doc', id: 'doc:2', root: 'repo:api', path: 'b.md' },
+    ])
+  })
+
+  it('closes the tabs of documents removed, of a folder removed, and of a repo removed', () => {
+    const opened = [
+      { root: 'repo:api' as const, path: 'notes/a.md' },
+      { root: 'repo:api' as const, path: 'b.md' },
+      { root: 'repo:web' as const, path: 'c.md' },
+    ].reduce((tabs, ref) => withDocOpened(tabs, 'p', ref), NO_TABS).tabsByScope.p
+    expect(ids(docTabsRemoved(opened, { kind: 'removed', root: 'repo:api', path: 'notes' }))).toEqual(['doc:1'])
+    expect(ids(docTabsRemoved(opened, { kind: 'removed', root: 'repo:api' }))).toEqual(['doc:1', 'doc:2'])
+  })
+
+  it('keeps a stored document tab and drops one that names no repo', () => {
+    const doc: Tab = { kind: 'doc', id: 'doc:1', root: 'repo:api', path: 'a.md' }
+    const stored = {
+      tabsByScope: { p: [doc, { kind: 'doc', id: 'doc:2', root: 'project', path: 'b.md' }, { kind: 'doc', id: 'doc:3' }] },
+      activeByScope: {},
+    }
+    expect(parseStoredTabs(JSON.stringify(stored)).tabsByScope.p).toEqual([doc])
   })
 })
