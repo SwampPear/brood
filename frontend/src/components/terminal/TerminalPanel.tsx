@@ -6,13 +6,14 @@ import { ICON_BUTTON } from '@/components/core/surface/IconButton'
 import { PANEL } from '@/components/core/surface/Panel'
 import { useKeyShortcut } from '@/hooks/core/useKeyShortcut'
 import { useTerminals } from '@/hooks/terminal/useTerminals'
-import { AGENTS } from '@/utils/Agents'
 import { cx } from '@/utils/Cx'
 import { isShellExpected } from '@/utils/KnownShells'
-import { PANEL_KINDS, panelShellOf, type PanelKind } from '@/utils/PanelShells'
+import { useWorkspace } from '@/hooks/workspace/useWorkspace'
+import { panelKindsOf, panelShellOf, type PanelKind } from '@/utils/PanelShells'
+import { agentLookOf } from './AgentLooks'
 import { TerminalSession } from './TerminalSession'
 
-const KIND_BUTTONS: Record<PanelKind, { label: string; icon: IconName }> = { shell: { label: 'Shell', icon: 'terminal' }, ...AGENTS }
+const lookOf = (kind: PanelKind): { label: string; icon: IconName } => (kind === 'shell' ? { label: 'Shell', icon: 'terminal' } : agentLookOf(kind))
 
 // ⌘J is bound here rather than in the provider, so it works only where the panel can show. Each project's panel stays mounted once opened, so moving between projects leaves its shell attached.
 export function TerminalPanels() {
@@ -30,6 +31,7 @@ export function TerminalPanels() {
 
 function TerminalPanel({ project, shell, visible }: { project: string; shell: string; visible: boolean }) {
   const terminals = useTerminals()
+  const kinds = panelKindsOf(useWorkspace().agents.map((agent) => agent.id))
   const [kind, setKind] = useState<PanelKind>('shell')
   // An agent starts the first time its button is picked, not when the panel opens: nobody wants one started behind their back because they wanted a shell.
   const [live, setLive] = useState<PanelKind[]>(['shell'])
@@ -39,9 +41,9 @@ function TerminalPanel({ project, shell, visible }: { project: string; shell: st
 
   // Shells outlast the page, so a panel coming back puts up the agents that were running in it. Read after mount, since the server render has no store.
   useEffect(() => {
-    const running = PANEL_KINDS.filter((candidate) => isShellExpected(panelShellOf(shell, candidate)))
+    const running = kinds.filter((candidate) => isShellExpected(panelShellOf(shell, candidate)))
     if (running.length) setLive((current) => [...new Set([...current, ...running])])
-  }, [shell])
+  }, [shell, kinds.join()])
 
   useEffect(() => {
     if (!live.length) terminals.panelExited(project)
@@ -82,8 +84,8 @@ function TerminalPanel({ project, shell, visible }: { project: string; shell: st
         onPointerDown={startResize}
       />
       <header className="flex shrink-0 items-center gap-px px-inset pt-inset">
-        {PANEL_KINDS.map((candidate) => {
-          const { label, icon } = KIND_BUTTONS[candidate]
+        {kinds.map((candidate) => {
+          const { label, icon } = lookOf(candidate)
           return (
             <button
               key={candidate}
@@ -102,16 +104,18 @@ function TerminalPanel({ project, shell, visible }: { project: string; shell: st
           <Icon name="close" size={12} />
         </button>
       </header>
-      {PANEL_KINDS.filter((candidate) => live.includes(candidate) && shown.current.has(candidate)).map((candidate) => (
-        <TerminalSession
-          key={candidate}
-          name={panelShellOf(shell, candidate)}
-          project={project}
-          agent={candidate === 'shell' ? undefined : candidate}
-          active={visible && kind === candidate}
-          onExit={() => setLive((current) => current.filter((running) => running !== candidate))}
-        />
-      ))}
+      {kinds
+        .filter((candidate) => live.includes(candidate) && shown.current.has(candidate))
+        .map((candidate) => (
+          <TerminalSession
+            key={candidate}
+            name={panelShellOf(shell, candidate)}
+            project={project}
+            agent={candidate === 'shell' ? undefined : candidate}
+            active={visible && kind === candidate}
+            onExit={() => setLive((current) => current.filter((running) => running !== candidate))}
+          />
+        ))}
     </section>
   )
 }

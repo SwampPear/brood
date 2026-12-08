@@ -74,9 +74,10 @@ describe('tabs', () => {
     expect(ids(parseStoredTabs(JSON.stringify(stray)).tabsByScope.p)).toEqual(['terminal:2'])
   })
 
-  it('keeps an agent tab as one and drops a tab naming an agent it does not know', () => {
+  it('keeps an agent tab as one, whichever agent it names, and drops one whose agent is not a name', () => {
     const agentTab: Tab = { kind: 'terminal', id: 'terminal:4', agent: 'claude' }
-    const stored = { tabsByScope: { p: [agentTab, { kind: 'terminal', id: 'terminal:5', agent: 'nobody' }] }, activeByScope: {} }
-    expect(parseStoredTabs(JSON.stringify(stored)).tabsByScope.p).toEqual([agentTab])
+    const unknownAgent: Tab = { kind: 'terminal', id: 'terminal:5', agent: 'gone' }
+    const stored = { tabsByScope: { p: [agentTab, unknownAgent, { kind: 'terminal', id: 'terminal:6', agent: 7 }] }, activeByScope: {} }
+    expect(parseStoredTabs(JSON.stringify(stored)).tabsByScope.p).toEqual([agentTab, unknownAgent])
   })
 })

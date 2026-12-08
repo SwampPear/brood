@@ -4,7 +4,6 @@ import '@xterm/xterm/css/xterm.css'
 import { useEffect, useRef, useState } from 'react'
 import { broodApi } from '@/api/BroodApi'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import type { AgentId } from '@/types/Agent'
 import { TERMINAL_ENDED, TERMINAL_TAKEN } from '@/types/Terminal'
 import { isShellExpected, forgetShell, rememberShell } from '@/utils/KnownShells'
 import { SAND, terminalThemeOf, themeOf } from '@/utils/Themes'
@@ -23,7 +22,7 @@ interface TerminalSessionProps {
   // Where a new shell opens if this one is gone.
   project: string
   // Started in a new shell; a shell already running is left as it is.
-  agent?: AgentId
+  agent?: string
   active: boolean
   onExit: () => void
 }

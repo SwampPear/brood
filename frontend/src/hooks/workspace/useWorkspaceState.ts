@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { broodApi, refusalOf } from '@/api/BroodApi'
+import type { AgentInfo } from '@/types/Agent'
 import type { Config } from '@/types/Config'
 import { repoOf, type CreateKind, type DocPath, type DocRef, type DocRoot, type TreeEntry, type TreeRoot } from '@/types/Doc'
 import type { Profile } from '@/types/Profile'
@@ -25,6 +26,7 @@ export function useWorkspaceState() {
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [projects, setProjects] = useState<Project[]>([])
   const [roots, setRoots] = useState<TreeRoot[]>([])
+  const [agents, setAgents] = useState<AgentInfo[]>([])
   const [current, setCurrent] = useState<DocRef | null>(null)
   const [renaming, setRenaming] = useState<DocRef | null>(null)
   // What went wrong that nobody asked to be told about in a field: the server down, or an answer that was not a refusal.
@@ -53,12 +55,13 @@ export function useWorkspaceState() {
   }
 
   useEffect(() => {
-    Promise.all([broodApi.config(), broodApi.profiles(), broodApi.projects(), broodApi.tree()])
-      .then(([loadedConfig, loadedProfiles, loadedProjects, loadedRoots]) => {
+    Promise.all([broodApi.config(), broodApi.profiles(), broodApi.projects(), broodApi.tree(), broodApi.agents()])
+      .then(([loadedConfig, loadedProfiles, loadedProjects, loadedRoots, loadedAgents]) => {
         setConfig(loadedConfig)
         setProfiles(loadedProfiles)
         setProjects(loadedProjects)
         setRoots(loadedRoots)
+        setAgents(loadedAgents)
         setLoaded(true)
       })
       .catch(reportFailure)
@@ -87,6 +90,7 @@ export function useWorkspaceState() {
   return {
     loaded,
     failure,
+    agents,
     profiles,
     profile,
     switchProfile: (name: string) => run(broodApi.openProfile(name).then(setConfig)),

@@ -1,7 +1,5 @@
-import type { AgentId } from './Agent'
-
 // A terminal with no agent is a plain shell.
-export type Tab = { kind: 'terminal'; id: string; agent?: AgentId }
+export type Tab = { kind: 'terminal'; id: string; agent?: string }
 
 export type TabKindName = Tab['kind']
 

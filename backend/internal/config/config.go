@@ -30,7 +30,7 @@ func (profile Profile) WithDefaults() Profile {
 	}
 	commands := map[string]string{}
 	for id, command := range profile.AgentCommands {
-		if _, known := DefaultCommands[id]; known {
+		if _, known := AgentByID(id); known {
 			commands[id] = command
 		}
 	}

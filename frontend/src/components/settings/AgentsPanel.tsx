@@ -1,43 +1,46 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { broodApi } from '@/api/BroodApi'
+import { useState } from 'react'
+import { NamePrompt } from '@/components/core/dialog/NamePrompt'
 import { Icon } from '@/components/core/icon/Icon'
 import { Menu } from '@/components/core/menu/Menu'
 import { ICON_BUTTON_ANCHOR } from '@/components/core/surface/IconButton'
+import { agentLookOf } from '@/components/terminal/AgentLooks'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import type { AgentId, AgentInfo } from '@/types/Agent'
+import type { AgentInfo } from '@/types/Agent'
 import type { Refusal } from '@/types/Refusal'
-import { AGENTS } from '@/utils/Agents'
 import { cx } from '@/utils/Cx'
-import { AgentDialog } from './AgentDialog'
 import { Caption, Failure, Panel } from './Layout'
 import { PanelRow, PanelTable } from './PanelTable'
 
+const failureOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
 export function AgentsPanel() {
   const workspace = useWorkspace()
-  const [agents, setAgents] = useState<AgentInfo[]>([])
   const [editing, setEditing] = useState<AgentInfo | null>(null)
   const [refusal, setRefusal] = useState<Refusal>(null)
 
-  useEffect(() => {
-    void broodApi.agents().then(setAgents)
-  }, [])
-
   const profile = workspace.profile
   if (!profile) return null
-  const written = (id: AgentId) => profile.agentCommands[id] ?? ''
-  const write = (id: AgentId, line: string) => workspace.updateProfile({ agentCommands: { [id]: line } })
+  const written = (id: string) => profile.agentCommands[id] ?? ''
+  const write = (id: string, command: string) => workspace.updateProfile({ agentCommands: { [id]: command } })
+  const reset = async (id: string) => {
+    try {
+      setRefusal(await write(id, ''))
+    } catch (error) {
+      setRefusal(failureOf(error))
+    }
+  }
 
   return (
     <Panel>
       <Caption
         name="Terminal Agents"
-        hint="The agents a terminal here can open as, and the line each is handed once its shell has spoken. Left empty, an agent runs the default line."
+        hint="The agents a terminal here can open as, and the line each runs in its shell. Left empty, an agent runs the default line."
       >
         <PanelTable>
-          {agents.map((agent) => {
-            const { label, icon } = AGENTS[agent.id]
+          {workspace.agents.map((agent) => {
+            const { label, icon } = agentLookOf(agent.id)
             return (
               <PanelRow
                 key={agent.id}
@@ -60,7 +63,7 @@ export function AgentsPanel() {
                             label: 'Reset to default',
                             icon: 'rotate-ccw',
                             disabled: !written(agent.id),
-                            onSelect: async () => setRefusal(await write(agent.id, '')),
+                            onSelect: () => void reset(agent.id),
                           },
                         ],
                       },
@@ -77,11 +80,17 @@ export function AgentsPanel() {
       <Failure refusal={refusal} />
 
       {editing && (
-        <AgentDialog
-          label={AGENTS[editing.id].label}
-          command={written(editing.id)}
-          defaultCommand={editing.defaultCommand}
-          onSave={(line) => write(editing.id, line)}
+        <NamePrompt
+          title={`Edit ${agentLookOf(editing.id).label}`}
+          confirmLabel="Save"
+          description="The line a terminal opened as this agent runs in its shell. Leave it empty to run the default."
+          size="large"
+          fieldLabel="Command"
+          mono
+          allowEmpty
+          initialValue={written(editing.id)}
+          placeholder={editing.defaultCommand}
+          onSubmit={(command) => write(editing.id, command)}
           onClose={() => setEditing(null)}
         />
       )}

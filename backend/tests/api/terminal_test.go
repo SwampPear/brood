@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -279,13 +280,16 @@ func TestAnAgentTabTypesTheProfilesLineIntoItsNewShell(t *testing.T) {
 }
 
 func TestAnAgentWithNoLineOfItsOwnRunsItsDefault(t *testing.T) {
+	bin := t.TempDir()
+	os.WriteFile(filepath.Join(bin, "codex"), []byte("#!/bin/sh\necho \"fake-codex $*\"\n"), 0o755)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	server := newTerminalServer(t)
 	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
 	server.do("POST", "/api/projects", `{"name":"p"}`)
 
 	_, next := server.dialAgent("tab", "p", "codex")
 	next()
-	readUntil(t, next, "codex --yolo")
+	readUntil(t, next, "fake-codex --yolo")
 }
 
 func TestAnUnknownAgentOpensNoShell(t *testing.T) {

@@ -1,9 +1,5 @@
-export const AGENT_IDS = ['claude', 'muse', 'codex'] as const
-
-export type AgentId = (typeof AGENT_IDS)[number]
-
+// The agents and their default commands are the backend's; the page reads them from GET /api/agents.
 export interface AgentInfo {
-  id: AgentId
-  // What the agent runs until a profile writes a line of its own.
+  id: string
   defaultCommand: string
 }

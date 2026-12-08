@@ -3,9 +3,9 @@
 import type { ReactNode } from 'react'
 import { broodApi } from '@/api/BroodApi'
 import type { IconName } from '@/components/core/icon/Icon'
+import { agentLookOf } from '@/components/terminal/AgentLooks'
 import { TerminalSession } from '@/components/terminal/TerminalSession'
 import type { Tab, TabKindName } from '@/types/Tab'
-import { AGENTS } from '@/utils/Agents'
 import { forgetShell } from '@/utils/KnownShells'
 
 interface TabKind<KindTab extends Tab> {
@@ -19,8 +19,8 @@ type TabKinds = { [Kind in TabKindName]: TabKind<Extract<Tab, { kind: Kind }>> }
 
 const TAB_KINDS: TabKinds = {
   terminal: {
-    label: (tab) => (tab.agent ? AGENTS[tab.agent].label : 'Terminal'),
-    icon: (tab) => (tab.agent ? AGENTS[tab.agent].icon : 'terminal'),
+    label: (tab) => (tab.agent ? agentLookOf(tab.agent).label : 'Terminal'),
+    icon: (tab) => (tab.agent ? agentLookOf(tab.agent).icon : 'terminal'),
     Pane: ({ tab, scope, active, drop }) => (
       <TerminalSession
         name={tab.id}

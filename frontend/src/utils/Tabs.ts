@@ -1,5 +1,4 @@
 import type { OpenTabs, Tab, TabKindName } from '@/types/Tab'
-import { isAgentId } from './Agents'
 
 export const NO_TABS: OpenTabs = { tabsByScope: {}, activeByScope: {} }
 
@@ -61,7 +60,7 @@ const isTab = (value: unknown): value is Tab =>
   value !== null &&
   TAB_KIND_NAMES.includes((value as Tab).kind) &&
   typeof (value as Tab).id === 'string' &&
-  ((value as Tab).agent === undefined || isAgentId((value as Tab).agent))
+  ((value as Tab).agent === undefined || typeof (value as Tab).agent === 'string')
 
 export function parseStoredTabs(stored: string | null): OpenTabs {
   try {

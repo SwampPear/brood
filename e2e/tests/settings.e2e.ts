@@ -198,7 +198,7 @@ test("an agent's line is edited from its menu, saved on the profile, and reset t
 
   await panel.getByRole('button', 'Options for Claude Code').click()
   await screen.getByRole('menuitem', 'Edit agent').click()
-  await screen.getByLabel('Claude Code command').fill('claude --model opus')
+  await screen.getByLabel('Command').fill('claude --model opus')
   await screen.getByRole('button', 'Save').click()
 
   await expect(panel.getByText('claude --model opus')).toBeVisible()

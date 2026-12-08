@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { broodApi } from '@/api/BroodApi'
 import type { ProjectChange } from '@/types/Project'
 import { forgetShell } from '@/utils/KnownShells'
-import { newPanelShell, PANEL_KINDS, panelShellOf, parseStoredPanelShells } from '@/utils/PanelShells'
+import { newPanelShell, panelKindsOf, panelShellOf, parseStoredPanelShells } from '@/utils/PanelShells'
 
 const PANEL_HEIGHT_KEY = 'brood.terminal.height'
 const PANEL_SHELLS_KEY = 'brood.terminal.panels'
@@ -22,7 +22,7 @@ const without = <Value>(record: Record<string, Value>, key: string) => {
 const renamed = <Value>(record: Record<string, Value>, from: string, to: string) =>
   from in record ? { ...without(record, from), [to]: record[from] } : record
 
-export function useTerminalsState(project: string | null, projectChange: ProjectChange | null) {
+export function useTerminalsState(project: string | null, projectChange: ProjectChange | null, agentIds: string[]) {
   const [panels, setPanels] = useState<Record<string, PanelState>>({})
   // Each project's panel shell, kept across reloads so ⌘J after one reattaches to the same shell.
   const [panelShells, setPanelShells] = useState<Record<string, string>>({})
@@ -50,7 +50,7 @@ export function useTerminalsState(project: string | null, projectChange: Project
       for (const name of projectChange.names) {
         const panel = panelShells[name]
         if (!panel) continue
-        for (const kind of PANEL_KINDS) {
+        for (const kind of panelKindsOf(agentIds)) {
           const shell = panelShellOf(panel, kind)
           forgetShell(shell)
           void broodApi.closeTerminal(shell).catch(() => {})

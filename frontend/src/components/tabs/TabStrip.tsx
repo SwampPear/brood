@@ -5,11 +5,11 @@ import { Menu, type MenuSection, type MenuAction } from '@/components/core/menu/
 import { Icon } from '@/components/core/icon/Icon'
 import { ICON_BUTTON, ICON_BUTTON_ANCHOR } from '@/components/core/surface/IconButton'
 import { useTabs } from '@/hooks/tabs/useTabs'
-import { AGENT_IDS, type AgentId } from '@/types/Agent'
+import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Tab } from '@/types/Tab'
-import { AGENTS } from '@/utils/Agents'
 import { cx } from '@/utils/Cx'
 import { nextTerminalId } from '@/utils/Tabs'
+import { agentLookOf } from '../terminal/AgentLooks'
 import { tabKindOf } from './TabKinds'
 
 const TAB =
@@ -17,14 +17,15 @@ const TAB =
 
 export function TabStrip() {
   const tabs = useTabs()
+  const workspace = useWorkspace()
   if (tabs.scope === null) return <div className="flex-1" />
 
-  const openTerminal = (agent?: AgentId) => tabs.open((current) => ({ kind: 'terminal', id: nextTerminalId(current), ...(agent && { agent }) }))
+  const openTerminal = (agent?: string) => tabs.open((current) => ({ kind: 'terminal', id: nextTerminalId(current), ...(agent && { agent }) }))
   const newTabMenu: MenuSection[] = [
     {
       actions: [
         { id: 'terminal', label: 'Terminal', icon: 'terminal', onSelect: () => openTerminal() },
-        ...AGENT_IDS.map((agent): MenuAction => ({ id: agent, ...AGENTS[agent], onSelect: () => openTerminal(agent) })),
+        ...workspace.agents.map(({ id }): MenuAction => ({ id, ...agentLookOf(id), onSelect: () => openTerminal(id) })),
       ],
     },
   ]

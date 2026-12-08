@@ -38,19 +38,6 @@ type profileUpdate struct {
 	app.ProfileChanges
 }
 
-type agentView struct {
-	ID             string `json:"id"`
-	DefaultCommand string `json:"defaultCommand"`
-}
-
-func agentViews() []agentView {
-	views := []agentView{}
-	for _, id := range config.Agents {
-		views = append(views, agentView{ID: id, DefaultCommand: config.DefaultCommands[id]})
-	}
-	return views
-}
-
 type docCreate struct {
 	Root string    `json:"root"`
 	Path string    `json:"path"`
@@ -174,8 +161,8 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, webOrigins []stri
 	}))
 
 	mux.HandleFunc("DELETE /api/data", answer(func(*http.Request) (configView, error) { return asView(workspace.DeleteAllData()) }))
-	mux.HandleFunc("GET /api/agents", answer(func(*http.Request) (map[string][]agentView, error) {
-		return map[string][]agentView{"agents": agentViews()}, nil
+	mux.HandleFunc("GET /api/agents", answer(func(*http.Request) (map[string][]config.Agent, error) {
+		return map[string][]config.Agent{"agents": config.Agents}, nil
 	}))
 	mux.HandleFunc("GET /api/terminal", terminalSocket(workspace, shells, webOrigins))
 	mux.HandleFunc("DELETE /api/terminal", answer(func(request *http.Request) (map[string]bool, error) {

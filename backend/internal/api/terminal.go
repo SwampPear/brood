@@ -116,8 +116,8 @@ func newShellIn(workspace *app.Workspace, project, agent string) (string, string
 	if err != nil {
 		return "", "", err
 	}
-	launch, err := workspace.AgentCommand(agent)
-	return dir, launch, err
+	command, err := workspace.AgentCommand(agent)
+	return dir, command, err
 }
 
 // terminalSocket attaches a socket to the shell it names. Closing the socket only detaches: ending a shell is said with DELETE /api/terminal.
@@ -135,7 +135,7 @@ func terminalSocket(workspace *app.Workspace, shells *terminal.Shells, webOrigin
 		query := request.URL.Query()
 		session := query.Get("session")
 		// A shell already running answers whatever became of its project and its agent since; only a new one needs them.
-		dir, launch, err := newShellIn(workspace, query.Get("project"), query.Get("agent"))
+		dir, agentCommand, err := newShellIn(workspace, query.Get("project"), query.Get("agent"))
 		if err != nil && !shells.Holds(session) {
 			socket.Close(closeRefused, err.Error())
 			return
@@ -146,12 +146,12 @@ func terminalSocket(workspace *app.Workspace, shells *terminal.Shells, webOrigin
 
 		watcher := &pane{socket: socket, ctx: ctx, holding: true}
 		id, resumed, missed := shells.Attach(watcher, terminal.Request{
-			Session: session,
-			Dir:     dir,
-			Cols:    wholeNumber(query.Get("cols")),
-			Rows:    wholeNumber(query.Get("rows")),
-			Launch:  launch,
-			Dark:    query.Get("scheme") == "dark",
+			Session:      session,
+			Dir:          dir,
+			Cols:         wholeNumber(query.Get("cols")),
+			Rows:         wholeNumber(query.Get("rows")),
+			AgentCommand: agentCommand,
+			Dark:         query.Get("scheme") == "dark",
 		})
 		watcher.send(map[string]any{"type": "ready", "session": id, "resumed": resumed})
 		watcher.resume(missed)

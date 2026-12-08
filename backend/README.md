@@ -30,7 +30,7 @@ POST   /api/doc/move        {root, from, to}
 DELETE /api/doc             ?root=&path=    a folder goes with everything in it
 GET    /api/agents                     {agents: [{id, defaultCommand}]}, the agents a terminal can open as, in the order they are offered
 DELETE /api/data                       forgets every profile and project, then removes the project folders, answers the config
-GET    /api/terminal        ?session=&project=&agent=&scheme=&cols=&rows=   a WebSocket onto a login shell, a new one opening in the named project's folder, told its ground is light or dark by scheme and, given an agent, typing the open profile's line for it or else its default
+GET    /api/terminal        ?session=&project=&agent=&scheme=&cols=&rows=   a WebSocket onto a login shell, a new one opening in the named project's folder, told its ground is light or dark by scheme and, given an agent, typing the open profile's line for it or else its default once the shell's output has settled
 DELETE /api/terminal        ?session=       ends the shell, answers {closed}
 ```
 

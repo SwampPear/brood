@@ -1,9 +1,7 @@
-import { AGENT_IDS, type AgentId } from '@/types/Agent'
+// The bottom panel holds a plain shell and one of each agent, every one a shell of its own: 'shell' or an agent's id.
+export type PanelKind = string
 
-// The bottom panel holds a plain shell and one of each agent, every one a shell of its own.
-export type PanelKind = 'shell' | AgentId
-
-export const PANEL_KINDS: PanelKind[] = ['shell', ...AGENT_IDS]
+export const panelKindsOf = (agentIds: string[]): PanelKind[] => ['shell', ...agentIds]
 
 export const newPanelShell = () => `panel:${crypto.randomUUID()}`
 

@@ -144,12 +144,13 @@ test('an agent picked from the new tab menu starts in its own tab, once', async 
   await expect(screen.getByText('agent-42')).toHaveCount(1)
 })
 
-test('an agent with no line of its own runs its default', async ({ app, screen }) => {
+test('each agent in the menu opens a tab named after it', async ({ app, screen, api }) => {
+  await setProfile(api, { agentCommands: { codex: 'echo codex-ran-$((40+2))' } })
   await app.open('/')
   await openNewTab(screen, 'Codex')
 
   await expect(screen.getByRole('tab', 'Codex')).toHaveAttribute('aria-selected', 'true')
-  await expect(screen.getByText(/codex --yolo/)).toBeVisible()
+  await expect(screen.getByText('codex-ran-42')).toBeVisible()
 })
 
 test('a terminal takes the ground of the theme and repaints when it changes', async ({ app, screen, api, browser }) => {

@@ -98,7 +98,7 @@ func apply(field *string, change *string) {
 
 func applyAgentCommands(commands map[string]string, changes map[string]string) error {
 	for id, line := range changes {
-		if _, known := config.DefaultCommands[id]; !known {
+		if _, known := config.AgentByID(id); !known {
 			return apperr.Invalidf("There is no agent named %s.", id)
 		}
 		if line = strings.TrimSpace(line); line == "" {
@@ -258,7 +258,7 @@ func (workspace *Workspace) AgentCommand(agentID string) (string, error) {
 	if agentID == "" {
 		return "", nil
 	}
-	fallback, known := config.DefaultCommands[agentID]
+	agent, known := config.AgentByID(agentID)
 	if !known {
 		return "", apperr.NotFoundf("There is no agent named %s.", agentID)
 	}
@@ -270,7 +270,7 @@ func (workspace *Workspace) AgentCommand(agentID string) (string, error) {
 			}
 		}
 	}
-	return fallback, nil
+	return agent.DefaultCommand, nil
 }
 
 func (workspace *Workspace) ProjectDir() (string, error) {

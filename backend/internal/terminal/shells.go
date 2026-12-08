@@ -34,6 +34,9 @@ const detachedFor = 24 * time.Hour
 
 const reapEvery = time.Minute
 
+// How long a new shell's output must stop before its prompt is taken to be up: startup files print in bursts, and a line typed between them can be taken by whatever runs next.
+const promptSettles = 250 * time.Millisecond
+
 const scrollback = 256 * 1024
 
 // A server started from inside a Claude Code session hands these down, and a claude run in the shell would then think it is a nested child.
@@ -62,14 +65,14 @@ func shellPath() string {
 }
 
 // Cols and Rows are the size of the terminal that will show the shell: it draws its first prompt before a resize can arrive.
-// Launch is typed into a new shell once it has drawn its prompt, so the shell is still there when the program it starts exits.
+// AgentCommand, when given, is typed into a new shell once it has drawn its prompt, so the shell is still there when the agent exits and ^C and ^Z reach the agent as they would any program.
 type Request struct {
-	Session string
-	Dir     string
-	Cols    int
-	Rows    int
-	Launch  string
-	Dark    bool
+	Session      string
+	Dir          string
+	Cols         int
+	Rows         int
+	AgentCommand string
+	Dark         bool
 }
 
 // Why a watcher is let go: the shell went to another watcher, the shell was ended on purpose, or the server is stopping and a new one will answer.
@@ -97,7 +100,9 @@ type shell struct {
 	backlog    []byte
 	watcher    Watcher
 	detachedAt time.Time
-	launch     string
+	// The agent's command until it is typed, and the wait for the shell's output to settle before typing it.
+	agentCommand string
+	settling     *time.Timer
 }
 
 type Shells struct {
@@ -250,7 +255,7 @@ func (shells *Shells) spawn(request Request, id string) *shell {
 	if rows <= 0 {
 		rows = defaultRows
 	}
-	one := &shell{id: id, cmd: command, launch: request.Launch}
+	one := &shell{id: id, cmd: command, agentCommand: request.AgentCommand}
 	file, err := pty.StartWithSize(command, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
 	if err != nil {
 		// Filed anyway so the tab asking is answered; the message says why, and it reaps like any other.
@@ -263,6 +268,23 @@ func (shells *Shells) spawn(request Request, id string) *shell {
 	shells.held[id] = one
 	go shells.pump(one)
 	return one
+}
+
+// settleThenType restarts the wait on every output, so the command is typed once, after the last burst. Called with the shell's mutex held.
+func (one *shell) settleThenType() {
+	if one.settling != nil {
+		one.settling.Reset(promptSettles)
+		return
+	}
+	one.settling = time.AfterFunc(promptSettles, func() {
+		one.mutex.Lock()
+		command := one.agentCommand
+		one.agentCommand = ""
+		one.mutex.Unlock()
+		if command != "" {
+			one.pty.WriteString(command + "\r")
+		}
+	})
 }
 
 func (shells *Shells) pump(one *shell) {
@@ -279,14 +301,12 @@ func (shells *Shells) pump(one *shell) {
 				one.mutex.Lock()
 				one.backlog = tail(append(one.backlog, whole...))
 				watcher := one.watcher
-				launch := one.launch
-				one.launch = ""
+				if one.agentCommand != "" {
+					one.settleThenType()
+				}
 				one.mutex.Unlock()
 				if watcher != nil {
 					watcher.Output(string(whole))
-				}
-				if launch != "" {
-					one.pty.WriteString(launch + "\r")
 				}
 			}
 		}
@@ -331,6 +351,7 @@ func (shells *Shells) kill(id string, why Departure) bool {
 	one.mutex.Lock()
 	watcher := one.watcher
 	one.watcher = nil
+	one.agentCommand = ""
 	one.mutex.Unlock()
 
 	if one.cmd.Process != nil {

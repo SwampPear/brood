@@ -3,6 +3,8 @@ package terminal_test
 import (
 	. "github.com/SwampPear/brood/backend/internal/terminal"
 
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -251,18 +253,39 @@ func TestStoppingLetsWatchersGoToComeBack(t *testing.T) {
 	}
 }
 
-func TestALaunchLineIsTypedOnceTheShellIsUpAndNotAgainOnReturn(t *testing.T) {
+func TestAnAgentRunsOnceAndLeavesAShellBehindThatResumingDoesNotRestart(t *testing.T) {
 	shells, dir := newShells(t)
 	first := &recorder{}
-	id, _, _ := shells.Attach(first, Request{Session: "agent", Dir: dir, Launch: "echo launched-$((40+2))"})
+	id, _, _ := shells.Attach(first, Request{Session: "agent", Dir: dir, AgentCommand: "echo launched-$((40+2))"})
 	waitFor(t, first, "launched-42")
+	shells.Write(id, "echo still-a-$((1+1))-shell\n")
+	waitFor(t, first, "still-a-2-shell")
 
 	shells.Detach(id, first)
 	second := &recorder{}
-	_, resumed, missed := shells.Attach(second, Request{Session: "agent", Dir: dir, Launch: "echo launched-$((40+2))"})
+	_, resumed, missed := shells.Attach(second, Request{Session: "agent", Dir: dir, AgentCommand: "echo launched-$((40+2))"})
 	time.Sleep(150 * time.Millisecond)
 	if !resumed || strings.Count(missed+second.said(), "launched-42") != 1 {
 		t.Errorf("resumed %v, said %q then %q", resumed, missed, second.said())
+	}
+}
+
+func TestAnAgentIsTypedOnlyOnceTheStartupFilesHaveFinishedPrinting(t *testing.T) {
+	shells, dir := newShells(t)
+	profile := filepath.Join(dir, ".profile")
+	if err := os.WriteFile(profile, []byte("echo startup-first\nsleep 0.1\necho startup-$((1+1))-done\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ENV", profile)
+	watcher := &recorder{}
+	shells.Attach(watcher, Request{Dir: dir, AgentCommand: "echo launched-$((40+2))"})
+	said := waitFor(t, watcher, "launched-42")
+	finished := strings.Index(said, "startup-2-done")
+	if finished < 0 {
+		t.Fatalf("the startup file never ran: %q", said)
+	}
+	if typed := strings.Index(said, "echo launched"); typed < finished {
+		t.Errorf("the command was typed before the startup files finished: %q", said)
 	}
 }
 
