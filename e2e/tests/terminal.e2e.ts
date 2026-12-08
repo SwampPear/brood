@@ -164,6 +164,7 @@ test('a terminal takes the ground of the theme and repaints when it changes', as
   await expect(screen.getByText('[15;0]')).toBeVisible()
 
   await screen.getByRole('button', 'Profiles').tap()
+  await screen.getByRole('menuitem', 'Select Profile').tap()
   await screen.getByRole('menuitemradio', 'tester').tap()
   await expect.poll(() => terminalGround(browser)).toBe('rgb(254, 252, 248)')
 })

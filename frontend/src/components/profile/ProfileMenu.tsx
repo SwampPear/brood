@@ -2,7 +2,7 @@
 
 import { Avatar } from '@/components/core/icon/Avatar'
 import { Icon } from '@/components/core/icon/Icon'
-import { Menu, type MenuSection } from '@/components/core/menu/Menu'
+import { Menu, type MenuBranch, type MenuSection } from '@/components/core/menu/Menu'
 import { PANEL } from '@/components/core/surface/Panel'
 import { ICON_BUTTON_ANCHOR } from '@/components/core/surface/IconButton'
 import { ROW_LAYOUT } from '@/components/core/surface/Row'
@@ -19,23 +19,28 @@ interface ProfileMenuProps {
 
 // Who you work as, in the corner of the top bar.
 export function ProfileMenu({ profile, profiles, onSelect, onAdd, onSettings }: ProfileMenuProps) {
+  const select: MenuBranch = {
+    id: 'select-profile',
+    label: 'Select Profile',
+    icon: 'user',
+    sections: [
+      {
+        actions: profiles.map((one) => ({
+          id: one.name,
+          label: one.name,
+          badge: { text: initialOf(one.name), color: one.color },
+          selected: one.name === profile?.name,
+          onSelect: () => one.name !== profile?.name && onSelect(one.name),
+        })),
+      },
+    ],
+  }
+
   const sections: MenuSection[] = [
-    ...(profiles.length > 0
-      ? [
-          {
-            actions: profiles.map((one) => ({
-              id: one.name,
-              label: one.name,
-              badge: { text: initialOf(one.name), color: one.color },
-              selected: one.name === profile?.name,
-              onSelect: () => one.name !== profile?.name && onSelect(one.name),
-            })),
-          },
-        ]
-      : []),
     {
       actions: [
-        { id: 'new-profile', label: 'New profile', icon: 'plus', onSelect: onAdd },
+        ...(profiles.length > 0 ? [select] : []),
+        { id: 'new-profile', label: 'New Profile', icon: 'plus', onSelect: onAdd },
         { id: 'settings', label: 'Settings', icon: 'settings', onSelect: onSettings },
       ],
     },

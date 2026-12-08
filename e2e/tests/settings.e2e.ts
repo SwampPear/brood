@@ -72,6 +72,7 @@ test('each profile carries its own theme', async ({ app, screen, api }) => {
   await expect(screen.getByRole('radio', 'Groovy')).toHaveAttribute('aria-checked', 'true')
 
   await screen.getByRole('button', 'Profiles').tap()
+  await screen.getByRole('menuitem', 'Select Profile').tap()
   await screen.getByRole('menuitemradio', 'you').tap()
   await expect(screen.getByRole('radio', 'Sand')).toHaveAttribute('aria-checked', 'true')
 })
