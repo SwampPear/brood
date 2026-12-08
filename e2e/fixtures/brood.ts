@@ -33,6 +33,8 @@ export interface Sandbox {
   homeDir: string
   // The folder dialog the backend opens is answered with the path written here, and cancelled while nothing is.
   chosenFolder: string
+  // The backend's git reads this as its global config, which signs commits as a test identity and nothing of the real machine's.
+  gitConfig: string
 }
 
 // Stands in for osascript and zenity on the backend's PATH, so the native folder dialog never opens during a run.
@@ -94,8 +96,15 @@ async function stopBackend(backend: ChildProcess) {
 export const test = base.extend<{ sandbox: Sandbox; backend: Backend; api: BroodApi; disk: Disk }>({
   sandbox: async ({}, use) => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'brood-e2e-')))
-    const sandbox = { root, userDataDir: join(root, 'userData'), homeDir: join(root, 'home'), chosenFolder: join(root, 'chosen-folder') }
+    const sandbox = {
+      root,
+      userDataDir: join(root, 'userData'),
+      homeDir: join(root, 'home'),
+      chosenFolder: join(root, 'chosen-folder'),
+      gitConfig: join(root, 'gitconfig'),
+    }
     await mkdir(join(root, 'bin'))
+    await writeFile(sandbox.gitConfig, '[user]\n\tname = Tester\n\temail = tester@example.com\n')
     for (const program of ['osascript', 'zenity']) {
       await writeFile(join(root, 'bin', program), fakeFolderDialog)
       await chmod(join(root, 'bin', program), 0o755)
@@ -127,6 +136,8 @@ export const test = base.extend<{ sandbox: Sandbox; backend: Backend; api: Brood
             BROOD_WEB_ORIGINS: webOrigin,
             BROOD_USER_DATA_DIR: sandbox.userDataDir,
             BROOD_HOME: sandbox.homeDir,
+            GIT_CONFIG_GLOBAL: sandbox.gitConfig,
+            GIT_CONFIG_NOSYSTEM: '1',
           },
         })
         process_.stdout!.on('data', (chunk: Buffer) => (startupLine += chunk.toString()))

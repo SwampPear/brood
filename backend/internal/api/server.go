@@ -9,6 +9,7 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/terminal"
+	"github.com/SwampPear/brood/backend/internal/watch"
 )
 
 const DefaultPort = 4242
@@ -19,6 +20,7 @@ type Options struct {
 	Workspace  *app.Workspace
 	Shells     *terminal.Shells
 	MCPToken   string
+	Events     *watch.Hub
 }
 
 type Server struct {
@@ -39,7 +41,7 @@ func Start(options Options) (*Server, error) {
 	server := &Server{
 		URL: "http://" + listener.Addr().String(),
 		http: &http.Server{
-			Handler:     Routes(options.Workspace, options.Shells, options.WebOrigins, options.MCPToken),
+			Handler:     Routes(options.Workspace, options.Shells, options.Events, options.WebOrigins, options.MCPToken),
 			BaseContext: func(net.Listener) context.Context { return requests },
 		},
 	}

@@ -3,21 +3,25 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
+	"github.com/SwampPear/brood/backend/internal/git"
 	"github.com/SwampPear/brood/backend/internal/home"
 	"github.com/SwampPear/brood/backend/internal/tree"
 )
 
 type Workspace struct {
-	HomeDir string
-	Store   *config.Store
+	HomeDir   string
+	Store     *config.Store
+	layingOut sync.Mutex
 }
 
 func New(homeDir string, store *config.Store) (*Workspace, error) {
@@ -29,11 +33,23 @@ func New(homeDir string, store *config.Store) (*Workspace, error) {
 
 type RepoTree struct {
 	Root    string       `json:"root"`
-	Label   string       `json:"label"`
+	Label   string       `json:"label,omitempty"`
 	Entries []tree.Entry `json:"entries"`
+	// Changes and Ignored are a repository's, by path; a folder of no repository has neither.
+	Changes map[string]git.Change `json:"changes,omitempty"`
+	Ignored []string              `json:"ignored,omitempty"`
+	// Branch is what a repository's open checkout is on, empty when its HEAD is detached; a folder of no repository has none.
+	Branch *string `json:"branch,omitempty"`
 }
 
-const repoPrefix = "repo:"
+const (
+	repoPrefix  = "repo:"
+	ProjectRoot = "project"
+)
+
+func RepoRoot(name string) string {
+	return repoPrefix + name
+}
 
 func without(names []string, name string) []string {
 	return slices.DeleteFunc(slices.Clone(names), func(recent string) bool { return recent == name })
@@ -334,8 +350,11 @@ func (workspace *Workspace) renameLinked(next *config.Config, from, to string) e
 	return nil
 }
 
+// RenameProject moves a home project's folder, then mends every worktree inside it, which records the old absolute paths. The rename is done and saved by then, so a repair git refuses is reported rather than undoing it.
 func (workspace *Workspace) RenameProject(from, to string) (config.Config, error) {
-	return workspace.Store.Update(func(next *config.Config) error {
+	var links home.GitLinks
+	var movedFrom, movedTo string
+	renamed, err := workspace.Store.Update(func(next *config.Config) error {
 		if from == to {
 			return nil
 		}
@@ -347,9 +366,13 @@ func (workspace *Workspace) RenameProject(from, to string) (config.Config, error
 			if err := assertNotLinked(*next, to); err != nil {
 				return err
 			}
+			fromDir, toDir := filepath.Join(workspace.HomeDir, from), filepath.Join(workspace.HomeDir, to)
+			links, movedFrom = home.ReadGitLinks(home.Checkouts(fromDir)), home.Real(fromDir)
 			if err := home.Rename("project", workspace.HomeDir, from, to); err != nil {
 				return err
 			}
+			movedTo = home.Real(toDir)
+			moveRepoKeys(next, fromDir, toDir)
 		}
 		next.RecentProjects = without(next.RecentProjects, to)
 		for index, recent := range next.RecentProjects {
@@ -362,11 +385,25 @@ func (workspace *Workspace) RenameProject(from, to string) (config.Config, error
 		}
 		return nil
 	})
+	if err == nil && movedTo != "" {
+		reportRepairs(to, links.Repair(home.MovedProject(movedFrom, movedTo)))
+	}
+	return renamed, err
+}
+
+// reportRepairs says on stderr that worktrees were left unmended: what moved them is done and saved, and refusing the request now would leave the page naming folders that are gone.
+func reportRepairs(project string, err error) {
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "brood: %s moved, but git could not repair every worktree in it: %v\n", project, err)
+	}
 }
 
 // DeleteProject also forgets a project whose folder went away outside the app, which would otherwise stay open in the config with no way to clear it. A linked project is only forgotten: its folder is the user's and stays where it is.
 func (workspace *Workspace) DeleteProject(name string) (config.Config, error) {
 	return workspace.Store.Update(func(next *config.Config) error {
+		if dir, err := workspace.projectDir(*next, name); err == nil {
+			moveRepoKeys(next, dir, "")
+		}
 		if _, isLinked := next.LinkedProject(name); isLinked {
 			next.LinkedProjects = slices.DeleteFunc(next.LinkedProjects, func(linked config.LinkedProject) bool { return linked.Name == name })
 		} else {
@@ -389,6 +426,20 @@ func (workspace *Workspace) DeleteProject(name string) (config.Config, error) {
 		}
 		return nil
 	})
+}
+
+// moveRepoKeys files the open checkouts saved under one project folder under another, or forgets them when there is none.
+func moveRepoKeys(next *config.Config, from, to string) {
+	for key, checkout := range next.RepoCheckouts {
+		repo, under := strings.CutPrefix(key, config.RepoKey(from, ""))
+		if !under {
+			continue
+		}
+		delete(next.RepoCheckouts, key)
+		if to != "" {
+			next.RepoCheckouts[config.RepoKey(to, repo)] = checkout
+		}
+	}
 }
 
 func (workspace *Workspace) ProjectDirOf(name string) (string, error) {
@@ -423,13 +474,49 @@ func (workspace *Workspace) ProjectDir() (string, error) {
 	return workspace.projectDir(held, *held.Project)
 }
 
+// repoTree is a checkout's files as git sees them: each change marked, each ignored file listed to be drawn faintly, and each ignored folder left out unread, since node_modules and the like are no one's notes. A .git that git cannot read is no repository to report on, and the files are still shown.
 func repoTree(name, dir string) (RepoTree, error) {
-	entries, err := tree.Read(dir)
-	return RepoTree{Root: repoPrefix + name, Label: name, Entries: entries}, err
+	repo := RepoTree{Root: repoPrefix + name, Label: name}
+	ignoredFolders := map[string]bool{}
+	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+		status, err := git.StatusOf(dir)
+		repo.Changes = status.Changes
+		if err == nil {
+			repo.Branch = &status.Branch
+		}
+		for _, path := range status.Ignored {
+			if folder, isFolder := strings.CutSuffix(path, "/"); isFolder {
+				ignoredFolders[folder] = true
+			} else {
+				repo.Ignored = append(repo.Ignored, path)
+			}
+		}
+	}
+	entries, err := tree.ReadWithout(dir, func(folder string) bool { return ignoredFolders[folder] })
+	repo.Entries = entries
+	return repo, err
+}
+
+// laidOutProject is the open project's folder, a home project's repos first moved into .repos if they are not there yet. A linked project is the user's folder and is read as it stands.
+func (workspace *Workspace) laidOutProject() (string, error) {
+	held := workspace.Store.Config()
+	project, err := workspace.ProjectDir()
+	if err != nil {
+		return "", err
+	}
+	if _, isLinked := held.LinkedProject(*held.Project); isLinked {
+		return project, nil
+	}
+	workspace.layingOut.Lock()
+	defer workspace.layingOut.Unlock()
+	repairs, err := home.LayOut(project)
+	reportRepairs(*held.Project, repairs)
+	return project, err
 }
 
 func (workspace *Workspace) Tree() ([]RepoTree, error) {
-	if workspace.Store.Config().Project == nil {
+	held := workspace.Store.Config()
+	if held.Project == nil {
 		return []RepoTree{}, nil
 	}
 	docs, err := workspace.openDocs()
@@ -439,35 +526,81 @@ func (workspace *Workspace) Tree() ([]RepoTree, error) {
 	return docs.Tree()
 }
 
-func (workspace *Workspace) CreateRepo(name string) (RepoTree, error) {
+// Watched is the open project's folder and each repo's checkout by root, read as they stand: nothing is laid out for the asking. No project open, or its folder gone, is nothing to watch.
+func (workspace *Workspace) Watched() (string, map[string]string) {
+	checkouts := map[string]string{}
 	project, err := workspace.ProjectDir()
 	if err != nil {
+		return "", checkouts
+	}
+	held := workspace.Store.Config()
+	repos, _ := home.Repos(project)
+	for _, name := range repos {
+		if checkout, err := checkoutOf(held, project, name); err == nil {
+			checkouts[repoPrefix+name] = checkout
+		}
+	}
+	return project, checkouts
+}
+
+func (workspace *Workspace) CreateRepo(request RepoCreate) (RepoTree, error) {
+	if err := request.assertComplete(); err != nil {
 		return RepoTree{}, err
 	}
-	dir, err := home.CreateRepo(project, name)
+	project, err := workspace.laidOutProject()
 	if err != nil {
 		return RepoTree{}, err
 	}
-	return repoTree(name, dir)
+	if request.Git == GitLocal || request.Git == GitRemote {
+		if err := assertIdentity(project); err != nil {
+			return RepoTree{}, err
+		}
+	}
+	checkout, err := home.CreateRepo(project, request.Name)
+	if err != nil {
+		return RepoTree{}, err
+	}
+	if err := fillRepo(project, checkout, request); err != nil {
+		return RepoTree{}, errors.Join(err, home.DeleteRepo(project, request.Name))
+	}
+	return repoTree(request.Name, checkout)
 }
 
 func (workspace *Workspace) DeleteRepo(name string) error {
-	project, err := workspace.ProjectDir()
+	project, err := workspace.laidOutProject()
 	if err != nil {
 		return err
 	}
-	return home.Delete("repo", project, name)
+	_, err = workspace.Store.Update(func(next *config.Config) error {
+		if err := home.DeleteRepo(project, name); err != nil {
+			return err
+		}
+		delete(next.RepoCheckouts, config.RepoKey(project, name))
+		return nil
+	})
+	return err
 }
 
+// openDocs is the open project's documents, its folder laid out first.
 func (workspace *Workspace) openDocs() (Docs, error) {
-	dir, err := workspace.ProjectDir()
-	return Docs{dir: dir}, err
+	dir, err := workspace.laidOutProject()
+	return Docs{held: workspace.Store.Config(), dir: dir}, err
 }
 
-// DocsOf is one project's repos and their documents, whether or not it is the project open in the app.
+// DocsOf is one project's roots and their documents, whether or not it is the project open in the app.
 func (workspace *Workspace) DocsOf(project string) (Docs, error) {
-	dir, err := workspace.ProjectDirOf(project)
-	return Docs{dir: dir}, err
+	held := workspace.Store.Config()
+	dir, err := workspace.projectDir(held, project)
+	return Docs{held: held, dir: dir}, err
+}
+
+// RootDirOf is a root's folder in the named project, open or not, read as it stands.
+func (workspace *Workspace) RootDirOf(project, root string) (string, error) {
+	docs, err := workspace.DocsOf(project)
+	if err != nil {
+		return "", err
+	}
+	return docs.rootDir(root)
 }
 
 func (workspace *Workspace) CreateDoc(root, docPath string, kind tree.Kind) error {
@@ -494,18 +627,31 @@ func (workspace *Workspace) DeleteDoc(root, docPath string) error {
 	return docs.DeleteDoc(root, docPath)
 }
 
+// Docs is one project's roots: its own notes where it keeps any, and each repo at the checkout it is open on.
 type Docs struct {
-	dir string
+	held config.Config
+	dir  string
 }
 
 func (docs Docs) Tree() ([]RepoTree, error) {
-	repos, err := home.Folders(docs.dir)
+	trees := []RepoTree{}
+	if home.Layered(docs.dir) {
+		entries, err := tree.Read(docs.dir)
+		if err != nil {
+			return nil, err
+		}
+		trees = append(trees, RepoTree{Root: ProjectRoot, Entries: entries})
+	}
+	repos, err := home.Repos(docs.dir)
 	if err != nil {
 		return nil, err
 	}
-	trees := []RepoTree{}
 	for _, name := range repos {
-		repo, err := repoTree(name, filepath.Join(docs.dir, name))
+		checkout, err := checkoutOf(docs.held, docs.dir, name)
+		if err != nil {
+			return nil, err
+		}
+		repo, err := repoTree(name, checkout)
 		if err != nil {
 			return nil, err
 		}
@@ -514,16 +660,22 @@ func (docs Docs) Tree() ([]RepoTree, error) {
 	return trees, nil
 }
 
-func (docs Docs) repoDir(root string) (string, error) {
+func (docs Docs) rootDir(root string) (string, error) {
+	if root == ProjectRoot {
+		if !home.Layered(docs.dir) {
+			return "", apperr.NotFoundf("This project keeps no notes of its own: its top-level folders are its repos.")
+		}
+		return docs.dir, nil
+	}
 	name, isRepo := strings.CutPrefix(root, repoPrefix)
 	if !isRepo {
-		return "", apperr.Invalidf("%q is not a repo root.", root)
+		return "", apperr.Invalidf("%q is neither the project nor a repo.", root)
 	}
-	return home.Find("repo", docs.dir, name)
+	return checkoutOf(docs.held, docs.dir, name)
 }
 
 func (docs Docs) CreateDoc(root, docPath string, kind tree.Kind) error {
-	dir, err := docs.repoDir(root)
+	dir, err := docs.rootDir(root)
 	if err != nil {
 		return err
 	}
@@ -531,7 +683,7 @@ func (docs Docs) CreateDoc(root, docPath string, kind tree.Kind) error {
 }
 
 func (docs Docs) MoveDoc(root, from, to string) error {
-	dir, err := docs.repoDir(root)
+	dir, err := docs.rootDir(root)
 	if err != nil {
 		return err
 	}
@@ -539,7 +691,7 @@ func (docs Docs) MoveDoc(root, from, to string) error {
 }
 
 func (docs Docs) DeleteDoc(root, docPath string) error {
-	dir, err := docs.repoDir(root)
+	dir, err := docs.rootDir(root)
 	if err != nil {
 		return err
 	}
@@ -547,7 +699,7 @@ func (docs Docs) DeleteDoc(root, docPath string) error {
 }
 
 func (docs Docs) ReadDoc(root, docPath string) (string, error) {
-	dir, err := docs.repoDir(root)
+	dir, err := docs.rootDir(root)
 	if err != nil {
 		return "", err
 	}
@@ -555,7 +707,7 @@ func (docs Docs) ReadDoc(root, docPath string) (string, error) {
 }
 
 func (docs Docs) WriteDoc(root, docPath, text string) error {
-	dir, err := docs.repoDir(root)
+	dir, err := docs.rootDir(root)
 	if err != nil {
 		return err
 	}
@@ -585,7 +737,7 @@ func (docs Docs) SearchDocs(root, query string, limit int) ([]DocMatch, error) {
 	}
 	found := []DocMatch{}
 	for _, each := range roots {
-		dir, err := docs.repoDir(each)
+		dir, err := docs.rootDir(each)
 		if err != nil {
 			return nil, err
 		}
@@ -605,12 +757,12 @@ func (docs Docs) SearchDocs(root, query string, limit int) ([]DocMatch, error) {
 
 // Repos are the repos a project folder holds, by name, whether or not it is the open project.
 func (workspace *Workspace) Repos(projectDir string) ([]string, error) {
-	return home.Folders(projectDir)
+	return home.Repos(projectDir)
 }
 
 // OpenText and SaveText are the editor's, with stricter rules than an agent's ReadDoc and WriteDoc: only a regular UTF-8 file opens, and a save never makes a file, so one in flight when its file was moved or deleted cannot bring it back.
 func (docs Docs) OpenText(root, docPath string) (string, error) {
-	dir, err := docs.repoDir(root)
+	dir, err := docs.rootDir(root)
 	if err != nil {
 		return "", err
 	}
@@ -618,7 +770,7 @@ func (docs Docs) OpenText(root, docPath string) (string, error) {
 }
 
 func (docs Docs) SaveText(root, docPath, text string) error {
-	dir, err := docs.repoDir(root)
+	dir, err := docs.rootDir(root)
 	if err != nil {
 		return err
 	}

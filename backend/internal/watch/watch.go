@@ -1,0 +1,223 @@
+// Package watch tells the page when what it shows changed on disk, whoever changed it: the open project's files, and the git state of each of its repos.
+package watch
+
+import (
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	ProjectRoot = "project"
+	settle      = 100 * time.Millisecond
+	reconcile   = time.Second
+)
+
+// Event says a root changed and is worth reading again. It carries no paths: the page reads a root whole.
+type Event struct {
+	Type string `json:"type"`
+	Root string `json:"root"`
+}
+
+// Target is what to watch: the project's folder, and each repo's checkout under the root that names it.
+type Target struct {
+	Project   string
+	Checkouts map[string]string
+}
+
+type Hub struct {
+	mutex     sync.Mutex
+	listeners map[chan Event]struct{}
+	follow    func()
+}
+
+func NewHub() *Hub {
+	return &Hub{listeners: map[chan Event]struct{}{}}
+}
+
+func (hub *Hub) Listen() (<-chan Event, func()) {
+	heard := make(chan Event, 64)
+	hub.mutex.Lock()
+	hub.listeners[heard] = struct{}{}
+	hub.mutex.Unlock()
+	return heard, func() {
+		hub.mutex.Lock()
+		delete(hub.listeners, heard)
+		hub.mutex.Unlock()
+	}
+}
+
+// Refresh has the watcher take up its targets now rather than on its next round, so a change the app just made, a project opened or a repo made, is watched before anything is written into it.
+func (hub *Hub) Refresh() {
+	hub.mutex.Lock()
+	follow := hub.follow
+	hub.mutex.Unlock()
+	if follow != nil {
+		follow()
+	}
+}
+
+// Publish never waits on a listener: one too far behind to take another event has a full queue of reasons to read everything again already.
+func (hub *Hub) Publish(event Event) {
+	hub.mutex.Lock()
+	defer hub.mutex.Unlock()
+	for listener := range hub.listeners {
+		select {
+		case listener <- event:
+		default:
+		}
+	}
+}
+
+type Watcher struct {
+	hub     *Hub
+	targets func() Target
+	stop    chan struct{}
+	once    sync.Once
+
+	// following holds one round of follow at a time, the ticker's and Refresh's, so an older answer from targets can never be applied after a newer one. The tree and repo watches are only touched under it.
+	following sync.Mutex
+	tree      func()
+	repos     map[string]*repo
+
+	// mutex guards what the watches' own callbacks read and write, kept apart so a round starting watches, which runs git, never holds them up.
+	mutex    sync.Mutex
+	current  Target
+	settling map[string]*time.Timer
+	// ignores is never watched folder by folder, and nothing heard inside it is a change to any tree, since the tree leaves it out.
+	ignores ignores
+}
+
+// Start follows whatever targets answers, asked again every second, so a project opened, a repo added or a checkout switched is picked up however it happened.
+func Start(hub *Hub, targets func() Target) *Watcher {
+	watcher := &Watcher{
+		hub:      hub,
+		targets:  targets,
+		stop:     make(chan struct{}),
+		repos:    map[string]*repo{},
+		settling: map[string]*time.Timer{},
+		ignores:  ignores{folders: map[string]bool{}},
+	}
+	watcher.follow()
+	hub.mutex.Lock()
+	hub.follow = watcher.follow
+	hub.mutex.Unlock()
+	go func() {
+		ticker := time.NewTicker(reconcile)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-watcher.stop:
+				return
+			case <-ticker.C:
+				watcher.follow()
+			}
+		}
+	}()
+	return watcher
+}
+
+func (watcher *Watcher) follow() {
+	watcher.following.Lock()
+	defer watcher.following.Unlock()
+	next := watcher.targets()
+	watcher.mutex.Lock()
+	watched := watcher.current.Project
+	watcher.mutex.Unlock()
+	if next.Project != watched {
+		if watcher.tree != nil {
+			watcher.tree()
+			watcher.tree = nil
+		}
+		if next.Project != "" {
+			watcher.tree, _ = watchTree(next.Project, watcher.heard, watcher.isIgnored)
+		}
+	}
+	for root, watched := range watcher.repos {
+		if next.Checkouts[root] != watched.checkout || !hasGit(watched.checkout) {
+			watched.close()
+			delete(watcher.repos, root)
+		}
+	}
+	for root, checkout := range next.Checkouts {
+		if _, watching := watcher.repos[root]; watching || !hasGit(checkout) {
+			continue
+		}
+		if watched := watchRepo(checkout, func() { watcher.changed(root) }); watched != nil {
+			watcher.repos[root] = watched
+		}
+	}
+	current := Target{Project: next.Project, Checkouts: maps.Clone(next.Checkouts)}
+	// A project whose watch would not start is tried again on the next round.
+	if watcher.tree == nil {
+		current.Project = ""
+	}
+	watcher.mutex.Lock()
+	watcher.current = current
+	watcher.mutex.Unlock()
+}
+
+// isIgnored answers whether a path is a folder git ignores or inside one, in the checkouts being watched.
+func (watcher *Watcher) isIgnored(path string) bool {
+	watcher.mutex.Lock()
+	checkouts := watcher.current.Checkouts
+	watcher.mutex.Unlock()
+	return watcher.ignores.skips(checkouts, path)
+}
+
+func hasGit(checkout string) bool {
+	_, err := os.Stat(filepath.Join(checkout, ".git"))
+	return err == nil
+}
+
+// heard takes a path the tree watch reported, drops git's own files, and names the root it is in: the deepest checkout holding it, or else the project.
+func (watcher *Watcher) heard(path string) {
+	if slices.Contains(strings.Split(path, string(filepath.Separator)), ".git") || watcher.isIgnored(path) {
+		return
+	}
+	watcher.mutex.Lock()
+	root, deepest := ProjectRoot, ""
+	for name, checkout := range watcher.current.Checkouts {
+		if (path == checkout || strings.HasPrefix(path, checkout+string(filepath.Separator))) && len(checkout) > len(deepest) {
+			root, deepest = name, checkout
+		}
+	}
+	watcher.mutex.Unlock()
+	if filepath.Base(path) == ".gitignore" && deepest != "" {
+		watcher.ignores.forget(deepest)
+	}
+	watcher.changed(root)
+}
+
+// changed publishes a moment after the first change it hears in a root, folding in whatever else arrives meanwhile: a burst of writes is read once, and a steady stream of them is still read every tenth of a second rather than held back until it stops.
+func (watcher *Watcher) changed(root string) {
+	watcher.mutex.Lock()
+	defer watcher.mutex.Unlock()
+	if _, waiting := watcher.settling[root]; waiting {
+		return
+	}
+	watcher.settling[root] = time.AfterFunc(settle, func() {
+		watcher.mutex.Lock()
+		delete(watcher.settling, root)
+		watcher.mutex.Unlock()
+		watcher.hub.Publish(Event{Type: "tree", Root: root})
+	})
+}
+
+func (watcher *Watcher) Close() {
+	watcher.once.Do(func() {
+		close(watcher.stop)
+		watcher.following.Lock()
+		defer watcher.following.Unlock()
+		if watcher.tree != nil {
+			watcher.tree()
+		}
+		for _, watched := range watcher.repos {
+			watched.close()
+		}
+	})
+}

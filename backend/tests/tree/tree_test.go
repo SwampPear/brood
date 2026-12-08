@@ -138,3 +138,23 @@ func TestWriteFileLeavesNoSavingFileBehind(t *testing.T) {
 		t.Errorf("mode became %v", info.Mode().Perm())
 	}
 }
+
+func TestReadWithoutLeavesOutTheFoldersItIsTold(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "src", "build"), 0o755)
+	os.WriteFile(filepath.Join(dir, "src", "build", "out.js"), nil, 0o644)
+	os.WriteFile(filepath.Join(dir, "src", "main.md"), nil, 0o644)
+	asked := []string{}
+	entries, err := ReadWithout(dir, func(folder string) bool {
+		asked = append(asked, folder)
+		return folder == "src/build"
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(entries)
+	want := `[{"kind":"dir","path":"src","name":"src","children":[{"kind":"file","path":"src/main.md","name":"main.md"}]}]`
+	if string(body) != want || len(asked) != 2 {
+		t.Errorf("got %s, asked about %v", body, asked)
+	}
+}

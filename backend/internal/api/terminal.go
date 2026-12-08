@@ -117,10 +117,14 @@ type newShell struct {
 	env          map[string]string
 }
 
+// newShellIn is where a new shell starts: in the folder of the root it was opened from, a repo's open checkout, or else in its project's folder.
 func newShellIn(workspace *app.Workspace, request *http.Request, mcpToken string) (newShell, error) {
 	query := request.URL.Query()
-	project, agent := query.Get("project"), query.Get("agent")
+	project, root, agent := query.Get("project"), query.Get("root"), query.Get("agent")
 	dir, err := workspace.ProjectDirOf(project)
+	if err == nil && root != "" {
+		dir, err = workspace.RootDirOf(project, root)
+	}
 	if err != nil {
 		return newShell{}, err
 	}

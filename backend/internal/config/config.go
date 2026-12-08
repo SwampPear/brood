@@ -51,16 +51,21 @@ type Config struct {
 	RecentProjects []string        `json:"recentProjects"`
 	Profiles       []Profile       `json:"profiles"`
 	LinkedProjects []LinkedProject `json:"linkedProjects"`
+	// RepoCheckouts is each repo's open checkout, keyed <project folder>#<repo>: a folder in .repos/<repo>, or an absolute path for a worktree made elsewhere. A repo missing from it is open on local.
+	RepoCheckouts map[string]string `json:"repoCheckouts"`
 }
 
+func RepoKey(projectDir, repo string) string { return projectDir + "#" + repo }
+
 func Default() Config {
-	return Config{RecentProjects: []string{}, Profiles: []Profile{}, LinkedProjects: []LinkedProject{}}
+	return Config{RecentProjects: []string{}, Profiles: []Profile{}, LinkedProjects: []LinkedProject{}, RepoCheckouts: map[string]string{}}
 }
 
 func (config Config) Clone() Config {
 	config.RecentProjects = append([]string{}, config.RecentProjects...)
 	config.Profiles = append([]Profile{}, config.Profiles...)
 	config.LinkedProjects = append([]LinkedProject{}, config.LinkedProjects...)
+	config.RepoCheckouts = maps.Clone(config.RepoCheckouts)
 	for index := range config.Profiles {
 		config.Profiles[index].AgentCommands = maps.Clone(config.Profiles[index].AgentCommands)
 	}
@@ -110,6 +115,9 @@ func Open(file string) (*Store, error) {
 	}
 	if read.LinkedProjects == nil {
 		read.LinkedProjects = []LinkedProject{}
+	}
+	if read.RepoCheckouts == nil {
+		read.RepoCheckouts = map[string]string{}
 	}
 	for index := range read.Profiles {
 		read.Profiles[index] = read.Profiles[index].WithDefaults()

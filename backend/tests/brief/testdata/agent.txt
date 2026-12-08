@@ -14,7 +14,7 @@ Write each paragraph as one long line and leave the wrapping to the editor, whic
   repo app   ~/.brood/notes/app
   repo site  ~/.brood/notes/site
 
-The project is the notes. A repo is a code repository those notes are about, kept as a folder inside the project; there are as many as the notes cover, and all of them are open at once. The sidebar shows the repos; the notes outside them are yours to read and edit on disk.
+The project is the notes. A repo is a code repository those notes are about, checked out inside the project at the branch the app has it open on; there are as many as the notes cover, and all of them are open at once. The sidebar shows the project's notes and every repo.
 
 ## Skills
 
@@ -30,7 +30,7 @@ The voices this project carries, for an agent to wear, each a PERSONA.md under ~
 
 ## Asking the app
 
-Brood's own tools reach you over MCP, as the server named `brood`, and work on this project's repos whichever project the app has open: `list_tree`, `api`. A change made through them shows in the sidebar while this project is open there. A document tool takes a root, 'repo:<name>'. The project's own notes are not in a repo: edit those on disk with your own file tools.
+Brood's own tools reach you over MCP, as the server named `brood`, and work on this project's repos whichever project the app has open: `list_tree`, `api`. A change made through them shows in the sidebar while this project is open there. A document tool takes a root: 'project' for the project's own notes, or 'repo:<name>'.
 
 The `api` tool calls the routes the app lets an agent reach, for the state above once it has gone stale under you: `GET /api/config`. Any other route is refused with that list.
 
