@@ -164,6 +164,24 @@ test('a branch opened from the menu shows beside the repo, each with its own fil
   await expect(screen.getByRole('treeitem', 'api · from-shell')).toHaveCount(1)
 })
 
+test('the default branch’s worktree sits on top of its repo in the sidebar, by the repo’s name alone, and every other checkout carries its branch', async ({
+  app,
+  screen,
+}) => {
+  git(join(repoDir, 'local'), 'switch', '-c', 'work')
+  await app.open('/')
+  await newBranch(screen, 'feature', 'work')
+  await expect(row(screen, 'api · feature')).toBeVisible()
+
+  await screen.getByRole('button', 'Branch work').click()
+  await screen.getByRole('menuitemradio', 'main').click()
+  await expect(screen.getByRole('treeitem', 'api', { exact: true })).toHaveCount(1)
+  await expect(row(screen, 'api · work')).toBeVisible()
+
+  const names = await Promise.all((await screen.getByRole('treeitem').all()).map((one) => one.getAttribute('aria-label')))
+  expect(names.filter((name) => name?.startsWith('api'))).toEqual(['api', 'api · work', 'api · feature'])
+})
+
 test('the branch menu lists checkouts and bare branches in one list, with no headings', async ({ app, screen }) => {
   await app.open('/')
   git(join(repoDir, 'local'), 'branch', 'bare')
