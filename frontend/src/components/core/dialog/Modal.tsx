@@ -54,7 +54,7 @@ export function Modal({ title, description, size = 'medium', onClose, footer, ch
             </Dialog.Description>
           )}
           <div className="min-h-0 overflow-y-auto px-[0.4rem] py-[0.3rem]">{children}</div>
-          {footer && <div className="flex justify-end gap-inset px-[0.4rem] pb-[0.3rem]">{footer}</div>}
+          {footer && <div className="flex justify-center gap-inset px-[0.4rem] pb-[0.3rem]">{footer}</div>}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

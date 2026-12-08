@@ -11,7 +11,6 @@ import (
 //
 // Denied by not being here, and why:
 //
-//	DELETE /api/data             forgets every profile and project and removes their folders
 //	/api/profiles                who the person is and how the app looks are theirs to change
 //	/api/projects writes         making, opening, linking, renaming and deleting moves the ground under the person
 //	/api/repos                   making and deleting a repo is the person's call

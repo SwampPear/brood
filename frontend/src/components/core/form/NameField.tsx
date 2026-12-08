@@ -1,5 +1,6 @@
 import type { Refusal } from '@/types/Refusal'
 import { cx } from '@/utils/Cx'
+import { Failure } from './Failure'
 
 interface NameFieldProps {
   value: string
@@ -8,6 +9,7 @@ interface NameFieldProps {
   placeholder: string
   autoFocus?: boolean
   label?: string
+  labelHidden?: boolean
   // Set in the terminal's face, for a value read the way a shell shows it.
   mono?: boolean
   required?: boolean
@@ -20,13 +22,14 @@ export function NameField({
   placeholder,
   autoFocus = true,
   label = 'Name',
+  labelHidden = false,
   mono = false,
   required = true,
 }: NameFieldProps) {
   return (
     <div className="flex flex-col gap-2">
       <label className="flex flex-col gap-[0.3rem] text-ink-faint">
-        {label}
+        <span className={cx(labelHidden && 'sr-only')}>{label}</span>
         <input
           className={cx(
             'rounded-sm bg-ink/6 px-[0.4rem] py-[0.25rem] font-medium text-ink outline-none placeholder:text-ink/30 focus:bg-ink/9 aria-invalid:ring-1 aria-invalid:ring-danger',
@@ -41,11 +44,7 @@ export function NameField({
           autoFocus={autoFocus}
         />
       </label>
-      {refusal && (
-        <p className="m-0 text-danger" role="alert">
-          {refusal}
-        </p>
-      )}
+      <Failure message={refusal} />
     </div>
   )
 }

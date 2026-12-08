@@ -23,7 +23,7 @@ func TestTheEventsSocketSaysWhenAFileAppearsOnDisk(t *testing.T) {
 	})
 	t.Cleanup(watcher.Close)
 	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
-	server.do("POST", "/api/projects", `{"name":"p"}`)
+	server.do("POST", "/api/projects", server.newProject("p"))
 	server.do("POST", "/api/repos", `{"name":"r"}`)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -37,11 +37,16 @@ func TestTheEventsSocketSaysWhenAFileAppearsOnDisk(t *testing.T) {
 
 	said := make(chan string, 1)
 	go func() {
-		_, body, _ := socket.Read(ctx)
-		said <- string(body)
+		for {
+			_, body, err := socket.Read(ctx)
+			if err != nil || string(body) != `{"type":"tree","root":"project"}` {
+				said <- string(body)
+				return
+			}
+		}
 	}()
 	for made := 0; ; made++ {
-		os.WriteFile(filepath.Join(server.home, "p", ".repos", "r", "local", "made-outside-"+strconv.Itoa(made)+".md"), nil, 0o644)
+		os.WriteFile(filepath.Join(server.projectsDir, "p", ".repos", "r", "local", "made-outside-"+strconv.Itoa(made)+".md"), nil, 0o644)
 		select {
 		case body := <-said:
 			if body != `{"type":"tree","root":"repo:r"}` {

@@ -26,6 +26,7 @@ const ICONS = {
   more: { d: 'M5 12h.5M11.75 12h.5M18.5 12h.5', strokeWidth: 3.5 },
   'chevron-left': { d: 'M15 6l-6 6 6 6' },
   'chevron-right': { d: 'M9 6l6 6-6 6' },
+  'chevrons-up-down': { d: 'M7 15l5 5 5-5M7 9l5-5 5 5' },
   clock: { d: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2' },
   close: { d: 'M6 6l12 12M18 6L6 18' },
   settings: {

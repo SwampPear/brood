@@ -14,7 +14,7 @@ type Disk = Parameters<Parameters<typeof test>[1]>[0]['disk']
 const savedProfile = async (disk: Disk, name = 'you') =>
   (await disk.readJson<{ profiles: SavedProfile[] }>('userData/config.json')).profiles.find((profile) => profile.name === name)
 
-test('settings open from the profile menu on the account and from the project menu on the project, without the sidebar', async ({
+test('settings open from the profile menu on general and from the project menu on the project, without the sidebar', async ({
   app,
   screen,
   api,
@@ -26,8 +26,8 @@ test('settings open from the profile menu on the account and from the project me
 
   await screen.getByRole('button', 'Profiles').tap()
   await screen.getByRole('menuitem', 'Settings').tap()
-  await expect(screen.getByRole('tab', 'Account')).toHaveAttribute('aria-selected', 'true')
-  await expect(screen.getByRole('tabpanel', 'Account')).toBeVisible()
+  await expect(screen.getByRole('tab', 'General')).toHaveAttribute('aria-selected', 'true')
+  await expect(screen.getByRole('tabpanel', 'General')).toBeVisible()
   await expect(screen.getByRole('button', 'Projects')).toBeHidden()
 
   await screen.getByRole('link', 'Back').tap()
@@ -43,19 +43,21 @@ test('settings open from the profile menu on the account and from the project me
 test('with no project open there is no project section', async ({ app, screen, api }) => {
   await api.createProfile()
   await app.open('/settings?section=project')
-  await expect(screen.getByRole('tab', 'Account')).toHaveAttribute('aria-selected', 'true')
+  await expect(screen.getByRole('tab', 'General')).toHaveAttribute('aria-selected', 'true')
   await expect(screen.getByRole('tab', 'Project')).toBeHidden()
 })
 
-test('picking a theme repaints the app, is saved on the profile and outlives a reload', async ({ app, screen, api, disk, browser }) => {
+test('a theme picked and saved repaints the app, is saved on the profile and outlives a reload', async ({ app, screen, api, disk, browser }) => {
   await api.createProfile()
-  await app.open('/settings?section=appearance')
+  await app.open('/settings?section=general')
   const ground = () => browser.evaluate(() => getComputedStyle(document.body).backgroundColor)
   await expect(screen.getByRole('radio', 'Sand')).toHaveAttribute('aria-checked', 'true')
   await expect.poll(ground).toBe('rgb(246, 240, 228)')
 
   await screen.getByRole('radio', 'Ink').tap()
   await expect(screen.getByRole('radio', 'Ink')).toHaveAttribute('aria-checked', 'true')
+  expect((await savedProfile(disk))?.theme).toBe('sand')
+  await screen.getByRole('button', 'Save').tap()
   await expect.poll(ground).toBe('rgb(10, 10, 9)')
   expect((await savedProfile(disk))?.theme).toBe('ink')
 
@@ -68,81 +70,89 @@ test('each profile carries its own theme', async ({ app, screen, api }) => {
   await api.createProfile('you')
   await api.createProfile('work')
   await api.request('PUT', '/api/profiles', { from: 'work', name: 'work', color: '#22d3ee', theme: 'groovy' })
-  await app.open('/settings?section=appearance')
+  await app.open('/settings?section=general')
   await expect(screen.getByRole('radio', 'Groovy')).toHaveAttribute('aria-checked', 'true')
 
   await screen.getByRole('button', 'Profiles').tap()
   await screen.getByRole('menuitem', 'Select Profile').tap()
-  await screen.getByRole('menuitemradio', 'you').tap()
+  await screen.getByRole('menuitem', 'you').tap()
   await expect(screen.getByRole('radio', 'Sand')).toHaveAttribute('aria-checked', 'true')
+})
+
+test('Select Profile lists every profile but the one that is open', async ({ app, screen, api }) => {
+  await api.createProfile('work')
+  await api.createProfile('you')
+  await app.open('/settings')
+  await screen.getByRole('button', 'Profiles').tap()
+  await screen.getByRole('menuitem', 'Select Profile').tap()
+  await expect(screen.getByRole('menuitem', 'work')).toBeVisible()
+  await expect(screen.getByRole('menuitem', 'you')).toBeHidden()
+})
+
+test('a new profile is made from under Select Profile', async ({ app, screen, api, disk }) => {
+  await api.createProfile('you')
+  await app.open('/settings?section=general')
+  await screen.getByRole('button', 'Profiles').tap()
+  await expect(screen.getByRole('menu', 'Profiles').getByRole('menuitem', 'New Profile')).toBeHidden()
+  await screen.getByRole('menuitem', 'Select Profile').tap()
+  await screen.getByRole('menuitem', 'New Profile').tap()
+  await screen.getByRole('dialog', 'New Profile').getByLabel('Name').fill('work')
+  await screen.getByRole('button', 'Create Profile').tap()
+  await expect(screen.getByRole('group', 'Profile').getByText('work')).toBeVisible()
+  expect(await savedProfile(disk, 'work')).toBeDefined()
 })
 
 test('picking a colour saves it on the profile', async ({ app, screen, api, disk }) => {
   await api.createProfile()
-  await app.open('/settings?section=appearance')
+  await app.open('/settings?section=general')
   const colors = screen.getByRole('radiogroup', 'Color')
   await expect(colors.getByRole('radio', '#c084fc')).toHaveAttribute('aria-checked', 'true')
 
   await colors.getByRole('radio', '#22d3ee').tap()
   await expect(colors.getByRole('radio', '#22d3ee')).toHaveAttribute('aria-checked', 'true')
-  expect((await savedProfile(disk))?.color).toBe('#22d3ee')
+  await screen.getByRole('button', 'Save').tap()
+  await expect.poll(async () => (await savedProfile(disk))?.color).toBe('#22d3ee')
 })
 
 test('renaming the profile saves the new name and keeps it open, and a taken name changes nothing', async ({ app, screen, api, disk }) => {
   await api.createProfile('work')
   await api.createProfile('you')
   await app.open('/settings')
-  const account = screen.getByRole('tabpanel', 'Account')
+  const account = screen.getByRole('tabpanel', 'General')
   await expect(account.getByLabel('Name')).toHaveValue('you')
-  await expect(account.getByRole('button', 'Rename')).toBeDisabled()
+  await expect(account.getByRole('button', 'Save')).toBeDisabled()
 
   await account.getByLabel('Name').fill('ada')
-  await account.getByRole('button', 'Rename').tap()
+  await account.getByRole('button', 'Save').tap()
   await expect(screen.getByText('ada', { exact: true })).toBeVisible()
   const config = await disk.readJson<{ profile: string; profiles: SavedProfile[] }>('userData/config.json')
   expect(config.profile).toBe('ada')
   expect(config.profiles.map((profile) => profile.name)).toEqual(['work', 'ada'])
 
   await account.getByLabel('Name').fill('work')
-  await account.getByRole('button', 'Rename').tap()
+  await account.getByRole('button', 'Save').tap()
   await expect(account.getByRole('alert')).toHaveText('work already exists.')
   expect((await disk.readJson<{ profile: string }>('userData/config.json')).profile).toBe('ada')
 })
 
-test('deleting all data removes the projects, keeps what brood does not own, and asks for a profile again', async ({
-  app,
-  screen,
-  api,
-  disk,
-  browser,
-  sandbox,
-}) => {
-  await api.createProfile()
+
+test('deleting the profile removes only the profile and opens the next one', async ({ app, screen, api, disk, browser }) => {
+  await api.createProfile('work')
+  await api.createProfile('you')
   await api.createProject('handbook')
-  await api.createRepo('api')
-  await writeFile(join(sandbox.homeDir, '.keep'), 'mine')
   await app.open('/settings')
 
-  await screen.getByRole('button', 'Delete All Data…').tap()
-  const confirm = screen.getByRole('dialog', 'Delete all data?')
-  await confirm.getByRole('button', 'Cancel').tap()
-  expect(await disk.list('home')).toEqual(['.keep', 'handbook'])
-
-  await screen.getByRole('button', 'Delete All Data…').tap()
-  await confirm.getByRole('button', 'Delete All Data').tap()
-  await expect(screen.getByRole('dialog', 'Welcome to Brood')).toBeVisible()
+  await screen.getByRole('button', 'Delete Profile…').tap()
+  const confirm = screen.getByRole('dialog', 'Delete you?')
+  await expect(confirm.getByRole('textbox')).toHaveCount(0)
+  await confirm.getByRole('button', 'Delete Profile').tap()
   await expect(browser).toHaveURL('/')
-  expect(await disk.list('home')).toEqual(['.keep'])
-  expect(await disk.read('home/.keep')).toBe('mine')
-  expect(await disk.readJson('userData/config.json')).toEqual({
-    profile: null,
-    project: null,
-    recentProjects: [],
-    profiles: [],
-    linkedProjects: [],
-    repoCheckouts: {},
-  })
-  expect(await disk.read('userData/User/settings.json')).toBe('{}\n')
+  await expect(screen.getByRole('group', 'Profile').getByText('work')).toBeVisible()
+  expect(await disk.list('projects')).toEqual(['handbook'])
+  const config = await disk.readJson<{ profile: string; project: string; profiles: SavedProfile[] }>('userData/config.json')
+  expect(config.profile).toBe('work')
+  expect(config.project).toBe('handbook')
+  expect(config.profiles.map((profile) => profile.name)).toEqual(['work'])
 })
 
 test('a profile saved before themes existed opens on sand with its colour kept', async ({ app, screen, sandbox, backend, disk }) => {
@@ -151,12 +161,13 @@ test('a profile saved before themes existed opens on sand with its colour kept',
     JSON.stringify({ profile: 'you', project: null, recentProjects: [], profiles: [{ name: 'you', color: '#22d3ee' }] }),
   )
   await backend.restart()
-  await app.open('/settings?section=appearance')
+  await app.open('/settings?section=general')
   await expect(screen.getByRole('radio', 'Sand')).toHaveAttribute('aria-checked', 'true')
   await expect(screen.getByRole('radiogroup', 'Color').getByRole('radio', '#22d3ee')).toHaveAttribute('aria-checked', 'true')
 
   await screen.getByRole('radio', 'Ink').tap()
-  await expect(screen.getByRole('radio', 'Ink')).toHaveAttribute('aria-checked', 'true')
+  await screen.getByRole('button', 'Save').tap()
+  await expect.poll(async () => (await savedProfile(disk))?.theme).toBe('ink')
   expect(await savedProfile(disk)).toMatchObject({ name: 'you', color: '#22d3ee', theme: 'ink' })
 })
 
@@ -165,15 +176,16 @@ test('a delete the disk refuses says why on the settings page and leaves the pro
   await api.createProject('handbook')
   await app.open('/settings?section=project')
   // The home is made read-only so the project folder cannot be unlinked from it; it is made writable again so the sandbox can be removed.
-  await chmod(sandbox.homeDir, 0o555)
+  await chmod(sandbox.projectsDir, 0o555)
   try {
     await screen.getByRole('tabpanel', 'Project').getByRole('button', 'Delete Project').tap()
+    await screen.getByRole('dialog', 'Delete handbook?').getByLabel('Type handbook to confirm').fill('handbook')
     await screen.getByRole('dialog', 'Delete handbook?').getByRole('button', 'Delete Project').tap()
     await expect(screen.getByRole('tabpanel', 'Project').getByRole('alert')).toContainText('permission denied')
   } finally {
-    await chmod(sandbox.homeDir, 0o755)
+    await chmod(sandbox.projectsDir, 0o755)
   }
-  expect(await disk.exists('home/handbook')).toBe(true)
+  expect(await disk.exists('projects/handbook')).toBe(true)
   await expect(screen.getByRole('tabpanel', 'Project').getByLabel('Name')).toHaveValue('handbook')
 })
 
@@ -204,7 +216,7 @@ test("an agent's edit dialog says where its shell holds brood's brief and tools"
   await app.open('/settings?section=agents')
 
   await screen.getByRole('tabpanel', 'Agents').getByRole('button', 'Options for Codex').click()
-  await screen.getByRole('menuitem', 'Edit agent').click()
+  await screen.getByRole('menuitem', 'Edit Agent').click()
   await expect(screen.getByText(/holds brood's brief in \$BROOD_BRIEF, and where brood's tools are in \$BROOD_MCP_URL and \$BROOD_MCP_CONFIG/)).toBeVisible()
 })
 
@@ -214,7 +226,8 @@ test("an agent's line is edited from its menu, saved on the profile, and reset t
   const panel = screen.getByRole('tabpanel', 'Agents')
 
   await panel.getByRole('button', 'Options for Claude Code').click()
-  await screen.getByRole('menuitem', 'Edit agent').click()
+  await expect(screen.getByRole('menuitem', 'Reset to Default')).toBeHidden()
+  await screen.getByRole('menuitem', 'Edit Agent').click()
   await screen.getByLabel('Command').fill('claude --model opus')
   await screen.getByRole('button', 'Save').click()
 
@@ -226,7 +239,55 @@ test("an agent's line is edited from its menu, saved on the profile, and reset t
   await expect(panel.getByText('claude --model opus')).toBeVisible()
 
   await panel.getByRole('button', 'Options for Claude Code').click()
-  await screen.getByRole('menuitem', 'Reset to default').click()
+  await screen.getByRole('menuitem', 'Reset to Default').click()
   await expect(panel.getByText('claude --dangerously-skip-permissions --mcp-config "$BROOD_MCP_CONFIG" --append-system-prompt "$BROOD_BRIEF"')).toBeVisible()
   await expect.poll(async () => (await savedAgentCommands(disk))?.claude).toBeUndefined()
+})
+
+test('Sage is a theme that can be picked and is saved on the profile', async ({ app, screen, api, disk }) => {
+  await api.createProfile()
+  await app.open('/settings?section=general')
+  await screen.getByRole('radio', 'Sage').tap()
+  await expect(screen.getByRole('radio', 'Sage')).toHaveAttribute('aria-checked', 'true')
+  await screen.getByRole('button', 'Save').tap()
+  await expect.poll(async () => (await savedProfile(disk))?.theme).toBe('sage')
+})
+
+test('each theme is a row with even padding round its preview', async ({ app, screen, api, browser }) => {
+  await api.createProfile()
+  await app.open('/settings?section=general')
+  const themes = screen.getByRole('radiogroup', 'Theme').getByRole('radio')
+  const first = await themes.nth(0).boundingBox()
+  const second = await themes.nth(1).boundingBox()
+  expect(second!.x).toBe(first!.x)
+  expect(second!.y).toBeGreaterThan(first!.y + first!.height - 1)
+  const padding = await browser.evaluate(() => {
+    const style = getComputedStyle(document.querySelector('[role="radiogroup"][aria-label="Theme"] [role="radio"]')!)
+    return [style.paddingTop, style.paddingBottom, style.paddingLeft, style.paddingRight]
+  })
+  expect(new Set(padding).size).toBe(1)
+})
+
+test('the settings sidebar lists its sections without group headings', async ({ app, screen, api }) => {
+  await api.createProfile()
+  await api.createProject('handbook')
+  await app.open('/settings')
+  const sidebar = screen.getByRole('navigation', 'Settings')
+  await expect(sidebar.getByRole('tab', 'General')).toBeVisible()
+  await expect(sidebar.getByRole('heading')).toHaveCount(0)
+})
+
+test('General settings name the profile field the way they name the theme', async ({ app, screen, api, browser }) => {
+  await api.createProfile()
+  await app.open('/settings?section=general')
+  await expect(screen.getByRole('tabpanel', 'General').getByLabel('Name')).toHaveValue('you')
+  const [profile, theme] = await browser.evaluate(() =>
+    ['Profile', 'Theme'].map((name) => {
+      const panel = document.getElementById('settings-panel')!
+      const caption = [...panel.querySelectorAll('div')].find((element) => element.firstChild?.textContent === name)!
+      const { fontSize, fontWeight, color } = getComputedStyle(caption)
+      return { className: caption.className, fontSize, fontWeight, color }
+    }),
+  )
+  expect(profile).toEqual(theme)
 })

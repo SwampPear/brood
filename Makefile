@@ -1,6 +1,6 @@
 .PHONY: dev test e2e
 
-# Ports are asked of the OS so two checkouts never fight over one; they still share the settings and projects folders unless BROOD_USER_DATA_DIR and BROOD_HOME say otherwise.
+# Ports are asked of the OS so two checkouts never fight over one; they still share the settings folder unless BROOD_USER_DATA_DIR says otherwise.
 # Each half runs in a process group of its own (set -m), so either one stopping stops the other's whole group and nothing outside them, such as whatever ran make.
 free_port = $$(node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')
 
@@ -14,6 +14,7 @@ dev: frontend/node_modules
 
 test: frontend/node_modules
 	cd backend && $(MAKE) vet test
+	cd cli && $(MAKE) vet test
 	cd frontend && npm run --silent typecheck && npm run --silent test && npm run --silent fmt:check
 
 # The frontend bakes the backend's address in at build time, so the backend's port is chosen before the build; runs share that build, so one waits for another.

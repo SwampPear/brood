@@ -75,3 +75,15 @@ func TestAProfileSavedBeforeAgentsExistedOpensWithNoLinesAndForgetsAgentsThatAre
 		t.Errorf("got %#v", profiles[1].AgentCommands)
 	}
 }
+
+func TestProjectsSavedAsLinkedAreKeptAsProjects(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "config.json")
+	os.WriteFile(file, []byte(`{"profile":null,"project":"vault","recentProjects":["vault"],"profiles":[],"linkedProjects":[{"name":"vault","path":"/somewhere/vault"}]}`), 0o600)
+	store, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if projects := store.Config().Projects; len(projects) != 1 || projects[0] != (ProjectFolder{Name: "vault", Path: "/somewhere/vault"}) {
+		t.Errorf("got %+v", projects)
+	}
+}

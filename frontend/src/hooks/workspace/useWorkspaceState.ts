@@ -6,6 +6,8 @@ import type { AgentInfo } from '@/types/Agent'
 import type { Config } from '@/types/Config'
 import {
   repoOf,
+  repoRoot,
+  worktreeBranchOf,
   type CreateKind,
   type DocChange,
   type DocPath,
@@ -19,6 +21,7 @@ import type { Profile } from '@/types/Profile'
 import type { Project, ProjectChange } from '@/types/Project'
 import type { Refusal } from '@/types/Refusal'
 import type { RepoCreate } from '@/types/Repo'
+import { messageOf } from '@/utils/Errors'
 import { OPAL_HUES } from '@/utils/Opal'
 import { basename, joinPath, parentOf } from '@/utils/Path'
 import { folderOf, isNameTaken, untitledIn } from '@/utils/Tree'
@@ -53,7 +56,7 @@ export function useWorkspaceState() {
   const entriesOf = (root: DocRoot): TreeEntry[] => roots.find((tree) => tree.root === root)?.entries ?? []
 
   function reportFailure(error: unknown) {
-    setFailure(error instanceof Error ? error.message : String(error))
+    setFailure(messageOf(error))
   }
 
   // Reads of the tree are numbered, and one that answers after a later one began is dropped: it can lack a path the later one has, such as a document just renamed.
@@ -67,10 +70,12 @@ export function useWorkspaceState() {
   async function applyConfig(next: Config) {
     if (next.project !== config.project) setRenaming(null)
     setConfig(next)
-    const read = ++treeReads.current
-    const [nextProjects, nextRoots] = await Promise.all([broodApi.projects(), broodApi.tree()])
-    setProjects(nextProjects)
-    if (read === treeReads.current) setRoots(nextRoots)
+    await Promise.all([broodApi.projects().then(setProjects), loadTree()])
+  }
+
+  async function applyProfiles(next: Config) {
+    setProfiles(await broodApi.profiles())
+    setConfig(next)
   }
 
   useEffect(() => {
@@ -101,16 +106,8 @@ export function useWorkspaceState() {
       }, TREE_RELOAD_MS)
     }
     // Anything may have changed while the socket was away, the open project included.
-    const reloadEverything = () => {
-      const read = ++treeReads.current
-      return Promise.all([broodApi.config(), broodApi.projects(), broodApi.tree()])
-        .then(([nextConfig, nextProjects, nextRoots]) => {
-          setConfig(nextConfig)
-          setProjects(nextProjects)
-          if (read === treeReads.current) setRoots(nextRoots)
-        })
-        .catch(reportFailure)
-    }
+    const reloadEverything = () =>
+      Promise.all([broodApi.config().then(setConfig), broodApi.projects().then(setProjects), loadTree()]).catch(reportFailure)
     const connection = broodApi.events({
       onMessage: (event) => event.type === 'tree' && reloadTree(),
       onLive: (live) => {
@@ -137,15 +134,16 @@ export function useWorkspaceState() {
       },
     )
 
-  // The project is read before the request, since another may open while it is out.
-  const reportDocChange = (project: string | null, change: DocTreeChange) => project !== null && setDocChange({ ...change, project })
-
-  async function moveOnServer(root: DocRoot, from: DocPath, to: DocPath) {
+  // The project is read as the request goes out, since another may open while it is out.
+  function changeTree(work: Promise<unknown>, change: DocTreeChange) {
     const project = config.project
-    await broodApi.moveDoc(root, from, to)
-    reportDocChange(project, { kind: 'moved', root, from, to })
-    await loadTree()
+    return work.then(async () => {
+      if (project !== null) setDocChange({ ...change, project })
+      await loadTree()
+    })
   }
+
+  const moveOnServer = (root: DocRoot, from: DocPath, to: DocPath) => changeTree(broodApi.moveDoc(root, from, to), { kind: 'moved', root, from, to })
 
   const profile = profiles.find((known) => known.name === config.profile) ?? null
 
@@ -157,34 +155,12 @@ export function useWorkspaceState() {
     profile,
     switchProfile: (name: string) => run(broodApi.openProfile(name).then(setConfig)),
 
-    createProfile: (name: string): Promise<Refusal> =>
-      refusalOf(
-        (async () => {
-          const created = await broodApi.createProfile({ name, color: unusedColor(profiles) })
-          setProfiles(await broodApi.profiles())
-          setConfig(created)
-        })(),
-      ),
+    createProfile: (name: string): Promise<Refusal> => refusalOf(broodApi.createProfile({ name, color: unusedColor(profiles) }).then(applyProfiles)),
 
     updateProfile: (changes: Partial<Profile>): Promise<Refusal> =>
-      profile === null
-        ? Promise.resolve('No profile is open.')
-        : refusalOf(
-            (async () => {
-              const updated = await broodApi.updateProfile(profile.name, changes)
-              setProfiles(await broodApi.profiles())
-              setConfig(updated)
-            })(),
-          ),
+      profile === null ? Promise.resolve('No profile is open.') : refusalOf(broodApi.updateProfile(profile.name, changes).then(applyProfiles)),
 
-    deleteAllData: () =>
-      run(
-        broodApi.deleteAllData().then(async (emptied) => {
-          setProfiles([])
-          setProjectChange({ kind: 'removed', names: projects.map((project) => project.name) })
-          await applyConfig(emptied)
-        }),
-      ),
+    deleteProfile: (name: string) => run(broodApi.deleteProfile(name).then(applyProfiles)),
 
     projects,
     recentProjects: config.recentProjects.slice(0, RECENT_LIMIT).map((name) => ({ name })),
@@ -221,15 +197,7 @@ export function useWorkspaceState() {
 
     move: (root: DocRoot, from: DocPath, to: DocPath) => run(moveOnServer(root, from, to)),
 
-    remove(ref: DocRef) {
-      const project = config.project
-      run(
-        broodApi.deleteDoc(ref.root, ref.path).then(async () => {
-          reportDocChange(project, { kind: 'removed', root: ref.root, path: ref.path })
-          await loadTree()
-        }),
-      )
-    },
+    remove: (ref: DocRef) => run(changeTree(broodApi.deleteDoc(ref.root, ref.path), { kind: 'removed', root: ref.root, path: ref.path })),
 
     createRepo: (repo: RepoCreate): Promise<Refusal> => refusalOf(broodApi.createRepo(repo).then(loadTree)),
 
@@ -243,17 +211,12 @@ export function useWorkspaceState() {
           .then(loadTree),
       ),
     openBranch: (root: DocRoot, name: string) => run(broodApi.openBranch(root, name).then(loadTree)),
-    removeBranch: (root: DocRoot, name: string) => run(broodApi.removeBranch(root, name).then(loadTree)),
+    closeWorktree: (root: DocRoot) =>
+      run(changeTree(broodApi.closeWorktree(repoRoot(repoOf(root)), worktreeBranchOf(root) ?? ''), { kind: 'removed', root })),
+    deleteWorktree: (root: DocRoot) =>
+      run(changeTree(broodApi.deleteWorktree(repoRoot(repoOf(root)), worktreeBranchOf(root) ?? ''), { kind: 'removed', root })),
 
-    removeRepo(root: DocRoot) {
-      const project = config.project
-      run(
-        broodApi.deleteRepo(repoOf(root)).then(async () => {
-          reportDocChange(project, { kind: 'removed', root })
-          await loadTree()
-        }),
-      )
-    },
+    removeRepo: (root: DocRoot) => run(changeTree(broodApi.deleteRepo(repoOf(root)), { kind: 'removed', root })),
 
     switchTo: (name: string) => run(broodApi.openProject(name).then(applyConfig)),
     openFolder: () =>
@@ -262,7 +225,8 @@ export function useWorkspaceState() {
           if (path !== null) await applyConfig(await broodApi.linkProject(path))
         }),
       ),
-    createProject: (name: string): Promise<Refusal> => refusalOf(broodApi.createProject(name).then(applyConfig)),
+    chooseFolder: () => broodApi.chooseFolder(),
+    createProject: (name: string, parent: string): Promise<Refusal> => refusalOf(broodApi.createProject(name, parent).then(applyConfig)),
     renameProject: (from: string, to: string): Promise<Refusal> =>
       to === from
         ? Promise.resolve(null)

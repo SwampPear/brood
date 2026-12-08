@@ -2,9 +2,11 @@
 
 import { useState } from 'react'
 import { Confirm } from '@/components/core/dialog/Confirm'
+import { DeleteConfirm } from '@/components/core/dialog/DeleteConfirm'
+import { Failure } from '@/components/core/form/Failure'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import { repoOf, type DocRef } from '@/types/Doc'
+import { repoOf, type DocRef, worktreeBranchOf, type DocRoot } from '@/types/Doc'
 import { basename } from '@/utils/Path'
 import { nextTerminalId } from '@/utils/Tabs'
 import { CreateRepoDialog } from './CreateRepoDialog'
@@ -22,14 +24,17 @@ export function WorkspaceTree() {
   const shownDoc = shownTab?.kind === 'doc' ? shownTab : null
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null)
   const [creatingRepo, setCreatingRepo] = useState(false)
+  const [deletingWorktree, setDeletingWorktree] = useState<DocRoot | null>(null)
 
   function onCommand(command: TreeCommand, ref: DocRef) {
     if (command === 'rename') workspace.startRename(ref)
     else if (command === 'terminal') tabs.open((current) => ({ kind: 'terminal', id: nextTerminalId(current), root: ref.root }))
+    else if (command === 'close-worktree') workspace.closeWorktree(ref.root)
+    else if (command === 'delete-worktree') setDeletingWorktree(ref.root)
     else setPendingDelete({ ref, repo: command === 'delete-repo' })
   }
 
-  const deletingName = pendingDelete && (pendingDelete.repo ? repoOf(pendingDelete.ref.root) : basename(pendingDelete.ref.path))
+  const deletingName = pendingDelete ? (pendingDelete.repo ? repoOf(pendingDelete.ref.root) : basename(pendingDelete.ref.path)) : ''
 
   return (
     <>
@@ -46,18 +51,34 @@ export function WorkspaceTree() {
         pendingRename={workspace.renaming}
         onRename={workspace.rename}
       />
-      {workspace.failure && (
-        <p className="m-0 px-[0.4rem] text-xs text-danger" role="alert">
-          {workspace.failure}
-        </p>
-      )}
+      <Failure message={workspace.failure} className="px-[0.4rem] text-xs" />
       {creatingRepo && <CreateRepoDialog onSubmit={workspace.createRepo} onClose={() => setCreatingRepo(false)} />}
-      {pendingDelete && (
+      {pendingDelete?.repo && (
+        <DeleteConfirm
+          title={`Delete ${deletingName}?`}
+          description="The repo and every file in it are removed from the project."
+          confirmLabel="Delete Repo"
+          phraseToType={deletingName}
+          onConfirm={() => workspace.removeRepo(pendingDelete.ref.root)}
+          onClose={() => setPendingDelete(null)}
+        />
+      )}
+      {deletingWorktree && (
+        <DeleteConfirm
+          title={`Delete ${worktreeBranchOf(deletingWorktree)}?`}
+          description="The worktree's folder and its branch are deleted, with every commit only on that branch. Git refuses if the worktree has changes not yet committed."
+          confirmLabel="Delete Worktree"
+          phraseToType={worktreeBranchOf(deletingWorktree) ?? ''}
+          onConfirm={() => workspace.deleteWorktree(deletingWorktree)}
+          onClose={() => setDeletingWorktree(null)}
+        />
+      )}
+      {pendingDelete && !pendingDelete.repo && (
         <Confirm
           title={`Delete ${deletingName}?`}
-          description={pendingDelete.repo ? 'The repo and every file in it are removed from the project.' : `${pendingDelete.ref.path} is removed.`}
-          confirmLabel={pendingDelete.repo ? 'Delete Repo' : 'Delete'}
-          onConfirm={() => (pendingDelete.repo ? workspace.removeRepo(pendingDelete.ref.root) : workspace.remove(pendingDelete.ref))}
+          description={`${pendingDelete.ref.path} is removed.`}
+          confirmLabel="Delete"
+          onConfirm={() => workspace.remove(pendingDelete.ref)}
           onClose={() => setPendingDelete(null)}
         >
           This deletes it from disk, and it cannot be brought back.

@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect } from 'react'
+import { usePersistedState } from '@/hooks/core/usePersistedState'
 import type { DocChange, DocRef } from '@/types/Doc'
 import type { ProjectChange } from '@/types/Project'
 import type { OpenTabs, Tab } from '@/types/Tab'
@@ -25,18 +26,7 @@ export function useTabsState(
   docChange: DocChange | null,
   onTabsClosed: (closed: Tab[]) => void,
 ) {
-  const [openTabs, setOpenTabs] = useState<OpenTabs>(NO_TABS)
-  // The first render has no localStorage to read, and writing before reading would empty what is about to be restored.
-  const hydrated = useRef(false)
-
-  useEffect(() => {
-    setOpenTabs(parseStoredTabs(localStorage.getItem(TABS_KEY)))
-    hydrated.current = true
-  }, [])
-
-  useEffect(() => {
-    if (hydrated.current) localStorage.setItem(TABS_KEY, JSON.stringify(openTabs))
-  }, [openTabs])
+  const [openTabs, setOpenTabs] = usePersistedState<OpenTabs>(TABS_KEY, NO_TABS, parseStoredTabs)
 
   useEffect(() => {
     if (projectChange?.kind === 'renamed') setOpenTabs((current) => withScopeRenamed(current, projectChange.from, projectChange.to))

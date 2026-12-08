@@ -62,9 +62,10 @@ export const broodApi = {
   createProfile: (profile: Pick<Profile, 'name' | 'color'>) => request<Config>('POST', '/api/profiles', profile),
   updateProfile: (from: string, changes: Partial<Profile>) => request<Config>('PUT', '/api/profiles', { from, ...changes }),
   openProfile: (name: string) => request<Config>('POST', '/api/profiles/open', { name }),
+  deleteProfile: (name: string) => request<Config>('DELETE', `/api/profiles?${query({ name })}`),
 
   projects: () => request<{ projects: Project[] }>('GET', '/api/projects').then((answer) => answer.projects),
-  createProject: (name: string) => request<Config>('POST', '/api/projects', { name }),
+  createProject: (name: string, parent: string) => request<Config>('POST', '/api/projects', { name, parent }),
   openProject: (name: string) => request<Config>('POST', '/api/projects/open', { name }),
   linkProject: (path: string) => request<Config>('POST', '/api/projects/link', { path }),
   // Null when the person cancelled the dialog.
@@ -84,7 +85,8 @@ export const broodApi = {
   branches: (root: DocRoot) => request<BranchList>('GET', `/api/branches?${query({ root })}`),
   createBranch: (root: DocRoot, name: string) => request<BranchList>('POST', '/api/branches', { root, name }),
   openBranch: (root: DocRoot, name: string) => request<BranchList>('POST', '/api/branches/open', { root, name }),
-  removeBranch: (root: DocRoot, name: string) => request<BranchList>('DELETE', `/api/branches?${query({ root, name })}`),
+  closeWorktree: (root: DocRoot, name: string) => request<BranchList>('DELETE', `/api/branches?${query({ root, name })}`),
+  deleteWorktree: (root: DocRoot, name: string) => request<BranchList>('DELETE', `/api/branches?${query({ root, name, deleteBranch: 'true' })}`),
 
   createDoc: (root: DocRoot, path: DocPath, kind: 'file' | 'dir') => request<{ ok: true }>('POST', '/api/doc', { root, path, kind }),
   moveDoc: (root: DocRoot, from: DocPath, to: DocPath) => request<{ ok: true }>('POST', '/api/doc/move', { root, from, to }),
@@ -92,7 +94,6 @@ export const broodApi = {
 
   agents: () => request<{ agents: AgentInfo[] }>('GET', '/api/agents').then((answer) => answer.agents),
 
-  deleteAllData: () => request<Config>('DELETE', '/api/data'),
   // The opening and size are asked for on each reconnect, since either may have changed while the socket was away.
   terminal: (session: string, opening: () => TerminalOpening, size: () => TerminalSize, handlers: SocketHandlers<TerminalServerMessage>) =>
     openReconnectingSocket<TerminalClientMessage, TerminalServerMessage>(() => {

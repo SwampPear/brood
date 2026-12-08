@@ -2,13 +2,13 @@
 
 import { useRouter } from 'next/navigation'
 import type { ComponentType } from 'react'
+import { Failure } from '@/components/core/form/Failure'
 import { Icon, type IconName } from '@/components/core/icon/Icon'
 import { ROW } from '@/components/core/surface/Row'
 import { useWorkspace, type Workspace } from '@/hooks/workspace/useWorkspace'
 import { cx } from '@/utils/Cx'
-import { AccountPanel } from './AccountPanel'
 import { AgentsPanel } from './AgentsPanel'
-import { AppearancePanel } from './AppearancePanel'
+import { GeneralPanel } from './GeneralPanel'
 import { ProjectPanel } from './ProjectPanel'
 
 interface Section {
@@ -27,22 +27,13 @@ const GROUPS = ['General', 'Workflow', 'Organization'] as const
 
 const SECTIONS: Section[] = [
   {
-    id: 'account',
-    label: 'Account',
+    id: 'general',
+    label: 'General',
     icon: 'user',
     group: 'General',
     shown: (workspace) => workspace.profile !== null,
     subject: (workspace) => workspace.profile?.name ?? '',
-    Panel: AccountPanel,
-  },
-  {
-    id: 'appearance',
-    label: 'Appearance',
-    icon: 'image',
-    group: 'General',
-    shown: (workspace) => workspace.profile !== null,
-    subject: (workspace) => workspace.profile?.name ?? '',
-    Panel: AppearancePanel,
+    Panel: GeneralPanel,
   },
   {
     id: 'agents',
@@ -68,7 +59,7 @@ const SECTIONS: Section[] = [
 const PAGE =
   'grid min-h-0 flex-1 content-start items-start gap-x-8 gap-y-4 overflow-auto px-6 pt-12 pb-24 text-xs text-ink grid-cols-[minmax(0,1fr)_minmax(0,36rem)_minmax(0,1fr)] max-[64rem]:grid-cols-[11rem_minmax(0,1fr)]'
 
-const RAIL = 'sticky top-0 col-start-1 row-start-1 flex w-44 flex-col gap-3 justify-self-end max-[64rem]:w-auto max-[64rem]:justify-self-stretch'
+const RAIL = 'sticky top-0 col-start-1 row-start-1 flex w-44 flex-col gap-inset justify-self-end max-[64rem]:w-auto max-[64rem]:justify-self-stretch'
 
 export function SettingsView({ section }: { section: string | null }) {
   const workspace = useWorkspace()
@@ -85,9 +76,8 @@ export function SettingsView({ section }: { section: string | null }) {
           const rows = sections.filter((candidate) => candidate.group === group)
           if (rows.length === 0) return null
           return (
-            <div key={group} className="flex flex-col gap-px">
-              <h2 className="m-0 px-[0.4rem] pb-[0.15rem] text-[0.7rem] font-semibold text-ink-faint">{group}</h2>
-              <div role="tablist" aria-label={`${group} settings`} className="flex flex-col gap-px">
+            <div key={group} className="flex flex-col gap-inset">
+              <div role="tablist" aria-label={`${group} settings`} className="flex flex-col gap-inset">
                 {rows.map((row) => (
                   <button
                     key={row.id}
@@ -109,11 +99,7 @@ export function SettingsView({ section }: { section: string | null }) {
       </nav>
 
       <div id="settings-panel" role="tabpanel" aria-label={current.label} className="col-start-2 row-start-1 flex min-w-0 flex-col gap-5">
-        {workspace.failure && (
-          <p className="m-0 text-danger" role="alert">
-            {workspace.failure}
-          </p>
-        )}
+        <Failure message={workspace.failure} />
         <current.Panel key={current.subject(workspace)} />
       </div>
     </main>

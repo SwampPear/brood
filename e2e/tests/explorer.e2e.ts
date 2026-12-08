@@ -41,7 +41,7 @@ test.beforeEach(async ({ api }) => {
 })
 
 test('a repo made through the API shows with its README, and folders open and shut', async ({ app, screen, sandbox }) => {
-  await writeIntoRepo(sandbox.homeDir, { 'docs/guide.md': '# guide\n' })
+  await writeIntoRepo(sandbox.projectsDir, { 'docs/guide.md': '# guide\n' })
   await app.open('/')
 
   await expect(row(screen, 'r')).toHaveAttribute('aria-expanded', 'false')
@@ -63,7 +63,7 @@ test('a repo made through the API shows with its README, and folders open and sh
 })
 
 test('what is on disk before the page loads shows folders first, by name, with dot names hidden', async ({ app, screen, sandbox }) => {
-  await writeIntoRepo(sandbox.homeDir, {
+  await writeIntoRepo(sandbox.projectsDir, {
     'b.md': 'b',
     'a.md': 'a',
     'zeta/': '',
@@ -85,25 +85,25 @@ test('a note, a file and a folder made from the tree land in the tree and on dis
   await app.open('/')
   await row(screen, 'r').click()
 
-  await chooseFromRowMenu(screen, 'r', 'New note here')
+  await chooseFromRowMenu(screen, 'r', 'New Note Here')
   await typeNewName(screen, 'Untitled.md', 'plan')
   await expect(row(screen, 'plan.md')).toBeVisible()
 
-  await chooseFromRowMenu(screen, 'r', 'New file here')
+  await chooseFromRowMenu(screen, 'r', 'New File Here')
   await typeNewName(screen, 'Untitled', 'Makefile')
   await expect(row(screen, 'Makefile')).toBeVisible()
 
-  await chooseFromRowMenu(screen, 'r', 'New folder here')
+  await chooseFromRowMenu(screen, 'r', 'New Folder Here')
   await typeNewName(screen, 'Untitled', 'docs')
   await expect(row(screen, 'docs')).toBeVisible()
 
-  expect(await disk.list('home/p/.repos/r/local')).toEqual(['Makefile', 'README.md', 'docs', 'plan.md'])
-  expect(await disk.read('home/p/.repos/r/local/plan.md')).toBe('')
-  expect(await disk.list('home/p/.repos/r/local/docs')).toEqual([])
+  expect(await disk.list('projects/p/.repos/r/local')).toEqual(['Makefile', 'README.md', 'docs', 'plan.md'])
+  expect(await disk.read('projects/p/.repos/r/local/plan.md')).toBe('')
+  expect(await disk.list('projects/p/.repos/r/local/docs')).toEqual([])
 })
 
 test('rename, move and delete from the tree reach the disk', async ({ app, screen, sandbox, disk }) => {
-  await writeIntoRepo(sandbox.homeDir, {
+  await writeIntoRepo(sandbox.projectsDir, {
     'draft.md': 'draft',
     'archive/': '',
     'old/a.md': 'a',
@@ -112,22 +112,22 @@ test('rename, move and delete from the tree reach the disk', async ({ app, scree
   await app.open('/')
   await row(screen, 'r').click()
 
-  await chooseFromRowMenu(screen, 'draft.md', 'Rename note')
+  await chooseFromRowMenu(screen, 'draft.md', 'Rename Note')
   await typeNewName(screen, 'draft.md', 'final')
   await expect(row(screen, 'final.md')).toBeVisible()
-  await expect.poll(() => disk.exists('home/p/.repos/r/local/final.md')).toBe(true)
-  expect(await disk.exists('home/p/.repos/r/local/draft.md')).toBe(false)
+  await expect.poll(() => disk.exists('projects/p/.repos/r/local/final.md')).toBe(true)
+  expect(await disk.exists('projects/p/.repos/r/local/draft.md')).toBe(false)
 
   await row(screen, 'final.md').dragTo(row(screen, 'archive'))
-  await expect.poll(() => disk.exists('home/p/.repos/r/local/archive/final.md')).toBe(true)
-  expect(await disk.read('home/p/.repos/r/local/archive/final.md')).toBe('draft')
-  expect(await disk.exists('home/p/.repos/r/local/final.md')).toBe(false)
+  await expect.poll(() => disk.exists('projects/p/.repos/r/local/archive/final.md')).toBe(true)
+  expect(await disk.read('projects/p/.repos/r/local/archive/final.md')).toBe('draft')
+  expect(await disk.exists('projects/p/.repos/r/local/final.md')).toBe(false)
 
-  await chooseFromRowMenu(screen, 'old', 'Delete folder')
+  await chooseFromRowMenu(screen, 'old', 'Delete Folder')
   await screen.getByRole('dialog').getByRole('button', 'Delete').click()
   await expect(row(screen, 'old')).toBeHidden()
-  await expect.poll(() => disk.exists('home/p/.repos/r/local/old')).toBe(false)
-  expect(await disk.list('home/p/.repos/r/local')).toEqual(['README.md', 'archive'])
+  await expect.poll(() => disk.exists('projects/p/.repos/r/local/old')).toBe(false)
+  expect(await disk.list('projects/p/.repos/r/local')).toEqual(['README.md', 'archive'])
 })
 
 test('a file written to disk while the page is open shows after a reload', async ({ app, screen, browser, sandbox }) => {
@@ -135,7 +135,7 @@ test('a file written to disk while the page is open shows after a reload', async
   await row(screen, 'r').click()
   await expect(row(screen, 'README.md')).toBeVisible()
 
-  await writeIntoRepo(sandbox.homeDir, { 'later.md': 'later' })
+  await writeIntoRepo(sandbox.projectsDir, { 'later.md': 'later' })
   await browser.reload()
   await row(screen, 'r').click()
   await expect(row(screen, 'later.md')).toBeVisible()
@@ -146,9 +146,28 @@ test('what changes on disk while the page is open shows in the tree without a re
   await row(screen, 'r').click()
   await expect(row(screen, 'README.md')).toBeVisible()
 
-  await writeIntoRepo(sandbox.homeDir, { 'made-outside.md': 'from a shell' })
+  await writeIntoRepo(sandbox.projectsDir, { 'made-outside.md': 'from a shell' })
   await expect(row(screen, 'made-outside.md')).toBeVisible()
 
-  await rm(join(sandbox.homeDir, 'p', '.repos', 'r', 'local', 'made-outside.md'))
+  await rm(join(sandbox.projectsDir, 'p', '.repos', 'r', 'local', 'made-outside.md'))
   await expect(row(screen, 'made-outside.md')).toBeHidden()
+})
+
+test('deleting a repo asks for its name to be typed, and a file does not', async ({ app, screen, disk, sandbox }) => {
+  await writeIntoRepo(sandbox.projectsDir, { 'old.md': 'old\n' })
+  await app.open('/')
+  await row(screen, 'r').click()
+
+  await chooseFromRowMenu(screen, 'old.md', 'Delete Note')
+  await expect(screen.getByRole('dialog').getByRole('textbox')).toHaveCount(0)
+  await screen.getByRole('dialog').getByRole('button', 'Delete').click()
+  await expect.poll(() => disk.exists('projects/p/.repos/r/local/old.md')).toBe(false)
+
+  await chooseFromRowMenu(screen, 'r', 'Delete Repo')
+  const confirm = screen.getByRole('dialog', 'Delete r?')
+  await expect(confirm.getByRole('button', 'Delete Repo')).toBeDisabled()
+  await confirm.getByLabel('Type r to confirm').fill('r')
+  await confirm.getByRole('button', 'Delete Repo').click()
+  await expect(row(screen, 'r')).toBeHidden()
+  expect(await disk.exists('projects/p/.repos/r')).toBe(false)
 })

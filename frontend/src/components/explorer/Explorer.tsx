@@ -120,12 +120,12 @@ export function Explorer({ roots, current, onOpen, onCreate, onCommand, onCreate
   const projectTop: DocRef = { root: PROJECT_ROOT, path: '' }
   const noteActions: MenuAction[] = roots.some((tree) => tree.root === PROJECT_ROOT)
     ? [
-        { id: 'new-note', label: 'New note', icon: 'plus', onSelect: () => onCreate('note', projectTop) },
-        { id: 'new-folder', label: 'New folder', icon: 'plus', onSelect: () => onCreate('folder', projectTop) },
+        { id: 'new-note', label: 'New Note', icon: 'plus', onSelect: () => onCreate('note', projectTop) },
+        { id: 'new-folder', label: 'New Folder', icon: 'plus', onSelect: () => onCreate('folder', projectTop) },
       ]
     : []
   const paneMenu: MenuSection<MenuAction>[] = [
-    { actions: [...noteActions, { id: 'new-repo', label: 'New repo', icon: 'plus', onSelect: onCreateRepo }] },
+    { actions: [...noteActions, { id: 'new-repo', label: 'New Repo', icon: 'plus', onSelect: onCreateRepo }] },
   ]
 
   return (
@@ -151,7 +151,6 @@ export function Explorer({ roots, current, onOpen, onCreate, onCommand, onCreate
                 holdsChanges={row.holdsChanges}
                 changeCount={row.changeCount}
                 ignored={row.ignored}
-                branch={row.branch}
                 expanded={expanded.has(refKey(ref))}
                 selected={sameRef(ref, current)}
                 cursor={index === cursorIndex}

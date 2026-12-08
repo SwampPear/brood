@@ -6,20 +6,32 @@ import { Icon } from '@/components/core/icon/Icon'
 import { ICON_BUTTON, ICON_BUTTON_ANCHOR } from '@/components/core/surface/IconButton'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
+import type { TreeRoot } from '@/types/Doc'
 import type { Tab } from '@/types/Tab'
 import { cx } from '@/utils/Cx'
 import { nextTerminalId } from '@/utils/Tabs'
+import { BranchMenu } from '../explorer/BranchMenu'
 import { agentLookOf } from '../terminal/AgentLooks'
 import { tabKindOf } from './TabKinds'
 
 const TAB =
   'group flex h-row min-w-0 max-w-44 cursor-default items-center gap-[0.35rem] rounded-sm pr-[0.15rem] pl-[0.4rem] text-xs font-semibold text-ink/60 hover:bg-ink/6 hover:text-ink aria-selected:bg-raised aria-selected:text-ink'
 
+// The repo whose branch the strip offers: the active tab's, else the project's first.
+function branchRootOf(roots: TreeRoot[], active: Tab | undefined): TreeRoot | undefined {
+  const repos = roots.filter((tree) => tree.branch !== undefined)
+  return repos.find((tree) => tree.root === active?.root) ?? repos[0]
+}
+
 export function TabStrip() {
   const tabs = useTabs()
   const workspace = useWorkspace()
   if (tabs.scope === null) return <div className="flex-1" />
 
+  const branchRoot = branchRootOf(
+    workspace.roots,
+    tabs.tabs.find((tab) => tab.id === tabs.activeId),
+  )
   const openTerminal = (agent?: string) => tabs.open((current) => ({ kind: 'terminal', id: nextTerminalId(current), ...(agent && { agent }) }))
   const newTabMenu: MenuSection[] = [
     {
@@ -37,12 +49,12 @@ export function TabStrip() {
       { actions: [{ id: 'close', label: 'Close', icon: 'close', onSelect: () => tabs.close([tab]) }] },
       {
         actions: [
-          { id: 'close-right', label: 'Close to the right', closing: rightward },
-          { id: 'close-others', label: 'Close others', closing: others },
+          { id: 'close-right', label: 'Close to the Right', closing: rightward },
+          { id: 'close-others', label: 'Close Others', closing: others },
         ]
           .filter(({ closing }) => closing.length > 0)
-          .map(({ id, label, closing }): MenuAction => ({ id, label, onSelect: () => tabs.close(closing) }))
-          .concat({ id: 'close-all', label: 'Close all', danger: true, onSelect: () => tabs.close(tabs.tabs) }),
+          .map(({ id, label, closing }): MenuAction => ({ id, label, icon: 'close', onSelect: () => tabs.close(closing) }))
+          .concat({ id: 'close-all', label: 'Close All', icon: 'close', danger: true, onSelect: () => tabs.close(tabs.tabs) }),
       },
     ]
   }
@@ -86,6 +98,11 @@ export function TabStrip() {
       <Menu hover label="New tab" anchorLabel="New tab" anchorClass={cx(ICON_BUTTON_ANCHOR, 'ml-0! size-row')} sections={newTabMenu}>
         <Icon name="plus" size={14} />
       </Menu>
+      {branchRoot && (
+        <div className="ml-auto flex min-w-0 shrink">
+          <BranchMenu root={branchRoot.root} branch={branchRoot.branch ?? ''} />
+        </div>
+      )}
     </div>
   )
 }

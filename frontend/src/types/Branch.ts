@@ -1,6 +1,6 @@
 export interface Branch {
   name: string
-  // Where its checkout is or would be: a folder beside local, or an absolute path for a worktree made elsewhere.
+  // Where its checkout is or would be: a path inside the project, in .brood/worktrees/<repo> for a branch's own, or an absolute path for a worktree made elsewhere.
   folder: string
   checkedOut: boolean
   primary: boolean
@@ -15,5 +15,6 @@ export interface Branch {
 
 export interface BranchList {
   branches: Branch[]
-  active: string
+  // The branches whose worktrees are shown beside the repo.
+  open: string[]
 }

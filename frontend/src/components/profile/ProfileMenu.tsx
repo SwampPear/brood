@@ -19,32 +19,29 @@ interface ProfileMenuProps {
 
 // Who you work as, in the corner of the top bar.
 export function ProfileMenu({ profile, profiles, onSelect, onAdd, onSettings }: ProfileMenuProps) {
+  const others = profiles.filter((one) => one.name !== profile?.name)
   const select: MenuBranch = {
     id: 'select-profile',
     label: 'Select Profile',
     icon: 'user',
     sections: [
-      {
-        actions: profiles.map((one) => ({
-          id: one.name,
-          label: one.name,
-          badge: { text: initialOf(one.name), color: one.color },
-          selected: one.name === profile?.name,
-          onSelect: () => one.name !== profile?.name && onSelect(one.name),
-        })),
-      },
+      ...(others.length > 0
+        ? [
+            {
+              actions: others.map((one) => ({
+                id: one.name,
+                label: one.name,
+                badge: { text: initialOf(one.name), color: one.color },
+                onSelect: () => onSelect(one.name),
+              })),
+            },
+          ]
+        : []),
+      { actions: [{ id: 'new-profile', label: 'New Profile', icon: 'plus', onSelect: onAdd }] },
     ],
   }
 
-  const sections: MenuSection[] = [
-    {
-      actions: [
-        ...(profiles.length > 0 ? [select] : []),
-        { id: 'new-profile', label: 'New Profile', icon: 'plus', onSelect: onAdd },
-        { id: 'settings', label: 'Settings', icon: 'settings', onSelect: onSettings },
-      ],
-    },
-  ]
+  const sections: MenuSection[] = [{ actions: [select, { id: 'settings', label: 'Settings', icon: 'settings', onSelect: onSettings }] }]
 
   return (
     <div className={cx(ROW_LAYOUT, PANEL, 'h-row max-w-44 shrink-0 pr-[calc(0.4rem-3px)] text-sm')} role="group" aria-label="Profile">

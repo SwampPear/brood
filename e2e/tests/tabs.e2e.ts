@@ -1,4 +1,3 @@
-import { join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../fixtures/brood.ts'
 
@@ -118,11 +117,11 @@ test('each tab runs a shell of its own, and picking a tab shows it', async ({ ap
   await tabs.nth(1).click()
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true')
   await typeInShownTerminal(screen, browser, 'echo "[$MARK]" > second.txt')
-  expect(await waitForFile(disk, 'home/p/second.txt')).toBe('[]\n')
+  expect(await waitForFile(disk, 'projects/p/second.txt')).toBe('[]\n')
 
   await tabs.nth(0).click()
   await typeInShownTerminal(screen, browser, 'echo "[$MARK]" > first.txt')
-  expect(await waitForFile(disk, 'home/p/first.txt')).toBe('[first]\n')
+  expect(await waitForFile(disk, 'projects/p/first.txt')).toBe('[first]\n')
 })
 
 test('Enter on a focused tab shows it', async ({ app, screen }) => {
@@ -163,7 +162,7 @@ test('close others, from a tab’s menu, closes every tab but that one and ends 
   await app.open('/')
   const tabs = await openTerminals(screen, 3)
 
-  await chooseFromTabMenu(tabs.nth(0), screen, 'Close others')
+  await chooseFromTabMenu(tabs.nth(0), screen, 'Close Others')
 
   await expect(tabs).toHaveCount(1)
   await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true')
@@ -175,7 +174,7 @@ test('close to the right keeps the tabs before it', async ({ app, screen }) => {
   await app.open('/')
   const tabs = await openTerminals(screen, 3)
 
-  await chooseFromTabMenu(tabs.nth(0), screen, 'Close to the right')
+  await chooseFromTabMenu(tabs.nth(0), screen, 'Close to the Right')
 
   await expect(tabs).toHaveCount(1)
 })
@@ -186,16 +185,16 @@ test('close to the right and close others are left out where there is nothing to
 
   await tabs.nth(0).secondaryTap()
 
-  await expect(screen.getByRole('menuitem', 'Close all')).toBeVisible()
-  await expect(screen.getByRole('menuitem', 'Close to the right')).toHaveCount(0)
-  await expect(screen.getByRole('menuitem', 'Close others')).toHaveCount(0)
+  await expect(screen.getByRole('menuitem', 'Close All')).toBeVisible()
+  await expect(screen.getByRole('menuitem', 'Close to the Right')).toHaveCount(0)
+  await expect(screen.getByRole('menuitem', 'Close Others')).toHaveCount(0)
 })
 
 test('close all empties the strip and shows the main area again', async ({ app, screen, api }) => {
   await app.open('/')
   const tabs = await openTerminals(screen, 2)
 
-  await chooseFromTabMenu(tabs.nth(0), screen, 'Close all')
+  await chooseFromTabMenu(tabs.nth(0), screen, 'Close All')
 
   await expect(tabs).toHaveCount(0)
   await expect(screen.getByRole('tabpanel', 'Terminal')).toHaveCount(0)
@@ -238,7 +237,7 @@ test('each project keeps its own tabs, and its shells run on while another is op
   await expect(tabs).toHaveCount(2)
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true')
   await typeInShownTerminal(screen, browser, 'echo "$MARK" > back.txt')
-  expect(await waitForFile(disk, 'home/p/back.txt')).toBe('kept-in-p\n')
+  expect(await waitForFile(disk, 'projects/p/back.txt')).toBe('kept-in-p\n')
 })
 
 test('the last tab’s menu leaves out close to the right but keeps close others', async ({ app, screen }) => {
@@ -247,8 +246,8 @@ test('the last tab’s menu leaves out close to the right but keeps close others
 
   await tabs.nth(1).secondaryTap()
 
-  await expect(screen.getByRole('menuitem', 'Close others')).toBeVisible()
-  await expect(screen.getByRole('menuitem', 'Close to the right')).toHaveCount(0)
+  await expect(screen.getByRole('menuitem', 'Close Others')).toBeVisible()
+  await expect(screen.getByRole('menuitem', 'Close to the Right')).toHaveCount(0)
 })
 
 async function chooseFromProjectsMenu(screen: Fixtures['screen'], item: string) {
@@ -256,42 +255,43 @@ async function chooseFromProjectsMenu(screen: Fixtures['screen'], item: string) 
   await screen.getByRole('menuitem', item).tap()
 }
 
-async function renameOpenProject(screen: Fixtures['screen'], backend: Fixtures['backend'], name: string) {
+async function renameOpenProject(screen: Fixtures['screen'], name: string) {
   await chooseFromProjectsMenu(screen, 'Settings')
   const settings = screen.getByRole('tabpanel', 'Project')
   await settings.getByLabel('Name').fill(name)
   await settings.getByRole('button', 'Rename').tap()
-  await expect(settings.getByText(join(backend.homeDir, name))).toBeVisible()
+  await expect(settings.getByRole('button', 'Rename')).toBeDisabled()
   await screen.getByRole('link', 'Back').tap()
+  await expect(screen.getByText(name)).toBeVisible()
 }
 
-test('a renamed project keeps its tabs, attached to the same shells', async ({ app, screen, browser, disk, backend }) => {
+test('a renamed project keeps its tabs, attached to the same shells', async ({ app, screen, browser, disk }) => {
   await app.open('/')
   const tabs = await openTerminals(screen, 2)
   await typeInShownTerminal(screen, browser, 'export MARK=kept-through-rename')
 
-  await renameOpenProject(screen, backend, 'renamed')
+  await renameOpenProject(screen, 'renamed')
 
   await expect(tabs).toHaveCount(2)
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true')
   await typeInShownTerminal(screen, browser, 'echo "$MARK" > after-rename.txt')
-  expect(await waitForFile(disk, 'home/renamed/after-rename.txt')).toBe('kept-through-rename\n')
+  expect(await waitForFile(disk, 'projects/p/after-rename.txt')).toBe('kept-through-rename\n')
   await expect(screen.getByText(/shell this was attached to is gone/)).toBeHidden()
 })
 
-test('a renamed project keeps its bottom terminal and shell', async ({ app, screen, browser, disk, backend }) => {
+test('a renamed project keeps its bottom terminal and shell', async ({ app, screen, browser, disk }) => {
   await app.open('/')
   await browser.keyboard.press('Meta+j')
   const panel = screen.getByRole('region', 'Terminal panel')
   await panel.click()
   await run(browser, 'export MARK=panel-through-rename')
 
-  await renameOpenProject(screen, backend, 'renamed')
+  await renameOpenProject(screen, 'renamed')
 
   await expect(panel).toBeVisible()
   await panel.click()
   await run(browser, 'echo "$MARK" > panel-after-rename.txt')
-  expect(await waitForFile(disk, 'home/renamed/panel-after-rename.txt')).toBe('panel-through-rename\n')
+  expect(await waitForFile(disk, 'projects/p/panel-after-rename.txt')).toBe('panel-through-rename\n')
 })
 
 test('deleting a project closes its tabs and ends their shells', async ({ app, screen, api }) => {
@@ -302,6 +302,7 @@ test('deleting a project closes its tabs and ends their shells', async ({ app, s
 
   await chooseFromProjectsMenu(screen, 'Settings')
   await screen.getByRole('tabpanel', 'Project').getByRole('button', 'Delete Project').tap()
+  await screen.getByRole('dialog', 'Delete p?').getByLabel('Type p to confirm').fill('p')
   await screen.getByRole('dialog', 'Delete p?').getByRole('button', 'Delete Project').tap()
   await expect(screen.getByRole('tabpanel', 'Project').getByLabel('Name')).toHaveValue('q')
   await screen.getByRole('link', 'Back').tap()
@@ -334,25 +335,9 @@ test('after the backend restarts, a tab’s new shell opens in its own project, 
   await expect(screen.getByText(/shell this was attached to is gone/)).toBeVisible()
   await typeInShownTerminal(screen, browser, 'pwd > where.txt')
 
-  expect(await waitForFile(disk, 'home/p/where.txt')).toMatch(/\/p\n$/)
+  expect(await waitForFile(disk, 'projects/p/where.txt')).toMatch(/\/p\n$/)
 })
 
-test('deleting all data closes every tab and ends their shells', async ({ app, screen, api }) => {
-  await api.createProject('q')
-  await app.open('/')
-  await openTerminals(screen, 1)
-  await switchProject(screen, 'p')
-  await openTerminals(screen, 1)
-
-  await chooseFromProjectsMenu(screen, 'Settings')
-  await screen.getByRole('tab', 'Account').tap()
-  await screen.getByRole('button', 'Delete All Data…').tap()
-  await screen.getByRole('dialog', 'Delete all data?').getByRole('button', 'Delete All Data').tap()
-  await expect(screen.getByRole('dialog', 'Welcome to Brood')).toBeVisible()
-
-  expect(await api.request('DELETE', '/api/terminal?session=terminal%3A1')).toEqual({ closed: false })
-  expect(await api.request('DELETE', '/api/terminal?session=terminal%3A2')).toEqual({ closed: false })
-})
 
 test('the settings page shows no tab strip, and a terminal tab is still there after going back', async ({ app, screen }) => {
   await app.open('/')

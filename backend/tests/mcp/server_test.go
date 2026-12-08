@@ -22,12 +22,12 @@ import (
 )
 
 type tools struct {
-	t         *testing.T
-	url       string
-	home      string
-	workspace *app.Workspace
-	repo      string
-	session   *sdk.ClientSession
+	t           *testing.T
+	url         string
+	projectsDir string
+	workspace   *app.Workspace
+	repo        string
+	session     *sdk.ClientSession
 }
 
 func newTools(t *testing.T) tools {
@@ -36,12 +36,9 @@ func newTools(t *testing.T) tools {
 	if err != nil {
 		t.Fatal(err)
 	}
-	home := t.TempDir()
-	workspace, err := app.New(home, store)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := workspace.CreateProject("p"); err != nil {
+	projectsDir := t.TempDir()
+	workspace := app.New(store)
+	if _, err := workspace.CreateProject("p", projectsDir); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := workspace.CreateRepo(app.RepoCreate{Name: "r"}); err != nil {
@@ -58,7 +55,7 @@ func newTools(t *testing.T) tools {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { session.Close() })
-	return tools{t: t, url: server.URL, home: home, workspace: workspace, repo: filepath.Join(home, "p", ".repos", "r", "local"), session: session}
+	return tools{t: t, url: server.URL, projectsDir: projectsDir, workspace: workspace, repo: filepath.Join(projectsDir, "p", ".repos", "r", "local"), session: session}
 }
 
 func (tools tools) call(name string, arguments map[string]any) (string, bool) {
@@ -171,7 +168,7 @@ func TestADocumentTooLongToHandOverWholeIsRefusedRatherThanCut(t *testing.T) {
 
 func TestTheToolsStayOnTheirShellsProjectWhenTheAppOpensAnother(t *testing.T) {
 	tools := newTools(t)
-	if _, err := tools.workspace.CreateProject("q"); err != nil {
+	if _, err := tools.workspace.CreateProject("q", tools.projectsDir); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tools.workspace.CreateRepo(app.RepoCreate{Name: "r"}); err != nil {
@@ -182,7 +179,7 @@ func TestTheToolsStayOnTheirShellsProjectWhenTheAppOpensAnother(t *testing.T) {
 	if tools.onDisk("mine.md") != "for p" {
 		t.Errorf("not in p: %q", tools.onDisk("mine.md"))
 	}
-	if _, err := os.Stat(filepath.Join(tools.home, "q", ".repos", "r", "local", "mine.md")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(tools.projectsDir, "q", ".repos", "r", "local", "mine.md")); !os.IsNotExist(err) {
 		t.Errorf("landed in the open project q: %v", err)
 	}
 	if listed := tools.ok("list_tree", nil); !strings.Contains(listed, "mine.md") {
@@ -199,7 +196,7 @@ func TestTheApiToolCallsAnAllowedRouteAndRefusesTheRest(t *testing.T) {
 		t.Errorf("got %q", answer)
 	}
 	tools.refused("api", map[string]any{"method": "POST", "route": "/api/doc", "params": map[string]any{"root": "repo:r", "path": "b.md", "kind": "file"}}, "GET /api/config, GET /api/projects, GET /api/agents")
-	tools.refused("api", map[string]any{"method": "DELETE", "route": "/api/data"}, "is not a route you can call")
+	tools.refused("api", map[string]any{"method": "DELETE", "route": "/api/repos", "params": map[string]any{"name": "r"}}, "is not a route you can call")
 	if _, err := os.Stat(tools.repo); err != nil {
 		t.Errorf("a denied route ran: %v", err)
 	}
