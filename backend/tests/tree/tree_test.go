@@ -123,3 +123,18 @@ func TestReadFileRefusesAFileTooLargeToOpen(t *testing.T) {
 		t.Error("a file over the limit was read")
 	}
 }
+
+func TestWriteFileLeavesNoSavingFileBehind(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "a.md"), []byte("old"), 0o640)
+	if err := WriteFile(dir, "a.md", "new"); err != nil {
+		t.Fatal(err)
+	}
+	names, _ := os.ReadDir(dir)
+	if len(names) != 1 {
+		t.Errorf("left %v", names)
+	}
+	if info, _ := os.Stat(filepath.Join(dir, "a.md")); info.Mode().Perm() != 0o640 {
+		t.Errorf("mode became %v", info.Mode().Perm())
+	}
+}

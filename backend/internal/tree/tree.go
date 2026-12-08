@@ -3,6 +3,7 @@ package tree
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -283,7 +284,7 @@ func ReadFile(dir, entryPath string) (string, error) {
 	return text, err
 }
 
-// WriteFile refuses a file that is gone rather than making it again: a save still in flight when the file was moved or deleted would otherwise bring it back.
+// WriteFile replaces a file's text in one step, through a hidden file beside it that is renamed over it, so a reader never sees it half written and a failed write leaves it as it was. It refuses a file that is gone rather than making it again: a save still in flight when the file was moved or deleted would otherwise bring it back.
 func WriteFile(dir, entryPath, text string) error {
 	if err := checkPath(entryPath); err != nil {
 		return err
@@ -299,14 +300,19 @@ func WriteFile(dir, entryPath, text string) error {
 		if !info.Mode().IsRegular() {
 			return apperr.Invalidf("%s is not a file that can be opened as text.", path.Base(entryPath))
 		}
-		file, err := confined.OpenFile(entryPath, os.O_WRONLY|os.O_TRUNC, 0)
-		if errors.Is(err, fs.ErrNotExist) {
-			return apperr.NotFoundf("%s is not here.", entryPath)
-		}
+		saving := path.Join(path.Dir(entryPath), "."+path.Base(entryPath)+"."+rand.Text()+".saving")
+		file, err := confined.OpenFile(saving, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm())
 		if err != nil {
 			return err
 		}
 		_, err = file.WriteString(text)
-		return errors.Join(err, file.Close())
+		err = errors.Join(err, file.Sync(), file.Close(), confined.Chmod(saving, info.Mode().Perm()))
+		if err == nil {
+			err = confined.Rename(saving, entryPath)
+		}
+		if err != nil {
+			confined.Remove(saving)
+		}
+		return err
 	})
 }

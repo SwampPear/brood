@@ -73,26 +73,6 @@ test('opening a note that is already open shows its tab rather than a second one
   await expect(screen.getByRole('tab', 'README')).toHaveAttribute('aria-selected', 'true')
 })
 
-test('bold is a keystroke that writes the asterisks', async ({ app, screen, browser, disk, sandbox }) => {
-  await writeIntoRepo(sandbox.homeDir, { 'a.md': '' })
-  await openFromTree(app, screen, 'a.md')
-
-  await typeAtEnd(screen, browser, 'a', 'plain ')
-  await browser.keyboard.press('ControlOrMeta+B')
-  await browser.keyboard.type('strong')
-  await waitForText(disk, 'home/p/r/a.md', 'plain **strong**')
-})
-
-test('a list carries on to the next line', async ({ app, screen, browser, disk, sandbox }) => {
-  await writeIntoRepo(sandbox.homeDir, { 'list.md': '' })
-  await openFromTree(app, screen, 'list.md')
-
-  await typeAtEnd(screen, browser, 'list', '- milk')
-  await browser.keyboard.press('Enter')
-  await browser.keyboard.type('eggs')
-  await waitForText(disk, 'home/p/r/list.md', '- milk\n- eggs')
-})
-
 test('a note renamed while open keeps its tab, and later edits land under the new name', async ({ app, screen, browser, disk, sandbox }) => {
   await writeIntoRepo(sandbox.homeDir, { 'old.md': 'kept\n' })
   await openFromTree(app, screen, 'old.md')
@@ -162,8 +142,8 @@ test('text an agent wrote is never saved back over what it writes next', async (
 
 test('a save that fails keeps the typing on screen, says why, and lands once it can', async ({ app, screen, browser, disk, sandbox }) => {
   await writeIntoRepo(sandbox.homeDir, { 'locked.md': 'kept\n' })
-  const file = join(sandbox.homeDir, 'p', 'r', 'locked.md')
-  await chmod(file, 0o444)
+  const folder = join(sandbox.homeDir, 'p', 'r')
+  await chmod(folder, 0o555)
   await openFromTree(app, screen, 'locked.md')
 
   await typeAtEnd(screen, browser, 'locked', 'typed')
@@ -172,7 +152,7 @@ test('a save that fails keeps the typing on screen, says why, and lands once it 
   await settle(2000)
   await expect(panel.getByText('typed')).toBeVisible()
 
-  await chmod(file, 0o644)
+  await chmod(folder, 0o755)
   await waitForText(disk, 'home/p/r/locked.md', 'kept\ntyped')
   await expect(panel.getByRole('alert')).toHaveCount(0)
 })
@@ -213,30 +193,40 @@ test('the tree highlights the document whose tab is shown', async ({ app, screen
   await expect(row(screen, 'README.md')).toHaveAttribute('aria-selected', 'true')
 })
 
-test('keys typed in one of two open notes act on that note, and still do once the other closes', async ({ app, screen, browser, disk, sandbox }) => {
+test('typing in one of two open notes goes into that note, and still does once the other closes', async ({ app, screen, browser, disk, sandbox }) => {
   await writeIntoRepo(sandbox.homeDir, { 'first.md': '', 'second.md': 'untouched\n' })
   await openFromTree(app, screen, 'first.md')
   await row(screen, 'second.md').click()
   await expect(screen.getByRole('tabpanel', 'second').getByRole('textbox')).toHaveCount(1)
 
   await screen.getByRole('tab', 'first').click()
-  await typeAtEnd(screen, browser, 'first', '- one')
+  await typeAtEnd(screen, browser, 'first', 'one')
   await browser.keyboard.press('Enter')
   await browser.keyboard.type('two')
-  await waitForText(disk, 'home/p/r/first.md', '- one\n- two')
+  await waitForText(disk, 'home/p/r/first.md', 'one\ntwo')
   expect(await disk.read('home/p/r/second.md')).toBe('untouched\n')
 
   await screen.getByRole('button', 'Close second').click()
   await typeAtEnd(screen, browser, 'first', '')
   await browser.keyboard.press('Enter')
   await browser.keyboard.type('three')
-  await waitForText(disk, 'home/p/r/first.md', '- one\n- two\n- three')
+  await waitForText(disk, 'home/p/r/first.md', 'one\ntwo\nthree')
+})
+
+test('a note opens as plain text with line numbers, its markdown left as written', async ({ app, screen, sandbox }) => {
+  await writeIntoRepo(sandbox.homeDir, { 'plain.md': '# Title\n\n**bold**\n' })
+  await openFromTree(app, screen, 'plain.md')
+  const panel = screen.getByRole('tabpanel', 'plain')
+
+  await expect(panel.getByText('# Title')).toBeVisible()
+  await expect(panel.getByText('**bold**')).toBeVisible()
+  await expect(panel.getByText('3', { exact: true })).toBeVisible()
 })
 
 test('typing whose save failed survives closing its tab, and is saved when the note opens again', async ({ app, screen, browser, disk, sandbox }) => {
   await writeIntoRepo(sandbox.homeDir, { 'stuck.md': 'kept\n' })
-  const file = join(sandbox.homeDir, 'p', 'r', 'stuck.md')
-  await chmod(file, 0o444)
+  const folder = join(sandbox.homeDir, 'p', 'r')
+  await chmod(folder, 0o555)
   await openFromTree(app, screen, 'stuck.md')
 
   await typeAtEnd(screen, browser, 'stuck', 'typed')
@@ -244,8 +234,22 @@ test('typing whose save failed survives closing its tab, and is saved when the n
   await screen.getByRole('button', 'Close stuck').click()
   await settle(500)
 
-  await chmod(file, 0o644)
+  await chmod(folder, 0o755)
   await row(screen, 'stuck.md').click()
   await expect(screen.getByRole('tabpanel', 'stuck').getByText('typed')).toBeVisible()
   await waitForText(disk, 'home/p/r/stuck.md', 'kept\ntyped')
+})
+
+test('typing stashed when the page closed is not put back over a file that has changed since', async ({ app, screen, browser, disk, sandbox }) => {
+  await writeIntoRepo(sandbox.homeDir, { 'race.md': '' })
+  await openFromTree(app, screen, 'race.md')
+  await typeAtEnd(screen, browser, 'race', 'typed before closing')
+  await app.open('/')
+  await waitForText(disk, 'home/p/r/race.md', 'typed before closing')
+
+  await writeIntoRepo(sandbox.homeDir, { 'race.md': 'an agent wrote this later\n' })
+  await app.open('/')
+  await expect(screen.getByRole('tabpanel', 'race').getByText('an agent wrote this later')).toBeVisible()
+  await settle(1500)
+  expect(await disk.read('home/p/r/race.md')).toBe('an agent wrote this later\n')
 })
