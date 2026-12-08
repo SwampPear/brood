@@ -55,7 +55,12 @@ export function useWorkspaceState() {
   }
 
   useEffect(() => {
-    Promise.all([broodApi.config(), broodApi.profiles(), broodApi.projects(), broodApi.tree(), broodApi.agents()])
+    // An open project whose folder went away is reported rather than stopping the load, so its settings can still remove it.
+    const tree = broodApi.tree().catch((error) => {
+      reportFailure(error)
+      return []
+    })
+    Promise.all([broodApi.config(), broodApi.profiles(), broodApi.projects(), tree, broodApi.agents()])
       .then(([loadedConfig, loadedProfiles, loadedProjects, loadedRoots, loadedAgents]) => {
         setConfig(loadedConfig)
         setProfiles(loadedProfiles)

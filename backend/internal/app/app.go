@@ -179,12 +179,16 @@ type Project struct {
 }
 
 func (workspace *Workspace) Projects() ([]Project, error) {
+	held := workspace.Store.Config()
 	names, err := home.Folders(workspace.HomeDir)
 	projects := []Project{}
 	for _, name := range names {
-		projects = append(projects, Project{Name: name, Path: filepath.Join(workspace.HomeDir, name)})
+		// A home folder made on disk under a linked project's name is shadowed by it, the way projectDir answers.
+		if _, isLinked := held.LinkedProject(name); !isLinked {
+			projects = append(projects, Project{Name: name, Path: filepath.Join(workspace.HomeDir, name)})
+		}
 	}
-	for _, linked := range workspace.Store.Config().LinkedProjects {
+	for _, linked := range held.LinkedProjects {
 		projects = append(projects, Project{Name: linked.Name, Path: linked.Path, Linked: true})
 	}
 	return projects, err
@@ -202,9 +206,16 @@ func (workspace *Workspace) projectDir(held config.Config, name string) (string,
 	return linked.Path, nil
 }
 
-func (workspace *Workspace) assertProjectNameFree(held config.Config, name string) error {
+func assertNotLinked(held config.Config, name string) error {
 	if _, isLinked := held.LinkedProject(name); isLinked {
 		return apperr.Takenf("%s already exists.", name)
+	}
+	return nil
+}
+
+func (workspace *Workspace) assertProjectNameFree(held config.Config, name string) error {
+	if err := assertNotLinked(held, name); err != nil {
+		return err
 	}
 	_, err := home.Find("project", workspace.HomeDir, name)
 	switch {
@@ -219,8 +230,8 @@ func (workspace *Workspace) assertProjectNameFree(held config.Config, name strin
 
 func (workspace *Workspace) CreateProject(name string) (config.Config, error) {
 	return workspace.Store.Update(func(next *config.Config) error {
-		if _, isLinked := next.LinkedProject(name); isLinked {
-			return apperr.Takenf("%s already exists.", name)
+		if err := assertNotLinked(*next, name); err != nil {
+			return err
 		}
 		if _, err := home.Create("project", workspace.HomeDir, name); err != nil {
 			return err
@@ -240,44 +251,68 @@ func (workspace *Workspace) OpenProject(name string) (config.Config, error) {
 	})
 }
 
-// LinkProject opens a folder as a project where it stands, named after the folder; a folder already known, linked or in the home, is opened rather than linked twice.
+// within answers with path relative to parent when path is parent or inside it.
+func within(parent, path string) (string, bool) {
+	relative, err := filepath.Rel(parent, path)
+	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return relative, true
+}
+
+// LinkProject opens a folder as a project where it stands, named after the folder; a folder already known, linked or in the home, is opened rather than linked twice. Paths are compared with their links resolved, the way the folder dialog answers. The home, a folder holding it and a folder inside a home project are refused, since brood removes those itself.
 func (workspace *Workspace) LinkProject(path string) (config.Config, error) {
 	if !filepath.IsAbs(path) {
 		return config.Config{}, apperr.Invalidf("%q is not an absolute path.", path)
 	}
-	path = filepath.Clean(path)
-	info, err := os.Stat(path)
+	resolved, err := filepath.EvalSymlinks(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return config.Config{}, apperr.NotFoundf("There is no folder at %s.", path)
 	}
 	if err != nil {
 		return config.Config{}, err
 	}
-	if !info.IsDir() {
+	if info, err := os.Stat(resolved); err != nil {
+		return config.Config{}, err
+	} else if !info.IsDir() {
 		return config.Config{}, apperr.Invalidf("%s is not a folder.", path)
 	}
-	name := filepath.Base(path)
+	homeDir, err := filepath.EvalSymlinks(workspace.HomeDir)
+	if err != nil {
+		return config.Config{}, err
+	}
 	return workspace.Store.Update(func(next *config.Config) error {
-		if filepath.Dir(path) == filepath.Clean(workspace.HomeDir) {
-			if _, err := home.Find("project", workspace.HomeDir, name); err != nil {
+		if relative, inHome := within(homeDir, resolved); inHome {
+			project, _, nested := strings.Cut(relative, string(filepath.Separator))
+			switch {
+			case relative == ".":
+				return apperr.Invalidf("%s is the projects home, not a project.", path)
+			case nested:
+				return apperr.Invalidf("%s is inside the project %s.", path, project)
+			}
+			if _, err := home.Find("project", workspace.HomeDir, project); err != nil {
 				return err
 			}
-			open(next, name)
+			open(next, project)
 			return nil
 		}
+		if _, holdsHome := within(resolved, homeDir); holdsHome {
+			return apperr.Invalidf("%s holds the projects home.", path)
+		}
 		for _, linked := range next.LinkedProjects {
-			if linked.Path == path {
+			if linked.Path == resolved {
 				open(next, linked.Name)
 				return nil
 			}
 		}
+		name := filepath.Base(resolved)
 		if err := home.AssertName("project", name); err != nil {
 			return err
 		}
 		if err := workspace.assertProjectNameFree(*next, name); err != nil {
 			return err
 		}
-		next.LinkedProjects = append(next.LinkedProjects, config.LinkedProject{Name: name, Path: path})
+		next.LinkedProjects = append(next.LinkedProjects, config.LinkedProject{Name: name, Path: resolved})
 		open(next, name)
 		return nil
 	})
@@ -288,10 +323,8 @@ func (workspace *Workspace) renameLinked(next *config.Config, from, to string) e
 	if err := home.AssertName("project", to); err != nil {
 		return err
 	}
-	if !strings.EqualFold(from, to) {
-		if err := workspace.assertProjectNameFree(*next, to); err != nil {
-			return err
-		}
+	if err := workspace.assertProjectNameFree(*next, to); err != nil {
+		return err
 	}
 	for index := range next.LinkedProjects {
 		if next.LinkedProjects[index].Name == from {
@@ -311,8 +344,8 @@ func (workspace *Workspace) RenameProject(from, to string) (config.Config, error
 				return err
 			}
 		} else {
-			if _, isLinked := next.LinkedProject(to); isLinked {
-				return apperr.Takenf("%s already exists.", to)
+			if err := assertNotLinked(*next, to); err != nil {
+				return err
 			}
 			if err := home.Rename("project", workspace.HomeDir, from, to); err != nil {
 				return err
@@ -383,11 +416,11 @@ func (workspace *Workspace) AgentCommand(agentID string) (string, error) {
 }
 
 func (workspace *Workspace) ProjectDir() (string, error) {
-	project := workspace.Store.Config().Project
-	if project == nil {
+	held := workspace.Store.Config()
+	if held.Project == nil {
 		return "", apperr.NotFoundf("No project is open.")
 	}
-	return workspace.projectDir(workspace.Store.Config(), *project)
+	return workspace.projectDir(held, *held.Project)
 }
 
 func repoTree(name, dir string) (RepoTree, error) {

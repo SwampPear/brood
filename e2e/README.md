@@ -14,7 +14,7 @@ E2E_KEEP_SANDBOX=1 make e2e               # keep each test's sandbox and print w
 
 ## Sandboxes
 
-Every test gets a fresh temp folder holding `userData/` and `home/`, and a backend of its own pointed at them through `BROOD_USER_DATA_DIR` and `BROOD_HOME`, so no test sees another's state and none touches the real `~/.brood` or the real user data directory. A test fails before it starts if the backend does not announce the sandbox as its settings and projects folders. The folder and the backend go away when the test ends, pass or fail.
+Every test gets a fresh temp folder holding `userData/` and `home/`, and a backend of its own pointed at them through `BROOD_USER_DATA_DIR` and `BROOD_HOME`, so no test sees another's state and none touches the real `~/.brood` or the real user data directory. A test fails before it starts if the backend does not announce the sandbox as its settings and projects folders. The folder and the backend go away when the test ends, pass or fail. The backend finds a stand-in `osascript` in the sandbox's `bin/` first on its `PATH`, so the native folder dialog never opens: it answers with the path a test writes to `sandbox.chosenFolder`, and is cancelled while nothing is written there.
 
 ## Layout
 

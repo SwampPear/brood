@@ -143,9 +143,18 @@ func linkBody(path string) string {
 	return string(body)
 }
 
+func resolved(t *testing.T, path string) string {
+	t.Helper()
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return real
+}
+
 func TestALinkedProjectOpensWhereItStands(t *testing.T) {
 	c := newClient(t)
-	folder := filepath.Join(t.TempDir(), "vault")
+	folder := filepath.Join(resolved(t, t.TempDir()), "vault")
 	os.MkdirAll(filepath.Join(folder, "notes"), 0o755)
 
 	linked := c.ok("POST", "/api/projects/link", linkBody(folder+"/"))
@@ -215,6 +224,59 @@ func TestDeletingOrRenamingALinkedProjectLeavesItsFolder(t *testing.T) {
 		t.Errorf("deleting should only forget the folder: %v", err)
 	}
 	c.refused("POST", "/api/projects/open", `{"name":"notes"}`, http.StatusNotFound)
+}
+
+func TestLinkingRefusesTheHomeWhatHoldsItAndWhatIsInsideAProject(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	os.Mkdir(filepath.Join(c.home, "handbook", "repo"), 0o755)
+	c.refused("POST", "/api/projects/link", linkBody(c.home), http.StatusBadRequest)
+	c.refused("POST", "/api/projects/link", linkBody(filepath.Dir(c.home)), http.StatusBadRequest)
+	c.refused("POST", "/api/projects/link", linkBody(filepath.Join(c.home, "handbook", "repo")), http.StatusBadRequest)
+}
+
+func TestAFolderInASymlinkedHomeOpensAsItsProject(t *testing.T) {
+	store, err := config.Open(filepath.Join(t.TempDir(), "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	real := resolved(t, t.TempDir())
+	link := filepath.Join(t.TempDir(), "home")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	workspace, err := app.New(link, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := client{t: t, handler: Routes(workspace, terminal.NewShells(), []string{"http://site.test"}), home: link}
+	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	c.ok("POST", "/api/projects", `{"name":"research"}`)
+	opened := c.ok("POST", "/api/projects/link", linkBody(filepath.Join(real, "handbook")))
+	if opened["project"] != "handbook" || len(opened["recentProjects"].([]any)) != 2 {
+		t.Errorf("the home project should open, not be linked: %v", opened)
+	}
+}
+
+func TestAHomeFolderUnderALinkedNameIsListedOnce(t *testing.T) {
+	c := newClient(t)
+	folder := filepath.Join(t.TempDir(), "vault")
+	os.Mkdir(folder, 0o755)
+	c.ok("POST", "/api/projects/link", linkBody(folder))
+	os.Mkdir(filepath.Join(c.home, "vault"), 0o755)
+	projects := c.ok("GET", "/api/projects", "")["projects"].([]any)
+	if len(projects) != 1 || projects[0].(map[string]any)["linked"] != true {
+		t.Errorf("the linked project should shadow the home folder: %v", projects)
+	}
+}
+
+func TestRecasingALinkedProjectOntoAHomeNameIsRefused(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/projects", `{"name":"notes"}`)
+	folder := filepath.Join(t.TempDir(), "Notes")
+	os.Mkdir(folder, 0o755)
+	c.ok("POST", "/api/projects/link", linkBody(folder))
+	c.refused("PUT", "/api/projects", `{"from":"Notes","to":"notes"}`, http.StatusConflict)
 }
 
 func TestDeletingAllDataForgetsLinkedProjectsButKeepsTheirFolders(t *testing.T) {

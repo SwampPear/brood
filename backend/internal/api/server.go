@@ -34,10 +34,16 @@ func Start(options Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	requests, cancelRequests := context.WithCancel(context.Background())
 	server := &Server{
-		URL:  "http://" + listener.Addr().String(),
-		http: &http.Server{Handler: Routes(options.Workspace, options.Shells, options.WebOrigins)},
+		URL: "http://" + listener.Addr().String(),
+		http: &http.Server{
+			Handler:     Routes(options.Workspace, options.Shells, options.WebOrigins),
+			BaseContext: func(net.Listener) context.Context { return requests },
+		},
 	}
+	// Shutting down cancels every request still open, so one waiting on a folder dialog nobody answers cannot hold the server up.
+	server.http.RegisterOnShutdown(cancelRequests)
 	go func() {
 		if err := server.http.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			panic(err)

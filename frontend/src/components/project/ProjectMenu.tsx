@@ -7,17 +7,16 @@ import { ROW_LAYOUT } from '@/components/core/surface/Row'
 import type { ProjectSummary } from '@/types/Project'
 import { cx } from '@/utils/Cx'
 
-export type ProjectCommand = 'open' | 'new'
-
 interface ProjectMenuProps {
   recentProjects: ProjectSummary[]
   activeName: string | null
   onSelect: (name: string) => void
-  onCommand: (command: ProjectCommand) => void
+  onOpen: () => void
+  onNew: () => void
   onSettings: () => void
 }
 
-export function ProjectMenu({ recentProjects, activeName, onSelect, onCommand, onSettings }: ProjectMenuProps) {
+export function ProjectMenu({ recentProjects, activeName, onSelect, onOpen, onNew, onSettings }: ProjectMenuProps) {
   const recent: MenuBranch = {
     id: 'recent',
     label: 'Recent',
@@ -38,8 +37,8 @@ export function ProjectMenu({ recentProjects, activeName, onSelect, onCommand, o
     {
       actions: [
         ...(recentProjects.length > 0 ? [recent] : []),
-        { id: 'open', label: 'Open Project', icon: 'folder-open', onSelect: () => onCommand('open') },
-        { id: 'new', label: 'New Project', icon: 'plus', onSelect: () => onCommand('new') },
+        { id: 'open', label: 'Open Project', icon: 'folder-open', onSelect: onOpen },
+        { id: 'new', label: 'New Project', icon: 'plus', onSelect: onNew },
         ...(activeName === null ? [] : [{ id: 'settings', label: 'Settings', icon: 'settings' as const, onSelect: onSettings }]),
       ],
     },

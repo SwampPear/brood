@@ -17,7 +17,8 @@ export function ProjectSwitcher() {
         recentProjects={workspace.recentProjects}
         activeName={workspace.active?.name ?? null}
         onSelect={workspace.switchTo}
-        onCommand={(command) => (command === 'open' ? workspace.openFolder() : setNaming(true))}
+        onOpen={workspace.openFolder}
+        onNew={() => setNaming(true)}
         onSettings={() => router.push('/settings?section=project')}
       />
       {naming && (

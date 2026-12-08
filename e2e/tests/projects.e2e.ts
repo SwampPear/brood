@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../fixtures/brood.ts'
@@ -96,6 +96,26 @@ test('a folder chosen from Open Project opens where it stands, and removing it l
   await confirm.getByRole('button', 'Remove Project').tap()
   await expect(panel.getByLabel('Name')).toHaveValue('handbook')
   expect(await disk.exists('elsewhere/vault/notes')).toBe(true)
+  expect(await disk.list('home')).toEqual(['handbook'])
+})
+
+test('a linked folder that went away still lets the app load and can be removed from its settings', async ({ app, screen, api, sandbox, disk }) => {
+  await api.createProfile()
+  await api.createProject('handbook')
+  const vault = join(sandbox.root, 'elsewhere', 'vault')
+  await mkdir(vault, { recursive: true })
+  await writeFile(sandbox.chosenFolder, vault)
+  await app.open('/')
+  await chooseFromProjectsMenu(screen, 'Open Project')
+  expect(await recentProjects(screen)).toEqual(['vault', 'handbook'])
+  await rm(vault, { recursive: true })
+
+  await app.open('/')
+  await expect(screen.getByText(`vault is no longer at ${vault}.`)).toBeVisible()
+  await chooseFromProjectsMenu(screen, 'Settings')
+  await screen.getByRole('tabpanel', 'Project').getByRole('button', 'Remove Project').tap()
+  await screen.getByRole('dialog', 'Remove vault?').getByRole('button', 'Remove Project').tap()
+  await expect(screen.getByRole('tabpanel', 'Project').getByLabel('Name')).toHaveValue('handbook')
   expect(await disk.list('home')).toEqual(['handbook'])
 })
 
