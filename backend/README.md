@@ -4,7 +4,7 @@ brood's server, in Go, on `127.0.0.1:4242` or `$BROOD_PORT`. Browsers may call i
 
 On start it sets up its user data directory, the way VS Code does: `brood/` in the OS's config directory (`~/Library/Application Support/brood` on macOS, `$XDG_CONFIG_HOME/brood` or `~/.config/brood` on Linux, `%AppData%\brood` on Windows), or `$BROOD_USER_DATA_DIR`. It holds `User/settings.json`, written as `{}` the first time and never overwritten, and `config.json`, the app's own state: the profiles, which one is in use, which project is open, the projects opened most recently, and the folders linked as projects. A `config.json` that will not parse is moved aside to `config.json.malformed`, reported, and the run starts from the defaults.
 
-Projects live apart from that, in `~/.brood` or `$BROOD_HOME`: one folder per project, one folder per repo inside it. Names starting with a dot are hidden, and a name matches only its spelling on disk. A project can also be a folder anywhere else, linked by its path in `config.json` and opened where it stands: brood never creates, moves or removes a linked folder, so renaming one changes only the name brood knows it by and deleting one only forgets it. A home folder under a linked project's name is shadowed by it. Open Project picks the folder with the native folder dialog, which needs macOS.
+Projects live apart from that, in `~/.brood` or `$BROOD_HOME`: one folder per project, one folder per repo inside it. Names starting with a dot are hidden, and a name matches only its spelling on disk. A project can also be a folder anywhere else, linked by its path in `config.json` and opened where it stands: brood never creates, moves or removes a linked folder, so renaming one changes only the name brood knows it by and deleting one only forgets it. A home folder under a linked project's name is shadowed by it. Open Project picks the folder with the system's own folder dialog: osascript on macOS, PowerShell on Windows, and zenity or else kdialog on Linux.
 
 ## Routes
 
@@ -21,7 +21,7 @@ GET    /api/projects                   {projects: [{name, path, linked}]}
 POST   /api/projects        {name}          makes one and opens it, answers the config
 POST   /api/projects/open   {name}          answers the config
 POST   /api/projects/link   {path}          opens the folder as a project named after it, linking it unless it is already linked or a project in the home; refuses the home, a folder holding it and one inside a home project; answers the config
-POST   /api/folders/choose             {path | null}, from the macOS folder dialog started in the home; null when cancelled
+POST   /api/folders/choose             {path | null}, from the system's folder dialog started in the home; null when cancelled
 PUT    /api/projects        {from, to}      renames, answers the config
 DELETE /api/projects        ?name=          opens the next recent one if it was open, answers the config
 GET    /api/tree                       {roots: [{root: "repo:<name>", label, entries}]} for the open project
@@ -54,7 +54,7 @@ cmd/server/        The entry point
 internal/api/      The HTTP server and its routes
 internal/app/      The workspace: the projects home and the config, kept in step
 internal/apperr/   Refusals, by kind
-internal/chooser/  The native folder dialog, through osascript
+internal/chooser/  The system's own folder dialog
 internal/config/   config.json, read and written
 internal/home/     Projects and repos as folders
 internal/settings/ The user data directory and the settings file in it

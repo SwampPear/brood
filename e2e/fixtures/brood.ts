@@ -35,8 +35,8 @@ export interface Sandbox {
   chosenFolder: string
 }
 
-// Stands in for osascript on the backend's PATH, so the native folder dialog never opens during a run.
-const fakeOsascript = `#!/bin/sh
+// Stands in for osascript and zenity on the backend's PATH, so the native folder dialog never opens during a run.
+const fakeFolderDialog = `#!/bin/sh
 answer="$(dirname "$0")/../chosen-folder"
 if [ -f "$answer" ]; then cat "$answer"; else echo "execution error: User canceled. (-128)" >&2; exit 1; fi
 `
@@ -96,8 +96,10 @@ export const test = base.extend<{ sandbox: Sandbox; backend: Backend; api: Brood
     const root = await realpath(await mkdtemp(join(tmpdir(), 'brood-e2e-')))
     const sandbox = { root, userDataDir: join(root, 'userData'), homeDir: join(root, 'home'), chosenFolder: join(root, 'chosen-folder') }
     await mkdir(join(root, 'bin'))
-    await writeFile(join(root, 'bin', 'osascript'), fakeOsascript)
-    await chmod(join(root, 'bin', 'osascript'), 0o755)
+    for (const program of ['osascript', 'zenity']) {
+      await writeFile(join(root, 'bin', program), fakeFolderDialog)
+      await chmod(join(root, 'bin', program), 0o755)
+    }
     assertInsideSandbox(root, sandbox.userDataDir)
     assertInsideSandbox(root, sandbox.homeDir)
     try {
