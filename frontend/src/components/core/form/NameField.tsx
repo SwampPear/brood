@@ -1,5 +1,6 @@
 import type { Refusal } from '@/types/Refusal'
 import { cx } from '@/utils/Cx'
+import { Failure } from './Failure'
 
 interface NameFieldProps {
   value: string
@@ -43,11 +44,7 @@ export function NameField({
           autoFocus={autoFocus}
         />
       </label>
-      {refusal && (
-        <p className="m-0 text-danger" role="alert">
-          {refusal}
-        </p>
-      )}
+      <Failure message={refusal} />
     </div>
   )
 }

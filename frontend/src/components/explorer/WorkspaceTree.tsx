@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Confirm } from '@/components/core/dialog/Confirm'
 import { DeleteConfirm } from '@/components/core/dialog/DeleteConfirm'
+import { Failure } from '@/components/core/form/Failure'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import { repoOf, type DocRef } from '@/types/Doc'
@@ -48,11 +49,7 @@ export function WorkspaceTree() {
         pendingRename={workspace.renaming}
         onRename={workspace.rename}
       />
-      {workspace.failure && (
-        <p className="m-0 px-[0.4rem] text-xs text-danger" role="alert">
-          {workspace.failure}
-        </p>
-      )}
+      <Failure message={workspace.failure} className="px-[0.4rem] text-xs" />
       {creatingRepo && <CreateRepoDialog onSubmit={workspace.createRepo} onClose={() => setCreatingRepo(false)} />}
       {pendingDelete?.repo && (
         <DeleteConfirm

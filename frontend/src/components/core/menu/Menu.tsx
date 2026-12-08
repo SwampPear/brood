@@ -50,11 +50,11 @@ export const SURFACE = cx(
   'z-50 flex min-w-40 max-w-80 origin-(--radix-dropdown-menu-content-transform-origin) flex-col gap-px p-inset text-xs text-ink outline-none data-[state=open]:animate-menu-in',
 )
 
-export const SECTION = 'flex flex-col gap-px'
+const SECTION = 'flex flex-col gap-px'
 
-export const HEADING = 'px-[0.35rem] pt-[0.25rem] pb-[0.1rem] text-[0.6rem] font-semibold tracking-[0.08em] text-ink/30'
+const HEADING = 'px-[0.35rem] pt-[0.25rem] pb-[0.1rem] text-[0.6rem] font-semibold tracking-[0.08em] text-ink/30'
 
-export const ITEM =
+const ITEM =
   'flex cursor-default select-none items-center gap-[0.35rem] rounded-sm px-[0.35rem] py-[0.2rem] font-medium text-ink/78 outline-none data-highlighted:bg-ink/6 data-highlighted:text-ink data-disabled:pointer-events-none data-disabled:text-ink/30 data-danger:text-danger data-danger:data-highlighted:bg-danger/12 data-danger:data-highlighted:text-danger'
 
 export function MenuRow({ action }: { action: Pick<MenuAction, 'label' | 'icon' | 'badge'> }) {
@@ -70,7 +70,13 @@ export function MenuRow({ action }: { action: Pick<MenuAction, 'label' | 'icon' 
   )
 }
 
-function Item({ action, radio }: { action: MenuAction; radio: boolean }) {
+// The pieces a dropdown and a context menu both build their rows from, so one renderer draws either.
+export type MenuParts = Pick<
+  typeof Dropdown,
+  'Item' | 'RadioItem' | 'RadioGroup' | 'ItemIndicator' | 'Label' | 'Sub' | 'SubTrigger' | 'SubContent' | 'Portal'
+>
+
+function Item({ parts, action, radio }: { parts: MenuParts; action: MenuAction; radio: boolean }) {
   const shared = {
     className: ITEM,
     disabled: action.disabled,
@@ -78,49 +84,51 @@ function Item({ action, radio }: { action: MenuAction; radio: boolean }) {
     ...useTwoGestures(action),
   }
   return radio ? (
-    <Dropdown.RadioItem value={action.id} {...shared}>
+    <parts.RadioItem value={action.id} {...shared}>
       <MenuRow action={action} />
-      <Dropdown.ItemIndicator className="ml-auto flex shrink-0 pl-2">
+      <parts.ItemIndicator className="ml-auto flex shrink-0 pl-2">
         <Icon name="check" size={14} className="text-accent" />
-      </Dropdown.ItemIndicator>
-    </Dropdown.RadioItem>
+      </parts.ItemIndicator>
+    </parts.RadioItem>
   ) : (
-    <Dropdown.Item {...shared}>
+    <parts.Item {...shared}>
       <MenuRow action={action} />
-    </Dropdown.Item>
+    </parts.Item>
   )
 }
 
-function Branch({ branch }: { branch: MenuBranch }) {
+function Branch({ parts, branch }: { parts: MenuParts; branch: MenuBranch }) {
   return (
-    <Dropdown.Sub>
-      <Dropdown.SubTrigger className={cx(ITEM, 'data-[state=open]:bg-ink/6 data-[state=open]:text-ink')}>
+    <parts.Sub>
+      <parts.SubTrigger className={cx(ITEM, 'data-[state=open]:bg-ink/6 data-[state=open]:text-ink')}>
         <MenuRow action={branch} />
         <Icon name="chevron-right" size={12} className="ml-auto shrink-0 pl-1 text-ink/40" />
-      </Dropdown.SubTrigger>
-      <Dropdown.Portal>
-        <Dropdown.SubContent className={SURFACE} sideOffset={4} alignOffset={-2} collisionPadding={8} loop>
-          {branch.sections.map((section, index) => (
-            <Section key={section.heading ?? index} section={section} />
-          ))}
-        </Dropdown.SubContent>
-      </Dropdown.Portal>
-    </Dropdown.Sub>
+      </parts.SubTrigger>
+      <parts.Portal>
+        <parts.SubContent className={SURFACE} sideOffset={4} alignOffset={-2} collisionPadding={8} loop>
+          <MenuSections parts={parts} sections={branch.sections} />
+        </parts.SubContent>
+      </parts.Portal>
+    </parts.Sub>
   )
 }
 
-function Section({ section }: { section: MenuSection }) {
+export function MenuSections({ parts, sections }: { parts: MenuParts; sections: MenuSection[] }) {
+  return sections.map((section, index) => <Section key={section.heading ?? index} parts={parts} section={section} />)
+}
+
+function Section({ parts, section }: { parts: MenuParts; section: MenuSection }) {
   const actions = section.actions.filter((entry): entry is MenuAction => !isBranch(entry))
   const radio = actions.some((action) => action.selected !== undefined)
   const chosen = actions.find((action) => action.selected)?.id
   const rows = section.actions.map((entry) =>
-    isBranch(entry) ? <Branch key={entry.id} branch={entry} /> : <Item key={entry.id} action={entry} radio={radio} />,
+    isBranch(entry) ? <Branch key={entry.id} parts={parts} branch={entry} /> : <Item key={entry.id} parts={parts} action={entry} radio={radio} />,
   )
 
   return (
     <div className={SECTION}>
-      {section.heading && <Dropdown.Label className={HEADING}>{section.heading}</Dropdown.Label>}
-      {radio ? <Dropdown.RadioGroup value={chosen}>{rows}</Dropdown.RadioGroup> : rows}
+      {section.heading && <parts.Label className={HEADING}>{section.heading}</parts.Label>}
+      {radio ? <parts.RadioGroup value={chosen}>{rows}</parts.RadioGroup> : rows}
     </div>
   )
 }
@@ -180,9 +188,7 @@ export function Menu({ label, sections, align = 'start', anchorClass, anchorLabe
           collisionPadding={8}
           loop
         >
-          {sections.map((section, index) => (
-            <Section key={section.heading ?? index} section={section} />
-          ))}
+          <MenuSections parts={Dropdown} sections={sections} />
         </Dropdown.Content>
       </Dropdown.Portal>
     </Dropdown.Root>

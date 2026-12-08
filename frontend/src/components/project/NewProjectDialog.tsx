@@ -1,10 +1,13 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { Modal } from '@/components/core/dialog/Modal'
 import { Button } from '@/components/core/form/Button'
+import { Failure } from '@/components/core/form/Failure'
 import { NameField } from '@/components/core/form/NameField'
+import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import type { Refusal } from '@/types/Refusal'
+import { messageOf } from '@/utils/Errors'
 
 interface NewProjectDialogProps {
   // An empty parent makes the project in the projects home.
@@ -16,32 +19,15 @@ interface NewProjectDialogProps {
 export function NewProjectDialog({ onSubmit, onChooseFolder, onClose }: NewProjectDialogProps) {
   const [name, setName] = useState('')
   const [parent, setParent] = useState('')
-  const [refusal, setRefusal] = useState<Refusal>(null)
-  const [busy, setBusy] = useState(false)
-
-  const changing = (set: (value: string) => void) => (value: string) => {
-    set(value)
-    setRefusal(null)
-  }
+  const form = useRefusableSubmit(onClose)
+  const { changing } = form
 
   const choose = async () => {
     try {
       const chosen = await onChooseFolder()
       if (chosen !== null) changing(setParent)(chosen)
     } catch (error) {
-      setRefusal(error instanceof Error ? error.message : String(error))
-    }
-  }
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    setBusy(true)
-    try {
-      const refused = await onSubmit(name.trim(), parent.trim() || undefined)
-      if (refused) return setRefusal(refused)
-      onClose()
-    } finally {
-      setBusy(false)
+      form.refuse(messageOf(error))
     }
   }
 
@@ -51,12 +37,12 @@ export function NewProjectDialog({ onSubmit, onChooseFolder, onClose }: NewProje
       size="small"
       onClose={onClose}
       footer={
-        <Button form="new-project" disabled={!name.trim() || busy}>
+        <Button form="new-project" disabled={!name.trim() || form.busy}>
           Create Project
         </Button>
       }
     >
-      <form id="new-project" className="flex flex-col gap-3" onSubmit={submit}>
+      <form id="new-project" className="flex flex-col gap-3" onSubmit={form.onFormSubmit(() => onSubmit(name.trim(), parent.trim() || undefined))}>
         <NameField value={name} onChange={changing(setName)} refusal={null} placeholder="handbook" />
         <div className="flex flex-col gap-[0.3rem] text-ink-faint">
           <span aria-hidden>Location</span>
@@ -79,11 +65,7 @@ export function NewProjectDialog({ onSubmit, onChooseFolder, onClose }: NewProje
             </div>
           </div>
         </div>
-        {refusal && (
-          <p className="m-0 text-danger" role="alert">
-            {refusal}
-          </p>
-        )}
+        <Failure message={form.refusal} />
       </form>
     </Modal>
   )

@@ -1,6 +1,8 @@
 import { sameRef, type DocRef, type DocTreeChange } from '@/types/Doc'
 import type { DocTab, OpenTabs, Tab, TabKindName } from '@/types/Tab'
 import { isInsideFolder, rebasePath } from './Path'
+import { isRecord, withKeyRenamed, withoutKey } from './Records'
+import { parseStored } from './Stored'
 
 export const NO_TABS: OpenTabs = { tabsByScope: {}, activeByScope: {} }
 
@@ -66,17 +68,15 @@ export function withTabsClosed(tabs: OpenTabs, scope: string, closingIds: string
   }
 }
 
-export function withScopeRenamed(tabs: OpenTabs, from: string, to: string): OpenTabs {
-  const { [from]: moving = [], ...otherTabs } = tabs.tabsByScope
-  const { [from]: active = null, ...otherActive } = tabs.activeByScope
-  return { tabsByScope: { ...otherTabs, [to]: moving }, activeByScope: { ...otherActive, [to]: active } }
-}
+export const withScopeRenamed = (tabs: OpenTabs, from: string, to: string): OpenTabs => ({
+  tabsByScope: withKeyRenamed(tabs.tabsByScope, from, to),
+  activeByScope: withKeyRenamed(tabs.activeByScope, from, to),
+})
 
-export function withScopeRemoved(tabs: OpenTabs, scope: string): OpenTabs {
-  const { [scope]: _removedTabs, ...tabsByScope } = tabs.tabsByScope
-  const { [scope]: _removedActive, ...activeByScope } = tabs.activeByScope
-  return { tabsByScope, activeByScope }
-}
+export const withScopeRemoved = (tabs: OpenTabs, scope: string): OpenTabs => ({
+  tabsByScope: withoutKey(tabs.tabsByScope, scope),
+  activeByScope: withoutKey(tabs.activeByScope, scope),
+})
 
 function isTab(value: unknown): value is Tab {
   if (typeof value !== 'object' || value === null) return false
@@ -87,14 +87,10 @@ function isTab(value: unknown): value is Tab {
 }
 
 export function parseStoredTabs(stored: string | null): OpenTabs {
-  try {
-    const parsed = JSON.parse(stored ?? 'null') as Partial<OpenTabs> | null
-    if (!parsed || typeof parsed.tabsByScope !== 'object' || typeof parsed.activeByScope !== 'object') return NO_TABS
-    const tabsByScope = Object.fromEntries(
-      Object.entries(parsed.tabsByScope ?? {}).map(([scope, open]) => [scope, Array.isArray(open) ? open.filter(isTab) : []]),
-    )
-    return { tabsByScope, activeByScope: parsed.activeByScope ?? {} }
-  } catch {
-    return NO_TABS
-  }
+  const parsed = parseStored(stored)
+  if (!isRecord(parsed) || !isRecord(parsed.tabsByScope) || !isRecord(parsed.activeByScope)) return NO_TABS
+  const tabsByScope = Object.fromEntries(
+    Object.entries(parsed.tabsByScope).map(([scope, open]) => [scope, Array.isArray(open) ? open.filter(isTab) : []]),
+  )
+  return { tabsByScope, activeByScope: parsed.activeByScope as OpenTabs['activeByScope'] }
 }

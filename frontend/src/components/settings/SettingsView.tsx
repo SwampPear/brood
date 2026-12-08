@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import type { ComponentType } from 'react'
+import { Failure } from '@/components/core/form/Failure'
 import { Icon, type IconName } from '@/components/core/icon/Icon'
 import { ROW } from '@/components/core/surface/Row'
 import { useWorkspace, type Workspace } from '@/hooks/workspace/useWorkspace'
@@ -98,11 +99,7 @@ export function SettingsView({ section }: { section: string | null }) {
       </nav>
 
       <div id="settings-panel" role="tabpanel" aria-label={current.label} className="col-start-2 row-start-1 flex min-w-0 flex-col gap-5">
-        {workspace.failure && (
-          <p className="m-0 text-danger" role="alert">
-            {workspace.failure}
-          </p>
-        )}
+        <Failure message={workspace.failure} />
         <current.Panel key={current.subject(workspace)} />
       </div>
     </main>

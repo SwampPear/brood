@@ -1,21 +1,22 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { Confirm } from '@/components/core/dialog/Confirm'
 import { Button } from '@/components/core/form/Button'
 import { ColorField } from '@/components/core/form/ColorField'
+import { Failure } from '@/components/core/form/Failure'
 import { NameField } from '@/components/core/form/NameField'
 import { Icon } from '@/components/core/icon/Icon'
 import { ROW } from '@/components/core/surface/Row'
+import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Profile } from '@/types/Profile'
-import type { Refusal } from '@/types/Refusal'
 import type { Theme } from '@/types/Theme'
 import { cx } from '@/utils/Cx'
 import { OPAL_HUES } from '@/utils/Opal'
 import { THEMES } from '@/utils/Themes'
-import { Caption, Failure, Group, Hint, Panel } from './Layout'
+import { Caption, Group, Hint, Panel } from './Layout'
 
 // A theme shown as a small window drawn in it, since what is chosen between is how the app looks rather than five hexes.
 function Preview({ theme }: { theme: Theme }) {
@@ -41,7 +42,7 @@ export function GeneralPanel() {
   const router = useRouter()
   const profile = workspace.profile
   const [draft, setDraft] = useState({ name: profile?.name ?? '', theme: profile?.theme ?? '', color: profile?.color ?? '' })
-  const [refusal, setRefusal] = useState<Refusal>(null)
+  const form = useRefusableSubmit()
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   if (!profile) return null
 
@@ -51,18 +52,11 @@ export function GeneralPanel() {
     ...(draft.theme !== profile.theme && { theme: draft.theme }),
     ...(draft.color !== profile.color && { color: draft.color }),
   }
-  const change = (next: Partial<typeof draft>) => {
-    setDraft((current) => ({ ...current, ...next }))
-    setRefusal(null)
-  }
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    setRefusal(await workspace.updateProfile(changes))
-  }
+  const change = form.changing((next: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...next })))
 
   return (
     <Panel>
-      <form className="flex flex-col gap-5" onSubmit={submit}>
+      <form className="flex flex-col gap-5" onSubmit={form.onFormSubmit(() => workspace.updateProfile(changes))}>
         <Caption name="Profile">
           <div className="max-w-80 font-normal">
             <NameField
@@ -98,7 +92,7 @@ export function GeneralPanel() {
         <Caption name="Color" hint="Edit this profile's color.">
           <ColorField label="Color" value={draft.color} colors={OPAL_HUES} onChange={(color) => change({ color })} />
         </Caption>
-        <Failure refusal={refusal} />
+        <Failure message={form.refusal} />
 
         <Button submit disabled={!name || Object.keys(changes).length === 0}>
           Save

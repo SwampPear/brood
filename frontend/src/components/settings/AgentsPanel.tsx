@@ -2,35 +2,25 @@
 
 import { useState } from 'react'
 import { NamePrompt } from '@/components/core/dialog/NamePrompt'
+import { Failure } from '@/components/core/form/Failure'
 import { Icon } from '@/components/core/icon/Icon'
-import { Menu } from '@/components/core/menu/Menu'
-import { ICON_BUTTON_ANCHOR } from '@/components/core/surface/IconButton'
+import { OptionsMenu } from '@/components/core/menu/OptionsMenu'
 import { agentLookOf } from '@/components/terminal/AgentLooks'
+import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { AgentInfo } from '@/types/Agent'
-import type { Refusal } from '@/types/Refusal'
-import { cx } from '@/utils/Cx'
-import { Caption, Failure, Panel } from './Layout'
+import { Caption, Panel } from './Layout'
 import { PanelRow, PanelTable } from './PanelTable'
-
-const failureOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 export function AgentsPanel() {
   const workspace = useWorkspace()
   const [editing, setEditing] = useState<AgentInfo | null>(null)
-  const [refusal, setRefusal] = useState<Refusal>(null)
+  const resetting = useRefusableSubmit()
 
   const profile = workspace.profile
   if (!profile) return null
   const written = (id: string) => profile.agentCommands[id] ?? ''
   const write = (id: string, command: string) => workspace.updateProfile({ agentCommands: { [id]: command } })
-  const reset = async (id: string) => {
-    try {
-      setRefusal(await write(id, ''))
-    } catch (error) {
-      setRefusal(failureOf(error))
-    }
-  }
 
   return (
     <Panel>
@@ -46,31 +36,33 @@ export function AgentsPanel() {
                 hint={written(agent.id) || agent.defaultCommand}
                 meta={written(agent.id) ? undefined : 'Default'}
                 actions={
-                  <Menu
+                  <OptionsMenu
                     label={label}
-                    anchorLabel={`Options for ${label}`}
-                    anchorClass={cx(ICON_BUTTON_ANCHOR, 'ml-0!')}
-                    align="end"
                     sections={[
                       {
                         actions: [
                           { id: 'edit', label: 'Edit Agent', icon: 'terminal', onSelect: () => setEditing(agent) },
                           ...(written(agent.id)
-                            ? [{ id: 'default', label: 'Reset to Default', icon: 'rotate-ccw' as const, onSelect: () => void reset(agent.id) }]
+                            ? [
+                                {
+                                  id: 'default',
+                                  label: 'Reset to Default',
+                                  icon: 'rotate-ccw' as const,
+                                  onSelect: () => void resetting.run(() => write(agent.id, '')),
+                                },
+                              ]
                             : []),
                         ],
                       },
                     ]}
-                  >
-                    <Icon name="ellipsis-vertical" size={14} />
-                  </Menu>
+                  />
                 }
               />
             )
           })}
         </PanelTable>
       </Caption>
-      <Failure refusal={refusal} />
+      <Failure message={resetting.refusal} />
 
       {editing && (
         <NamePrompt

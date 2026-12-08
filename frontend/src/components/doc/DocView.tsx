@@ -1,5 +1,6 @@
 'use client'
 
+import { Failure } from '@/components/core/form/Failure'
 import { Editor } from '@/components/editor/Editor'
 import { useDocText } from '@/hooks/doc/useDocText'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
@@ -12,11 +13,7 @@ export function DocView({ project, root, path, shown }: DocRef & { project: stri
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {doc.refusal && (
-        <p className="m-0 px-3 py-1 text-xs text-danger" role="alert">
-          {doc.refusal}
-        </p>
-      )}
+      <Failure message={doc.refusal} className="px-3 py-1 text-xs" />
       {doc.text !== null && (
         <div className="min-h-0 flex-1">
           <Editor text={doc.text} onChange={doc.change} path={path} themeId={themeId} />

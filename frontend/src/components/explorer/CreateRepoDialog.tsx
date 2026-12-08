@@ -1,9 +1,11 @@
 'use client'
 
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useState } from 'react'
 import { Modal } from '@/components/core/dialog/Modal'
 import { Button } from '@/components/core/form/Button'
+import { Failure } from '@/components/core/form/Failure'
 import { NameField } from '@/components/core/form/NameField'
+import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import type { Refusal } from '@/types/Refusal'
 import type { RepoCreate, RepoGit } from '@/types/Repo'
 
@@ -23,34 +25,19 @@ export function CreateRepoDialog({ onSubmit, onClose }: CreateRepoDialogProps) {
   const [git, setGit] = useState<RepoGit>('local')
   const [remoteUrl, setRemoteUrl] = useState('')
   const [branch, setBranch] = useState('')
-  const [refusal, setRefusal] = useState<Refusal>(null)
-  const [busy, setBusy] = useState(false)
+  const form = useRefusableSubmit(onClose)
+  const { changing } = form
   const ids = useId()
 
-  const ready = name.trim() !== '' && (git !== 'remote' || remoteUrl.trim() !== '') && !busy
+  const ready = name.trim() !== '' && (git !== 'remote' || remoteUrl.trim() !== '') && !form.busy
 
-  const changing =
-    <Value,>(set: (value: Value) => void) =>
-    (value: Value) => {
-      set(value)
-      setRefusal(null)
-    }
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    setBusy(true)
-    try {
-      const refused = await onSubmit({
-        name: name.trim(),
-        git,
-        ...(git === 'remote' && { remoteUrl: remoteUrl.trim(), branch: branch.trim() || undefined }),
-      })
-      if (refused) return setRefusal(refused)
-      onClose()
-    } finally {
-      setBusy(false)
-    }
-  }
+  const submit = form.onFormSubmit(() =>
+    onSubmit({
+      name: name.trim(),
+      git,
+      ...(git === 'remote' && { remoteUrl: remoteUrl.trim(), branch: branch.trim() || undefined }),
+    }),
+  )
 
   return (
     <Modal
@@ -60,7 +47,7 @@ export function CreateRepoDialog({ onSubmit, onClose }: CreateRepoDialogProps) {
       footer={
         <>
           <Button form="create-repo" disabled={!ready}>
-            {busy && git === 'remote' ? 'Cloning…' : 'Create Repo'}
+            {form.busy && git === 'remote' ? 'Cloning…' : 'Create Repo'}
           </Button>
         </>
       }
@@ -112,11 +99,7 @@ export function CreateRepoDialog({ onSubmit, onClose }: CreateRepoDialogProps) {
             />
           </>
         )}
-        {refusal && (
-          <p className="m-0 text-danger" role="alert">
-            {refusal}
-          </p>
-        )}
+        <Failure message={form.refusal} />
       </form>
     </Modal>
   )

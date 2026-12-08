@@ -33,13 +33,3 @@ export function Group({ legend, danger = false, children }: { legend: string; da
     </fieldset>
   )
 }
-
-export function Failure({ refusal }: { refusal: string | null }) {
-  return (
-    refusal && (
-      <p className="m-0 text-danger" role="alert">
-        {refusal}
-      </p>
-    )
-  )
-}

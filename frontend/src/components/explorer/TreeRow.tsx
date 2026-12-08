@@ -3,8 +3,8 @@
 import type { CSSProperties, RefObject } from 'react'
 import { Icon } from '@/components/core/icon/Icon'
 import { ContextMenu } from '@/components/core/menu/ContextMenu'
-import { Menu, type MenuAction, type MenuSection } from '@/components/core/menu/Menu'
-import { ICON_BUTTON_ANCHOR } from '@/components/core/surface/IconButton'
+import type { MenuAction, MenuSection } from '@/components/core/menu/Menu'
+import { OptionsMenu } from '@/components/core/menu/OptionsMenu'
 import { ROW } from '@/components/core/surface/Row'
 import type { TreeDrag } from '@/hooks/explorer/useTreeDrag'
 import { sameRef, worktreeBranchOf, type CreateKind, type DocRef, type DocRoot, type GitChange, type TreeEntry } from '@/types/Doc'
@@ -42,15 +42,22 @@ interface RowActions {
   onCommand: (command: TreeCommand, ref: DocRef) => void
 }
 
+const commandAction = (
+  ref: DocRef,
+  onCommand: RowActions['onCommand'],
+  command: TreeCommand,
+  label: string,
+  icon: MenuAction['icon'],
+  danger = false,
+): MenuAction => ({ id: command, label, icon, danger, onSelect: () => onCommand(command, ref) })
+
+const closeWorktreeAction = (ref: DocRef, onCommand: RowActions['onCommand']) =>
+  commandAction(ref, onCommand, 'close-worktree', 'Close Worktree', 'close', true)
+
 function menuFor(ref: DocRef, entry: TreeEntry, isRoot: boolean, { onCreate, onCommand }: RowActions): MenuSection<MenuAction>[] {
   const what = entry.kind === 'dir' ? 'Folder' : 'Note'
-  const action = (command: TreeCommand, label: string, icon: MenuAction['icon'], danger = false): MenuAction => ({
-    id: command,
-    label,
-    icon,
-    danger,
-    onSelect: () => onCommand(command, ref),
-  })
+  const action = (command: TreeCommand, label: string, icon: MenuAction['icon'], danger = false) =>
+    commandAction(ref, onCommand, command, label, icon, danger)
   const create = (kind: CreateKind, label: string, icon: MenuAction['icon']): MenuAction => ({
     id: `create-${kind}`,
     label,
@@ -65,19 +72,11 @@ function menuFor(ref: DocRef, entry: TreeEntry, isRoot: boolean, { onCreate, onC
   const acting = isRoot
     ? [
         action('terminal', 'New Terminal Here', 'terminal'),
-        worktreeBranchOf(ref.root) === undefined ? action('delete-repo', 'Delete Repo', 'close', true) : closing(ref, onCommand),
+        worktreeBranchOf(ref.root) === undefined ? action('delete-repo', 'Delete Repo', 'close', true) : closeWorktreeAction(ref, onCommand),
       ]
     : [action('rename', `Rename ${what}`, 'file-text'), action('delete', `Delete ${what}`, 'close', true)]
   return [{ actions: [...creating, ...acting] }]
 }
-
-const closing = (ref: DocRef, onCommand: RowActions['onCommand']): MenuAction => ({
-  id: 'close-worktree',
-  label: 'Close Worktree',
-  icon: 'close',
-  danger: true,
-  onSelect: () => onCommand('close-worktree', ref),
-})
 
 interface TreeRowProps extends RowActions {
   entry: TreeEntry
@@ -166,15 +165,7 @@ export function TreeRow({
               {isRoot && worktreeBranchOf(root) !== undefined && (
                 // The row behind would open or shut the worktree on the same press.
                 <span className="flex" onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
-                  <Menu
-                    label={entry.name}
-                    anchorLabel={`Options for ${entry.name}`}
-                    anchorClass={cx(ICON_BUTTON_ANCHOR, 'ml-0!')}
-                    align="end"
-                    sections={[{ actions: [closing(ref, onCommand)] }]}
-                  >
-                    <Icon name="ellipsis-vertical" size={14} />
-                  </Menu>
+                  <OptionsMenu label={entry.name} sections={[{ actions: [closeWorktreeAction(ref, onCommand)] }]} />
                 </span>
               )}
               {isRoot && changeCount > 0 && (
