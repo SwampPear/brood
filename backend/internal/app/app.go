@@ -162,10 +162,31 @@ func (workspace *Workspace) UpdateProfile(from string, changes ProfileChanges) (
 
 // DeleteAllData forgets every profile and project, then removes the project folders; the config goes first so a removal that fails partway never leaves it naming a project that is gone. Only the folders brood lists are removed, never anything else in the home, and the user's settings.json stays.
 func (workspace *Workspace) DeleteAllData() (config.Config, error) {
-	emptied, err := workspace.Store.Update(func(next *config.Config) error {
+	return workspace.forgetProjectsThenRemoveThem(func(next *config.Config) error {
 		*next = config.Default()
 		return nil
 	})
+}
+
+// DeleteProfile forgets the profile and opens the next one, then removes every project in the home: projects belong to no one profile, so the ones it worked on are everyone's. Linked folders are forgotten and kept, as DeleteAllData keeps them.
+func (workspace *Workspace) DeleteProfile(name string) (config.Config, error) {
+	return workspace.forgetProjectsThenRemoveThem(func(next *config.Config) error {
+		index := slices.IndexFunc(next.Profiles, func(known config.Profile) bool { return known.Name == name })
+		if index < 0 {
+			return apperr.NotFoundf("There is no profile named %s.", name)
+		}
+		profiles := slices.Delete(next.Profiles, index, index+1)
+		*next = config.Default()
+		next.Profiles = profiles
+		if len(profiles) > 0 {
+			next.Profile = &profiles[0].Name
+		}
+		return nil
+	})
+}
+
+func (workspace *Workspace) forgetProjectsThenRemoveThem(forget func(next *config.Config) error) (config.Config, error) {
+	forgotten, err := workspace.Store.Update(forget)
 	if err != nil {
 		return config.Config{}, err
 	}
@@ -178,7 +199,7 @@ func (workspace *Workspace) DeleteAllData() (config.Config, error) {
 			return config.Config{}, err
 		}
 	}
-	return emptied, nil
+	return forgotten, nil
 }
 
 func (workspace *Workspace) OpenProfile(name string) (config.Config, error) {
@@ -248,6 +269,31 @@ func (workspace *Workspace) assertProjectNameFree(held config.Config, name strin
 	default:
 		return err
 	}
+}
+
+// CreateProjectIn makes a project's folder in parent and links it; a parent that is the projects home, or none, makes a home project. A folder already there is refused rather than adopted, and one made and then refused as a link is taken away again.
+func (workspace *Workspace) CreateProjectIn(name, parent string) (config.Config, error) {
+	if parent == "" || home.Real(parent) == home.Real(workspace.HomeDir) {
+		return workspace.CreateProject(name)
+	}
+	if !filepath.IsAbs(parent) {
+		return config.Config{}, apperr.Invalidf("%q is not an absolute path.", parent)
+	}
+	if info, err := os.Stat(parent); err != nil || !info.IsDir() {
+		return config.Config{}, apperr.NotFoundf("There is no folder at %s.", parent)
+	}
+	if err := workspace.assertProjectNameFree(workspace.Store.Config(), name); err != nil {
+		return config.Config{}, err
+	}
+	dir, err := home.Create("project", parent, name)
+	if err != nil {
+		return config.Config{}, err
+	}
+	linked, err := workspace.LinkProject(dir)
+	if err != nil {
+		os.RemoveAll(dir)
+	}
+	return linked, err
 }
 
 func (workspace *Workspace) CreateProject(name string) (config.Config, error) {

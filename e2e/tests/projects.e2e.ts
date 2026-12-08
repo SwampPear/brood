@@ -62,6 +62,46 @@ test('creating a project refuses an empty, a taken and a dotted name', async ({ 
   expect(await disk.list('home')).toEqual(['handbook'])
 })
 
+test('a new project made in a chosen location is made there, opened and kept out of the home', async ({ app, screen, api, sandbox, disk }) => {
+  await api.createProfile()
+  const elsewhere = join(sandbox.root, 'elsewhere')
+  await mkdir(elsewhere, { recursive: true })
+  await writeFile(sandbox.chosenFolder, `${elsewhere}\n`)
+  await app.open('/')
+  await chooseFromProjectsMenu(screen, 'New Project')
+  const dialog = screen.getByRole('dialog', 'New Project')
+  await dialog.getByLabel('Name').fill('vault')
+  await dialog.getByRole('button', 'Choose…').tap()
+  await expect(dialog.getByLabel('Location')).toHaveValue(elsewhere)
+  await dialog.getByRole('button', 'Create Project').tap()
+
+  await expect(dialog).toBeHidden()
+  expect(await recentProjects(screen)).toEqual(['vault'])
+  expect(await disk.exists('elsewhere/vault/.brood')).toBe(true)
+  expect(await disk.exists('home/vault')).toBe(false)
+})
+
+test('a new project whose location is missing or already holds its name is refused and nothing is made', async ({ app, screen, api, sandbox, disk }) => {
+  await api.createProfile()
+  const elsewhere = join(sandbox.root, 'elsewhere')
+  await mkdir(join(elsewhere, 'vault'), { recursive: true })
+  await writeFile(join(elsewhere, 'vault', 'mine.md'), 'mine')
+  await app.open('/')
+  await chooseFromProjectsMenu(screen, 'New Project')
+  const dialog = screen.getByRole('dialog', 'New Project')
+  await dialog.getByLabel('Name').fill('vault')
+
+  await dialog.getByLabel('Location').fill(join(sandbox.root, 'missing'))
+  await dialog.getByRole('button', 'Create Project').tap()
+  await expect(dialog.getByRole('alert')).toContainText('There is no folder at')
+
+  await dialog.getByLabel('Location').fill(elsewhere)
+  await dialog.getByRole('button', 'Create Project').tap()
+  await expect(dialog.getByRole('alert')).toHaveText('vault already exists.')
+  expect(await disk.list('elsewhere/vault')).toEqual(['mine.md'])
+  expect(await disk.exists('missing')).toBe(false)
+})
+
 test('cancelling the folder dialog from Open Project changes nothing', async ({ app, screen, api, disk }) => {
   await api.createProfile()
   await api.createProject('handbook')
@@ -190,4 +230,15 @@ test('deleting a project from its settings opens the next recent one, and the la
   expect(await disk.list('home')).toEqual([])
   await screen.getByRole('link', 'Back').tap()
   await expect(screen.getByText('No project')).toBeVisible()
+})
+
+test('the Choose button in New Project sits level with the Location field', async ({ app, screen, api }) => {
+  await api.createProfile()
+  await app.open('/')
+  await chooseFromProjectsMenu(screen, 'New Project')
+  const dialog = screen.getByRole('dialog', 'New Project')
+  const field = await dialog.getByLabel('Location').boundingBox()
+  const button = await dialog.getByRole('button', 'Choose…').boundingBox()
+  const centre = (box: typeof field) => box!.y + box!.height / 2
+  expect(Math.abs(centre(button) - centre(field))).toBeLessThanOrEqual(0.5)
 })

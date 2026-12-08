@@ -62,9 +62,11 @@ export const broodApi = {
   createProfile: (profile: Pick<Profile, 'name' | 'color'>) => request<Config>('POST', '/api/profiles', profile),
   updateProfile: (from: string, changes: Partial<Profile>) => request<Config>('PUT', '/api/profiles', { from, ...changes }),
   openProfile: (name: string) => request<Config>('POST', '/api/profiles/open', { name }),
+  deleteProfile: (name: string) => request<Config>('DELETE', `/api/profiles?${query({ name })}`),
 
   projects: () => request<{ projects: Project[] }>('GET', '/api/projects').then((answer) => answer.projects),
-  createProject: (name: string) => request<Config>('POST', '/api/projects', { name }),
+  // A project with no parent is made in the projects home.
+  createProject: (name: string, parent?: string) => request<Config>('POST', '/api/projects', { name, parent }),
   openProject: (name: string) => request<Config>('POST', '/api/projects/open', { name }),
   linkProject: (path: string) => request<Config>('POST', '/api/projects/link', { path }),
   // Null when the person cancelled the dialog.

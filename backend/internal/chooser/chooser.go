@@ -13,7 +13,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/apperr"
 )
 
-const prompt = "Open a folder as a project"
+const prompt = "Choose a folder"
 
 // startEnv carries the starting folder to a dialog that reads it from its environment, so no path is ever spliced into a script.
 const startEnv = "BROOD_FOLDER_START"

@@ -77,6 +77,19 @@ test('each profile carries its own theme', async ({ app, screen, api }) => {
   await expect(screen.getByRole('radio', 'Sand')).toHaveAttribute('aria-checked', 'true')
 })
 
+test('a new profile is made from under Select Profile', async ({ app, screen, api, disk }) => {
+  await api.createProfile('you')
+  await app.open('/settings?section=appearance')
+  await screen.getByRole('button', 'Profiles').tap()
+  await expect(screen.getByRole('menu', 'Profiles').getByRole('menuitem', 'New Profile')).toBeHidden()
+  await screen.getByRole('menuitem', 'Select Profile').tap()
+  await screen.getByRole('menuitem', 'New Profile').tap()
+  await screen.getByRole('dialog', 'New Profile').getByLabel('Name').fill('work')
+  await screen.getByRole('button', 'Create Profile').tap()
+  await expect(screen.getByRole('group', 'Profile').getByText('work')).toBeVisible()
+  expect(await savedProfile(disk, 'work')).toBeDefined()
+})
+
 test('picking a colour saves it on the profile', async ({ app, screen, api, disk }) => {
   await api.createProfile()
   await app.open('/settings?section=appearance')

@@ -151,7 +151,6 @@ export function Explorer({ roots, current, onOpen, onCreate, onCommand, onCreate
                 holdsChanges={row.holdsChanges}
                 changeCount={row.changeCount}
                 ignored={row.ignored}
-                branch={row.branch}
                 expanded={expanded.has(refKey(ref))}
                 selected={sameRef(ref, current)}
                 cursor={index === cursorIndex}

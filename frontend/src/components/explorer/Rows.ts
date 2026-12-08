@@ -10,15 +10,12 @@ export interface Row {
   // On a tree's own row, how many paths in it changed.
   changeCount: number
   ignored: boolean
-  // On a repository's own row, the branch its open checkout is on.
-  branch?: string
 }
 
 interface RootFacts {
   changes: Record<DocPath, GitChange>
   holders: Set<DocPath>
   ignored: Set<DocPath>
-  branch?: string
 }
 
 const rootEntry = (label: string, entries: TreeEntry[]): TreeEntry => ({ kind: 'dir', path: '', name: label, children: entries })
@@ -34,12 +31,11 @@ function holdersOf(changes: Record<DocPath, GitChange>): Set<DocPath> {
 }
 
 export function flatten(roots: TreeRoot[], expanded: Set<string>): Row[] {
-  return roots.flatMap(({ root, entries, label, changes = {}, ignored = [], branch }) =>
+  return roots.flatMap(({ root, entries, label, changes = {}, ignored = [] }) =>
     walk(label === undefined ? entries : [rootEntry(label, entries)], root, expanded, 0, {
       changes,
       holders: holdersOf(changes),
       ignored: new Set(ignored),
-      branch,
     }),
   )
 }
@@ -54,7 +50,6 @@ function walk(entries: TreeEntry[], root: DocRoot, expanded: Set<string>, depth:
       holdsChanges: entry.kind === 'dir' && facts.holders.has(entry.path),
       changeCount: entry.path === '' ? Object.keys(facts.changes).length : 0,
       ignored: facts.ignored.has(entry.path),
-      branch: entry.path === '' ? facts.branch : undefined,
     }
     return entry.kind === 'dir' && expanded.has(refKey({ root, path: entry.path }))
       ? [row, ...walk(entry.children, root, expanded, depth + 1, facts)]

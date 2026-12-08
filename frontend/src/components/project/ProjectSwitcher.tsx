@@ -2,8 +2,8 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { NamePrompt } from '@/components/core/dialog/NamePrompt'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
+import { NewProjectDialog } from './NewProjectDialog'
 import { ProjectMenu } from './ProjectMenu'
 
 export function ProjectSwitcher() {
@@ -21,15 +21,7 @@ export function ProjectSwitcher() {
         onNew={() => setNaming(true)}
         onSettings={() => router.push('/settings?section=project')}
       />
-      {naming && (
-        <NamePrompt
-          title="New Project"
-          confirmLabel="Create Project"
-          placeholder="handbook"
-          onSubmit={workspace.createProject}
-          onClose={() => setNaming(false)}
-        />
-      )}
+      {naming && <NewProjectDialog onSubmit={workspace.createProject} onChooseFolder={workspace.chooseFolder} onClose={() => setNaming(false)} />}
     </>
   )
 }

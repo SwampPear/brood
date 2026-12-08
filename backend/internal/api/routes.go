@@ -35,6 +35,12 @@ type located struct {
 	Path string `json:"path"`
 }
 
+// projectCreate names a new project and, when it is not to be in the projects home, the folder to make it in.
+type projectCreate struct {
+	Name   string `json:"name"`
+	Parent string `json:"parent"`
+}
+
 type chosen struct {
 	Path *string `json:"path"`
 }
@@ -155,13 +161,18 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 	mux.HandleFunc("PUT /api/profiles", withBody(func(body profileUpdate) (configView, error) {
 		return asView(workspace.UpdateProfile(body.From, body.ProfileChanges))
 	}))
+	mux.HandleFunc("DELETE /api/profiles", answer(func(request *http.Request) (configView, error) {
+		return asView(workspace.DeleteProfile(request.URL.Query().Get("name")))
+	}))
 	mux.HandleFunc("POST /api/profiles/open", withBody(func(body named) (configView, error) { return asView(workspace.OpenProfile(body.Name)) }))
 
 	mux.HandleFunc("GET /api/projects", answer(func(*http.Request) (map[string][]app.Project, error) {
 		projects, err := workspace.Projects()
 		return map[string][]app.Project{"projects": projects}, err
 	}))
-	mux.HandleFunc("POST /api/projects", withBody(func(body named) (configView, error) { return asView(workspace.CreateProject(body.Name)) }))
+	mux.HandleFunc("POST /api/projects", withBody(func(body projectCreate) (configView, error) {
+		return asView(workspace.CreateProjectIn(body.Name, body.Parent))
+	}))
 	mux.HandleFunc("POST /api/projects/open", withBody(func(body named) (configView, error) { return asView(workspace.OpenProject(body.Name)) }))
 	mux.HandleFunc("POST /api/projects/link", withBody(func(body located) (configView, error) { return asView(workspace.LinkProject(body.Path)) }))
 	mux.HandleFunc("PUT /api/projects", withBody(func(body renaming) (configView, error) { return asView(workspace.RenameProject(body.From, body.To)) }))

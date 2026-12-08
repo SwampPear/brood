@@ -5,7 +5,7 @@ test('first run asks for a profile, and later runs open the last one', async ({ 
   await app.open('/')
   const welcome = screen.getByRole('dialog', 'Welcome to Brood')
   await expect(welcome).toBeVisible()
-  await expect(welcome.getByRole('button', 'Cancel')).toBeHidden()
+  await expect(welcome.getByRole('button', 'Close')).toBeHidden()
   await welcome.getByRole('textbox', 'Name').fill('ada')
   await welcome.getByRole('button', 'Create Profile').click()
   await expect(welcome).toBeHidden()

@@ -11,7 +11,6 @@ import type { Refusal } from '@/types/Refusal'
 import { cx } from '@/utils/Cx'
 import { dropFolder } from '@/utils/Moves'
 import { displayName, fileTag, iconFor } from './Files'
-import { BranchMenu } from './BranchMenu'
 import { RenameRow } from './RenameRow'
 
 export type TreeCommand = 'rename' | 'delete' | 'delete-repo' | 'terminal'
@@ -76,7 +75,6 @@ interface TreeRowProps extends RowActions {
   holdsChanges: boolean
   changeCount: number
   ignored: boolean
-  branch?: string
   expanded: boolean
   selected: boolean
   cursor: boolean
@@ -96,7 +94,6 @@ export function TreeRow({
   holdsChanges,
   changeCount,
   ignored,
-  branch,
   expanded,
   selected,
   cursor,
@@ -153,7 +150,6 @@ export function TreeRow({
             <span className={cx('min-w-0 truncate', ignored && 'opacity-45')} title={ignored ? 'ignored by git' : undefined}>
               {entry.kind === 'file' ? displayName(entry.name) : entry.name}
             </span>
-            {isRoot && branch !== undefined && <BranchMenu root={root} branch={branch} />}
             <span className="ml-auto flex shrink-0 items-center gap-[0.35rem]">
               {isRoot && changeCount > 0 && (
                 <span className={cx(BADGE, 'rounded-sm bg-ink/9 px-[0.3rem] py-[0.1rem] text-ink-faint')} title={`${changeCount} changed`}>

@@ -18,9 +18,9 @@ type BranchList struct {
 }
 
 type branchedRepo struct {
-	key     string
-	repoDir string
-	open    string
+	worktree.Repo
+	key  string
+	open string
 }
 
 func isDir(path string) bool {
@@ -39,7 +39,7 @@ func checkoutOf(held config.Config, project, name string) (string, error) {
 		return primary, nil
 	}
 	if !filepath.IsAbs(saved) {
-		saved = filepath.Join(project, home.ReposFolder, name, saved)
+		saved = filepath.Join(project, saved)
 	}
 	if !isDir(saved) {
 		return primary, nil
@@ -66,11 +66,11 @@ func (workspace *Workspace) branchedRepo(root string) (branchedRepo, error) {
 	if !isDir(filepath.Join(project, home.ReposFolder, name, home.PrimaryCheckout, ".git")) {
 		return branchedRepo{}, apperr.Invalidf("%s is a plain folder, with no git to branch.", name)
 	}
-	return branchedRepo{key: config.RepoKey(project, name), repoDir: filepath.Join(project, home.ReposFolder, name), open: open}, nil
+	return branchedRepo{Repo: worktree.Repo{Project: project, Name: name}, key: config.RepoKey(project, name), open: open}, nil
 }
 
 func (repo branchedRepo) list() (BranchList, error) {
-	branches, err := worktree.List(repo.repoDir)
+	branches, err := worktree.List(repo.Repo)
 	if err != nil {
 		return BranchList{}, err
 	}
@@ -87,7 +87,7 @@ func (repo branchedRepo) checkoutPath(branch worktree.Branch) string {
 	if branch.Outside {
 		return branch.Folder
 	}
-	return filepath.Join(repo.repoDir, branch.Folder)
+	return filepath.Join(repo.Project, branch.Folder)
 }
 
 func (workspace *Workspace) Branches(root string) (BranchList, error) {
@@ -104,7 +104,7 @@ func (workspace *Workspace) CreateBranch(root, name string) (BranchList, error) 
 	if err != nil {
 		return BranchList{}, err
 	}
-	if _, err := worktree.Create(repo.repoDir, repo.open, name); err != nil {
+	if _, err := worktree.Create(repo.Repo, repo.open, name); err != nil {
 		return BranchList{}, err
 	}
 	return repo.list()
@@ -116,7 +116,7 @@ func (workspace *Workspace) OpenBranch(root, name string) (BranchList, error) {
 	if err != nil {
 		return BranchList{}, err
 	}
-	branch, err := worktree.Open(repo.repoDir, name)
+	branch, err := worktree.Open(repo.Repo, name)
 	if err != nil {
 		return BranchList{}, err
 	}
@@ -140,7 +140,7 @@ func (workspace *Workspace) RemoveBranch(root, name string) (BranchList, error) 
 	if err != nil {
 		return BranchList{}, err
 	}
-	removed, err := worktree.Remove(repo.repoDir, name)
+	removed, err := worktree.Remove(repo.Repo, name)
 	if err != nil {
 		return BranchList{}, err
 	}
@@ -151,7 +151,7 @@ func (workspace *Workspace) RemoveBranch(root, name string) (BranchList, error) 
 		}); err != nil {
 			return BranchList{}, err
 		}
-		repo.open = filepath.Join(repo.repoDir, home.PrimaryCheckout)
+		repo.open = filepath.Join(repo.Project, home.ReposFolder, repo.Name, home.PrimaryCheckout)
 	}
 	return repo.list()
 }

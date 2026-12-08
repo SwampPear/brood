@@ -15,20 +15,22 @@ func branchesOf(c client, root string) (map[string]map[string]any, string) {
 	return byName, answer["active"].(string)
 }
 
-func handbookWithRepo(t *testing.T) (client, string) {
+// handbookWithRepo answers the repo's primary checkout and the folder its branches' checkouts are made in.
+func handbookWithRepo(t *testing.T) (client, string, string) {
 	t.Helper()
 	withGitIdentity(t, identity)
 	c := newClient(t)
 	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
 	c.ok("POST", "/api/repos", `{"name":"api","git":"local"}`)
-	return c, filepath.Join(c.home, "handbook", ".repos", "api")
+	project := filepath.Join(c.home, "handbook")
+	return c, filepath.Join(project, ".repos", "api", "local"), filepath.Join(project, ".brood", "worktrees", "api")
 }
 
 func TestABranchIsCutOpenedAndRemoved(t *testing.T) {
-	c, repoDir := handbookWithRepo(t)
+	c, local, worktrees := handbookWithRepo(t)
 	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)
 	branches, active := branchesOf(c, "repo:api")
-	if active != "main" || branches["feature"]["folder"] != "feature" || branches["main"]["primary"] != true {
+	if active != "main" || branches["feature"]["folder"] != ".brood/worktrees/api/feature" || !exists(filepath.Join(worktrees, "feature", ".git")) || branches["main"]["primary"] != true {
 		t.Errorf("cutting a branch should leave the repo where it was: %s %v", active, branches)
 	}
 
@@ -37,7 +39,7 @@ func TestABranchIsCutOpenedAndRemoved(t *testing.T) {
 		t.Errorf("got %v", opened)
 	}
 	c.ok("POST", "/api/doc", `{"root":"repo:api","path":"draft.md","kind":"file"}`)
-	if !exists(filepath.Join(repoDir, "feature", "draft.md")) || exists(filepath.Join(repoDir, "local", "draft.md")) {
+	if !exists(filepath.Join(worktrees, "feature", "draft.md")) || exists(filepath.Join(local, "draft.md")) {
 		t.Errorf("a document should land in the open checkout")
 	}
 	repo := rootsOf(c)[1]
@@ -48,7 +50,7 @@ func TestABranchIsCutOpenedAndRemoved(t *testing.T) {
 	c.refused("DELETE", "/api/branches?root=repo:api&name=feature", "", http.StatusBadRequest)
 	c.ok("DELETE", "/api/doc?root=repo:api&path=draft.md", "")
 	removed := c.ok("DELETE", "/api/branches?root=repo:api&name=feature", "")
-	if removed["active"] != "main" || exists(filepath.Join(repoDir, "feature")) {
+	if removed["active"] != "main" || exists(filepath.Join(worktrees, "feature")) {
 		t.Errorf("removing the open checkout should fall back to local: %v", removed)
 	}
 	if branches, _ := branchesOf(c, "repo:api"); branches["feature"]["checkedOut"] != false {
@@ -58,10 +60,10 @@ func TestABranchIsCutOpenedAndRemoved(t *testing.T) {
 }
 
 func TestACheckoutRemovedFromATerminalFallsBackToLocal(t *testing.T) {
-	c, repoDir := handbookWithRepo(t)
+	c, local, worktrees := handbookWithRepo(t)
 	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)
 	c.ok("POST", "/api/branches/open", `{"root":"repo:api","name":"feature"}`)
-	gitIn(t, filepath.Join(repoDir, "local"), "worktree", "remove", filepath.Join(repoDir, "feature"))
+	gitIn(t, local, "worktree", "remove", filepath.Join(worktrees, "feature"))
 	if repo := rootsOf(c)[1]; repo["branch"] != "main" {
 		t.Errorf("got %v", repo)
 	}
@@ -71,14 +73,14 @@ func TestACheckoutRemovedFromATerminalFallsBackToLocal(t *testing.T) {
 }
 
 func TestARenamedProjectKeepsItsWorktreesAndWhichOneIsOpen(t *testing.T) {
-	c, _ := handbookWithRepo(t)
+	c, _, _ := handbookWithRepo(t)
 	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)
 	c.ok("POST", "/api/branches/open", `{"root":"repo:api","name":"feature"}`)
 	c.ok("PUT", "/api/projects", `{"from":"handbook","to":"manual"}`)
 
-	repoDir := filepath.Join(c.home, "manual", ".repos", "api")
-	for _, checkout := range []string{"local", "feature"} {
-		gitIn(t, filepath.Join(repoDir, checkout), "status")
+	manual := filepath.Join(c.home, "manual")
+	for _, checkout := range []string{filepath.Join(".repos", "api", "local"), filepath.Join(".brood", "worktrees", "api", "feature")} {
+		gitIn(t, filepath.Join(manual, checkout), "status")
 	}
 	if _, active := branchesOf(c, "repo:api"); active != "feature" {
 		t.Errorf("the open checkout should follow the rename: %s", active)
@@ -86,6 +88,15 @@ func TestARenamedProjectKeepsItsWorktreesAndWhichOneIsOpen(t *testing.T) {
 	c.ok("DELETE", "/api/projects?name=manual", "")
 	if config := c.ok("GET", "/api/config", ""); config["project"] != nil {
 		t.Errorf("got %v", config)
+	}
+}
+
+func TestDeletingARepoTakesItsWorktrees(t *testing.T) {
+	c, _, worktrees := handbookWithRepo(t)
+	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)
+	c.ok("DELETE", "/api/repos?name=api", "")
+	if exists(worktrees) {
+		t.Errorf("the repo's worktrees should go with it")
 	}
 }
 

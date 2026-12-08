@@ -62,7 +62,6 @@ export function NamePrompt({
       onClose={onClose}
       footer={
         <>
-          {onClose && <Button onClick={onClose}>Cancel</Button>}
           <Button form="name-prompt" disabled={(!allowEmpty && !name.trim()) || busy}>
             {confirmLabel}
           </Button>

@@ -177,6 +177,15 @@ export function useWorkspaceState() {
             })(),
           ),
 
+    deleteProfile: (name: string) =>
+      run(
+        broodApi.deleteProfile(name).then(async (left) => {
+          setProfiles(await broodApi.profiles())
+          setProjectChange({ kind: 'removed', names: projects.map((project) => project.name) })
+          await applyConfig(left)
+        }),
+      ),
+
     deleteAllData: () =>
       run(
         broodApi.deleteAllData().then(async (emptied) => {
@@ -262,7 +271,8 @@ export function useWorkspaceState() {
           if (path !== null) await applyConfig(await broodApi.linkProject(path))
         }),
       ),
-    createProject: (name: string): Promise<Refusal> => refusalOf(broodApi.createProject(name).then(applyConfig)),
+    chooseFolder: () => broodApi.chooseFolder(),
+    createProject: (name: string, parent?: string): Promise<Refusal> => refusalOf(broodApi.createProject(name, parent).then(applyConfig)),
     renameProject: (from: string, to: string): Promise<Refusal> =>
       to === from
         ? Promise.resolve(null)

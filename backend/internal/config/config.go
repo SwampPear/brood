@@ -51,7 +51,7 @@ type Config struct {
 	RecentProjects []string        `json:"recentProjects"`
 	Profiles       []Profile       `json:"profiles"`
 	LinkedProjects []LinkedProject `json:"linkedProjects"`
-	// RepoCheckouts is each repo's open checkout, keyed <project folder>#<repo>: a folder in .repos/<repo>, or an absolute path for a worktree made elsewhere. A repo missing from it is open on local.
+	// RepoCheckouts is each repo's open checkout, keyed <project folder>#<repo>: a path inside the project, or an absolute path for a worktree made elsewhere. A repo missing from it is open on local.
 	RepoCheckouts map[string]string `json:"repoCheckouts"`
 }
 

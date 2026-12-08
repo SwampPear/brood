@@ -181,6 +181,46 @@ func TestALinkedProjectOpensWhereItStands(t *testing.T) {
 	c.refused("POST", "/api/projects", `{"name":"vault"}`, http.StatusConflict)
 }
 
+func TestAProjectIsMadeInTheLocationGivenAndLinked(t *testing.T) {
+	c := newClient(t)
+	parent := resolved(t, t.TempDir())
+	body, _ := json.Marshal(map[string]string{"name": "vault", "parent": parent})
+	made := c.ok("POST", "/api/projects", string(body))
+	if made["project"] != "vault" || !exists(filepath.Join(parent, "vault", ".brood")) || exists(filepath.Join(c.home, "vault")) {
+		t.Errorf("the project should be made in its location and opened: %v", made)
+	}
+	projects := c.ok("GET", "/api/projects", "")["projects"].([]any)
+	if len(projects) != 1 || projects[0].(map[string]any)["path"] != filepath.Join(parent, "vault") || projects[0].(map[string]any)["linked"] != true {
+		t.Errorf("got %v", projects)
+	}
+
+	home, _ := json.Marshal(map[string]string{"name": "handbook", "parent": c.home})
+	c.ok("POST", "/api/projects", string(home))
+	if !exists(filepath.Join(c.home, "handbook")) {
+		t.Errorf("a location that is the home should make a home project")
+	}
+}
+
+func TestAProjectLocationThatIsRelativeMissingOrTakenIsRefused(t *testing.T) {
+	c := newClient(t)
+	c.refused("POST", "/api/projects", `{"name":"vault","parent":"relative/place"}`, http.StatusBadRequest)
+	missing, _ := json.Marshal(map[string]string{"name": "vault", "parent": filepath.Join(t.TempDir(), "missing")})
+	c.refused("POST", "/api/projects", string(missing), http.StatusNotFound)
+
+	parent := t.TempDir()
+	os.MkdirAll(filepath.Join(parent, "vault"), 0o755)
+	os.WriteFile(filepath.Join(parent, "vault", "mine.md"), []byte("mine"), 0o644)
+	taken, _ := json.Marshal(map[string]string{"name": "vault", "parent": parent})
+	c.refused("POST", "/api/projects", string(taken), http.StatusConflict)
+	if !exists(filepath.Join(parent, "vault", "mine.md")) {
+		t.Errorf("a folder already there should be left alone")
+	}
+
+	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	elsewhere, _ := json.Marshal(map[string]string{"name": "handbook", "parent": t.TempDir()})
+	c.refused("POST", "/api/projects", string(elsewhere), http.StatusConflict)
+}
+
 func TestLinkingRefusesWhatIsNotAFolderOrNameIsTaken(t *testing.T) {
 	c := newClient(t)
 	c.refused("POST", "/api/projects/link", `{"path":"relative/vault"}`, http.StatusBadRequest)
@@ -512,6 +552,39 @@ func TestDeletingAllDataEmptiesTheHomeAndForgetsEveryProfile(t *testing.T) {
 	if len(left) != 2 || left[0].Name() != ".hidden" || left[1].Name() != "loose.txt" {
 		t.Errorf("only the projects should go: %v", left)
 	}
+}
+
+func TestDeletingAProfileOpensTheNextAndEmptiesTheHome(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/profiles", `{"name":"work","color":"#c084fc"}`)
+	c.ok("POST", "/api/profiles", `{"name":"you","color":"#22d3ee"}`)
+	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	linked := t.TempDir()
+	c.ok("POST", "/api/projects/link", `{"path":"`+linked+`"}`)
+	os.WriteFile(filepath.Join(c.home, "loose.txt"), []byte("x"), 0o644)
+
+	after := c.ok("DELETE", "/api/profiles?name=you", "")
+	if after["profile"] != "work" || after["project"] != nil || len(after["recentProjects"].([]any)) != 0 {
+		t.Errorf("got %v", after)
+	}
+	if profiles := c.ok("GET", "/api/profiles", "")["profiles"].([]any); len(profiles) != 1 || profiles[0].(map[string]any)["name"] != "work" {
+		t.Errorf("got %v", profiles)
+	}
+	left, _ := os.ReadDir(c.home)
+	if len(left) != 1 || left[0].Name() != "loose.txt" {
+		t.Errorf("only the projects should go: %v", left)
+	}
+	if projects := c.ok("GET", "/api/projects", "")["projects"].([]any); len(projects) != 0 {
+		t.Errorf("a linked project should be forgotten: %v", projects)
+	}
+	if _, err := os.Stat(linked); err != nil {
+		t.Errorf("a linked folder should stay: %v", err)
+	}
+
+	if last := c.ok("DELETE", "/api/profiles?name=work", ""); last["profile"] != nil {
+		t.Errorf("got %v", last)
+	}
+	c.refused("DELETE", "/api/profiles?name=nobody", "", http.StatusNotFound)
 }
 
 func TestDeletingAllDataWithTheHomeGoneStillForgetsEveryProfile(t *testing.T) {

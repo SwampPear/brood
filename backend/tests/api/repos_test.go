@@ -303,7 +303,8 @@ func TestLayingOutKeepsAWorktreeBesideItsRepoAndOneOfARepoElsewhere(t *testing.T
 }
 
 func TestARenameWhoseRepairGitRefusesIsStillSaved(t *testing.T) {
-	c, repoDir := handbookWithRepo(t)
+	c, local, _ := handbookWithRepo(t)
+	repoDir := filepath.Dir(local)
 	os.MkdirAll(filepath.Join(repoDir, "broken"), 0o755)
 	os.WriteFile(filepath.Join(repoDir, "broken", ".git"), []byte("gitdir: /nowhere/at/all\n"), 0o644)
 	renamed := c.ok("PUT", "/api/projects", `{"from":"handbook","to":"manual"}`)
@@ -332,8 +333,7 @@ func TestARemoteIsClonedOnItsOwnDefaultBranchWhenNoneIsGiven(t *testing.T) {
 }
 
 func TestReadingTheTreeLeavesGitsIndexAlone(t *testing.T) {
-	c, repoDir := handbookWithRepo(t)
-	checkout := filepath.Join(repoDir, "local")
+	c, checkout, _ := handbookWithRepo(t)
 	later := time.Now().Add(time.Hour)
 	os.Chtimes(filepath.Join(checkout, "README.md"), later, later)
 	index := filepath.Join(checkout, ".git", "index")

@@ -59,7 +59,6 @@ export function CreateRepoDialog({ onSubmit, onClose }: CreateRepoDialogProps) {
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
           <Button form="create-repo" disabled={!ready}>
             {busy && git === 'remote' ? 'Cloning…' : 'Create Repo'}
           </Button>
