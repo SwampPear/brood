@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -187,4 +188,28 @@ func TestDeletingAWorktreeTakesItsCheckoutAndItsBranch(t *testing.T) {
 		t.Errorf("the branch should be gone, unmerged commits and all: %v", branches)
 	}
 	c.refused("DELETE", "/api/branches?root=repo:api&name=main&deleteBranch=true", "", http.StatusBadRequest)
+}
+
+func TestTheDefaultBranchsCheckoutLeadsItsRepoInTheTreeAndAloneGoesByTheRepoName(t *testing.T) {
+	c, local, _ := handbookWithRepo(t)
+	gitIn(t, local, "switch", "-c", "work")
+	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)
+	c.ok("POST", "/api/branches/open", `{"root":"repo:api","name":"main"}`)
+	if order, labels := rootOrder(c); !slices.Equal(order, []string{"project", "repo:api:main", "repo:api", "repo:api:feature"}) || !slices.Equal(labels, []string{"", "api", "api · work", "api · feature"}) {
+		t.Errorf("main, the default with no origin, should lead as api: %v %v", order, labels)
+	}
+
+	gitIn(t, local, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/feature")
+	if order, labels := rootOrder(c); !slices.Equal(order, []string{"project", "repo:api:feature", "repo:api", "repo:api:main"}) || !slices.Equal(labels, []string{"", "api", "api · work", "api · main"}) {
+		t.Errorf("the branch origin's HEAD names should lead as api: %v %v", order, labels)
+	}
+}
+
+func rootOrder(c client) (order, labels []string) {
+	for _, tree := range rootsOf(c) {
+		label, _ := tree["label"].(string)
+		order = append(order, tree["root"].(string))
+		labels = append(labels, label)
+	}
+	return order, labels
 }

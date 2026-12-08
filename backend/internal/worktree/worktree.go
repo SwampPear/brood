@@ -122,6 +122,15 @@ func List(repo Repo) ([]Branch, error) {
 }
 
 // Find is the checkout a name names: the one on that branch, or a detached one by its folder.
+// DefaultBranch is the branch origin's HEAD names, or main when the repo has no origin or origin names none.
+func DefaultBranch(repo Repo) string {
+	head, err := git.Run(repo.primary(), "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
+	if err != nil {
+		return "main"
+	}
+	return strings.TrimPrefix(strings.TrimSpace(head.Stdout), "origin/")
+}
+
 func Find(repo Repo, name string) (Branch, bool, error) {
 	checkouts, err := git.Worktrees(repo.primary())
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/home"
 	"github.com/SwampPear/brood/backend/internal/tree"
+	"github.com/SwampPear/brood/backend/internal/worktree"
 )
 
 // OpenDocs is the open project's documents, its folder laid out first.
@@ -59,20 +60,46 @@ func (docs Docs) Tree() ([]RepoTree, error) {
 		if err != nil {
 			return nil, err
 		}
-		trees = append(trees, repo)
-		for _, branch := range openWorktreesOf(docs.held, docs.dir, name) {
-			checkout, err := checkoutOf(docs.dir, name, branch)
-			if err != nil {
-				return nil, err
-			}
-			worktree, err := repoTree(worktreeRoot(name, branch), name+" · "+branch, checkout)
-			if err != nil {
-				return nil, err
-			}
-			trees = append(trees, worktree)
+		checkouts, err := docs.withWorktrees(name, repo)
+		if err != nil {
+			return nil, err
+		}
+		trees = append(trees, checkouts...)
+	}
+	return trees, nil
+}
+
+// withWorktrees is a repo's own checkout followed by its open worktrees in the order they were opened, except that the default branch's checkout leads. Each is labeled by its repo, and by its branch too unless that is the default.
+func (docs Docs) withWorktrees(name string, repo RepoTree) ([]RepoTree, error) {
+	if repo.Branch == nil {
+		return []RepoTree{repo}, nil
+	}
+	defaultBranch := worktree.DefaultBranch(worktree.Repo{Project: docs.dir, Name: name})
+	repo.Label = checkoutLabel(name, *repo.Branch, defaultBranch)
+	trees := []RepoTree{repo}
+	for _, branch := range openWorktreesOf(docs.held, docs.dir, name) {
+		checkout, err := checkoutOf(docs.dir, name, branch)
+		if err != nil {
+			return nil, err
+		}
+		tree, err := repoTree(worktreeRoot(name, branch), checkoutLabel(name, branch, defaultBranch), checkout)
+		if err != nil {
+			return nil, err
+		}
+		if branch == defaultBranch {
+			trees = append([]RepoTree{tree}, trees...)
+		} else {
+			trees = append(trees, tree)
 		}
 	}
 	return trees, nil
+}
+
+func checkoutLabel(name, branch, defaultBranch string) string {
+	if branch == "" || branch == defaultBranch {
+		return name
+	}
+	return name + " · " + branch
 }
 
 func (docs Docs) rootDir(root string) (string, error) {
