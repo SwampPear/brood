@@ -22,23 +22,21 @@ test('the page icon is the logo', async ({ app, browser }) => {
   expect(iconHref).toBe('/icon.png')
 })
 
-test('the empty main pane draws the logo in the color scheme', async ({ app, browser }) => {
+test('the empty main pane draws the logo in the color scheme, and follows a theme change', async ({ app, api, browser }) => {
+  const logo = () =>
+    browser.evaluate(() => {
+      const tile = document.querySelector('main [role="img"]')!
+      const mark = tile.firstElementChild!
+      return { tile: getComputedStyle(tile).backgroundColor, mark: getComputedStyle(mark).backgroundColor, maskImage: getComputedStyle(mark).maskImage }
+    })
   await app.open('/')
-  const logo = await browser.evaluate(() => {
-    const tile = document.querySelector('main [role="img"]')!
-    const mark = tile.firstElementChild!
-    return { tile: getComputedStyle(tile).backgroundColor, mark: getComputedStyle(mark).backgroundColor, maskImage: getComputedStyle(mark).maskImage }
-  })
-  const scheme = await browser.evaluate(() => {
-    const root = getComputedStyle(document.documentElement)
-    return { ink: root.getPropertyValue('--color-ink').trim(), raised: root.getPropertyValue('--color-sand-50').trim() }
-  })
-  expect(logo.tile).toBe(hexToRgb(scheme.ink))
-  expect(logo.mark).toBe(hexToRgb(scheme.raised))
-  expect(logo.maskImage).toContain('/logo-mark-dark.svg')
-})
+  const sand = await logo()
+  expect(sand.tile).toBe('rgb(43, 36, 25)')
+  expect(sand.mark).toBe('rgb(254, 252, 248)')
+  expect(sand.maskImage).toContain('/logo-mark-dark.svg')
 
-function hexToRgb(hex: string) {
-  const [red, green, blue] = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16))
-  return `rgb(${red}, ${green}, ${blue})`
-}
+  await api.request('PUT', '/api/profiles', { from: 'tester', name: 'tester', color: '#c084fc', theme: 'ink' })
+  await browser.reload()
+  await expect.poll(async () => (await logo()).tile).toBe('rgb(236, 228, 211)')
+  expect((await logo()).mark).toBe('rgb(22, 21, 20)')
+})
