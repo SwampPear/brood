@@ -111,7 +111,7 @@ func trees(state State) string {
 	for _, repo := range state.Repos {
 		rows = append(rows, [2]string{"repo " + repo.Name, state.marked(repo.Path)})
 	}
-	return section("The trees", rows) + "\n\nThe project is the notes. A repo is a code repository those notes are about, kept as a folder inside the project; there are as many as the notes cover, and all of them are open at once. The sidebar shows the repos; the notes outside them are yours to read and edit on disk."
+	return section("The trees", rows) + "\n\nThe project is the notes. A repo is a code repository those notes are about, checked out inside the project at the branch the app has it open on; there are as many as the notes cover, and all of them are open at once. The sidebar shows the project's notes and every repo."
 }
 
 func listed(entries []catalog.Entry) [][2]string {
@@ -160,7 +160,7 @@ func quoted(names []string) string {
 
 func asking(state State) string {
 	if state.Surface == Agent {
-		return "## Asking the app\n\nBrood's own tools reach you over MCP, as the server named `brood`, and work on this project's repos whichever project the app has open: " + quoted(state.Tools) + ". A change made through them shows in the sidebar while this project is open there. A document tool takes a root, 'repo:<name>'. The project's own notes are not in a repo: edit those on disk with your own file tools.\n\nThe `api` tool calls the routes the app lets an agent reach, for the state above once it has gone stale under you: " + quoted(state.ToolRoutes) + ". Any other route is refused with that list.\n\n" + git
+		return "## Asking the app\n\nBrood's own tools reach you over MCP, as the server named `brood`, and work on this project's repos whichever project the app has open: " + quoted(state.Tools) + ". A change made through them shows in the sidebar while this project is open there. A document tool takes a root: 'project' for the project's own notes, or 'repo:<name>'.\n\nThe `api` tool calls the routes the app lets an agent reach, for the state above once it has gone stale under you: " + quoted(state.ToolRoutes) + ". Any other route is refused with that list.\n\n" + git
 	}
 	return "## Asking the app\n\nRead and write documents on disk, in the repos and in the notes alike; the sidebar shows what the repos hold as it changes.\n\nThe app's backend is at " + state.API + ": loopback, JSON, and a failure comes back as {\"error\": \"...\"}. It tells you the state above once that has gone stale under you, and it answers for the project open in the app, which may not be this one.\n\n" + routeTable(StateRoutes) + "\n\n" + git + "\n\n  curl -s '" + state.API + "/api/config'"
 }

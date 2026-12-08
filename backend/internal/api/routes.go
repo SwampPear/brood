@@ -14,6 +14,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/mcp"
 	"github.com/SwampPear/brood/backend/internal/terminal"
 	"github.com/SwampPear/brood/backend/internal/tree"
+	"github.com/SwampPear/brood/backend/internal/watch"
 )
 
 type configView struct {
@@ -63,6 +64,11 @@ type docWrite struct {
 
 type docText struct {
 	Text string `json:"text"`
+}
+
+type branchNamed struct {
+	Root string `json:"root"`
+	Name string `json:"name"`
 }
 
 type docMove struct {
@@ -136,7 +142,7 @@ type done struct {
 }
 
 // Routes serves the app, and its MCP tools under /mcp/<mcpToken>/<project> for the agents brood launches, whose shells are handed the token and their project.
-func Routes(workspace *app.Workspace, shells *terminal.Shells, webOrigins []string, mcpToken string) http.Handler {
+func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub, webOrigins []string, mcpToken string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", answer(func(*http.Request) (done, error) { return done{Ok: true}, nil }))
 
@@ -175,7 +181,7 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, webOrigins []stri
 		trees, err := workspace.Tree()
 		return map[string][]app.RepoTree{"roots": trees}, err
 	}))
-	mux.HandleFunc("POST /api/repos", withBody(func(body named) (app.RepoTree, error) { return workspace.CreateRepo(body.Name) }))
+	mux.HandleFunc("POST /api/repos", withBody(func(body app.RepoCreate) (app.RepoTree, error) { return workspace.CreateRepo(body) }))
 	mux.HandleFunc("DELETE /api/repos", answer(func(request *http.Request) (done, error) {
 		return done{Ok: true}, workspace.DeleteRepo(request.URL.Query().Get("name"))
 	}))
@@ -196,6 +202,14 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, webOrigins []stri
 		}
 		return done{Ok: true}, docs.SaveText(body.Root, body.Path, body.Text)
 	}))
+	mux.HandleFunc("GET /api/branches", answer(func(request *http.Request) (app.BranchList, error) {
+		return workspace.Branches(request.URL.Query().Get("root"))
+	}))
+	mux.HandleFunc("POST /api/branches", withBody(func(body branchNamed) (app.BranchList, error) { return workspace.CreateBranch(body.Root, body.Name) }))
+	mux.HandleFunc("POST /api/branches/open", withBody(func(body branchNamed) (app.BranchList, error) { return workspace.OpenBranch(body.Root, body.Name) }))
+	mux.HandleFunc("DELETE /api/branches", answer(func(request *http.Request) (app.BranchList, error) {
+		return workspace.RemoveBranch(request.URL.Query().Get("root"), request.URL.Query().Get("name"))
+	}))
 	mux.HandleFunc("POST /api/doc", withBody(func(body docCreate) (done, error) {
 		return done{Ok: true}, workspace.CreateDoc(body.Root, body.Path, body.Kind)
 	}))
@@ -211,8 +225,8 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, webOrigins []stri
 	mux.HandleFunc("GET /api/agents", answer(func(*http.Request) (map[string][]config.Agent, error) {
 		return map[string][]config.Agent{"agents": config.Agents}, nil
 	}))
-	mux.HandleFunc("GET /api/tree/watch", newTreeWatch(workspace).serve(webOrigins))
 	mux.HandleFunc("GET /api/terminal", terminalSocket(workspace, shells, webOrigins, mcpToken))
+	mux.HandleFunc("GET /api/events", eventsSocket(events, webOrigins))
 	mux.HandleFunc("DELETE /api/terminal", answer(func(request *http.Request) (map[string]bool, error) {
 		session := request.URL.Query().Get("session")
 		if session == "" {
@@ -221,7 +235,17 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, webOrigins []stri
 		return map[string]bool{"closed": shells.Finish(session)}, nil
 	}))
 	mux.Handle("/mcp/{token}/{project}", onlyAgents(workspace, mcpToken, mcp.Handler(workspace, inProcess(mux))))
-	return onlyLoopback(allowOrigins(webOrigins, mux))
+	return onlyLoopback(allowOrigins(webOrigins, refreshingWatches(events, mux)))
+}
+
+// refreshingWatches has the watcher catch up with whatever a request changed before its answer goes out.
+func refreshingWatches(events *watch.Hub, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		next.ServeHTTP(writer, request)
+		if request.Method != http.MethodGet {
+			events.Refresh()
+		}
+	})
 }
 
 // A page whose name was pointed at 127.0.0.1 after it loaded reaches this server under its own name, and same-origin rules then let it read every answer and open a shell.

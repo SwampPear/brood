@@ -67,7 +67,7 @@ test("a terminal's shell holds the brief: the profile, the project, its repos, s
   expect(brief).toMatch(/^You are running in a terminal inside brood/)
   expect(brief).toContain('  profile  tester')
   expect(brief).toMatch(/  project  p — .*\/home\/p\n/)
-  expect(brief).toMatch(/  repo r .*\/home\/p\/r\n/)
+  expect(brief).toMatch(/  repo r .*\/home\/p\/\.repos\/r\/local\n/)
   expect(brief).toContain('  deploy  ship the site to production')
   expect(brief).toContain('  editor  edits for clarity')
   expect(brief).toContain(`The app's backend is at ${backend.apiUrl}`)
@@ -93,16 +93,16 @@ test("brood's tools, reached the way a launched agent reaches them, change a rep
   expect(written.result?.isError).toBeFalsy()
   await screen.getByRole('treeitem', 'notes').click()
   await expect(screen.getByRole('treeitem', 'from-an-agent.md')).toBeVisible()
-  expect(await disk.read('home/p/r/notes/from-an-agent.md')).toBe('# written by an agent\n')
+  expect(await disk.read('home/p/.repos/r/local/notes/from-an-agent.md')).toBe('# written by an agent\n')
 
   const edited = await callTool(url, 'edit_doc', { root: 'repo:r', path: 'notes/from-an-agent.md', find: 'an agent', replace: 'brood' })
   expect(edited.result?.content[0].text).toBe('edited notes/from-an-agent.md')
-  expect(await disk.read('home/p/r/notes/from-an-agent.md')).toBe('# written by brood\n')
+  expect(await disk.read('home/p/.repos/r/local/notes/from-an-agent.md')).toBe('# written by brood\n')
 
   const denied = await callTool(url, 'api', { method: 'DELETE', route: '/api/data' })
   expect(denied.result?.isError).toBe(true)
   expect(denied.result?.content[0].text).toContain('is not a route you can call')
-  expect(await disk.exists('home/p/r/README.md')).toBe(true)
+  expect(await disk.exists('home/p/.repos/r/local/README.md')).toBe(true)
 })
 
 test("brood's tools refuse a page and a wrong token", async ({ app, screen, browser, disk }) => {
@@ -122,6 +122,6 @@ test("an agent's tools stay on its own project after the app opens another", asy
 
   const written = await callTool(url, 'write_doc', { root: 'repo:r', path: 'mine.md', text: 'for p' })
   expect(written.result?.isError).toBeFalsy()
-  expect(await disk.read('home/p/r/mine.md')).toBe('for p')
+  expect(await disk.read('home/p/.repos/r/local/mine.md')).toBe('for p')
   expect(await disk.exists('home/q/r/mine.md')).toBe(false)
 })

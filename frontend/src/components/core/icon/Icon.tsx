@@ -33,6 +33,7 @@ const ICONS = {
   },
   user: { d: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0' },
   plus: { d: 'M12 5v14M5 12h14' },
+  branch: { d: 'M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9' },
   terminal: { d: 'M4 17l6-6-6-6M12 19h8' },
   bot: { d: 'M12 8V4H8M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM2 14h2M20 14h2M15 13v2M9 13v2' },
   'ellipsis-vertical': {

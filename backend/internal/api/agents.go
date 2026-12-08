@@ -10,7 +10,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"path/filepath"
 
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/brief"
@@ -117,7 +116,9 @@ func briefState(workspace *app.Workspace, surface brief.Surface, apiURL, project
 	}
 	repos, _ := workspace.Repos(dir)
 	for _, name := range repos {
-		state.Repos = append(state.Repos, brief.Place{Name: name, Path: filepath.Join(dir, name)})
+		if checkout, err := workspace.RootDirOf(project, app.RepoRoot(name)); err == nil {
+			state.Repos = append(state.Repos, brief.Place{Name: name, Path: checkout})
+		}
 	}
 	return state
 }

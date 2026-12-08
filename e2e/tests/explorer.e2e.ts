@@ -14,7 +14,7 @@ async function treeNames(screen: Screen) {
 
 async function writeIntoRepo(homeDir: string, files: Record<string, string>) {
   for (const [path, content] of Object.entries(files)) {
-    const full = join(homeDir, 'p', 'r', path)
+    const full = join(homeDir, 'p', '.repos', 'r', 'local', path)
     if (path.endsWith('/')) await mkdir(full, { recursive: true })
     else {
       await mkdir(dirname(full), { recursive: true })
@@ -97,9 +97,9 @@ test('a note, a file and a folder made from the tree land in the tree and on dis
   await typeNewName(screen, 'Untitled', 'docs')
   await expect(row(screen, 'docs')).toBeVisible()
 
-  expect(await disk.list('home/p/r')).toEqual(['Makefile', 'README.md', 'docs', 'plan.md'])
-  expect(await disk.read('home/p/r/plan.md')).toBe('')
-  expect(await disk.list('home/p/r/docs')).toEqual([])
+  expect(await disk.list('home/p/.repos/r/local')).toEqual(['Makefile', 'README.md', 'docs', 'plan.md'])
+  expect(await disk.read('home/p/.repos/r/local/plan.md')).toBe('')
+  expect(await disk.list('home/p/.repos/r/local/docs')).toEqual([])
 })
 
 test('rename, move and delete from the tree reach the disk', async ({ app, screen, sandbox, disk }) => {
@@ -115,22 +115,21 @@ test('rename, move and delete from the tree reach the disk', async ({ app, scree
   await chooseFromRowMenu(screen, 'draft.md', 'Rename note')
   await typeNewName(screen, 'draft.md', 'final')
   await expect(row(screen, 'final.md')).toBeVisible()
-  await expect.poll(() => disk.exists('home/p/r/final.md')).toBe(true)
-  expect(await disk.exists('home/p/r/draft.md')).toBe(false)
+  await expect.poll(() => disk.exists('home/p/.repos/r/local/final.md')).toBe(true)
+  expect(await disk.exists('home/p/.repos/r/local/draft.md')).toBe(false)
 
   await row(screen, 'final.md').dragTo(row(screen, 'archive'))
-  await expect.poll(() => disk.exists('home/p/r/archive/final.md')).toBe(true)
-  expect(await disk.read('home/p/r/archive/final.md')).toBe('draft')
-  expect(await disk.exists('home/p/r/final.md')).toBe(false)
+  await expect.poll(() => disk.exists('home/p/.repos/r/local/archive/final.md')).toBe(true)
+  expect(await disk.read('home/p/.repos/r/local/archive/final.md')).toBe('draft')
+  expect(await disk.exists('home/p/.repos/r/local/final.md')).toBe(false)
 
   await chooseFromRowMenu(screen, 'old', 'Delete folder')
   await screen.getByRole('dialog').getByRole('button', 'Delete').click()
   await expect(row(screen, 'old')).toBeHidden()
-  await expect.poll(() => disk.exists('home/p/r/old')).toBe(false)
-  expect(await disk.list('home/p/r')).toEqual(['README.md', 'archive'])
+  await expect.poll(() => disk.exists('home/p/.repos/r/local/old')).toBe(false)
+  expect(await disk.list('home/p/.repos/r/local')).toEqual(['README.md', 'archive'])
 })
 
-// There is no file watcher on either side: the tree is read when the page loads and after the tree's own changes.
 test('a file written to disk while the page is open shows after a reload', async ({ app, screen, browser, sandbox }) => {
   await app.open('/')
   await row(screen, 'r').click()
@@ -150,6 +149,6 @@ test('what changes on disk while the page is open shows in the tree without a re
   await writeIntoRepo(sandbox.homeDir, { 'made-outside.md': 'from a shell' })
   await expect(row(screen, 'made-outside.md')).toBeVisible()
 
-  await rm(join(sandbox.homeDir, 'p', 'r', 'made-outside.md'))
+  await rm(join(sandbox.homeDir, 'p', '.repos', 'r', 'local', 'made-outside.md'))
   await expect(row(screen, 'made-outside.md')).toBeHidden()
 })

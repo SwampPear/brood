@@ -14,7 +14,7 @@ Write each paragraph as one long line and leave the wrapping to the editor, whic
   repo app   ~/.brood/notes/app
   repo site  ~/.brood/notes/site
 
-The project is the notes. A repo is a code repository those notes are about, kept as a folder inside the project; there are as many as the notes cover, and all of them are open at once. The sidebar shows the repos; the notes outside them are yours to read and edit on disk.
+The project is the notes. A repo is a code repository those notes are about, checked out inside the project at the branch the app has it open on; there are as many as the notes cover, and all of them are open at once. The sidebar shows the project's notes and every repo.
 
 ## Skills
 

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { ContextMenu } from '@/components/core/menu/ContextMenu'
 import type { MenuAction, MenuSection } from '@/components/core/menu/Menu'
 import { useTreeDrag } from '@/hooks/explorer/useTreeDrag'
-import { refKey, sameRef, type CreateKind, type DocPath, type DocRef, type DocRoot, type TreeRoot } from '@/types/Doc'
+import { PROJECT_ROOT, refKey, sameRef, type CreateKind, type DocPath, type DocRef, type DocRoot, type TreeRoot } from '@/types/Doc'
 import type { Refusal } from '@/types/Refusal'
 import { ancestorsOf, joinPath, parentOf, rebasePath } from '@/utils/Path'
 import { flatten, folderKeys, type Row } from './Rows'
@@ -117,7 +117,16 @@ export function Explorer({ roots, current, onOpen, onCreate, onCommand, onCreate
     handler()
   }
 
-  const paneMenu: MenuSection<MenuAction>[] = [{ actions: [{ id: 'new-repo', label: 'New repo', icon: 'plus', onSelect: onCreateRepo }] }]
+  const projectTop: DocRef = { root: PROJECT_ROOT, path: '' }
+  const noteActions: MenuAction[] = roots.some((tree) => tree.root === PROJECT_ROOT)
+    ? [
+        { id: 'new-note', label: 'New note', icon: 'plus', onSelect: () => onCreate('note', projectTop) },
+        { id: 'new-folder', label: 'New folder', icon: 'plus', onSelect: () => onCreate('folder', projectTop) },
+      ]
+    : []
+  const paneMenu: MenuSection<MenuAction>[] = [
+    { actions: [...noteActions, { id: 'new-repo', label: 'New repo', icon: 'plus', onSelect: onCreateRepo }] },
+  ]
 
   return (
     <nav className="flex min-h-0 flex-1 flex-col text-sm select-none" aria-label="project">
@@ -138,6 +147,11 @@ export function Explorer({ roots, current, onOpen, onCreate, onCommand, onCreate
                 entry={row.entry}
                 root={row.root}
                 depth={row.depth}
+                change={row.change}
+                holdsChanges={row.holdsChanges}
+                changeCount={row.changeCount}
+                ignored={row.ignored}
+                branch={row.branch}
                 expanded={expanded.has(refKey(ref))}
                 selected={sameRef(ref, current)}
                 cursor={index === cursorIndex}

@@ -134,7 +134,14 @@ test('deleting all data removes the projects, keeps what brood does not own, and
   await expect(browser).toHaveURL('/')
   expect(await disk.list('home')).toEqual(['.keep'])
   expect(await disk.read('home/.keep')).toBe('mine')
-  expect(await disk.readJson('userData/config.json')).toEqual({ profile: null, project: null, recentProjects: [], profiles: [], linkedProjects: [] })
+  expect(await disk.readJson('userData/config.json')).toEqual({
+    profile: null,
+    project: null,
+    recentProjects: [],
+    profiles: [],
+    linkedProjects: [],
+    repoCheckouts: {},
+  })
   expect(await disk.read('userData/User/settings.json')).toBe('{}\n')
 })
 

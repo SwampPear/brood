@@ -18,6 +18,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/home"
 	"github.com/SwampPear/brood/backend/internal/settings"
 	"github.com/SwampPear/brood/backend/internal/terminal"
+	"github.com/SwampPear/brood/backend/internal/watch"
 )
 
 var defaultWebOrigins = []string{"http://localhost:3000", "http://127.0.0.1:3000"}
@@ -83,7 +84,13 @@ func run() error {
 	}
 	shells := terminal.NewShells()
 	defer shells.Close()
-	server, err := api.Start(api.Options{Port: chosen, WebOrigins: webOrigins(), Workspace: workspace, Shells: shells, MCPToken: rand.Text()})
+	events := watch.NewHub()
+	watcher := watch.Start(events, func() watch.Target {
+		project, checkouts := workspace.Watched()
+		return watch.Target{Project: project, Checkouts: checkouts}
+	})
+	defer watcher.Close()
+	server, err := api.Start(api.Options{Port: chosen, WebOrigins: webOrigins(), Workspace: workspace, Shells: shells, MCPToken: rand.Text(), Events: events})
 	if err != nil {
 		return err
 	}

@@ -6,6 +6,8 @@ import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import { repoOf, type DocRef } from '@/types/Doc'
 import { basename } from '@/utils/Path'
+import { nextTerminalId } from '@/utils/Tabs'
+import { CreateRepoDialog } from './CreateRepoDialog'
 import { Explorer, type TreeCommand } from './Explorer'
 
 interface PendingDelete {
@@ -19,9 +21,11 @@ export function WorkspaceTree() {
   const shownTab = tabs.tabs.find((tab) => tab.id === tabs.activeId)
   const shownDoc = shownTab?.kind === 'doc' ? shownTab : null
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null)
+  const [creatingRepo, setCreatingRepo] = useState(false)
 
   function onCommand(command: TreeCommand, ref: DocRef) {
     if (command === 'rename') workspace.startRename(ref)
+    else if (command === 'terminal') tabs.open((current) => ({ kind: 'terminal', id: nextTerminalId(current), root: ref.root }))
     else setPendingDelete({ ref, repo: command === 'delete-repo' })
   }
 
@@ -36,7 +40,7 @@ export function WorkspaceTree() {
         onOpen={tabs.openDoc}
         onCreate={workspace.create}
         onCommand={onCommand}
-        onCreateRepo={workspace.createRepo}
+        onCreateRepo={() => setCreatingRepo(true)}
         onMove={workspace.move}
         isTaken={workspace.isTaken}
         pendingRename={workspace.renaming}
@@ -47,6 +51,7 @@ export function WorkspaceTree() {
           {workspace.failure}
         </p>
       )}
+      {creatingRepo && <CreateRepoDialog onSubmit={workspace.createRepo} onClose={() => setCreatingRepo(false)} />}
       {pendingDelete && (
         <Confirm
           title={`Delete ${deletingName}?`}

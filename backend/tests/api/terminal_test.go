@@ -18,6 +18,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/terminal"
+	"github.com/SwampPear/brood/backend/internal/watch"
 )
 
 type serverFrame struct {
@@ -28,10 +29,12 @@ type serverFrame struct {
 }
 
 type terminalServer struct {
-	t      *testing.T
-	url    string
-	home   string
-	shells *terminal.Shells
+	t         *testing.T
+	url       string
+	home      string
+	shells    *terminal.Shells
+	workspace *app.Workspace
+	events    *watch.Hub
 }
 
 func newTerminalServer(t *testing.T) terminalServer {
@@ -48,9 +51,10 @@ func newTerminalServer(t *testing.T) terminalServer {
 	}
 	shells := terminal.NewShells()
 	t.Cleanup(shells.Close)
-	server := httptest.NewServer(Routes(workspace, shells, []string{"http://site.test"}, "test-token"))
+	events := watch.NewHub()
+	server := httptest.NewServer(Routes(workspace, shells, events, []string{"http://site.test"}, "test-token"))
 	t.Cleanup(server.Close)
-	return terminalServer{t: t, url: server.URL, home: home, shells: shells}
+	return terminalServer{t: t, url: server.URL, home: home, shells: shells, workspace: workspace, events: events}
 }
 
 func (server terminalServer) do(method, path, body string) *http.Response {
@@ -303,5 +307,19 @@ func TestAnUnknownAgentOpensNoShell(t *testing.T) {
 	}
 	if server.shells.Count() != 0 {
 		t.Errorf("%d shells were started", server.shells.Count())
+	}
+}
+
+func TestAShellOpenedFromARepoStartsInThatRepoOfItsOwnProjectWhicheverIsOpen(t *testing.T) {
+	server := newTerminalServer(t)
+	for _, project := range []string{"first", "second"} {
+		server.do("POST", "/api/projects", `{"name":"`+project+`"}`)
+		server.do("POST", "/api/repos", `{"name":"api"}`)
+	}
+	socket, next := server.dialURL(server.socketURL("tab", "first") + "&root=repo:api")
+	typeInto(t, socket, "pwd\n")
+	said := readUntil(t, next, filepath.Join("first", ".repos", "api", "local"))
+	if strings.Contains(said, "second") {
+		t.Errorf("the shell started in the open project's repo: %q", said)
 	}
 }

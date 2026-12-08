@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { broodApi, refusalOf } from '@/api/BroodApi'
 import type { AgentInfo } from '@/types/Agent'
 import type { Config } from '@/types/Config'
@@ -18,11 +18,15 @@ import {
 import type { Profile } from '@/types/Profile'
 import type { Project, ProjectChange } from '@/types/Project'
 import type { Refusal } from '@/types/Refusal'
+import type { RepoCreate } from '@/types/Repo'
 import { OPAL_HUES } from '@/utils/Opal'
 import { basename, joinPath, parentOf } from '@/utils/Path'
 import { folderOf, isNameTaken, untitledIn } from '@/utils/Tree'
 
 const RECENT_LIMIT = 5
+
+// Changes heard from disk inside this window are read once.
+const TREE_RELOAD_MS = 60
 
 const EMPTY_CONFIG: Config = { profile: null, project: null, recentProjects: [] }
 
@@ -52,14 +56,21 @@ export function useWorkspaceState() {
     setFailure(error instanceof Error ? error.message : String(error))
   }
 
-  const loadTree = async () => setRoots(await broodApi.tree())
+  // Reads of the tree are numbered, and one that answers after a later one began is dropped: it can lack a path the later one has, such as a document just renamed.
+  const treeReads = useRef(0)
+  const loadTree = async () => {
+    const read = ++treeReads.current
+    const next = await broodApi.tree()
+    if (read === treeReads.current) setRoots(next)
+  }
 
   async function applyConfig(next: Config) {
     if (next.project !== config.project) setRenaming(null)
     setConfig(next)
+    const read = ++treeReads.current
     const [nextProjects, nextRoots] = await Promise.all([broodApi.projects(), broodApi.tree()])
     setProjects(nextProjects)
-    setRoots(nextRoots)
+    if (read === treeReads.current) setRoots(nextRoots)
   }
 
   useEffect(() => {
@@ -80,15 +91,38 @@ export function useWorkspaceState() {
       .catch(reportFailure)
   }, [])
 
-  // What changes on disk outside the app, an agent's edit or a shell's, shows in the sidebar without a reload; a reconnect reads the tree again for whatever changed while the socket was away.
   useEffect(() => {
-    const reload = () => void broodApi.tree().then(setRoots, reportFailure)
-    const watch = broodApi.watchTree({
-      onMessage: reload,
-      onLive: (live) => live && reload(),
+    let pending: ReturnType<typeof setTimeout> | null = null
+    let hasBeenLive = false
+    const reloadTree = () => {
+      pending ??= setTimeout(() => {
+        pending = null
+        loadTree().catch(reportFailure)
+      }, TREE_RELOAD_MS)
+    }
+    // Anything may have changed while the socket was away, the open project included.
+    const reloadEverything = () => {
+      const read = ++treeReads.current
+      return Promise.all([broodApi.config(), broodApi.projects(), broodApi.tree()])
+        .then(([nextConfig, nextProjects, nextRoots]) => {
+          setConfig(nextConfig)
+          setProjects(nextProjects)
+          if (read === treeReads.current) setRoots(nextRoots)
+        })
+        .catch(reportFailure)
+    }
+    const connection = broodApi.events({
+      onMessage: (event) => event.type === 'tree' && reloadTree(),
+      onLive: (live) => {
+        if (live && hasBeenLive) reloadEverything()
+        hasBeenLive ||= live
+      },
       onClosedForGood: () => {},
     })
-    return () => watch.close()
+    return () => {
+      connection.close()
+      if (pending) clearTimeout(pending)
+    }
   }, [])
 
   const run = (work: Promise<unknown>): Promise<boolean> =>
@@ -197,12 +231,19 @@ export function useWorkspaceState() {
       )
     },
 
-    createRepo() {
-      const taken = new Set(roots.map((tree) => tree.label))
-      let name = 'repo'
-      for (let n = 2; taken.has(name); n++) name = `repo-${n}`
-      run(broodApi.createRepo(name).then(loadTree))
-    },
+    createRepo: (repo: RepoCreate): Promise<Refusal> => refusalOf(broodApi.createRepo(repo).then(loadTree)),
+
+    branches: (root: DocRoot) => broodApi.branches(root),
+    // A branch is cut off the one the repo is open on, then opened.
+    createBranch: (root: DocRoot, name: string): Promise<Refusal> =>
+      refusalOf(
+        broodApi
+          .createBranch(root, name)
+          .then(() => broodApi.openBranch(root, name))
+          .then(loadTree),
+      ),
+    openBranch: (root: DocRoot, name: string) => run(broodApi.openBranch(root, name).then(loadTree)),
+    removeBranch: (root: DocRoot, name: string) => run(broodApi.removeBranch(root, name).then(loadTree)),
 
     removeRepo(root: DocRoot) {
       const project = config.project

@@ -18,6 +18,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/terminal"
+	"github.com/SwampPear/brood/backend/internal/watch"
 )
 
 type tools struct {
@@ -43,12 +44,12 @@ func newTools(t *testing.T) tools {
 	if _, err := workspace.CreateProject("p"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := workspace.CreateRepo("r"); err != nil {
+	if _, err := workspace.CreateRepo(app.RepoCreate{Name: "r"}); err != nil {
 		t.Fatal(err)
 	}
 	shells := terminal.NewShells()
 	t.Cleanup(shells.Close)
-	server := httptest.NewServer(api.Routes(workspace, shells, []string{"http://site.test"}, "test-token"))
+	server := httptest.NewServer(api.Routes(workspace, shells, watch.NewHub(), []string{"http://site.test"}, "test-token"))
 	t.Cleanup(server.Close)
 
 	client := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "1"}, nil)
@@ -57,7 +58,7 @@ func newTools(t *testing.T) tools {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { session.Close() })
-	return tools{t: t, url: server.URL, home: home, workspace: workspace, repo: filepath.Join(home, "p", "r"), session: session}
+	return tools{t: t, url: server.URL, home: home, workspace: workspace, repo: filepath.Join(home, "p", ".repos", "r", "local"), session: session}
 }
 
 func (tools tools) call(name string, arguments map[string]any) (string, bool) {
@@ -153,7 +154,7 @@ func TestARefusalComesBackAsTextTheAgentCanActOn(t *testing.T) {
 	tools := newTools(t)
 	tools.refused("read_doc", map[string]any{"root": "repo:r", "path": "missing.md"}, "missing.md is not here.")
 	tools.refused("write_doc", map[string]any{"root": "repo:r", "path": "../out.md", "text": "x"}, "is not a path inside the repo")
-	tools.refused("read_doc", map[string]any{"root": "project", "path": "a.md"}, "is not a repo root")
+	tools.refused("read_doc", map[string]any{"root": "elsewhere", "path": "a.md"}, "is neither the project nor a repo")
 	tools.refused("list_tree", map[string]any{"root": "repo:nowhere"}, "there is no repo repo:nowhere in p")
 }
 
@@ -173,7 +174,7 @@ func TestTheToolsStayOnTheirShellsProjectWhenTheAppOpensAnother(t *testing.T) {
 	if _, err := tools.workspace.CreateProject("q"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tools.workspace.CreateRepo("r"); err != nil {
+	if _, err := tools.workspace.CreateRepo(app.RepoCreate{Name: "r"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -181,7 +182,7 @@ func TestTheToolsStayOnTheirShellsProjectWhenTheAppOpensAnother(t *testing.T) {
 	if tools.onDisk("mine.md") != "for p" {
 		t.Errorf("not in p: %q", tools.onDisk("mine.md"))
 	}
-	if _, err := os.Stat(filepath.Join(tools.home, "q", "r", "mine.md")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(tools.home, "q", ".repos", "r", "local", "mine.md")); !os.IsNotExist(err) {
 		t.Errorf("landed in the open project q: %v", err)
 	}
 	if listed := tools.ok("list_tree", nil); !strings.Contains(listed, "mine.md") {

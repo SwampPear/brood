@@ -14,6 +14,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/terminal"
+	"github.com/SwampPear/brood/backend/internal/watch"
 )
 
 type client struct {
@@ -33,7 +34,7 @@ func newClient(t *testing.T) client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return client{t: t, handler: Routes(ctx, terminal.NewShells(), []string{"http://site.test"}, "test-token"), home: home}
+	return client{t: t, handler: Routes(ctx, terminal.NewShells(), watch.NewHub(), []string{"http://site.test"}, "test-token"), home: home}
 }
 
 func (c client) call(method, target, body string) (int, map[string]any) {
@@ -249,7 +250,7 @@ func TestAFolderInASymlinkedHomeOpensAsItsProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := client{t: t, handler: Routes(workspace, terminal.NewShells(), []string{"http://site.test"}, "test-token"), home: link}
+	c := client{t: t, handler: Routes(workspace, terminal.NewShells(), watch.NewHub(), []string{"http://site.test"}, "test-token"), home: link}
 	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
 	c.ok("POST", "/api/projects", `{"name":"research"}`)
 	opened := c.ok("POST", "/api/projects/link", linkBody(filepath.Join(real, "handbook")))
@@ -309,7 +310,7 @@ func TestReposAndDocsChangeTheTree(t *testing.T) {
 	c.refused("POST", "/api/doc/move", `{"root":"repo:api","from":"README.md","to":"archive"}`, http.StatusConflict)
 
 	roots := c.ok("GET", "/api/tree", "")["roots"].([]any)
-	entries := roots[0].(map[string]any)["entries"].([]any)
+	entries := roots[1].(map[string]any)["entries"].([]any)
 	archive := entries[0].(map[string]any)
 	if archive["path"] != "archive" || archive["children"].([]any)[0].(map[string]any)["path"] != "archive/a.md" {
 		t.Errorf("got %v", entries)
@@ -333,10 +334,10 @@ func TestDocsReadAndWriteInTheProjectTheyName(t *testing.T) {
 	c.ok("POST", "/api/projects", `{"name":"other"}`)
 	c.ok("POST", "/api/repos", `{"name":"api"}`)
 	c.ok("PUT", "/api/doc", `{"project":"handbook","root":"repo:api","path":"README.md","text":"typed before the switch\n"}`)
-	if body, _ := os.ReadFile(filepath.Join(c.home, "handbook", "api", "README.md")); string(body) != "typed before the switch\n" {
+	if body, _ := os.ReadFile(filepath.Join(c.home, "handbook", ".repos", "api", "local", "README.md")); string(body) != "typed before the switch\n" {
 		t.Errorf("handbook holds %q", body)
 	}
-	if body, _ := os.ReadFile(filepath.Join(c.home, "other", "api", "README.md")); string(body) == "typed before the switch\n" {
+	if body, _ := os.ReadFile(filepath.Join(c.home, "other", ".repos", "api", "local", "README.md")); string(body) == "typed before the switch\n" {
 		t.Error("the write landed in the project opened since")
 	}
 
@@ -344,7 +345,7 @@ func TestDocsReadAndWriteInTheProjectTheyName(t *testing.T) {
 	c.refused("GET", "/api/doc?project=handbook&root=repo:api&path=../out.md", "", http.StatusBadRequest)
 	c.refused("GET", "/api/doc?project=nowhere&root=repo:api&path=README.md", "", http.StatusNotFound)
 	c.refused("PUT", "/api/doc", `{"project":"handbook","root":"repo:api","path":"gone.md","text":"x"}`, http.StatusNotFound)
-	c.refused("PUT", "/api/doc", `{"project":"handbook","root":"project","path":"README.md","text":"x"}`, http.StatusBadRequest)
+	c.refused("PUT", "/api/doc", `{"project":"handbook","root":"elsewhere","path":"README.md","text":"x"}`, http.StatusBadRequest)
 }
 
 func TestProfilesSwitchOnCreate(t *testing.T) {
@@ -506,4 +507,15 @@ func TestAFailedRemovalLeavesNoProjectOpen(t *testing.T) {
 		t.Errorf("the config should not name a project that may be half gone: %v", config)
 	}
 	c.ok("GET", "/api/tree", "")
+}
+
+func TestOnlyListedOriginsCanFollowChanges(t *testing.T) {
+	c := newClient(t)
+	request := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:4242/api/events", nil)
+	request.Header.Set("Origin", "http://evil.test")
+	recorder := httptest.NewRecorder()
+	c.handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusForbidden {
+		t.Errorf("got %d", recorder.Code)
+	}
 }

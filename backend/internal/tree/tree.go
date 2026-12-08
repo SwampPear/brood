@@ -49,10 +49,15 @@ func (entry Entry) MarshalJSON() ([]byte, error) {
 func hidden(name string) bool { return strings.HasPrefix(name, ".") }
 
 func Read(dir string) ([]Entry, error) {
-	return read(os.DirFS(dir), ".")
+	return ReadWithout(dir, func(string) bool { return false })
 }
 
-func read(fsys fs.FS, folder string) ([]Entry, error) {
+// ReadWithout leaves out, without reading inside, each folder skipped answers true for by its path.
+func ReadWithout(dir string, skipped func(folder string) bool) ([]Entry, error) {
+	return read(os.DirFS(dir), ".", skipped)
+}
+
+func read(fsys fs.FS, folder string, skipped func(folder string) bool) ([]Entry, error) {
 	found, err := fs.ReadDir(fsys, folder)
 	if err != nil {
 		return nil, err
@@ -67,7 +72,10 @@ func read(fsys fs.FS, folder string) ([]Entry, error) {
 			entries = append(entries, Entry{Kind: File, Path: entryPath, Name: item.Name()})
 			continue
 		}
-		children, err := read(fsys, entryPath)
+		if skipped(entryPath) {
+			continue
+		}
+		children, err := read(fsys, entryPath, skipped)
 		if err != nil {
 			return nil, err
 		}

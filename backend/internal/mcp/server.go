@@ -26,17 +26,17 @@ const (
 )
 
 type rooted struct {
-	Root string `json:"root" jsonschema:"which repo, as repo:<name>; list_tree shows them"`
-	Path string `json:"path" jsonschema:"the document's path inside the repo"`
+	Root string `json:"root" jsonschema:"which root: project for the project's own notes, or repo:<name>; list_tree shows them"`
+	Path string `json:"path" jsonschema:"the document's path inside the root"`
 }
 
 type listing struct {
-	Root string `json:"root,omitempty" jsonschema:"only this repo, as repo:<name>; unsaid is every repo"`
+	Root string `json:"root,omitempty" jsonschema:"only this root, project or repo:<name>; unsaid is every root"`
 }
 
 type searching struct {
 	Query string `json:"query" jsonschema:"the text to look for, matched without case"`
-	Root  string `json:"root,omitempty" jsonschema:"only this repo, as repo:<name>; unsaid is every repo"`
+	Root  string `json:"root,omitempty" jsonschema:"only this root, project or repo:<name>; unsaid is every root"`
 }
 
 type editing struct {
@@ -51,7 +51,7 @@ type writing struct {
 }
 
 type moving struct {
-	Root string `json:"root" jsonschema:"which repo, as repo:<name>"`
+	Root string `json:"root" jsonschema:"which root: project or repo:<name>"`
 	From string `json:"from" jsonschema:"the path it has now"`
 	To   string `json:"to" jsonschema:"the path it moves to"`
 }
@@ -91,7 +91,7 @@ func tool[In any](server *sdk.Server, name, description string, run func(In) (st
 func NewServer(project string, docs app.Docs, call Call) *sdk.Server {
 	server := sdk.NewServer(&sdk.Implementation{Name: "brood", Version: "1"}, nil)
 
-	tool(server, "list_tree", "The files and folders in the repos of project "+project+", as paths under each repo:<name> root. Start here when you do not already know what a repo holds.", func(input listing) (string, error) {
+	tool(server, "list_tree", "The files and folders of project "+project+": its own notes under the project root, where it keeps any, and each repo's under repo:<name>. Start here when you do not already know what a root holds.", func(input listing) (string, error) {
 		trees, err := docs.Tree()
 		if err != nil {
 			return "", err
