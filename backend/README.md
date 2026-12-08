@@ -25,15 +25,15 @@ POST   /api/projects/link   {path}          opens the folder as a project named 
 POST   /api/folders/choose             {path | null}, from the system's folder dialog started in the user's home folder; null when cancelled
 PUT    /api/projects        {from, to}      renames, answers the config
 DELETE /api/projects        ?name=          removes its folder, opens the next recent one if it was open, answers the config
-GET    /api/tree                       {roots: [{root: "project", entries}, {root: "repo:<name>", label, entries, changes?, ignored?}]} for the open project, the project's own notes first where it keeps any; a repository's tree carries branch, what its open checkout is on (empty when detached), changes, {path: "added" | "modified" | "removed" | "renamed" | "conflicted"}, and ignored, the files git ignores, and leaves out the folders git ignores
+GET    /api/tree                       {roots: [{root: "project", entries}, {root: "repo:<name>", label, entries, changes?, ignored?}]} for the open project, each open worktree a root of its own, repo:<name>:<branch>, after its repo, the project's own notes first where it keeps any; a repository's tree carries branch, what its open checkout is on (empty when detached), changes, {path: "added" | "modified" | "removed" | "renamed" | "conflicted"}, and ignored, the files git ignores, and leaves out the folders git ignores
 POST   /api/repos           {name, git?: "none" | "local" | "remote", remoteUrl?, branch?}   makes one with a README.md, answers its root: none (the default) is a plain folder, local a repository on branch main with the README as its first commit, remote a clone of branch (main by default), or a local one with remoteUrl as origin when the remote has no branches yet; refused, it leaves nothing behind
 DELETE /api/repos           ?name=
 GET    /api/doc             ?project=&root=&path=    {text}, from the named project whether or not it is open; refuses a folder, a file over 4 MB and one that is not UTF-8 text
 PUT    /api/doc             {project, root, path, text}   replaces a file's text in the named project, keeping its mode; refuses one that is not there
-GET    /api/branches        ?root=          {branches: [{name, folder, checkedOut, primary, outside, detached, locked, prunable, remoteOnly}], active}: checkouts first, local leading, then branches with none
-POST   /api/branches        {root, name}    cuts a branch off the one the repo is open on, into a checkout of its own; the repo stays where it was
-POST   /api/branches/open   {root, name}    opens the repo on a branch's checkout, making it if new: fetched from origin first, and tracking it when only there
-DELETE /api/branches        ?root=&name=&deleteBranch=  takes a checkout off disk and keeps its branch, or with deleteBranch=true deletes the branch as well; never local or one made outside, and never with --force
+GET    /api/branches        ?root=          {branches: [{name, folder, checkedOut, primary, outside, detached, locked, prunable, remoteOnly}], open}: checkouts first, local leading, then branches with none; open is the branches whose worktrees show beside the repo
+POST   /api/branches        {root, name}    cuts a branch off the checkout the root names, into a worktree in the project's .brood/worktrees, and opens it
+POST   /api/branches/open   {root, name}    shows a branch's worktree beside the repo as root repo:<name>:<branch>, making it if new: fetched from origin first, and tracking it when only there
+DELETE /api/branches        ?root=&name=&deleteBranch=  takes a worktree off disk and out of the tree and keeps its branch, or with deleteBranch=true deletes the branch too, with commits only on it (git branch -D); never the primary checkout, and never a worktree with changes not committed
 POST   /api/doc             {root, path, kind: "file" | "dir"}
 POST   /api/doc/move        {root, from, to}
 DELETE /api/doc             ?root=&path=    a folder goes with everything in it

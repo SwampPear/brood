@@ -175,6 +175,33 @@ func TestProjectsFromTheFormerProjectsFolderAreImported(t *testing.T) {
 	}
 }
 
+func TestAProjectImportedFromASymlinkedFolderOpensFromItsRealPath(t *testing.T) {
+	realHome := resolved(t, t.TempDir())
+	if err := os.Mkdir(filepath.Join(realHome, "handbook"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linkedHome := filepath.Join(t.TempDir(), "brood")
+	if err := os.Symlink(realHome, linkedHome); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(file, []byte(`{"recentProjects":["handbook"],"profiles":[],"linkedProjects":[],"openWorktrees":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := config.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace := app.New(store)
+	if err := workspace.MigrateLegacyProjects(linkedHome); err != nil {
+		t.Fatal(err)
+	}
+	opened, err := workspace.LinkProject(filepath.Join(realHome, "handbook"))
+	if err != nil || opened.Project == nil || *opened.Project != "handbook" || len(opened.Projects) != 1 {
+		t.Errorf("the folder should open as the imported project: %v, %v", opened.Projects, err)
+	}
+}
+
 func TestNamesMatchTheirSpellingOnDisk(t *testing.T) {
 	c := newClient(t)
 	c.ok("POST", "/api/projects", c.newProject("Foo"))

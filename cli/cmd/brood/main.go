@@ -68,7 +68,7 @@ func run() error {
 	}
 	defer site.Stop()
 
-	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer cancel()
 	ready := make(chan error, 1)
 	go func() {

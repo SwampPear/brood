@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Tab } from '@/types/Tab'
 import {
   NO_TABS,
-  docTabsRemoved,
+  tabsRemoved,
   nextTerminalId,
   withDocOpened,
   withDocsMoved,
@@ -106,8 +106,18 @@ describe('tabs', () => {
       { root: 'repo:api' as const, path: 'b.md' },
       { root: 'repo:web' as const, path: 'c.md' },
     ].reduce((tabs, ref) => withDocOpened(tabs, 'p', ref), NO_TABS).tabsByScope.p
-    expect(ids(docTabsRemoved(opened, { kind: 'removed', root: 'repo:api', path: 'notes' }))).toEqual(['doc:1'])
-    expect(ids(docTabsRemoved(opened, { kind: 'removed', root: 'repo:api' }))).toEqual(['doc:1', 'doc:2'])
+    expect(ids(tabsRemoved(opened, { kind: 'removed', root: 'repo:api', path: 'notes' }))).toEqual(['doc:1'])
+    expect(ids(tabsRemoved(opened, { kind: 'removed', root: 'repo:api' }))).toEqual(['doc:1', 'doc:2'])
+  })
+
+  it('closes the terminals of a root that is removed, and keeps them when only a path in it goes', () => {
+    const open: Tab[] = [
+      { kind: 'terminal', id: 'terminal:1', root: 'repo:api:feature' },
+      { kind: 'terminal', id: 'terminal:2', root: 'repo:api' },
+      { kind: 'terminal', id: 'terminal:3' },
+    ]
+    expect(ids(tabsRemoved(open, { kind: 'removed', root: 'repo:api:feature' }))).toEqual(['terminal:1'])
+    expect(ids(tabsRemoved(open, { kind: 'removed', root: 'repo:api', path: 'notes' }))).toEqual([])
   })
 
   it('keeps a stored document tab and drops one that names no repo', () => {
