@@ -148,7 +148,7 @@ test('deleting the profile removes only the profile and opens the next one', asy
   await confirm.getByRole('button', 'Delete Profile').tap()
   await expect(browser).toHaveURL('/')
   await expect(screen.getByRole('group', 'Profile').getByText('work')).toBeVisible()
-  expect(await disk.list('home')).toEqual(['handbook'])
+  expect(await disk.list('projects')).toEqual(['handbook'])
   const config = await disk.readJson<{ profile: string; project: string; profiles: SavedProfile[] }>('userData/config.json')
   expect(config.profile).toBe('work')
   expect(config.project).toBe('handbook')
@@ -176,16 +176,16 @@ test('a delete the disk refuses says why on the settings page and leaves the pro
   await api.createProject('handbook')
   await app.open('/settings?section=project')
   // The home is made read-only so the project folder cannot be unlinked from it; it is made writable again so the sandbox can be removed.
-  await chmod(sandbox.homeDir, 0o555)
+  await chmod(sandbox.projectsDir, 0o555)
   try {
     await screen.getByRole('tabpanel', 'Project').getByRole('button', 'Delete Project').tap()
     await screen.getByRole('dialog', 'Delete handbook?').getByLabel('Type handbook to confirm').fill('handbook')
     await screen.getByRole('dialog', 'Delete handbook?').getByRole('button', 'Delete Project').tap()
     await expect(screen.getByRole('tabpanel', 'Project').getByRole('alert')).toContainText('permission denied')
   } finally {
-    await chmod(sandbox.homeDir, 0o755)
+    await chmod(sandbox.projectsDir, 0o755)
   }
-  expect(await disk.exists('home/handbook')).toBe(true)
+  expect(await disk.exists('projects/handbook')).toBe(true)
   await expect(screen.getByRole('tabpanel', 'Project').getByLabel('Name')).toHaveValue('handbook')
 })
 

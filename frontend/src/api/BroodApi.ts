@@ -65,8 +65,7 @@ export const broodApi = {
   deleteProfile: (name: string) => request<Config>('DELETE', `/api/profiles?${query({ name })}`),
 
   projects: () => request<{ projects: Project[] }>('GET', '/api/projects').then((answer) => answer.projects),
-  // A project with no parent is made in the projects home.
-  createProject: (name: string, parent?: string) => request<Config>('POST', '/api/projects', { name, parent }),
+  createProject: (name: string, parent: string) => request<Config>('POST', '/api/projects', { name, parent }),
   openProject: (name: string) => request<Config>('POST', '/api/projects/open', { name }),
   linkProject: (path: string) => request<Config>('POST', '/api/projects/link', { path }),
   // Null when the person cancelled the dialog.
@@ -87,6 +86,7 @@ export const broodApi = {
   createBranch: (root: DocRoot, name: string) => request<BranchList>('POST', '/api/branches', { root, name }),
   openBranch: (root: DocRoot, name: string) => request<BranchList>('POST', '/api/branches/open', { root, name }),
   closeWorktree: (root: DocRoot, name: string) => request<BranchList>('DELETE', `/api/branches?${query({ root, name })}`),
+  deleteWorktree: (root: DocRoot, name: string) => request<BranchList>('DELETE', `/api/branches?${query({ root, name, deleteBranch: 'true' })}`),
 
   createDoc: (root: DocRoot, path: DocPath, kind: 'file' | 'dir') => request<{ ok: true }>('POST', '/api/doc', { root, path, kind }),
   moveDoc: (root: DocRoot, from: DocPath, to: DocPath) => request<{ ok: true }>('POST', '/api/doc/move', { root, from, to }),

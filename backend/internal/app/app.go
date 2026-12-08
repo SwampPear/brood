@@ -1,11 +1,9 @@
-// Package app is what one running server holds, the projects home and the config, and every change that has to keep the two in step.
+// Package app is what one running server holds, the config and the project folders it names, and every change that has to keep the two in step.
 package app
 
 import (
 	"errors"
-	"os"
 	"slices"
-	"sync"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
@@ -13,16 +11,11 @@ import (
 )
 
 type Workspace struct {
-	HomeDir   string
-	Store     *config.Store
-	layingOut sync.Mutex
+	Store *config.Store
 }
 
-func New(homeDir string, store *config.Store) (*Workspace, error) {
-	if err := os.MkdirAll(homeDir, 0o755); err != nil {
-		return nil, err
-	}
-	return &Workspace{HomeDir: homeDir, Store: store}, nil
+func New(store *config.Store) *Workspace {
+	return &Workspace{Store: store}
 }
 
 func without(names []string, name string) []string {

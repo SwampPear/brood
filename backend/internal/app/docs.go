@@ -9,9 +9,9 @@ import (
 	"github.com/SwampPear/brood/backend/internal/tree"
 )
 
-// openDocs is the open project's documents, its folder laid out first.
-func (workspace *Workspace) openDocs() (Docs, error) {
-	dir, err := workspace.laidOutProject()
+// OpenDocs is the open project's documents, its folder laid out first.
+func (workspace *Workspace) OpenDocs() (Docs, error) {
+	dir, err := workspace.ProjectDir()
 	return Docs{held: workspace.Store.Config(), dir: dir}, err
 }
 
@@ -29,30 +29,6 @@ func (workspace *Workspace) RootDirOf(project, root string) (string, error) {
 		return "", err
 	}
 	return docs.rootDir(root)
-}
-
-func (workspace *Workspace) CreateDoc(root, docPath string, kind tree.Kind) error {
-	docs, err := workspace.openDocs()
-	if err != nil {
-		return err
-	}
-	return docs.CreateDoc(root, docPath, kind)
-}
-
-func (workspace *Workspace) MoveDoc(root, from, to string) error {
-	docs, err := workspace.openDocs()
-	if err != nil {
-		return err
-	}
-	return docs.MoveDoc(root, from, to)
-}
-
-func (workspace *Workspace) DeleteDoc(root, docPath string) error {
-	docs, err := workspace.openDocs()
-	if err != nil {
-		return err
-	}
-	return docs.DeleteDoc(root, docPath)
 }
 
 // Docs is one project's roots: its own notes where it keeps any, each repo at its primary checkout, and each worktree open beside it.

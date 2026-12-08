@@ -32,8 +32,8 @@ test.beforeEach(async ({ api, sandbox }) => {
   await api.createProfile('tester')
   await api.createProject('p')
   await api.request('POST', '/api/repos', { name: 'api', git: 'local' })
-  repoDir = join(sandbox.homeDir, 'p', '.repos', 'api')
-  worktreesDir = join(sandbox.homeDir, 'p', '.brood', 'worktrees', 'api')
+  repoDir = join(sandbox.projectsDir, 'p', '.repos', 'api')
+  worktreesDir = join(sandbox.projectsDir, 'p', '.brood', 'worktrees', 'api')
 })
 
 async function askForBranch(screen: Screen, name: string, from = 'main') {
@@ -66,8 +66,8 @@ test('a new branch gets a worktree in the project’s .brood/worktrees, shown be
 
   await expect(row(screen, 'api · feature')).toBeVisible()
   await expect(screen.getByRole('button', 'Branch main')).toBeVisible()
-  expect(await disk.exists('home/p/.brood/worktrees/api/feature/.git')).toBe(true)
-  expect(await disk.exists('home/p/.repos/api/feature')).toBe(false)
+  expect(await disk.exists('projects/p/.brood/worktrees/api/feature/.git')).toBe(true)
+  expect(await disk.exists('projects/p/.repos/api/feature')).toBe(false)
   expect(git(join(worktreesDir, 'feature'), 'branch', '--show-current')).toBe('feature')
 
   await writeFile(join(worktreesDir, 'feature', 'README.md'), '# api, on feature\n')
@@ -81,7 +81,7 @@ test('a branch with a slash gets a folder with a dash, and keeps its name', asyn
   await newBranch(screen, 'feature/login')
 
   await expect(row(screen, 'api · feature/login')).toBeVisible()
-  expect(await disk.exists('home/p/.brood/worktrees/api/feature-login/.git')).toBe(true)
+  expect(await disk.exists('projects/p/.brood/worktrees/api/feature-login/.git')).toBe(true)
   expect(git(join(worktreesDir, 'feature-login'), 'branch', '--show-current')).toBe('feature/login')
 })
 
@@ -106,7 +106,7 @@ test('a branch that already exists is refused in the dialog and nothing is made'
   const prompt = await askForBranch(screen, 'main')
 
   await expect(prompt.getByRole('alert')).toContainText('The branch main already exists.')
-  expect(await disk.exists('home/p/.brood/worktrees/api/main')).toBe(false)
+  expect(await disk.exists('projects/p/.brood/worktrees/api/main')).toBe(false)
 })
 
 test('a name git does not take for a branch is refused in the dialog and nothing is made', async ({ app, screen, disk }) => {
@@ -114,7 +114,7 @@ test('a name git does not take for a branch is refused in the dialog and nothing
   const prompt = await askForBranch(screen, 'bad..name')
 
   await expect(prompt.getByRole('alert')).toContainText('is not a name git takes for a branch')
-  expect(await disk.exists('home/p/.brood/worktrees/api/bad..name')).toBe(false)
+  expect(await disk.exists('projects/p/.brood/worktrees/api/bad..name')).toBe(false)
   expect(git(join(repoDir, 'local'), 'branch', '--list', 'bad..name')).toBe('')
 })
 
@@ -139,7 +139,7 @@ test('closing a new branch makes nothing, and the dialog has no cancel button be
 
   await expect(prompt).toBeHidden()
   await expect(screen.getByRole('button', 'Branch main')).toBeVisible()
-  expect(await disk.exists('home/p/.brood/worktrees/api/feature')).toBe(false)
+  expect(await disk.exists('projects/p/.brood/worktrees/api/feature')).toBe(false)
   expect(git(join(repoDir, 'local'), 'branch', '--list', 'feature')).toBe('')
 })
 
@@ -183,7 +183,7 @@ test('the branch menu offers no way to remove a checkout', async ({ app, screen,
   await screen.getByRole('button', 'Branch main').click()
   await expect(screen.getByRole('menuitem', 'New Branch')).toBeVisible()
   await expect(screen.getByRole('menuitem', 'Remove a checkout')).toBeHidden()
-  expect(await disk.exists('home/p/.brood/worktrees/api/feature/.git')).toBe(true)
+  expect(await disk.exists('projects/p/.brood/worktrees/api/feature/.git')).toBe(true)
 })
 
 test('closing a worktree from its three-dot menu takes its checkout and its row at once, with no confirmation, and keeps its branch', async ({ app, screen, disk }) => {
@@ -196,7 +196,7 @@ test('closing a worktree from its three-dot menu takes its checkout and its row 
   await expect(screen.getByRole('dialog')).toBeHidden()
   await expect(row(screen, 'api · feature')).toBeHidden()
   await expect(row(screen, 'api')).toBeVisible()
-  expect(await disk.exists('home/p/.brood/worktrees/api/feature')).toBe(false)
+  expect(await disk.exists('projects/p/.brood/worktrees/api/feature')).toBe(false)
   expect(git(join(repoDir, 'local'), 'branch', '--list', 'feature')).toContain('feature')
 })
 
@@ -210,7 +210,7 @@ test('a worktree with changes not committed is not closed, and says why', async 
 
   await expect(screen.getByText('contains modified or untracked files', { exact: false })).toBeVisible()
   await expect(row(screen, 'api · feature')).toBeVisible()
-  expect(await disk.exists('home/p/.brood/worktrees/api/feature/draft.md')).toBe(true)
+  expect(await disk.exists('projects/p/.brood/worktrees/api/feature/draft.md')).toBe(true)
 })
 
 test('the repo row offers no close, and a worktree row offers no repo delete', async ({ app, screen }) => {
@@ -224,6 +224,38 @@ test('the repo row offers no close, and a worktree row offers no repo delete', a
   await expect(screen.getByRole('menuitem', 'Delete Repo')).toBeHidden()
 })
 
+test('deleting a worktree from its three-dot menu, once its branch is typed, takes its checkout, its row and its branch', async ({ app, screen, disk }) => {
+  await app.open('/')
+  await newBranch(screen, 'feature')
+  await expect(row(screen, 'api · feature')).toBeVisible()
+  git(join(worktreesDir, 'feature'), 'commit', '--allow-empty', '-m', 'only on feature')
+
+  await screen.getByRole('button', 'Options for api · feature').click()
+  await screen.getByRole('menuitem', 'Delete Worktree').click()
+  const confirm = screen.getByRole('dialog', 'Delete feature?')
+  await expect(confirm.getByRole('button', 'Delete Worktree')).toBeDisabled()
+  await confirm.getByLabel('Type feature to confirm').fill('feature')
+  await confirm.getByRole('button', 'Delete Worktree').click()
+
+  await expect(row(screen, 'api · feature')).toBeHidden()
+  expect(await disk.exists('projects/p/.brood/worktrees/api/feature')).toBe(false)
+  expect(git(join(repoDir, 'local'), 'branch', '--list', 'feature')).toBe('')
+})
+
+test('closing the delete worktree dialog keeps the worktree and its branch', async ({ app, screen, disk }) => {
+  await app.open('/')
+  await newBranch(screen, 'feature')
+  await expect(row(screen, 'api · feature')).toBeVisible()
+
+  await row(screen, 'api · feature').secondaryTap()
+  await screen.getByRole('menuitem', 'Delete Worktree').click()
+  await screen.getByRole('dialog', 'Delete feature?').getByRole('button', 'Close').click()
+
+  await expect(row(screen, 'api · feature')).toBeVisible()
+  expect(await disk.exists('projects/p/.brood/worktrees/api/feature/.git')).toBe(true)
+  expect(git(join(repoDir, 'local'), 'branch', '--list', 'feature')).toContain('feature')
+})
+
 test('a terminal opened from a worktree starts in its checkout', async ({ app, screen, browser, disk }) => {
   await app.open('/')
   await newBranch(screen, 'feature')
@@ -234,23 +266,22 @@ test('a terminal opened from a worktree starts in its checkout', async ({ app, s
   await browser.keyboard.type('pwd > where.txt')
   await browser.keyboard.press('Enter')
 
-  expect(await waitForFile(disk, 'home/p/.brood/worktrees/api/feature/where.txt')).toMatch(/\/p\/\.brood\/worktrees\/api\/feature\n$/)
+  expect(await waitForFile(disk, 'projects/p/.brood/worktrees/api/feature/where.txt')).toMatch(/\/p\/\.brood\/worktrees\/api\/feature\n$/)
 })
 
-test('a renamed project keeps every worktree working and open', async ({ app, screen, api, sandbox }) => {
+test('a renamed project keeps every worktree working and open', async ({ app, screen, api }) => {
   await app.open('/')
   await newBranch(screen, 'feature')
   await expect(row(screen, 'api · feature')).toBeVisible()
 
   await api.request('PUT', '/api/projects', { from: 'p', to: 'q' })
-  const moved = join(sandbox.homeDir, 'q', '.repos', 'api')
-  expect(git(join(moved, 'local'), 'status', '--porcelain')).toBe('')
-  expect(git(join(sandbox.homeDir, 'q', '.brood', 'worktrees', 'api', 'feature'), 'branch', '--show-current')).toBe('feature')
+  expect(git(join(repoDir, 'local'), 'status', '--porcelain')).toBe('')
+  expect(git(join(worktreesDir, 'feature'), 'branch', '--show-current')).toBe('feature')
   await app.open('/')
   await expect(row(screen, 'api · feature')).toBeVisible()
 })
 
-test('a repo in a linked folder without .repos branches into the folder’s .brood/worktrees', async ({ app, screen, api, sandbox, disk }) => {
+test('a repo in an opened folder without .repos branches into the folder’s .brood/worktrees', async ({ app, screen, api, sandbox, disk }) => {
   const repo = join(sandbox.root, 'elsewhere', 'vault', 'br')
   await mkdir(repo, { recursive: true })
   git(repo, 'init', '-q', '-b', 'main')

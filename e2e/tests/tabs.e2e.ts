@@ -1,4 +1,3 @@
-import { join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../fixtures/brood.ts'
 
@@ -118,11 +117,11 @@ test('each tab runs a shell of its own, and picking a tab shows it', async ({ ap
   await tabs.nth(1).click()
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true')
   await typeInShownTerminal(screen, browser, 'echo "[$MARK]" > second.txt')
-  expect(await waitForFile(disk, 'home/p/second.txt')).toBe('[]\n')
+  expect(await waitForFile(disk, 'projects/p/second.txt')).toBe('[]\n')
 
   await tabs.nth(0).click()
   await typeInShownTerminal(screen, browser, 'echo "[$MARK]" > first.txt')
-  expect(await waitForFile(disk, 'home/p/first.txt')).toBe('[first]\n')
+  expect(await waitForFile(disk, 'projects/p/first.txt')).toBe('[first]\n')
 })
 
 test('Enter on a focused tab shows it', async ({ app, screen }) => {
@@ -238,7 +237,7 @@ test('each project keeps its own tabs, and its shells run on while another is op
   await expect(tabs).toHaveCount(2)
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true')
   await typeInShownTerminal(screen, browser, 'echo "$MARK" > back.txt')
-  expect(await waitForFile(disk, 'home/p/back.txt')).toBe('kept-in-p\n')
+  expect(await waitForFile(disk, 'projects/p/back.txt')).toBe('kept-in-p\n')
 })
 
 test('the last tab’s menu leaves out close to the right but keeps close others', async ({ app, screen }) => {
@@ -256,42 +255,43 @@ async function chooseFromProjectsMenu(screen: Fixtures['screen'], item: string) 
   await screen.getByRole('menuitem', item).tap()
 }
 
-async function renameOpenProject(screen: Fixtures['screen'], backend: Fixtures['backend'], name: string) {
+async function renameOpenProject(screen: Fixtures['screen'], name: string) {
   await chooseFromProjectsMenu(screen, 'Settings')
   const settings = screen.getByRole('tabpanel', 'Project')
   await settings.getByLabel('Name').fill(name)
   await settings.getByRole('button', 'Rename').tap()
-  await expect(settings.getByText(join(backend.homeDir, name))).toBeVisible()
+  await expect(settings.getByRole('button', 'Rename')).toBeDisabled()
   await screen.getByRole('link', 'Back').tap()
+  await expect(screen.getByText(name)).toBeVisible()
 }
 
-test('a renamed project keeps its tabs, attached to the same shells', async ({ app, screen, browser, disk, backend }) => {
+test('a renamed project keeps its tabs, attached to the same shells', async ({ app, screen, browser, disk }) => {
   await app.open('/')
   const tabs = await openTerminals(screen, 2)
   await typeInShownTerminal(screen, browser, 'export MARK=kept-through-rename')
 
-  await renameOpenProject(screen, backend, 'renamed')
+  await renameOpenProject(screen, 'renamed')
 
   await expect(tabs).toHaveCount(2)
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true')
   await typeInShownTerminal(screen, browser, 'echo "$MARK" > after-rename.txt')
-  expect(await waitForFile(disk, 'home/renamed/after-rename.txt')).toBe('kept-through-rename\n')
+  expect(await waitForFile(disk, 'projects/p/after-rename.txt')).toBe('kept-through-rename\n')
   await expect(screen.getByText(/shell this was attached to is gone/)).toBeHidden()
 })
 
-test('a renamed project keeps its bottom terminal and shell', async ({ app, screen, browser, disk, backend }) => {
+test('a renamed project keeps its bottom terminal and shell', async ({ app, screen, browser, disk }) => {
   await app.open('/')
   await browser.keyboard.press('Meta+j')
   const panel = screen.getByRole('region', 'Terminal panel')
   await panel.click()
   await run(browser, 'export MARK=panel-through-rename')
 
-  await renameOpenProject(screen, backend, 'renamed')
+  await renameOpenProject(screen, 'renamed')
 
   await expect(panel).toBeVisible()
   await panel.click()
   await run(browser, 'echo "$MARK" > panel-after-rename.txt')
-  expect(await waitForFile(disk, 'home/renamed/panel-after-rename.txt')).toBe('panel-through-rename\n')
+  expect(await waitForFile(disk, 'projects/p/panel-after-rename.txt')).toBe('panel-through-rename\n')
 })
 
 test('deleting a project closes its tabs and ends their shells', async ({ app, screen, api }) => {
@@ -335,7 +335,7 @@ test('after the backend restarts, a tab’s new shell opens in its own project, 
   await expect(screen.getByText(/shell this was attached to is gone/)).toBeVisible()
   await typeInShownTerminal(screen, browser, 'pwd > where.txt')
 
-  expect(await waitForFile(disk, 'home/p/where.txt')).toMatch(/\/p\n$/)
+  expect(await waitForFile(disk, 'projects/p/where.txt')).toMatch(/\/p\n$/)
 })
 
 

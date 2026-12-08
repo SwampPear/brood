@@ -67,7 +67,7 @@ func (workspace *Workspace) branchedRepo(root string) (branchedRepo, error) {
 	if !isRepo {
 		return branchedRepo{}, apperr.Invalidf("%q is not a repo.", root)
 	}
-	project, err := workspace.laidOutProject()
+	project, err := workspace.ProjectDir()
 	if err != nil {
 		return branchedRepo{}, err
 	}
@@ -148,6 +148,22 @@ func (workspace *Workspace) CloseWorktree(root, name string) (BranchList, error)
 			return BranchList{}, err
 		}
 	}
+	return workspace.dropWorktree(repo, name)
+}
+
+// DeleteWorktree takes a worktree out of the tree and off disk, and deletes its branch with every commit only on it. A worktree made outside the project is not brood's and is refused.
+func (workspace *Workspace) DeleteWorktree(root, name string) (BranchList, error) {
+	repo, err := workspace.branchedRepo(root)
+	if err != nil {
+		return BranchList{}, err
+	}
+	if _, err := worktree.Delete(repo.Repo, name); err != nil {
+		return BranchList{}, err
+	}
+	return workspace.dropWorktree(repo, name)
+}
+
+func (workspace *Workspace) dropWorktree(repo branchedRepo, name string) (BranchList, error) {
 	if _, err := workspace.Store.Update(func(next *config.Config) error {
 		next.OpenWorktrees[repo.key] = slices.DeleteFunc(slices.Clone(next.OpenWorktrees[repo.key]), func(open string) bool { return open == name })
 		if len(next.OpenWorktrees[repo.key]) == 0 {

@@ -52,18 +52,10 @@ func (repo Repo) folderFor(branch string) string {
 
 func (repo Repo) path(folder string) string { return filepath.Join(repo.Project, folder) }
 
-// real is a path with its links resolved, the way git reports a worktree's: /tmp is /private/tmp on a Mac.
-func real(path string) string {
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		return resolved
-	}
-	return path
-}
-
 // asBranch takes a checkout directly in the repo's worktrees folder or in its .repos folder, where brood made them before .brood, as the repo's own.
 func asBranch(checkout git.Worktree, repo Repo) Branch {
 	branch := Branch{Name: checkout.Branch, CheckedOut: true, Detached: checkout.Detached, Locked: checkout.Locked, Prunable: checkout.Prunable}
-	relative, err := filepath.Rel(real(repo.Project), checkout.Path)
+	relative, err := filepath.Rel(home.Real(repo.Project), checkout.Path)
 	parent := filepath.Dir(relative)
 	primary, _ := filepath.Rel(repo.Project, repo.primary())
 	isPrimary := err == nil && relative == primary
@@ -226,4 +218,14 @@ func Remove(repo Repo, name string) (Branch, error) {
 		_, err = git.Run(repo.primary(), "worktree", "remove", repo.path(found.Folder))
 	}
 	return found, err
+}
+
+// Delete takes a branch's checkout off disk as Remove does, refusing what Remove refuses, then the branch itself with every commit only on it. A detached checkout has no branch to take.
+func Delete(repo Repo, name string) (Branch, error) {
+	removed, err := Remove(repo, name)
+	if err != nil || removed.Detached {
+		return removed, err
+	}
+	_, err = git.Run(repo.primary(), "branch", "-D", name)
+	return removed, err
 }

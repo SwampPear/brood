@@ -70,13 +70,15 @@ func run() error {
 	if store.SetAside != "" {
 		fmt.Fprintf(os.Stderr, "brood: %s would not parse, so it was moved to %s and this run starts from the defaults\n", store.File, store.SetAside)
 	}
-	homeDir, err := folderFromEnv("BROOD_HOME", home.DefaultDir)
-	if err != nil {
-		return err
-	}
-	workspace, err := app.New(homeDir, store)
-	if err != nil {
-		return err
+	workspace := app.New(store)
+	if store.NeedsProjectMigration() {
+		legacyProjectsDir, err := folderFromEnv("BROOD_HOME", home.DefaultDir)
+		if err != nil {
+			return err
+		}
+		if err := workspace.MigrateLegacyProjects(legacyProjectsDir); err != nil {
+			return err
+		}
 	}
 	chosen, err := port()
 	if err != nil {
@@ -94,7 +96,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("brood backend on %s — settings in %s, projects in %s\n", server.URL, userData.Dir, homeDir)
+	fmt.Printf("brood backend on %s — settings in %s\n", server.URL, userData.Dir)
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)

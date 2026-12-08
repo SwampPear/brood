@@ -10,8 +10,7 @@ import type { Refusal } from '@/types/Refusal'
 import { messageOf } from '@/utils/Errors'
 
 interface NewProjectDialogProps {
-  // An empty parent makes the project in the projects home.
-  onSubmit: (name: string, parent?: string) => Promise<Refusal>
+  onSubmit: (name: string, parent: string) => Promise<Refusal>
   onChooseFolder: () => Promise<string | null>
   onClose: () => void
 }
@@ -37,12 +36,12 @@ export function NewProjectDialog({ onSubmit, onChooseFolder, onClose }: NewProje
       size="small"
       onClose={onClose}
       footer={
-        <Button form="new-project" disabled={!name.trim() || form.busy}>
+        <Button form="new-project" disabled={!name.trim() || !parent.trim() || form.busy}>
           Create Project
         </Button>
       }
     >
-      <form id="new-project" className="flex flex-col gap-3" onSubmit={form.onFormSubmit(() => onSubmit(name.trim(), parent.trim() || undefined))}>
+      <form id="new-project" className="flex flex-col gap-3" onSubmit={form.onFormSubmit(() => onSubmit(name.trim(), parent.trim()))}>
         <NameField value={name} onChange={changing(setName)} refusal={null} placeholder="handbook" />
         <div className="flex flex-col gap-[0.3rem] text-ink-faint">
           <span aria-hidden>Location</span>
@@ -52,12 +51,11 @@ export function NewProjectDialog({ onSubmit, onChooseFolder, onClose }: NewProje
                 value={parent}
                 onChange={changing(setParent)}
                 refusal={null}
-                placeholder="Projects home"
+                placeholder="/Users/you/Projects"
                 label="Location"
                 labelHidden
                 mono
                 autoFocus={false}
-                required={false}
               />
             </div>
             <div className="flex">

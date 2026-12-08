@@ -49,7 +49,7 @@ func (workspace *Workspace) Tree() ([]RepoTree, error) {
 	if held.Project == nil {
 		return []RepoTree{}, nil
 	}
-	docs, err := workspace.openDocs()
+	docs, err := workspace.OpenDocs()
 	if err != nil {
 		return nil, err
 	}

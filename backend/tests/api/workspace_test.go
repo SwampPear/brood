@@ -20,7 +20,8 @@ import (
 type client struct {
 	t       *testing.T
 	handler http.Handler
-	home    string
+	// projectsDir is the folder the tests make their projects in.
+	projectsDir string
 }
 
 func newClient(t *testing.T) client {
@@ -29,13 +30,15 @@ func newClient(t *testing.T) client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	home := t.TempDir()
-	ctx, err := app.New(home, store)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return client{t: t, handler: Routes(ctx, terminal.NewShells(), watch.NewHub(), []string{"http://site.test"}, "test-token"), home: home}
+	return client{t: t, handler: Routes(app.New(store), terminal.NewShells(), watch.NewHub(), []string{"http://site.test"}, "test-token"), projectsDir: resolved(t, t.TempDir())}
 }
+
+func newProjectIn(parent, name string) string {
+	body, _ := json.Marshal(map[string]string{"name": name, "parent": parent})
+	return string(body)
+}
+
+func (c client) newProject(name string) string { return newProjectIn(c.projectsDir, name) }
 
 func (c client) call(method, target, body string) (int, map[string]any) {
 	c.t.Helper()
@@ -78,14 +81,14 @@ func TestFirstRunHasNothingOpen(t *testing.T) {
 
 func TestProjectsOpenRenameAndDeleteKeepRecentsInStep(t *testing.T) {
 	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
-	opened := c.ok("POST", "/api/projects", `{"name":"research"}`)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
+	opened := c.ok("POST", "/api/projects", c.newProject("research"))
 	if opened["project"] != "research" {
 		t.Errorf("creating should open: %v", opened)
 	}
-	c.refused("POST", "/api/projects", `{"name":"research"}`, http.StatusConflict)
+	c.refused("POST", "/api/projects", c.newProject("research"), http.StatusConflict)
 	c.refused("POST", "/api/projects/open", `{"name":"missing"}`, http.StatusNotFound)
-	c.refused("POST", "/api/projects", `{"name":"../escape"}`, http.StatusBadRequest)
+	c.refused("POST", "/api/projects", c.newProject("../escape"), http.StatusBadRequest)
 
 	renamed := c.ok("PUT", "/api/projects", `{"from":"research","to":"papers"}`)
 	if renamed["project"] != "papers" || renamed["recentProjects"].([]any)[0] != "papers" {
@@ -95,18 +98,18 @@ func TestProjectsOpenRenameAndDeleteKeepRecentsInStep(t *testing.T) {
 	if after["project"] != "handbook" {
 		t.Errorf("deleting the open project should open the next recent one: %v", after)
 	}
-	if _, err := os.Stat(filepath.Join(c.home, "papers")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(c.projectsDir, "papers")); !os.IsNotExist(err) {
 		t.Errorf("the folder should be gone: %v", err)
 	}
 }
 
 func TestAProjectRemovedOutsideTheAppCanStillBeForgotten(t *testing.T) {
 	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"gone"}`)
-	c.ok("POST", "/api/projects", `{"name":"kept"}`)
-	c.ok("POST", "/api/projects", `{"name":"open"}`)
-	os.RemoveAll(filepath.Join(c.home, "gone"))
-	os.RemoveAll(filepath.Join(c.home, "open"))
+	c.ok("POST", "/api/projects", c.newProject("gone"))
+	c.ok("POST", "/api/projects", c.newProject("kept"))
+	c.ok("POST", "/api/projects", c.newProject("open"))
+	os.RemoveAll(filepath.Join(c.projectsDir, "gone"))
+	os.RemoveAll(filepath.Join(c.projectsDir, "open"))
 	c.refused("GET", "/api/tree", "", http.StatusNotFound)
 
 	after := c.ok("DELETE", "/api/projects?name=open", "")
@@ -116,9 +119,65 @@ func TestAProjectRemovedOutsideTheAppCanStillBeForgotten(t *testing.T) {
 	c.refused("DELETE", "/api/projects?name=never", "", http.StatusNotFound)
 }
 
+func TestAProjectWhoseFolderCannotBeReadIsNotForgotten(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
+	if err := os.Chmod(c.projectsDir, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(c.projectsDir, 0o755); err != nil {
+			t.Error(err)
+		}
+	})
+	if _, err := os.Stat(filepath.Join(c.projectsDir, "handbook")); !os.IsPermission(err) {
+		os.Chmod(c.projectsDir, 0o755)
+		t.Skipf("directory permissions do not prevent stat: %v", err)
+	}
+	status, answer := c.call("DELETE", "/api/projects?name=handbook", "")
+	if status != http.StatusInternalServerError || answer["error"] == "" {
+		t.Errorf("want a filesystem error, got %d %v", status, answer)
+	}
+	if err := os.Chmod(c.projectsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if project := c.ok("GET", "/api/config", "")["project"]; project != "handbook" {
+		t.Errorf("the project should remain open: %v", project)
+	}
+	if !exists(filepath.Join(c.projectsDir, "handbook")) {
+		t.Error("the project folder should remain on disk")
+	}
+}
+
+func TestProjectsFromTheFormerProjectsFolderAreImported(t *testing.T) {
+	projectsHome := resolved(t, t.TempDir())
+	projectDir := filepath.Join(projectsHome, "handbook")
+	if err := os.Mkdir(projectDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(file, []byte(`{"project":"handbook","recentProjects":["handbook"],"profiles":[],"linkedProjects":[],"openWorktrees":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := config.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace := app.New(store)
+	if err := workspace.MigrateLegacyProjects(projectsHome); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.OpenProject("handbook"); err != nil {
+		t.Fatal(err)
+	}
+	if opened, err := workspace.ProjectDir(); err != nil || opened != projectDir {
+		t.Errorf("opened %q, %v; want %q", opened, err, projectDir)
+	}
+}
+
 func TestNamesMatchTheirSpellingOnDisk(t *testing.T) {
 	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"Foo"}`)
+	c.ok("POST", "/api/projects", c.newProject("Foo"))
 	c.refused("POST", "/api/projects/open", `{"name":"FOO"}`, http.StatusNotFound)
 	renamed := c.ok("PUT", "/api/projects", `{"from":"Foo","to":"foo"}`)
 	if renamed["project"] != "foo" || len(renamed["recentProjects"].([]any)) != 1 {
@@ -126,17 +185,12 @@ func TestNamesMatchTheirSpellingOnDisk(t *testing.T) {
 	}
 }
 
-func TestRenamingOntoARecentNameListsItOnce(t *testing.T) {
+func TestRenamingOntoAProjectWhoseFolderIsGoneIsRefused(t *testing.T) {
 	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"a"}`)
-	c.ok("POST", "/api/projects", `{"name":"b"}`)
-	c.ok("DELETE", "/api/projects?name=a", "")
-	c.ok("POST", "/api/projects", `{"name":"a"}`)
-	os.RemoveAll(filepath.Join(c.home, "a"))
-	renamed := c.ok("PUT", "/api/projects", `{"from":"b","to":"a"}`)
-	if recents := renamed["recentProjects"].([]any); len(recents) != 1 || recents[0] != "a" {
-		t.Errorf("got %v", recents)
-	}
+	c.ok("POST", "/api/projects", c.newProject("a"))
+	c.ok("POST", "/api/projects", c.newProject("b"))
+	os.RemoveAll(filepath.Join(c.projectsDir, "a"))
+	c.refused("PUT", "/api/projects", `{"from":"b","to":"a"}`, http.StatusConflict)
 }
 
 func linkBody(path string) string {
@@ -153,7 +207,7 @@ func resolved(t *testing.T, path string) string {
 	return real
 }
 
-func TestALinkedProjectOpensWhereItStands(t *testing.T) {
+func TestAFolderOpensAsAProjectWhereItStands(t *testing.T) {
 	c := newClient(t)
 	folder := filepath.Join(resolved(t, t.TempDir()), "vault")
 	os.MkdirAll(filepath.Join(folder, "notes"), 0o755)
@@ -166,11 +220,8 @@ func TestALinkedProjectOpensWhereItStands(t *testing.T) {
 	if len(roots) != 1 || roots[0].(map[string]any)["label"] != "notes" {
 		t.Errorf("the tree should be the linked folder's: %v", roots)
 	}
-	if _, err := os.Stat(filepath.Join(c.home, "vault")); !os.IsNotExist(err) {
-		t.Errorf("linking should put nothing in the home: %v", err)
-	}
 	projects := c.ok("GET", "/api/projects", "")["projects"].([]any)
-	if len(projects) != 1 || projects[0].(map[string]any)["path"] != folder || projects[0].(map[string]any)["linked"] != true {
+	if len(projects) != 1 || projects[0].(map[string]any)["path"] != folder {
 		t.Errorf("the linked project should be listed at its folder: %v", projects)
 	}
 
@@ -178,31 +229,26 @@ func TestALinkedProjectOpensWhereItStands(t *testing.T) {
 	if len(again["recentProjects"].([]any)) != 1 {
 		t.Errorf("linking the same folder twice should open it, not add it: %v", again)
 	}
-	c.refused("POST", "/api/projects", `{"name":"vault"}`, http.StatusConflict)
+	c.refused("POST", "/api/projects", c.newProject("vault"), http.StatusConflict)
 }
 
-func TestAProjectIsMadeInTheLocationGivenAndLinked(t *testing.T) {
+func TestAProjectIsMadeInTheLocationGiven(t *testing.T) {
 	c := newClient(t)
 	parent := resolved(t, t.TempDir())
 	body, _ := json.Marshal(map[string]string{"name": "vault", "parent": parent})
 	made := c.ok("POST", "/api/projects", string(body))
-	if made["project"] != "vault" || !exists(filepath.Join(parent, "vault", ".brood")) || exists(filepath.Join(c.home, "vault")) {
+	if made["project"] != "vault" || !exists(filepath.Join(parent, "vault", ".brood")) {
 		t.Errorf("the project should be made in its location and opened: %v", made)
 	}
 	projects := c.ok("GET", "/api/projects", "")["projects"].([]any)
-	if len(projects) != 1 || projects[0].(map[string]any)["path"] != filepath.Join(parent, "vault") || projects[0].(map[string]any)["linked"] != true {
+	if len(projects) != 1 || projects[0].(map[string]any)["path"] != filepath.Join(parent, "vault") {
 		t.Errorf("got %v", projects)
-	}
-
-	home, _ := json.Marshal(map[string]string{"name": "handbook", "parent": c.home})
-	c.ok("POST", "/api/projects", string(home))
-	if !exists(filepath.Join(c.home, "handbook")) {
-		t.Errorf("a location that is the home should make a home project")
 	}
 }
 
 func TestAProjectLocationThatIsRelativeMissingOrTakenIsRefused(t *testing.T) {
 	c := newClient(t)
+	c.refused("POST", "/api/projects", `{"name":"vault"}`, http.StatusBadRequest)
 	c.refused("POST", "/api/projects", `{"name":"vault","parent":"relative/place"}`, http.StatusBadRequest)
 	missing, _ := json.Marshal(map[string]string{"name": "vault", "parent": filepath.Join(t.TempDir(), "missing")})
 	c.refused("POST", "/api/projects", string(missing), http.StatusNotFound)
@@ -216,7 +262,7 @@ func TestAProjectLocationThatIsRelativeMissingOrTakenIsRefused(t *testing.T) {
 		t.Errorf("a folder already there should be left alone")
 	}
 
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	elsewhere, _ := json.Marshal(map[string]string{"name": "handbook", "parent": t.TempDir()})
 	c.refused("POST", "/api/projects", string(elsewhere), http.StatusConflict)
 }
@@ -229,20 +275,20 @@ func TestLinkingRefusesWhatIsNotAFolderOrNameIsTaken(t *testing.T) {
 	os.WriteFile(file, []byte("# file\n"), 0o644)
 	c.refused("POST", "/api/projects/link", linkBody(file), http.StatusBadRequest)
 
-	c.ok("POST", "/api/projects", `{"name":"vault"}`)
+	c.ok("POST", "/api/projects", c.newProject("vault"))
 	other := filepath.Join(t.TempDir(), "vault")
 	os.Mkdir(other, 0o755)
 	c.refused("POST", "/api/projects/link", linkBody(other), http.StatusConflict)
 
-	inHome := c.ok("POST", "/api/projects/link", linkBody(filepath.Join(c.home, "vault")))
-	if inHome["project"] != "vault" {
-		t.Errorf("a folder in the home should open as the project it is: %v", inHome)
+	known := c.ok("POST", "/api/projects/link", linkBody(filepath.Join(c.projectsDir, "vault")))
+	if known["project"] != "vault" {
+		t.Errorf("a project's own folder should open as the project it is: %v", known)
 	}
 }
 
-func TestRenamingALinkedProjectLeavesItsFolderAndDeletingRemovesIt(t *testing.T) {
+func TestRenamingAProjectLeavesItsFolderAndDeletingRemovesIt(t *testing.T) {
 	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	folder := filepath.Join(t.TempDir(), "vault")
 	os.Mkdir(folder, 0o755)
 	c.ok("POST", "/api/projects/link", linkBody(folder))
@@ -267,7 +313,7 @@ func TestRenamingALinkedProjectLeavesItsFolderAndDeletingRemovesIt(t *testing.T)
 	c.refused("POST", "/api/projects/open", `{"name":"notes"}`, http.StatusNotFound)
 }
 
-func TestALinkedProjectWhoseFolderIsGoneIsNotListed(t *testing.T) {
+func TestAProjectWhoseFolderIsGoneIsNotListed(t *testing.T) {
 	c := newClient(t)
 	folder := filepath.Join(t.TempDir(), "vault")
 	os.Mkdir(folder, 0o755)
@@ -281,14 +327,14 @@ func TestALinkedProjectWhoseFolderIsGoneIsNotListed(t *testing.T) {
 
 func TestSettingAProjectMakesItsContextFolder(t *testing.T) {
 	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
-	c.ok("POST", "/api/projects", `{"name":"research"}`)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
+	c.ok("POST", "/api/projects", c.newProject("research"))
 	folder := filepath.Join(t.TempDir(), "vault")
 	os.Mkdir(folder, 0o755)
 	c.ok("POST", "/api/projects/link", linkBody(folder))
-	os.RemoveAll(filepath.Join(c.home, "handbook", ".brood"))
+	os.RemoveAll(filepath.Join(c.projectsDir, "handbook", ".brood"))
 	c.ok("POST", "/api/projects/open", `{"name":"handbook"}`)
-	for _, project := range []string{filepath.Join(c.home, "handbook"), filepath.Join(c.home, "research"), folder} {
+	for _, project := range []string{filepath.Join(c.projectsDir, "handbook"), filepath.Join(c.projectsDir, "research"), folder} {
 		if info, err := os.Stat(filepath.Join(project, ".brood")); err != nil || !info.IsDir() {
 			t.Errorf("%s should hold a .brood folder: %v", project, err)
 		}
@@ -298,53 +344,32 @@ func TestSettingAProjectMakesItsContextFolder(t *testing.T) {
 	}
 }
 
-func TestLinkingRefusesTheHomeWhatHoldsItAndWhatIsInsideAProject(t *testing.T) {
+func TestLinkingRefusesAFolderHoldingOrInsideAProject(t *testing.T) {
 	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
-	os.Mkdir(filepath.Join(c.home, "handbook", "repo"), 0o755)
-	c.refused("POST", "/api/projects/link", linkBody(c.home), http.StatusBadRequest)
-	c.refused("POST", "/api/projects/link", linkBody(filepath.Dir(c.home)), http.StatusBadRequest)
-	c.refused("POST", "/api/projects/link", linkBody(filepath.Join(c.home, "handbook", "repo")), http.StatusBadRequest)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
+	os.Mkdir(filepath.Join(c.projectsDir, "handbook", "repo"), 0o755)
+	c.refused("POST", "/api/projects/link", linkBody(c.projectsDir), http.StatusBadRequest)
+	c.refused("POST", "/api/projects/link", linkBody(filepath.Dir(c.projectsDir)), http.StatusBadRequest)
+	c.refused("POST", "/api/projects/link", linkBody(filepath.Join(c.projectsDir, "handbook", "repo")), http.StatusBadRequest)
 }
 
-func TestAFolderInASymlinkedHomeOpensAsItsProject(t *testing.T) {
-	store, err := config.Open(filepath.Join(t.TempDir(), "config.json"))
-	if err != nil {
+func TestAProjectReachedThroughASymlinkOpensAsItself(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
+	c.ok("POST", "/api/projects", c.newProject("research"))
+	link := filepath.Join(t.TempDir(), "shortcut")
+	if err := os.Symlink(filepath.Join(c.projectsDir, "handbook"), link); err != nil {
 		t.Fatal(err)
 	}
-	real := resolved(t, t.TempDir())
-	link := filepath.Join(t.TempDir(), "home")
-	if err := os.Symlink(real, link); err != nil {
-		t.Fatal(err)
-	}
-	workspace, err := app.New(link, store)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := client{t: t, handler: Routes(workspace, terminal.NewShells(), watch.NewHub(), []string{"http://site.test"}, "test-token"), home: link}
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
-	c.ok("POST", "/api/projects", `{"name":"research"}`)
-	opened := c.ok("POST", "/api/projects/link", linkBody(filepath.Join(real, "handbook")))
+	opened := c.ok("POST", "/api/projects/link", linkBody(link))
 	if opened["project"] != "handbook" || len(opened["recentProjects"].([]any)) != 2 {
-		t.Errorf("the home project should open, not be linked: %v", opened)
+		t.Errorf("the project should open, not be added again: %v", opened)
 	}
 }
 
-func TestAHomeFolderUnderALinkedNameIsListedOnce(t *testing.T) {
+func TestRecasingAProjectOntoAnotherProjectsNameIsRefused(t *testing.T) {
 	c := newClient(t)
-	folder := filepath.Join(t.TempDir(), "vault")
-	os.Mkdir(folder, 0o755)
-	c.ok("POST", "/api/projects/link", linkBody(folder))
-	os.Mkdir(filepath.Join(c.home, "vault"), 0o755)
-	projects := c.ok("GET", "/api/projects", "")["projects"].([]any)
-	if len(projects) != 1 || projects[0].(map[string]any)["linked"] != true {
-		t.Errorf("the linked project should shadow the home folder: %v", projects)
-	}
-}
-
-func TestRecasingALinkedProjectOntoAHomeNameIsRefused(t *testing.T) {
-	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"notes"}`)
+	c.ok("POST", "/api/projects", c.newProject("notes"))
 	folder := filepath.Join(t.TempDir(), "Notes")
 	os.Mkdir(folder, 0o755)
 	c.ok("POST", "/api/projects/link", linkBody(folder))
@@ -353,7 +378,7 @@ func TestRecasingALinkedProjectOntoAHomeNameIsRefused(t *testing.T) {
 
 func TestReposAndDocsChangeTheTree(t *testing.T) {
 	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	repo := c.ok("POST", "/api/repos", `{"name":"api"}`)
 	if repo["root"] != "repo:api" || repo["entries"].([]any)[0].(map[string]any)["name"] != "README.md" {
 		t.Errorf("got %v", repo)
@@ -380,7 +405,7 @@ func TestReposAndDocsChangeTheTree(t *testing.T) {
 
 func TestDocsReadAndWriteInTheProjectTheyName(t *testing.T) {
 	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	c.ok("POST", "/api/repos", `{"name":"api"}`)
 
 	c.ok("PUT", "/api/doc", `{"project":"handbook","root":"repo:api","path":"README.md","text":"# API\n"}`)
@@ -388,13 +413,13 @@ func TestDocsReadAndWriteInTheProjectTheyName(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 
-	c.ok("POST", "/api/projects", `{"name":"other"}`)
+	c.ok("POST", "/api/projects", c.newProject("other"))
 	c.ok("POST", "/api/repos", `{"name":"api"}`)
 	c.ok("PUT", "/api/doc", `{"project":"handbook","root":"repo:api","path":"README.md","text":"typed before the switch\n"}`)
-	if body, _ := os.ReadFile(filepath.Join(c.home, "handbook", ".repos", "api", "local", "README.md")); string(body) != "typed before the switch\n" {
+	if body, _ := os.ReadFile(filepath.Join(c.projectsDir, "handbook", ".repos", "api", "local", "README.md")); string(body) != "typed before the switch\n" {
 		t.Errorf("handbook holds %q", body)
 	}
-	if body, _ := os.ReadFile(filepath.Join(c.home, "other", ".repos", "api", "local", "README.md")); string(body) == "typed before the switch\n" {
+	if body, _ := os.ReadFile(filepath.Join(c.projectsDir, "other", ".repos", "api", "local", "README.md")); string(body) == "typed before the switch\n" {
 		t.Error("the write landed in the project opened since")
 	}
 
@@ -512,9 +537,9 @@ func TestRenamingAProfileCarriesWhichOneIsOpen(t *testing.T) {
 
 func TestProjectsAreListedWithTheirFolders(t *testing.T) {
 	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	project := c.ok("GET", "/api/projects", "")["projects"].([]any)[0].(map[string]any)
-	if project["name"] != "handbook" || project["path"] != filepath.Join(c.home, "handbook") {
+	if project["name"] != "handbook" || project["path"] != filepath.Join(c.projectsDir, "handbook") {
 		t.Errorf("got %v", project)
 	}
 }
@@ -523,7 +548,7 @@ func TestDeletingAProfileOpensTheNextAndKeepsEveryProject(t *testing.T) {
 	c := newClient(t)
 	c.ok("POST", "/api/profiles", `{"name":"work","color":"#c084fc"}`)
 	c.ok("POST", "/api/profiles", `{"name":"you","color":"#22d3ee"}`)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
 
 	after := c.ok("DELETE", "/api/profiles?name=you", "")
 	if after["profile"] != "work" || after["project"] != "handbook" {
@@ -532,7 +557,7 @@ func TestDeletingAProfileOpensTheNextAndKeepsEveryProject(t *testing.T) {
 	if profiles := c.ok("GET", "/api/profiles", "")["profiles"].([]any); len(profiles) != 1 || profiles[0].(map[string]any)["name"] != "work" {
 		t.Errorf("got %v", profiles)
 	}
-	if _, err := os.Stat(filepath.Join(c.home, "handbook")); err != nil {
+	if _, err := os.Stat(filepath.Join(c.projectsDir, "handbook")); err != nil {
 		t.Errorf("the project should stay: %v", err)
 	}
 

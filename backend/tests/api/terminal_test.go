@@ -29,12 +29,12 @@ type serverFrame struct {
 }
 
 type terminalServer struct {
-	t         *testing.T
-	url       string
-	home      string
-	shells    *terminal.Shells
-	workspace *app.Workspace
-	events    *watch.Hub
+	t           *testing.T
+	url         string
+	projectsDir string
+	shells      *terminal.Shells
+	workspace   *app.Workspace
+	events      *watch.Hub
 }
 
 func newTerminalServer(t *testing.T) terminalServer {
@@ -44,17 +44,17 @@ func newTerminalServer(t *testing.T) terminalServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	home := t.TempDir()
-	workspace, err := app.New(home, store)
-	if err != nil {
-		t.Fatal(err)
-	}
+	workspace := app.New(store)
 	shells := terminal.NewShells()
 	t.Cleanup(shells.Close)
 	events := watch.NewHub()
 	server := httptest.NewServer(Routes(workspace, shells, events, []string{"http://site.test"}, "test-token"))
 	t.Cleanup(server.Close)
-	return terminalServer{t: t, url: server.URL, home: home, shells: shells, workspace: workspace, events: events}
+	return terminalServer{t: t, url: server.URL, projectsDir: resolved(t, t.TempDir()), shells: shells, workspace: workspace, events: events}
+}
+
+func (server terminalServer) newProject(name string) string {
+	return newProjectIn(server.projectsDir, name)
 }
 
 func (server terminalServer) do(method, path, body string) *http.Response {
@@ -145,18 +145,18 @@ func TestANewShellNeedsAProjectThatIsThere(t *testing.T) {
 
 func TestANewShellOpensInItsOwnProjectWhileAnotherIsOpen(t *testing.T) {
 	server := newTerminalServer(t)
-	server.do("POST", "/api/projects", `{"name":"p"}`)
-	server.do("POST", "/api/projects", `{"name":"q"}`)
+	server.do("POST", "/api/projects", server.newProject("p"))
+	server.do("POST", "/api/projects", server.newProject("q"))
 
 	socket, next := server.dial("tab", "p")
 	next()
 	typeInto(t, socket, "pwd\n")
-	readUntil(t, next, filepath.Join(server.home, "p"))
+	readUntil(t, next, filepath.Join(server.projectsDir, "p"))
 }
 
 func TestARunningShellIsReachedAfterItsProjectIsRenamed(t *testing.T) {
 	server := newTerminalServer(t)
-	server.do("POST", "/api/projects", `{"name":"p"}`)
+	server.do("POST", "/api/projects", server.newProject("p"))
 	first, next := server.dial("tab", "p")
 	next()
 	first.Close(websocket.StatusNormalClosure, "")
@@ -170,7 +170,7 @@ func TestARunningShellIsReachedAfterItsProjectIsRenamed(t *testing.T) {
 
 func TestASecondSocketTakesTheShellAndTheFirstIsToldNotToComeBack(t *testing.T) {
 	server := newTerminalServer(t)
-	server.do("POST", "/api/projects", `{"name":"p"}`)
+	server.do("POST", "/api/projects", server.newProject("p"))
 	first, next := server.dial("tab", "p")
 	next()
 
@@ -183,7 +183,7 @@ func TestASecondSocketTakesTheShellAndTheFirstIsToldNotToComeBack(t *testing.T) 
 
 func TestClosingATerminalTellsItsSocketTheShellEnded(t *testing.T) {
 	server := newTerminalServer(t)
-	server.do("POST", "/api/projects", `{"name":"p"}`)
+	server.do("POST", "/api/projects", server.newProject("p"))
 	socket, next := server.dial("tab", "p")
 	next()
 
@@ -215,7 +215,7 @@ func TestTheServerAnswersOnlyToALoopbackHost(t *testing.T) {
 
 func TestATerminalRefusesAPageFromTheServersOwnHost(t *testing.T) {
 	server := newTerminalServer(t)
-	server.do("POST", "/api/projects", `{"name":"p"}`)
+	server.do("POST", "/api/projects", server.newProject("p"))
 	_, _, err := websocket.Dial(context.Background(), server.socketURL("tab", "p"), &websocket.DialOptions{
 		HTTPHeader: http.Header{"Origin": {server.url}},
 	})
@@ -226,28 +226,28 @@ func TestATerminalRefusesAPageFromTheServersOwnHost(t *testing.T) {
 
 func TestATerminalOpensInTheProjectAndComesBackAfterTheSocketCloses(t *testing.T) {
 	server := newTerminalServer(t)
-	server.do("POST", "/api/projects", `{"name":"p"}`)
+	server.do("POST", "/api/projects", server.newProject("p"))
 
 	socket, next := server.dial("tab", "p")
 	if ready := next(); ready.Type != "ready" || ready.Session != "tab" || ready.Resumed {
 		t.Fatalf("first frame %+v", ready)
 	}
 	typeInto(t, socket, "pwd\n")
-	readUntil(t, next, filepath.Join(server.home, "p"))
+	readUntil(t, next, filepath.Join(server.projectsDir, "p"))
 	socket.Close(websocket.StatusNormalClosure, "")
 
 	_, again := server.dial("tab", "p")
 	if ready := again(); !ready.Resumed {
 		t.Fatalf("reconnect %+v", ready)
 	}
-	if backlog := again(); !strings.Contains(backlog.Data, filepath.Join(server.home, "p")) {
+	if backlog := again(); !strings.Contains(backlog.Data, filepath.Join(server.projectsDir, "p")) {
 		t.Errorf("backlog %q", backlog.Data)
 	}
 }
 
 func TestClosingATerminalEndsItsShell(t *testing.T) {
 	server := newTerminalServer(t)
-	server.do("POST", "/api/projects", `{"name":"p"}`)
+	server.do("POST", "/api/projects", server.newProject("p"))
 	_, next := server.dial("tab", "p")
 	next()
 
@@ -263,7 +263,7 @@ func TestClosingATerminalEndsItsShell(t *testing.T) {
 
 func TestATerminalRefusesAnOriginItDoesNotServe(t *testing.T) {
 	server := newTerminalServer(t)
-	server.do("POST", "/api/projects", `{"name":"p"}`)
+	server.do("POST", "/api/projects", server.newProject("p"))
 	_, _, err := websocket.Dial(context.Background(), "ws"+strings.TrimPrefix(server.url, "http")+"/api/terminal?session=tab&project=p", &websocket.DialOptions{
 		HTTPHeader: http.Header{"Origin": {"http://elsewhere.test"}},
 	})
@@ -276,7 +276,7 @@ func TestAnAgentTabTypesTheProfilesLineIntoItsNewShell(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
 	server.do("PUT", "/api/profiles", `{"from":"you","agentCommands":{"claude":"echo agent-$((40+2))"}}`)
-	server.do("POST", "/api/projects", `{"name":"p"}`)
+	server.do("POST", "/api/projects", server.newProject("p"))
 
 	_, next := server.dialAgent("tab", "p", "claude")
 	next()
@@ -289,7 +289,7 @@ func TestAnAgentWithNoLineOfItsOwnRunsItsDefault(t *testing.T) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	server := newTerminalServer(t)
 	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
-	server.do("POST", "/api/projects", `{"name":"p"}`)
+	server.do("POST", "/api/projects", server.newProject("p"))
 
 	_, next := server.dialAgent("tab", "p", "codex")
 	next()
@@ -299,7 +299,7 @@ func TestAnAgentWithNoLineOfItsOwnRunsItsDefault(t *testing.T) {
 func TestAnUnknownAgentOpensNoShell(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
-	server.do("POST", "/api/projects", `{"name":"p"}`)
+	server.do("POST", "/api/projects", server.newProject("p"))
 
 	socket, _ := server.dialAgent("tab", "p", "nobody")
 	if status := closeStatusOf(t, socket); status != 4004 {
@@ -313,7 +313,7 @@ func TestAnUnknownAgentOpensNoShell(t *testing.T) {
 func TestAShellOpenedFromARepoStartsInThatRepoOfItsOwnProjectWhicheverIsOpen(t *testing.T) {
 	server := newTerminalServer(t)
 	for _, project := range []string{"first", "second"} {
-		server.do("POST", "/api/projects", `{"name":"`+project+`"}`)
+		server.do("POST", "/api/projects", server.newProject(project))
 		server.do("POST", "/api/repos", `{"name":"api"}`)
 	}
 	socket, next := server.dialURL(server.socketURL("tab", "first") + "&root=repo:api")

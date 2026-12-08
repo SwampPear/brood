@@ -9,6 +9,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/brief"
 	"github.com/SwampPear/brood/backend/internal/catalog"
 	"github.com/SwampPear/brood/backend/internal/config"
+	"github.com/SwampPear/brood/backend/internal/home"
 	"github.com/SwampPear/brood/backend/internal/mcp"
 )
 
@@ -31,11 +32,11 @@ func shellEnv(workspace *app.Workspace, apiURL, mcpToken, project, dir, agentID,
 }
 
 func briefState(workspace *app.Workspace, surface brief.Surface, apiURL, project, dir string) brief.State {
-	home, _ := os.UserHomeDir()
+	userHome, _ := os.UserHomeDir()
 	state := brief.State{
 		Surface:    surface,
 		API:        apiURL,
-		Home:       home,
+		Home:       userHome,
 		Project:    &brief.Place{Name: project, Path: dir},
 		Skills:     catalog.Skills(dir),
 		Personas:   catalog.Personas(dir),
@@ -46,7 +47,7 @@ func briefState(workspace *app.Workspace, surface brief.Surface, apiURL, project
 	if profile := workspace.Store.Config().Profile; profile != nil {
 		state.Profile = *profile
 	}
-	repos, _ := workspace.Repos(dir)
+	repos, _ := home.Repos(dir)
 	for _, name := range repos {
 		if checkout, err := workspace.RootDirOf(project, app.RepoRoot(name)); err == nil {
 			state.Repos = append(state.Repos, brief.Place{Name: name, Path: checkout})

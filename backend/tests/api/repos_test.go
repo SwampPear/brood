@@ -54,10 +54,10 @@ func rootsOf(c client) []map[string]any {
 
 func TestARepoIsMadeInDotReposAsItsPrimaryCheckout(t *testing.T) {
 	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	c.ok("POST", "/api/repos", `{"name":"api","git":"none"}`)
 
-	checkout := filepath.Join(c.home, "handbook", ".repos", "api", "local")
+	checkout := filepath.Join(c.projectsDir, "handbook", ".repos", "api", "local")
 	if !exists(filepath.Join(checkout, "README.md")) || exists(filepath.Join(checkout, ".git")) {
 		t.Errorf("a plain repo should be a README in .repos/api/local and no repository")
 	}
@@ -69,16 +69,16 @@ func TestARepoIsMadeInDotReposAsItsPrimaryCheckout(t *testing.T) {
 		t.Errorf(".repos should be hidden from the project's tree: %v", roots[0])
 	}
 	c.ok("DELETE", "/api/repos?name=api", "")
-	if exists(filepath.Join(c.home, "handbook", ".repos", "api")) {
+	if exists(filepath.Join(c.projectsDir, "handbook", ".repos", "api")) {
 		t.Errorf("deleting a repo should take its whole folder")
 	}
 }
 
 func TestTheProjectKeepsNotesOfItsOwn(t *testing.T) {
 	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	c.ok("POST", "/api/doc", `{"root":"project","path":"plan.md","kind":"file"}`)
-	if !exists(filepath.Join(c.home, "handbook", "plan.md")) {
+	if !exists(filepath.Join(c.projectsDir, "handbook", "plan.md")) {
 		t.Errorf("a note in the project root should land at the project's top level")
 	}
 	entries := rootsOf(c)[0]["entries"].([]any)
@@ -91,10 +91,10 @@ func TestTheProjectKeepsNotesOfItsOwn(t *testing.T) {
 func TestALocalRepoStartsOnMainWithOneCommit(t *testing.T) {
 	withGitIdentity(t, identity)
 	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	c.ok("POST", "/api/repos", `{"name":"api","git":"local"}`)
 
-	checkout := filepath.Join(c.home, "handbook", ".repos", "api", "local")
+	checkout := filepath.Join(c.projectsDir, "handbook", ".repos", "api", "local")
 	if branch := gitIn(t, checkout, "branch", "--show-current"); branch != "main" {
 		t.Errorf("got branch %q", branch)
 	}
@@ -109,11 +109,11 @@ func TestALocalRepoStartsOnMainWithOneCommit(t *testing.T) {
 func TestARepoWithGitNeedsAnIdentityAndLeavesNothingWhenRefused(t *testing.T) {
 	withGitIdentity(t, "[user]\n\tname = Ada\n")
 	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	c.refused("POST", "/api/repos", `{"name":"api","git":"local"}`, http.StatusBadRequest)
 	c.refused("POST", "/api/repos", `{"name":"api","git":"sideways"}`, http.StatusBadRequest)
 	c.refused("POST", "/api/repos", `{"name":"api","git":"remote"}`, http.StatusBadRequest)
-	if exists(filepath.Join(c.home, "handbook", ".repos", "api")) {
+	if exists(filepath.Join(c.projectsDir, "handbook", ".repos", "api")) {
 		t.Errorf("a refused repo should leave no folder behind")
 	}
 }
@@ -133,14 +133,14 @@ func TestARemoteIsClonedOrStartedWhenEmpty(t *testing.T) {
 	gitIn(t, seed, "push", "origin", "HEAD:trunk")
 
 	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	cloned := c.ok("POST", "/api/repos", repoBody(map[string]string{"name": "api", "git": "remote", "remoteUrl": filled, "branch": "trunk"}))
 	if cloned["entries"].([]any)[0].(map[string]any)["name"] != "guide.md" {
 		t.Errorf("the clone should hold the remote's files: %v", cloned)
 	}
 
 	c.ok("POST", "/api/repos", repoBody(map[string]string{"name": "web", "git": "remote", "remoteUrl": empty}))
-	started := filepath.Join(c.home, "handbook", ".repos", "web", "local")
+	started := filepath.Join(c.projectsDir, "handbook", ".repos", "web", "local")
 	if origin := gitIn(t, started, "remote", "get-url", "origin"); origin != empty {
 		t.Errorf("an empty remote should be the new repository's origin: %q", origin)
 	}
@@ -149,46 +149,12 @@ func TestARemoteIsClonedOrStartedWhenEmpty(t *testing.T) {
 	}
 
 	c.refused("POST", "/api/repos", repoBody(map[string]string{"name": "gone", "git": "remote", "remoteUrl": filepath.Join(remotes, "missing.git")}), http.StatusBadRequest)
-	if exists(filepath.Join(c.home, "handbook", ".repos", "gone")) {
+	if exists(filepath.Join(c.projectsDir, "handbook", ".repos", "gone")) {
 		t.Errorf("a remote that cannot be read should leave no folder behind")
 	}
 }
 
-func TestAHomeProjectFromBeforeReposIsLaidOutOnceAndItsWorktreesStillWork(t *testing.T) {
-	withGitIdentity(t, identity)
-	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
-	project := filepath.Join(c.home, "handbook")
-	os.RemoveAll(filepath.Join(project, ".repos"))
-	os.MkdirAll(filepath.Join(project, "notes"), 0o755)
-	web := filepath.Join(project, "web")
-	os.MkdirAll(web, 0o755)
-	gitIn(t, web, "init", "-b", "main")
-	gitIn(t, web, "commit", "--allow-empty", "-m", "start")
-	worktree := filepath.Join(t.TempDir(), "feature")
-	gitIn(t, web, "worktree", "add", "-b", "feature", worktree)
-
-	roots := rootsOf(c)
-	if len(roots) != 3 || roots[1]["root"] != "repo:notes" || roots[2]["root"] != "repo:web" {
-		t.Errorf("each top-level folder should be a repo: %v", roots)
-	}
-	if !exists(filepath.Join(project, ".repos", "web", "local", ".git")) || exists(web) {
-		t.Errorf("web should have moved to .repos/web/local")
-	}
-	if branch := gitIn(t, worktree, "branch", "--show-current"); branch != "feature" {
-		t.Errorf("the worktree should follow its repository: %q", branch)
-	}
-	if listed := gitIn(t, filepath.Join(project, ".repos", "web", "local"), "worktree", "list"); !strings.Contains(listed, worktree) {
-		t.Errorf("the repository should still know its worktree: %q", listed)
-	}
-
-	os.MkdirAll(filepath.Join(project, "drafts"), 0o755)
-	if roots := rootsOf(c); len(roots) != 3 || len(roots[0]["entries"].([]any)) != 1 {
-		t.Errorf("a folder made after the move is a note folder, not a repo: %v", roots)
-	}
-}
-
-func TestALinkedProjectFromBeforeReposIsReadAsItStands(t *testing.T) {
+func TestAFolderFromBeforeReposIsReadAsItStands(t *testing.T) {
 	c := newClient(t)
 	folder := filepath.Join(resolved(t, t.TempDir()), "vault")
 	os.MkdirAll(filepath.Join(folder, "api"), 0o755)
@@ -196,16 +162,16 @@ func TestALinkedProjectFromBeforeReposIsReadAsItStands(t *testing.T) {
 
 	roots := rootsOf(c)
 	if len(roots) != 1 || roots[0]["root"] != "repo:api" {
-		t.Errorf("a linked project without .repos should have its folders as repos and no notes root: %v", roots)
+		t.Errorf("a project without .repos should have its folders as repos and no notes root: %v", roots)
 	}
 	c.refused("POST", "/api/doc", `{"root":"project","path":"a.md","kind":"file"}`, http.StatusNotFound)
 	c.ok("POST", "/api/repos", `{"name":"web"}`)
 	if !exists(filepath.Join(folder, "api")) || !exists(filepath.Join(folder, "web", "README.md")) || exists(filepath.Join(folder, ".repos")) {
-		t.Errorf("brood should move nothing in a linked folder and make new repos beside the old")
+		t.Errorf("brood should move nothing in a folder without .repos and make new repos beside the old")
 	}
 }
 
-func TestALinkedProjectWithDotReposIsReadFromIt(t *testing.T) {
+func TestAFolderWithDotReposIsReadFromIt(t *testing.T) {
 	c := newClient(t)
 	folder := filepath.Join(resolved(t, t.TempDir()), "vault")
 	os.MkdirAll(filepath.Join(folder, ".repos", "api", "local"), 0o755)
@@ -221,9 +187,9 @@ func TestALinkedProjectWithDotReposIsReadFromIt(t *testing.T) {
 func TestARepoTreeCarriesGitsChangesAndLeavesIgnoredFoldersOut(t *testing.T) {
 	withGitIdentity(t, identity)
 	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	c.ok("POST", "/api/repos", `{"name":"api","git":"local"}`)
-	checkout := filepath.Join(c.home, "handbook", ".repos", "api", "local")
+	checkout := filepath.Join(c.projectsDir, "handbook", ".repos", "api", "local")
 	os.WriteFile(filepath.Join(checkout, ".gitignore"), []byte("node_modules/\n.env\n"), 0o644)
 	os.MkdirAll(filepath.Join(checkout, "node_modules", "left-pad"), 0o755)
 	os.WriteFile(filepath.Join(checkout, ".env"), []byte("TOKEN=x\n"), 0o644)
@@ -256,62 +222,13 @@ func TestARepoTreeCarriesGitsChangesAndLeavesIgnoredFoldersOut(t *testing.T) {
 
 func TestABrokenRepositoryStillShowsItsFiles(t *testing.T) {
 	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	c.ok("POST", "/api/repos", `{"name":"api"}`)
-	os.MkdirAll(filepath.Join(c.home, "handbook", ".repos", "api", "local", ".git"), 0o755)
+	os.MkdirAll(filepath.Join(c.projectsDir, "handbook", ".repos", "api", "local", ".git"), 0o755)
 	repo := rootsOf(c)[1]
 	if repo["changes"] != nil || len(repo["entries"].([]any)) != 1 {
 		t.Errorf("got %v", repo)
 	}
-}
-
-func TestLayingOutKeepsAWorktreeBesideItsRepoAndOneOfARepoElsewhere(t *testing.T) {
-	withGitIdentity(t, identity)
-	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
-	project := filepath.Join(c.home, "handbook")
-	api := filepath.Join(project, "api")
-	os.MkdirAll(api, 0o755)
-	gitIn(t, api, "init", "-b", "main")
-	gitIn(t, api, "commit", "--allow-empty", "-m", "start")
-	gitIn(t, api, "worktree", "add", "-b", "feature", filepath.Join(project, "api-feature"))
-	os.WriteFile(filepath.Join(project, "api-feature", "staged.md"), []byte("staged"), 0o644)
-	gitIn(t, filepath.Join(project, "api-feature"), "add", "staged.md")
-
-	elsewhere := filepath.Join(resolved(t, t.TempDir()), "elsewhere")
-	os.MkdirAll(elsewhere, 0o755)
-	gitIn(t, elsewhere, "init", "-b", "main")
-	gitIn(t, elsewhere, "commit", "--allow-empty", "-m", "start")
-	gitIn(t, elsewhere, "worktree", "add", "-b", "borrowed", filepath.Join(project, "borrowed"))
-
-	rootsOf(c)
-
-	feature := filepath.Join(project, ".repos", "api-feature", "local")
-	if status := gitIn(t, feature, "status", "--porcelain"); status != "A  staged.md" {
-		t.Errorf("the worktree beside its repo should keep its staged change: %q", status)
-	}
-	if listed := gitIn(t, filepath.Join(project, ".repos", "api", "local"), "worktree", "list", "--porcelain"); !strings.Contains(listed, resolved(t, feature)) || strings.Contains(listed, "prunable") {
-		t.Errorf("the repo should know its worktree's new folder: %q", listed)
-	}
-	borrowed := filepath.Join(project, ".repos", "borrowed", "local")
-	if branch := gitIn(t, borrowed, "branch", "--show-current"); branch != "borrowed" {
-		t.Errorf("a worktree of a repo elsewhere should still work: %q", branch)
-	}
-	if listed := gitIn(t, elsewhere, "worktree", "list", "--porcelain"); !strings.Contains(listed, resolved(t, borrowed)) {
-		t.Errorf("the repo elsewhere should know its worktree's new folder: %q", listed)
-	}
-}
-
-func TestARenameWhoseRepairGitRefusesIsStillSaved(t *testing.T) {
-	c, local, _ := handbookWithRepo(t)
-	repoDir := filepath.Dir(local)
-	os.MkdirAll(filepath.Join(repoDir, "broken"), 0o755)
-	os.WriteFile(filepath.Join(repoDir, "broken", ".git"), []byte("gitdir: /nowhere/at/all\n"), 0o644)
-	renamed := c.ok("PUT", "/api/projects", `{"from":"handbook","to":"manual"}`)
-	if renamed["project"] != "manual" || !exists(filepath.Join(c.home, "manual", ".repos", "api", "local", ".git")) {
-		t.Errorf("got %v", renamed)
-	}
-	gitIn(t, filepath.Join(c.home, "manual", ".repos", "api", "local"), "status")
 }
 
 func TestARemoteIsClonedOnItsOwnDefaultBranchWhenNoneIsGiven(t *testing.T) {
@@ -325,9 +242,9 @@ func TestARemoteIsClonedOnItsOwnDefaultBranchWhenNoneIsGiven(t *testing.T) {
 	gitIn(t, seed, "push", "origin", "HEAD:master")
 
 	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	c.ok("POST", "/api/repos", repoBody(map[string]string{"name": "old", "git": "remote", "remoteUrl": remote}))
-	if branch := gitIn(t, filepath.Join(c.home, "handbook", ".repos", "old", "local"), "branch", "--show-current"); branch != "master" {
+	if branch := gitIn(t, filepath.Join(c.projectsDir, "handbook", ".repos", "old", "local"), "branch", "--show-current"); branch != "master" {
 		t.Errorf("got %q", branch)
 	}
 }

@@ -109,7 +109,7 @@ func (workspace *Workspace) CreateRepo(request RepoCreate) (RepoTree, error) {
 	if err := request.assertComplete(); err != nil {
 		return RepoTree{}, err
 	}
-	project, err := workspace.laidOutProject()
+	project, err := workspace.ProjectDir()
 	if err != nil {
 		return RepoTree{}, err
 	}
@@ -129,7 +129,7 @@ func (workspace *Workspace) CreateRepo(request RepoCreate) (RepoTree, error) {
 }
 
 func (workspace *Workspace) DeleteRepo(name string) error {
-	project, err := workspace.laidOutProject()
+	project, err := workspace.ProjectDir()
 	if err != nil {
 		return err
 	}
@@ -141,9 +141,4 @@ func (workspace *Workspace) DeleteRepo(name string) error {
 		return nil
 	})
 	return err
-}
-
-// Repos are the repos a project folder holds, by name, whether or not it is the open project.
-func (workspace *Workspace) Repos(projectDir string) ([]string, error) {
-	return home.Repos(projectDir)
 }

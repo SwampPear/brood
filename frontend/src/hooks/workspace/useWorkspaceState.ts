@@ -213,6 +213,8 @@ export function useWorkspaceState() {
     openBranch: (root: DocRoot, name: string) => run(broodApi.openBranch(root, name).then(loadTree)),
     closeWorktree: (root: DocRoot) =>
       run(changeTree(broodApi.closeWorktree(repoRoot(repoOf(root)), worktreeBranchOf(root) ?? ''), { kind: 'removed', root })),
+    deleteWorktree: (root: DocRoot) =>
+      run(changeTree(broodApi.deleteWorktree(repoRoot(repoOf(root)), worktreeBranchOf(root) ?? ''), { kind: 'removed', root })),
 
     removeRepo: (root: DocRoot) => run(changeTree(broodApi.deleteRepo(repoOf(root)), { kind: 'removed', root })),
 
@@ -224,7 +226,7 @@ export function useWorkspaceState() {
         }),
       ),
     chooseFolder: () => broodApi.chooseFolder(),
-    createProject: (name: string, parent?: string): Promise<Refusal> => refusalOf(broodApi.createProject(name, parent).then(applyConfig)),
+    createProject: (name: string, parent: string): Promise<Refusal> => refusalOf(broodApi.createProject(name, parent).then(applyConfig)),
     renameProject: (from: string, to: string): Promise<Refusal> =>
       to === from
         ? Promise.resolve(null)

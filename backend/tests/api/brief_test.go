@@ -44,7 +44,7 @@ func argsOf(t *testing.T, server terminalServer, agent string) []string {
 	t.Helper()
 	_, next := server.dialAgent(agent, "p", agent)
 	next()
-	return strings.Split(strings.TrimSuffix(waitForFile(t, filepath.Join(server.home, "p", agent+".args")), "\x00"), "\x00")
+	return strings.Split(strings.TrimSuffix(waitForFile(t, filepath.Join(server.projectsDir, "p", agent+".args")), "\x00"), "\x00")
 }
 
 func agentServer(t *testing.T) terminalServer {
@@ -52,7 +52,7 @@ func agentServer(t *testing.T) terminalServer {
 	fakeAgents(t)
 	server := newTerminalServer(t)
 	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
-	server.do("POST", "/api/projects", `{"name":"p"}`)
+	server.do("POST", "/api/projects", server.newProject("p"))
 	server.do("POST", "/api/repos", `{"name":"r"}`)
 	return server
 }
@@ -108,7 +108,7 @@ func TestALineTheProfileWroteIsToldTheRoutes(t *testing.T) {
 	server.do("PUT", "/api/profiles", `{"from":"you","agentCommands":{"claude":"printf '%s' \"$BROOD_BRIEF\" > brief.txt"}}`)
 	_, next := server.dialAgent("tab", "p", "claude")
 	next()
-	said := waitForFile(t, filepath.Join(server.home, "p", "brief.txt"))
+	said := waitForFile(t, filepath.Join(server.projectsDir, "p", "brief.txt"))
 	if strings.Contains(said, agentSurface) || !strings.Contains(said, "The app's backend is at "+server.url) {
 		t.Errorf("got:\n%s", said)
 	}
@@ -119,8 +119,8 @@ func TestAPlainShellIsBornWithTheBriefAndWhereTheToolsAre(t *testing.T) {
 	socket, next := server.dial("tab", "p")
 	next()
 	typeInto(t, socket, `printf '%s|%s|%s' "$BROOD_MCP_URL" "$BROOD_BRIEF_TOML" "$BROOD_BRIEF_MUSE" > env.txt; printf '%s' "$BROOD_BRIEF" > brief.txt`+"\r")
-	said := waitForFile(t, filepath.Join(server.home, "p", "brief.txt"))
-	env := strings.SplitN(waitForFile(t, filepath.Join(server.home, "p", "env.txt")), "|", 2)
+	said := waitForFile(t, filepath.Join(server.projectsDir, "p", "brief.txt"))
+	env := strings.SplitN(waitForFile(t, filepath.Join(server.projectsDir, "p", "env.txt")), "|", 2)
 	if !strings.HasPrefix(said, "You are running in a terminal inside brood") || env[0] != server.url+"/mcp/test-token/p" {
 		t.Errorf("got %q and:\n%s", env, said)
 	}

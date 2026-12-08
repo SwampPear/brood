@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"os"
 
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/apperr"
@@ -31,7 +32,7 @@ type located struct {
 	Path string `json:"path"`
 }
 
-// projectCreate names a new project and, when it is not to be in the projects home, the folder to make it in.
+// projectCreate names a new project and the folder to make it in.
 type projectCreate struct {
 	Name   string `json:"name"`
 	Parent string `json:"parent"`
@@ -105,7 +106,7 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		return map[string][]app.Project{"projects": projects}, err
 	}))
 	mux.HandleFunc("POST /api/projects", withBody(func(body projectCreate) (configView, error) {
-		return asView(workspace.CreateProjectIn(body.Name, body.Parent))
+		return asView(workspace.CreateProject(body.Name, body.Parent))
 	}))
 	mux.HandleFunc("POST /api/projects/open", withBody(func(body named) (configView, error) { return asView(workspace.OpenProject(body.Name)) }))
 	mux.HandleFunc("POST /api/projects/link", withBody(func(body located) (configView, error) { return asView(workspace.LinkProject(body.Path)) }))
@@ -115,7 +116,11 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 	}))
 
 	mux.HandleFunc("POST /api/folders/choose", answer(func(request *http.Request) (chosen, error) {
-		path, err := chooser.Folder(request.Context(), workspace.HomeDir)
+		userHome, err := os.UserHomeDir()
+		if err != nil {
+			return chosen{}, err
+		}
+		path, err := chooser.Folder(request.Context(), userHome)
 		if path == "" {
 			return chosen{}, err
 		}
@@ -148,14 +153,26 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		return done{Ok: true}, docs.SaveText(body.Root, body.Path, body.Text)
 	}))
 	mux.HandleFunc("POST /api/doc", withBody(func(body docCreate) (done, error) {
-		return done{Ok: true}, workspace.CreateDoc(body.Root, body.Path, body.Kind)
+		docs, err := workspace.OpenDocs()
+		if err != nil {
+			return done{}, err
+		}
+		return done{Ok: true}, docs.CreateDoc(body.Root, body.Path, body.Kind)
 	}))
 	mux.HandleFunc("POST /api/doc/move", withBody(func(body docMove) (done, error) {
-		return done{Ok: true}, workspace.MoveDoc(body.Root, body.From, body.To)
+		docs, err := workspace.OpenDocs()
+		if err != nil {
+			return done{}, err
+		}
+		return done{Ok: true}, docs.MoveDoc(body.Root, body.From, body.To)
 	}))
 	mux.HandleFunc("DELETE /api/doc", answer(func(request *http.Request) (done, error) {
+		docs, err := workspace.OpenDocs()
+		if err != nil {
+			return done{}, err
+		}
 		query := request.URL.Query()
-		return done{Ok: true}, workspace.DeleteDoc(query.Get("root"), query.Get("path"))
+		return done{Ok: true}, docs.DeleteDoc(query.Get("root"), query.Get("path"))
 	}))
 
 	mux.HandleFunc("GET /api/branches", answer(func(request *http.Request) (app.BranchList, error) {
@@ -164,7 +181,11 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 	mux.HandleFunc("POST /api/branches", withBody(func(body branchNamed) (app.BranchList, error) { return workspace.CreateBranch(body.Root, body.Name) }))
 	mux.HandleFunc("POST /api/branches/open", withBody(func(body branchNamed) (app.BranchList, error) { return workspace.OpenBranch(body.Root, body.Name) }))
 	mux.HandleFunc("DELETE /api/branches", answer(func(request *http.Request) (app.BranchList, error) {
-		return workspace.CloseWorktree(request.URL.Query().Get("root"), request.URL.Query().Get("name"))
+		query := request.URL.Query()
+		if query.Get("deleteBranch") == "true" {
+			return workspace.DeleteWorktree(query.Get("root"), query.Get("name"))
+		}
+		return workspace.CloseWorktree(query.Get("root"), query.Get("name"))
 	}))
 
 	mux.HandleFunc("GET /api/agents", answer(func(*http.Request) (map[string][]config.Agent, error) {

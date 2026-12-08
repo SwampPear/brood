@@ -6,7 +6,7 @@ import { DeleteConfirm } from '@/components/core/dialog/DeleteConfirm'
 import { Failure } from '@/components/core/form/Failure'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import { repoOf, type DocRef } from '@/types/Doc'
+import { repoOf, type DocRef, worktreeBranchOf, type DocRoot } from '@/types/Doc'
 import { basename } from '@/utils/Path'
 import { nextTerminalId } from '@/utils/Tabs'
 import { CreateRepoDialog } from './CreateRepoDialog'
@@ -24,11 +24,13 @@ export function WorkspaceTree() {
   const shownDoc = shownTab?.kind === 'doc' ? shownTab : null
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null)
   const [creatingRepo, setCreatingRepo] = useState(false)
+  const [deletingWorktree, setDeletingWorktree] = useState<DocRoot | null>(null)
 
   function onCommand(command: TreeCommand, ref: DocRef) {
     if (command === 'rename') workspace.startRename(ref)
     else if (command === 'terminal') tabs.open((current) => ({ kind: 'terminal', id: nextTerminalId(current), root: ref.root }))
     else if (command === 'close-worktree') workspace.closeWorktree(ref.root)
+    else if (command === 'delete-worktree') setDeletingWorktree(ref.root)
     else setPendingDelete({ ref, repo: command === 'delete-repo' })
   }
 
@@ -59,6 +61,16 @@ export function WorkspaceTree() {
           phraseToType={deletingName}
           onConfirm={() => workspace.removeRepo(pendingDelete.ref.root)}
           onClose={() => setPendingDelete(null)}
+        />
+      )}
+      {deletingWorktree && (
+        <DeleteConfirm
+          title={`Delete ${worktreeBranchOf(deletingWorktree)}?`}
+          description="The worktree's folder and its branch are deleted, with every commit only on that branch. Git refuses if the worktree has changes not yet committed."
+          confirmLabel="Delete Worktree"
+          phraseToType={worktreeBranchOf(deletingWorktree) ?? ''}
+          onConfirm={() => workspace.deleteWorktree(deletingWorktree)}
+          onClose={() => setDeletingWorktree(null)}
         />
       )}
       {pendingDelete && !pendingDelete.repo && (

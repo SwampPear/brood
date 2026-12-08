@@ -14,7 +14,7 @@ import { dropFolder } from '@/utils/Moves'
 import { displayName, fileTag, iconFor } from './Files'
 import { RenameRow } from './RenameRow'
 
-export type TreeCommand = 'rename' | 'delete' | 'delete-repo' | 'close-worktree' | 'terminal'
+export type TreeCommand = 'rename' | 'delete' | 'delete-repo' | 'close-worktree' | 'delete-worktree' | 'terminal'
 
 const TINTS = ['violet', 'indigo', 'cyan', 'mint', 'gold', 'rose'].map((hue) => `var(--color-opal-${hue})`)
 
@@ -51,8 +51,10 @@ const commandAction = (
   danger = false,
 ): MenuAction => ({ id: command, label, icon, danger, onSelect: () => onCommand(command, ref) })
 
-const closeWorktreeAction = (ref: DocRef, onCommand: RowActions['onCommand']) =>
-  commandAction(ref, onCommand, 'close-worktree', 'Close Worktree', 'close', true)
+const worktreeActions = (ref: DocRef, onCommand: RowActions['onCommand']) => [
+  commandAction(ref, onCommand, 'close-worktree', 'Close Worktree', 'close', true),
+  commandAction(ref, onCommand, 'delete-worktree', 'Delete Worktree', 'close', true),
+]
 
 function menuFor(ref: DocRef, entry: TreeEntry, isRoot: boolean, { onCreate, onCommand }: RowActions): MenuSection<MenuAction>[] {
   const what = entry.kind === 'dir' ? 'Folder' : 'Note'
@@ -72,7 +74,7 @@ function menuFor(ref: DocRef, entry: TreeEntry, isRoot: boolean, { onCreate, onC
   const acting = isRoot
     ? [
         action('terminal', 'New Terminal Here', 'terminal'),
-        worktreeBranchOf(ref.root) === undefined ? action('delete-repo', 'Delete Repo', 'close', true) : closeWorktreeAction(ref, onCommand),
+        ...(worktreeBranchOf(ref.root) === undefined ? [action('delete-repo', 'Delete Repo', 'close', true)] : worktreeActions(ref, onCommand)),
       ]
     : [action('rename', `Rename ${what}`, 'file-text'), action('delete', `Delete ${what}`, 'close', true)]
   return [{ actions: [...creating, ...acting] }]
@@ -165,7 +167,7 @@ export function TreeRow({
               {isRoot && worktreeBranchOf(root) !== undefined && (
                 // The row behind would open or shut the worktree on the same press.
                 <span className="flex" onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
-                  <OptionsMenu label={entry.name} sections={[{ actions: [closeWorktreeAction(ref, onCommand)] }]} />
+                  <OptionsMenu label={entry.name} sections={[{ actions: worktreeActions(ref, onCommand) }]} />
                 </span>
               )}
               {isRoot && changeCount > 0 && (

@@ -36,8 +36,8 @@ test('a new repository made in the sidebar lands in .repos with one commit', asy
   await expect(dialog).toBeHidden()
   await row(screen, 'api').click()
   await expect(row(screen, 'README.md')).toBeVisible()
-  expect(await disk.exists('home/p/.repos/api/local/.git')).toBe(true)
-  expect(git(join(sandbox.homeDir, 'p', '.repos', 'api', 'local'), 'log', '--format=%an %s')).toBe('Tester brood: create repo api')
+  expect(await disk.exists('projects/p/.repos/api/local/.git')).toBe(true)
+  expect(git(join(sandbox.projectsDir, 'p', '.repos', 'api', 'local'), 'log', '--format=%an %s')).toBe('Tester brood: create repo api')
 })
 
 test('a plain folder repo has no repository', async ({ app, screen, disk }) => {
@@ -48,7 +48,7 @@ test('a plain folder repo has no repository', async ({ app, screen, disk }) => {
   await dialog.getByRole('button', 'Create Repo').click()
 
   await expect(row(screen, 'docs')).toBeVisible()
-  expect(await disk.list('home/p/.repos/docs/local')).toEqual(['README.md'])
+  expect(await disk.list('projects/p/.repos/docs/local')).toEqual(['README.md'])
 })
 
 test('a remote is cloned into the new repo', async ({ app, screen, sandbox }) => {
@@ -81,7 +81,7 @@ test('a remote that cannot be read is refused in the dialog and leaves nothing b
   await dialog.getByRole('button', 'Create Repo').click()
 
   await expect(dialog.getByRole('alert')).toContainText('git ls-remote failed')
-  expect(await disk.exists('home/p/.repos/web')).toBe(false)
+  expect(await disk.exists('projects/p/.repos/web')).toBe(false)
 })
 
 test('without a git identity a new repository is refused with what to set', async ({ app, screen, sandbox }) => {
@@ -96,7 +96,7 @@ test('without a git identity a new repository is refused with what to set', asyn
 
 test('the project keeps notes of its own above its repos', async ({ app, screen, api, sandbox, disk }) => {
   await api.createRepo('api')
-  await writeFile(join(sandbox.homeDir, 'p', 'plan.md'), '# plan\n')
+  await writeFile(join(sandbox.projectsDir, 'p', 'plan.md'), '# plan\n')
   await app.open('/')
 
   await expect(row(screen, 'plan.md')).toBeVisible()
@@ -105,21 +105,33 @@ test('the project keeps notes of its own above its repos', async ({ app, screen,
 
   await screen.getByRole('tree').secondaryTap()
   await screen.getByRole('menuitem', 'New Folder').click()
-  await expect.poll(() => disk.exists('home/p/untitled')).toBe(true)
+  await expect.poll(() => disk.exists('projects/p/untitled')).toBe(true)
 })
 
-test('a home project from before .repos has its folders moved into .repos when opened', async ({ app, screen, api, disk, sandbox }) => {
-  await mkdir(join(sandbox.homeDir, 'old', 'api'), { recursive: true })
-  await writeFile(join(sandbox.homeDir, 'old', 'api', 'README.md'), '# api\n')
+test('projects from the former projects folder are imported on startup', async ({ app, screen, api, backend, disk, sandbox }) => {
+  await mkdir(join(sandbox.legacyProjectsDir, 'old', 'api'), { recursive: true })
+  await writeFile(join(sandbox.legacyProjectsDir, 'old', 'api', 'README.md'), '# api\n')
+  await writeFile(
+    join(sandbox.userDataDir, 'config.json'),
+    JSON.stringify({
+      profile: 'tester',
+      project: 'old',
+      recentProjects: ['old'],
+      profiles: [{ name: 'tester', color: '#c084fc' }],
+      linkedProjects: [],
+      openWorktrees: {},
+    }),
+  )
+  await backend.restart()
   await api.request('POST', '/api/projects/open', { name: 'old' })
   await app.open('/')
 
   await expect(row(screen, 'api')).toBeVisible()
-  expect(await disk.exists('home/old/.repos/api/local/README.md')).toBe(true)
-  expect(await disk.exists('home/old/api')).toBe(false)
+  expect(await disk.exists('legacy-projects/old/api/README.md')).toBe(true)
+  expect(await disk.exists('legacy-projects/old/.repos')).toBe(false)
 })
 
-test('a linked folder from before .repos is shown as it stands and nothing in it moves', async ({ app, screen, disk, sandbox }) => {
+test('an opened folder from before .repos is shown as it stands and nothing in it moves', async ({ app, screen, disk, sandbox }) => {
   const vault = join(sandbox.root, 'vault')
   await mkdir(join(vault, 'api'), { recursive: true })
   await writeFile(sandbox.chosenFolder, vault)

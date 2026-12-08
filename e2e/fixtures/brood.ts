@@ -8,7 +8,6 @@ import { test as base } from '@e2e-dev/web'
 export interface Backend {
   apiUrl: string
   userDataDir: string
-  homeDir: string
   stderr: () => string
   restart: () => Promise<void>
 }
@@ -30,7 +29,9 @@ export interface Disk {
 export interface Sandbox {
   root: string
   userDataDir: string
-  homeDir: string
+  // projectsDir is the folder the tests make their projects in; brood itself keeps no projects folder.
+  projectsDir: string
+  legacyProjectsDir: string
   // The folder dialog the backend opens is answered with the path written here, and cancelled while nothing is.
   chosenFolder: string
   // The backend's git reads this as its global config, which signs commits as a test identity and nothing of the real machine's.
@@ -57,7 +58,7 @@ const keepSandbox = process.env.E2E_KEEP_SANDBOX === '1'
 function realDefaultDirs(): string[] {
   const configDir =
     platform() === 'darwin' ? join(homedir(), 'Library', 'Application Support') : (process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'))
-  return [join(configDir, 'brood'), join(homedir(), '.brood')]
+  return [join(configDir, 'brood')]
 }
 
 function assertInsideSandbox(sandbox: string, dir: string) {
@@ -79,8 +80,8 @@ async function waitForStartup(apiUrl: string, backend: ChildProcess, stdout: () 
 }
 
 function assertBackendUsesSandbox(startupLine: string, sandbox: Sandbox) {
-  const announced = /settings in (.+), projects in (.+)$/m.exec(startupLine)
-  if (announced?.[1] !== sandbox.userDataDir || announced?.[2] !== sandbox.homeDir)
+  const announced = /settings in (.+)$/m.exec(startupLine)
+  if (announced?.[1] !== sandbox.userDataDir)
     throw new Error(`the backend is not using the sandbox ${sandbox.root}: it said "${startupLine.trim()}"`)
 }
 
@@ -99,18 +100,22 @@ export const test = base.extend<{ sandbox: Sandbox; backend: Backend; api: Brood
     const sandbox = {
       root,
       userDataDir: join(root, 'userData'),
-      homeDir: join(root, 'home'),
+      projectsDir: join(root, 'projects'),
+      legacyProjectsDir: join(root, 'legacy-projects'),
       chosenFolder: join(root, 'chosen-folder'),
       gitConfig: join(root, 'gitconfig'),
     }
     await mkdir(join(root, 'bin'))
+    await mkdir(sandbox.projectsDir)
+    await mkdir(sandbox.legacyProjectsDir)
     await writeFile(sandbox.gitConfig, '[user]\n\tname = Tester\n\temail = tester@example.com\n')
     for (const program of ['osascript', 'zenity']) {
       await writeFile(join(root, 'bin', program), fakeFolderDialog)
       await chmod(join(root, 'bin', program), 0o755)
     }
     assertInsideSandbox(root, sandbox.userDataDir)
-    assertInsideSandbox(root, sandbox.homeDir)
+    assertInsideSandbox(root, sandbox.projectsDir)
+    assertInsideSandbox(root, sandbox.legacyProjectsDir)
     try {
       await use(sandbox)
     } finally {
@@ -135,7 +140,7 @@ export const test = base.extend<{ sandbox: Sandbox; backend: Backend; api: Brood
             BROOD_PORT: apiPort,
             BROOD_WEB_ORIGINS: webOrigin,
             BROOD_USER_DATA_DIR: sandbox.userDataDir,
-            BROOD_HOME: sandbox.homeDir,
+            BROOD_HOME: sandbox.legacyProjectsDir,
             GIT_CONFIG_GLOBAL: sandbox.gitConfig,
             GIT_CONFIG_NOSYSTEM: '1',
           },
@@ -155,7 +160,6 @@ export const test = base.extend<{ sandbox: Sandbox; backend: Backend; api: Brood
         await use({
           apiUrl,
           userDataDir: sandbox.userDataDir,
-          homeDir: sandbox.homeDir,
           stderr: () => output,
           restart: async () => {
             await stopBackend(process_!)
@@ -169,7 +173,7 @@ export const test = base.extend<{ sandbox: Sandbox; backend: Backend; api: Brood
     { auto: true },
   ],
 
-  api: async ({ backend }, use) => {
+  api: async ({ backend, sandbox }, use) => {
     const request = async <Answer>(method: string, path: string, body?: unknown): Promise<Answer> => {
       const response = await fetch(`${backend.apiUrl}${path}`, {
         method,
@@ -183,7 +187,7 @@ export const test = base.extend<{ sandbox: Sandbox; backend: Backend; api: Brood
     await use({
       request,
       createProfile: async (name = 'you', color = '#c084fc') => void (await request('POST', '/api/profiles', { name, color })),
-      createProject: async (name) => void (await request('POST', '/api/projects', { name })),
+      createProject: async (name) => void (await request('POST', '/api/projects', { name, parent: sandbox.projectsDir })),
       createRepo: async (name) => void (await request('POST', '/api/repos', { name })),
     })
   },

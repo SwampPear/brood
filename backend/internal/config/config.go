@@ -38,8 +38,8 @@ func (profile Profile) WithDefaults() Profile {
 	return profile
 }
 
-// LinkedProject is a folder outside the projects home that brood opens where it is; brood never creates, moves or removes the folder itself.
-type LinkedProject struct {
+// ProjectFolder is a project brood knows and the folder it stands in, wherever that is.
+type ProjectFolder struct {
 	Name string `json:"name"`
 	Path string `json:"path"`
 }
@@ -50,7 +50,7 @@ type Config struct {
 	// RecentProjects is most recently opened first.
 	RecentProjects []string        `json:"recentProjects"`
 	Profiles       []Profile       `json:"profiles"`
-	LinkedProjects []LinkedProject `json:"linkedProjects"`
+	Projects       []ProjectFolder `json:"projects"`
 	// OpenWorktrees is the branches whose worktrees each repo shows beside its primary checkout, keyed <project folder>#<repo>.
 	OpenWorktrees map[string][]string `json:"openWorktrees"`
 }
@@ -58,13 +58,13 @@ type Config struct {
 func RepoKey(projectDir, repo string) string { return projectDir + "#" + repo }
 
 func Default() Config {
-	return Config{RecentProjects: []string{}, Profiles: []Profile{}, LinkedProjects: []LinkedProject{}, OpenWorktrees: map[string][]string{}}
+	return Config{RecentProjects: []string{}, Profiles: []Profile{}, Projects: []ProjectFolder{}, OpenWorktrees: map[string][]string{}}
 }
 
 func (config Config) Clone() Config {
 	config.RecentProjects = append([]string{}, config.RecentProjects...)
 	config.Profiles = append([]Profile{}, config.Profiles...)
-	config.LinkedProjects = append([]LinkedProject{}, config.LinkedProjects...)
+	config.Projects = append([]ProjectFolder{}, config.Projects...)
 	config.OpenWorktrees = maps.Clone(config.OpenWorktrees)
 	for index := range config.Profiles {
 		config.Profiles[index].AgentCommands = maps.Clone(config.Profiles[index].AgentCommands)
@@ -72,12 +72,12 @@ func (config Config) Clone() Config {
 	return config
 }
 
-func (config Config) LinkedProject(name string) (LinkedProject, bool) {
-	index := slices.IndexFunc(config.LinkedProjects, func(linked LinkedProject) bool { return linked.Name == name })
+func (config Config) ProjectFolder(name string) (ProjectFolder, bool) {
+	index := slices.IndexFunc(config.Projects, func(project ProjectFolder) bool { return project.Name == name })
 	if index < 0 {
-		return LinkedProject{}, false
+		return ProjectFolder{}, false
 	}
-	return config.LinkedProjects[index], true
+	return config.Projects[index], true
 }
 
 func (config Config) HasProfile(name string) bool {
@@ -89,12 +89,13 @@ type Store struct {
 	// SetAside is where a config.json that would not parse was moved, so the app can start on the defaults without the next save destroying it; empty when nothing was.
 	SetAside string
 
-	mutex   sync.Mutex
-	current Config
+	mutex                 sync.Mutex
+	current               Config
+	needsProjectMigration bool
 }
 
 func Open(file string) (*Store, error) {
-	store := &Store{File: file, current: Default()}
+	store := &Store{File: file, current: Default(), needsProjectMigration: true}
 	body, err := os.ReadFile(file)
 	if errors.Is(err, fs.ErrNotExist) {
 		return store, nil
@@ -102,10 +103,18 @@ func Open(file string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	var read Config
+	var read struct {
+		Config
+		// LinkedProjects is where a config from before the projects home was removed kept the projects outside it.
+		LinkedProjects []ProjectFolder `json:"linkedProjects"`
+	}
 	if json.Unmarshal(body, &read) != nil {
 		store.SetAside = file + ".malformed"
 		return store, os.Rename(file, store.SetAside)
+	}
+	store.needsProjectMigration = read.Projects == nil
+	if read.Projects == nil {
+		read.Projects = read.LinkedProjects
 	}
 	if read.RecentProjects == nil {
 		read.RecentProjects = []string{}
@@ -113,8 +122,8 @@ func Open(file string) (*Store, error) {
 	if read.Profiles == nil {
 		read.Profiles = []Profile{}
 	}
-	if read.LinkedProjects == nil {
-		read.LinkedProjects = []LinkedProject{}
+	if read.Projects == nil {
+		read.Projects = []ProjectFolder{}
 	}
 	if read.OpenWorktrees == nil {
 		read.OpenWorktrees = map[string][]string{}
@@ -122,8 +131,14 @@ func Open(file string) (*Store, error) {
 	for index := range read.Profiles {
 		read.Profiles[index] = read.Profiles[index].WithDefaults()
 	}
-	store.current = read
+	store.current = read.Config
 	return store, nil
+}
+
+func (store *Store) NeedsProjectMigration() bool {
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+	return store.needsProjectMigration
 }
 
 func (store *Store) Config() Config {
@@ -144,6 +159,7 @@ func (store *Store) Update(change func(config *Config) error) (Config, error) {
 		return Config{}, err
 	}
 	store.current = next
+	store.needsProjectMigration = false
 	return next.Clone(), nil
 }
 

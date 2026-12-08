@@ -30,9 +30,9 @@ func handbookWithRepo(t *testing.T) (client, string, string) {
 	t.Helper()
 	withGitIdentity(t, identity)
 	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	c.ok("POST", "/api/repos", `{"name":"api","git":"local"}`)
-	project := filepath.Join(c.home, "handbook")
+	project := filepath.Join(c.projectsDir, "handbook")
 	return c, filepath.Join(project, ".repos", "api", "local"), filepath.Join(project, ".brood", "worktrees", "api")
 }
 
@@ -115,9 +115,9 @@ func TestARenamedProjectKeepsItsWorktreesOpen(t *testing.T) {
 	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)
 	c.ok("PUT", "/api/projects", `{"from":"handbook","to":"manual"}`)
 
-	manual := filepath.Join(c.home, "manual")
+	project := filepath.Join(c.projectsDir, "handbook")
 	for _, checkout := range []string{filepath.Join(".repos", "api", "local"), filepath.Join(".brood", "worktrees", "api", "feature")} {
-		gitIn(t, filepath.Join(manual, checkout), "status")
+		gitIn(t, filepath.Join(project, checkout), "status")
 	}
 	if _, open := branchesOf(c, "repo:api"); len(open) != 1 || rootNamed(c, "repo:api:feature") == nil {
 		t.Errorf("the open worktree should follow the rename: %v", open)
@@ -139,7 +139,7 @@ func TestDeletingARepoTakesItsWorktrees(t *testing.T) {
 
 func TestAPlainFolderRepoHasNoBranches(t *testing.T) {
 	c := newClient(t)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	c.ok("POST", "/api/repos", `{"name":"docs"}`)
 	c.refused("GET", "/api/branches?root=repo:docs", "", http.StatusBadRequest)
 	c.refused("GET", "/api/branches?root=project", "", http.StatusBadRequest)
@@ -166,4 +166,25 @@ func TestARepoInALinkedFolderWithoutDotReposBranchesIntoDotBrood(t *testing.T) {
 	if closed := c.ok("DELETE", "/api/branches?root=repo:api&name=feature", ""); len(closed["open"].([]any)) != 0 {
 		t.Errorf("closing should take the worktree out: %v", closed)
 	}
+}
+
+func TestDeletingAWorktreeTakesItsCheckoutAndItsBranch(t *testing.T) {
+	c, local, worktrees := handbookWithRepo(t)
+	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)
+	gitIn(t, filepath.Join(worktrees, "feature"), "commit", "--allow-empty", "-m", "only on feature")
+	os.WriteFile(filepath.Join(worktrees, "feature", "draft.md"), []byte("draft"), 0o644)
+	c.refused("DELETE", "/api/branches?root=repo:api&name=feature&deleteBranch=true", "", http.StatusBadRequest)
+	if gitIn(t, local, "branch", "--list", "feature") == "" || rootNamed(c, "repo:api:feature") == nil {
+		t.Errorf("a worktree git will not remove should keep its branch and its row")
+	}
+
+	os.Remove(filepath.Join(worktrees, "feature", "draft.md"))
+	deleted := c.ok("DELETE", "/api/branches?root=repo:api&name=feature&deleteBranch=true", "")
+	if len(deleted["open"].([]any)) != 0 || exists(filepath.Join(worktrees, "feature")) || rootNamed(c, "repo:api:feature") != nil {
+		t.Errorf("deleting should take the worktree and its row: %v", deleted)
+	}
+	if branches, _ := branchesOf(c, "repo:api"); branches["feature"] != nil {
+		t.Errorf("the branch should be gone, unmerged commits and all: %v", branches)
+	}
+	c.refused("DELETE", "/api/branches?root=repo:api&name=main&deleteBranch=true", "", http.StatusBadRequest)
 }
