@@ -1,11 +1,7 @@
 package api
 
 import (
-	"encoding/json"
-	"errors"
-	"net"
 	"net/http"
-	"slices"
 
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/apperr"
@@ -83,69 +79,7 @@ type docMove struct {
 	To   string `json:"to"`
 }
 
-func statusOf(kind apperr.Kind) int {
-	switch kind {
-	case apperr.Invalid:
-		return http.StatusBadRequest
-	case apperr.NotFound:
-		return http.StatusNotFound
-	case apperr.Taken:
-		return http.StatusConflict
-	default:
-		return http.StatusInternalServerError
-	}
-}
-
-func write(writer http.ResponseWriter, status int, body any) {
-	writer.Header().Set("Content-Type", "application/json")
-	writer.WriteHeader(status)
-	json.NewEncoder(writer).Encode(body)
-}
-
-func writeFailure(writer http.ResponseWriter, err error) {
-	var refusal *apperr.Error
-	if errors.As(err, &refusal) {
-		write(writer, statusOf(refusal.Kind), map[string]string{"error": refusal.Message})
-		return
-	}
-	write(writer, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-}
-
-func answer[T any](handle func(request *http.Request) (T, error)) http.HandlerFunc {
-	return func(writer http.ResponseWriter, request *http.Request) {
-		body, err := handle(request)
-		if err != nil {
-			writeFailure(writer, err)
-			return
-		}
-		write(writer, http.StatusOK, body)
-	}
-}
-
-func decode[T any](request *http.Request) (T, error) {
-	var body T
-	if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
-		return body, apperr.Invalidf("The request body is not the JSON this route takes.")
-	}
-	return body, nil
-}
-
-func withBody[T, R any](handle func(body T) (R, error)) http.HandlerFunc {
-	return answer(func(request *http.Request) (R, error) {
-		body, err := decode[T](request)
-		if err != nil {
-			var none R
-			return none, err
-		}
-		return handle(body)
-	})
-}
-
 func asView(held config.Config, err error) (configView, error) { return viewOf(held), err }
-
-type done struct {
-	Ok bool `json:"ok"`
-}
 
 // Routes serves the app, and its MCP tools under /mcp/<mcpToken>/<project> for the agents brood launches, whose shells are handed the token and their project.
 func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub, webOrigins []string, mcpToken string) http.Handler {
@@ -213,14 +147,6 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		}
 		return done{Ok: true}, docs.SaveText(body.Root, body.Path, body.Text)
 	}))
-	mux.HandleFunc("GET /api/branches", answer(func(request *http.Request) (app.BranchList, error) {
-		return workspace.Branches(request.URL.Query().Get("root"))
-	}))
-	mux.HandleFunc("POST /api/branches", withBody(func(body branchNamed) (app.BranchList, error) { return workspace.CreateBranch(body.Root, body.Name) }))
-	mux.HandleFunc("POST /api/branches/open", withBody(func(body branchNamed) (app.BranchList, error) { return workspace.OpenBranch(body.Root, body.Name) }))
-	mux.HandleFunc("DELETE /api/branches", answer(func(request *http.Request) (app.BranchList, error) {
-		return workspace.RemoveBranch(request.URL.Query().Get("root"), request.URL.Query().Get("name"))
-	}))
 	mux.HandleFunc("POST /api/doc", withBody(func(body docCreate) (done, error) {
 		return done{Ok: true}, workspace.CreateDoc(body.Root, body.Path, body.Kind)
 	}))
@@ -232,7 +158,15 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		return done{Ok: true}, workspace.DeleteDoc(query.Get("root"), query.Get("path"))
 	}))
 
-	mux.HandleFunc("DELETE /api/data", answer(func(*http.Request) (configView, error) { return asView(workspace.DeleteAllData()) }))
+	mux.HandleFunc("GET /api/branches", answer(func(request *http.Request) (app.BranchList, error) {
+		return workspace.Branches(request.URL.Query().Get("root"))
+	}))
+	mux.HandleFunc("POST /api/branches", withBody(func(body branchNamed) (app.BranchList, error) { return workspace.CreateBranch(body.Root, body.Name) }))
+	mux.HandleFunc("POST /api/branches/open", withBody(func(body branchNamed) (app.BranchList, error) { return workspace.OpenBranch(body.Root, body.Name) }))
+	mux.HandleFunc("DELETE /api/branches", answer(func(request *http.Request) (app.BranchList, error) {
+		return workspace.CloseWorktree(request.URL.Query().Get("root"), request.URL.Query().Get("name"))
+	}))
+
 	mux.HandleFunc("GET /api/agents", answer(func(*http.Request) (map[string][]config.Agent, error) {
 		return map[string][]config.Agent{"agents": config.Agents}, nil
 	}))
@@ -247,51 +181,4 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 	}))
 	mux.Handle("/mcp/{token}/{project}", onlyAgents(workspace, mcpToken, mcp.Handler(workspace, inProcess(mux))))
 	return onlyLoopback(allowOrigins(webOrigins, refreshingWatches(events, mux)))
-}
-
-// refreshingWatches has the watcher catch up with whatever a request changed before its answer goes out.
-func refreshingWatches(events *watch.Hub, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		next.ServeHTTP(writer, request)
-		if request.Method != http.MethodGet {
-			events.Refresh()
-		}
-	})
-}
-
-// A page whose name was pointed at 127.0.0.1 after it loaded reaches this server under its own name, and same-origin rules then let it read every answer and open a shell.
-func onlyLoopback(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		hostname := request.Host
-		if host, _, err := net.SplitHostPort(request.Host); err == nil {
-			hostname = host
-		}
-		if hostname != "localhost" && !isLoopbackIP(hostname) {
-			write(writer, http.StatusForbidden, map[string]string{"error": "This server answers only to localhost."})
-			return
-		}
-		next.ServeHTTP(writer, request)
-	})
-}
-
-func isLoopbackIP(hostname string) bool {
-	ip := net.ParseIP(hostname)
-	return ip != nil && ip.IsLoopback()
-}
-
-func allowOrigins(webOrigins []string, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		origin := request.Header.Get("Origin")
-		if origin != "" && slices.Contains(webOrigins, origin) {
-			writer.Header().Set("Access-Control-Allow-Origin", origin)
-			writer.Header().Set("Vary", "Origin")
-			if request.Method == http.MethodOptions {
-				writer.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE")
-				writer.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-				writer.WriteHeader(http.StatusNoContent)
-				return
-			}
-		}
-		next.ServeHTTP(writer, request)
-	})
 }

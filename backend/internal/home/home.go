@@ -36,6 +36,8 @@ func AssertName(what, name string) error {
 		return apperr.Invalidf("A %s needs a name.", what)
 	case strings.ContainsAny(name, `/\`):
 		return apperr.Invalidf("A %s name cannot hold a slash.", what)
+	case strings.Contains(name, ":"):
+		return apperr.Invalidf("A %s name cannot hold a colon.", what)
 	case strings.HasPrefix(name, "."):
 		return apperr.Invalidf("A %s name cannot start with a dot.", what)
 	}
@@ -147,11 +149,18 @@ func Repos(project string) ([]string, error) {
 
 // Checkout is the folder holding a repo's files: its primary checkout, or the repo's own folder in a project from before .repos.
 func Checkout(project, name string) (string, error) {
-	dir, err := Find("repo", reposParent(project), name)
-	if err != nil || !Layered(project) {
-		return dir, err
+	if _, err := Find("repo", reposParent(project), name); err != nil {
+		return "", err
 	}
-	return filepath.Join(dir, PrimaryCheckout), nil
+	return PrimaryOf(project, name), nil
+}
+
+// PrimaryOf is the folder holding a repo's own files, unchecked: .repos/<name>/local, or the repo's folder in a project from before .repos.
+func PrimaryOf(project, name string) string {
+	if Layered(project) {
+		return filepath.Join(project, ReposFolder, name, PrimaryCheckout)
+	}
+	return filepath.Join(project, name)
 }
 
 // CreateRepo makes the repo's folder and its empty primary checkout, and answers with the checkout.

@@ -15,5 +15,6 @@ export interface Branch {
 
 export interface BranchList {
   branches: Branch[]
-  active: string
+  // The branches whose worktrees are shown beside the repo.
+  open: string[]
 }

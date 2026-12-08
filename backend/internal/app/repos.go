@@ -1,13 +1,16 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
+	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/git"
+	"github.com/SwampPear/brood/backend/internal/home"
 )
 
 type RepoGit string
@@ -100,4 +103,47 @@ func fillRepo(project, checkout string, request RepoCreate) error {
 		}
 	}
 	return nil
+}
+
+func (workspace *Workspace) CreateRepo(request RepoCreate) (RepoTree, error) {
+	if err := request.assertComplete(); err != nil {
+		return RepoTree{}, err
+	}
+	project, err := workspace.laidOutProject()
+	if err != nil {
+		return RepoTree{}, err
+	}
+	if request.Git == GitLocal || request.Git == GitRemote {
+		if err := assertIdentity(project); err != nil {
+			return RepoTree{}, err
+		}
+	}
+	checkout, err := home.CreateRepo(project, request.Name)
+	if err != nil {
+		return RepoTree{}, err
+	}
+	if err := fillRepo(project, checkout, request); err != nil {
+		return RepoTree{}, errors.Join(err, home.DeleteRepo(project, request.Name))
+	}
+	return repoTree(RepoRoot(request.Name), request.Name, checkout)
+}
+
+func (workspace *Workspace) DeleteRepo(name string) error {
+	project, err := workspace.laidOutProject()
+	if err != nil {
+		return err
+	}
+	_, err = workspace.Store.Update(func(next *config.Config) error {
+		if err := home.DeleteRepo(project, name); err != nil {
+			return err
+		}
+		delete(next.OpenWorktrees, config.RepoKey(project, name))
+		return nil
+	})
+	return err
+}
+
+// Repos are the repos a project folder holds, by name, whether or not it is the open project.
+func (workspace *Workspace) Repos(projectDir string) ([]string, error) {
+	return home.Repos(projectDir)
 }

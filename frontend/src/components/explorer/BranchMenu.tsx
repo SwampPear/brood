@@ -1,10 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { DeleteConfirm } from '@/components/core/dialog/DeleteConfirm'
 import { NamePrompt } from '@/components/core/dialog/NamePrompt'
 import { Icon } from '@/components/core/icon/Icon'
-import { Menu, type MenuAction, type MenuEntry, type MenuSection } from '@/components/core/menu/Menu'
+import { Menu, type MenuAction, type MenuSection } from '@/components/core/menu/Menu'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Branch, BranchList } from '@/types/Branch'
 import type { DocRoot } from '@/types/Doc'
@@ -24,8 +23,6 @@ function marksOf(branch: Branch): string[] {
 
 const labelOf = (branch: Branch) => [branch.name, ...marksOf(branch)].join(' · ')
 
-const removable = (branch: Branch) => branch.checkedOut && !branch.primary && !branch.outside
-
 interface BranchMenuProps {
   root: DocRoot
   // What the open checkout is on; empty for a detached HEAD.
@@ -36,38 +33,28 @@ export function BranchMenu({ root, branch }: BranchMenuProps) {
   const workspace = useWorkspace()
   const [list, setList] = useState<BranchList | null>(null)
   const [creating, setCreating] = useState(false)
-  const [removing, setRemoving] = useState<Branch | null>(null)
 
   const load = () =>
     workspace
       .branches(root)
       .then(setList)
-      .catch(() => setList({ branches: [], active: '' }))
+      .catch(() => setList({ branches: [], open: [] }))
 
   const opening = (one: Branch): MenuAction => ({
     id: one.name,
     label: labelOf(one),
-    selected: list !== null && one.name === list.active,
+    icon: 'branch',
+    selected: one.name === branch,
     onSelect: () => void workspace.openBranch(root, one.name),
   })
 
   const branches = list?.branches ?? []
-  const removals: MenuEntry[] = branches
-    .filter(removable)
-    .map((one) => ({ id: `remove-${one.name}`, label: one.name, onSelect: () => setRemoving(one) }))
   const sections: MenuSection[] =
     list === null
-      ? [{ actions: [{ id: 'loading', label: 'Reading branches…', disabled: true, onSelect: () => {} }] }]
+      ? [{ actions: [{ id: 'loading', label: 'Reading Branches', icon: 'branch', disabled: true, onSelect: () => {} }] }]
       : [
           { actions: [...branches.filter((one) => one.checkedOut), ...branches.filter((one) => !one.checkedOut)].map(opening) },
-          {
-            actions: [
-              { id: 'new-branch', label: 'New branch…', icon: 'plus', onSelect: () => setCreating(true) },
-              ...(removals.length > 0
-                ? [{ id: 'remove', label: 'Remove a checkout', icon: 'close' as const, sections: [{ actions: removals }] }]
-                : []),
-            ],
-          },
+          { actions: [{ id: 'new-branch', label: 'New Branch', icon: 'plus', onSelect: () => setCreating(true) }] },
         ]
 
   return (
@@ -89,23 +76,12 @@ export function BranchMenu({ root, branch }: BranchMenuProps) {
       </Menu>
       {creating && (
         <NamePrompt
-          title="New branch"
-          description={`Cut from ${branch || 'the open checkout'}, into a checkout of its own.`}
+          title="New Branch"
           confirmLabel="Create Branch"
           placeholder="feature/login"
           mono
           onSubmit={(name) => workspace.createBranch(root, name)}
           onClose={() => setCreating(false)}
-        />
-      )}
-      {removing && (
-        <DeleteConfirm
-          title={`Remove the ${removing.name} checkout?`}
-          description={`${removing.folder} is removed from disk.`}
-          confirmLabel="Remove Checkout"
-          phraseToType={removing.name}
-          onConfirm={() => void workspace.removeBranch(root, removing.name)}
-          onClose={() => setRemoving(null)}
         />
       )}
     </span>

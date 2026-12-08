@@ -86,7 +86,7 @@ export const broodApi = {
   branches: (root: DocRoot) => request<BranchList>('GET', `/api/branches?${query({ root })}`),
   createBranch: (root: DocRoot, name: string) => request<BranchList>('POST', '/api/branches', { root, name }),
   openBranch: (root: DocRoot, name: string) => request<BranchList>('POST', '/api/branches/open', { root, name }),
-  removeBranch: (root: DocRoot, name: string) => request<BranchList>('DELETE', `/api/branches?${query({ root, name })}`),
+  closeWorktree: (root: DocRoot, name: string) => request<BranchList>('DELETE', `/api/branches?${query({ root, name })}`),
 
   createDoc: (root: DocRoot, path: DocPath, kind: 'file' | 'dir') => request<{ ok: true }>('POST', '/api/doc', { root, path, kind }),
   moveDoc: (root: DocRoot, from: DocPath, to: DocPath) => request<{ ok: true }>('POST', '/api/doc/move', { root, from, to }),
@@ -94,7 +94,6 @@ export const broodApi = {
 
   agents: () => request<{ agents: AgentInfo[] }>('GET', '/api/agents').then((answer) => answer.agents),
 
-  deleteAllData: () => request<Config>('DELETE', '/api/data'),
   // The opening and size are asked for on each reconnect, since either may have changed while the socket was away.
   terminal: (session: string, opening: () => TerminalOpening, size: () => TerminalSize, handlers: SocketHandlers<TerminalServerMessage>) =>
     openReconnectingSocket<TerminalClientMessage, TerminalServerMessage>(() => {

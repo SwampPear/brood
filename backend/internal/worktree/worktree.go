@@ -38,7 +38,7 @@ type Repo struct {
 }
 
 func (repo Repo) primary() string {
-	return filepath.Join(repo.Project, home.ReposFolder, repo.Name, home.PrimaryCheckout)
+	return home.PrimaryOf(repo.Project, repo.Name)
 }
 
 func (repo Repo) worktrees() string {
@@ -65,13 +65,15 @@ func asBranch(checkout git.Worktree, repo Repo) Branch {
 	branch := Branch{Name: checkout.Branch, CheckedOut: true, Detached: checkout.Detached, Locked: checkout.Locked, Prunable: checkout.Prunable}
 	relative, err := filepath.Rel(real(repo.Project), checkout.Path)
 	parent := filepath.Dir(relative)
-	inside := err == nil && (parent == repo.worktrees() || parent == filepath.Join(home.ReposFolder, repo.Name))
+	primary, _ := filepath.Rel(repo.Project, repo.primary())
+	isPrimary := err == nil && relative == primary
+	inside := isPrimary || err == nil && (parent == repo.worktrees() || parent == filepath.Join(home.ReposFolder, repo.Name))
 	if inside {
 		branch.Folder = relative
 	} else {
 		branch.Folder, branch.Outside = checkout.Path, true
 	}
-	branch.Primary = inside && relative == filepath.Join(home.ReposFolder, repo.Name, home.PrimaryCheckout)
+	branch.Primary = isPrimary
 	if branch.Name == "" {
 		branch.Name = filepath.Base(checkout.Path)
 	}

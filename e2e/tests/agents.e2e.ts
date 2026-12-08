@@ -99,7 +99,7 @@ test("brood's tools, reached the way a launched agent reaches them, change a rep
   expect(edited.result?.content[0].text).toBe('edited notes/from-an-agent.md')
   expect(await disk.read('home/p/.repos/r/local/notes/from-an-agent.md')).toBe('# written by brood\n')
 
-  const denied = await callTool(url, 'api', { method: 'DELETE', route: '/api/data' })
+  const denied = await callTool(url, 'api', { method: 'DELETE', route: '/api/repos', params: { name: 'r' } })
   expect(denied.result?.isError).toBe(true)
   expect(denied.result?.content[0].text).toContain('is not a route you can call')
   expect(await disk.exists('home/p/.repos/r/local/README.md')).toBe(true)

@@ -6,6 +6,8 @@ import type { AgentInfo } from '@/types/Agent'
 import type { Config } from '@/types/Config'
 import {
   repoOf,
+  repoRoot,
+  worktreeBranchOf,
   type CreateKind,
   type DocChange,
   type DocPath,
@@ -181,17 +183,7 @@ export function useWorkspaceState() {
       run(
         broodApi.deleteProfile(name).then(async (left) => {
           setProfiles(await broodApi.profiles())
-          setProjectChange({ kind: 'removed', names: projects.map((project) => project.name) })
-          await applyConfig(left)
-        }),
-      ),
-
-    deleteAllData: () =>
-      run(
-        broodApi.deleteAllData().then(async (emptied) => {
-          setProfiles([])
-          setProjectChange({ kind: 'removed', names: projects.map((project) => project.name) })
-          await applyConfig(emptied)
+          setConfig(left)
         }),
       ),
 
@@ -252,7 +244,15 @@ export function useWorkspaceState() {
           .then(loadTree),
       ),
     openBranch: (root: DocRoot, name: string) => run(broodApi.openBranch(root, name).then(loadTree)),
-    removeBranch: (root: DocRoot, name: string) => run(broodApi.removeBranch(root, name).then(loadTree)),
+    closeWorktree(root: DocRoot) {
+      const project = config.project
+      run(
+        broodApi.closeWorktree(repoRoot(repoOf(root)), worktreeBranchOf(root) ?? '').then(async () => {
+          reportDocChange(project, { kind: 'removed', root })
+          await loadTree()
+        }),
+      )
+    },
 
     removeRepo(root: DocRoot) {
       const project = config.project

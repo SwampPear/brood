@@ -19,20 +19,20 @@ interface ProfileMenuProps {
 
 // Who you work as, in the corner of the top bar.
 export function ProfileMenu({ profile, profiles, onSelect, onAdd, onSettings }: ProfileMenuProps) {
+  const others = profiles.filter((one) => one.name !== profile?.name)
   const select: MenuBranch = {
     id: 'select-profile',
     label: 'Select Profile',
     icon: 'user',
     sections: [
-      ...(profiles.length > 0
+      ...(others.length > 0
         ? [
             {
-              actions: profiles.map((one) => ({
+              actions: others.map((one) => ({
                 id: one.name,
                 label: one.name,
                 badge: { text: initialOf(one.name), color: one.color },
-                selected: one.name === profile?.name,
-                onSelect: () => one.name !== profile?.name && onSelect(one.name),
+                onSelect: () => onSelect(one.name),
               })),
             },
           ]

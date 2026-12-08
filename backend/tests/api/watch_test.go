@@ -37,8 +37,13 @@ func TestTheEventsSocketSaysWhenAFileAppearsOnDisk(t *testing.T) {
 
 	said := make(chan string, 1)
 	go func() {
-		_, body, _ := socket.Read(ctx)
-		said <- string(body)
+		for {
+			_, body, err := socket.Read(ctx)
+			if err != nil || string(body) != `{"type":"tree","root":"project"}` {
+				said <- string(body)
+				return
+			}
+		}
 	}()
 	for made := 0; ; made++ {
 		os.WriteFile(filepath.Join(server.home, "p", ".repos", "r", "local", "made-outside-"+strconv.Itoa(made)+".md"), nil, 0o644)

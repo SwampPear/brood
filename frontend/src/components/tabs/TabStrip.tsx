@@ -49,12 +49,12 @@ export function TabStrip() {
       { actions: [{ id: 'close', label: 'Close', icon: 'close', onSelect: () => tabs.close([tab]) }] },
       {
         actions: [
-          { id: 'close-right', label: 'Close to the right', closing: rightward },
-          { id: 'close-others', label: 'Close others', closing: others },
+          { id: 'close-right', label: 'Close to the Right', closing: rightward },
+          { id: 'close-others', label: 'Close Others', closing: others },
         ]
           .filter(({ closing }) => closing.length > 0)
-          .map(({ id, label, closing }): MenuAction => ({ id, label, onSelect: () => tabs.close(closing) }))
-          .concat({ id: 'close-all', label: 'Close all', danger: true, onSelect: () => tabs.close(tabs.tabs) }),
+          .map(({ id, label, closing }): MenuAction => ({ id, label, icon: 'close', onSelect: () => tabs.close(closing) }))
+          .concat({ id: 'close-all', label: 'Close All', icon: 'close', danger: true, onSelect: () => tabs.close(tabs.tabs) }),
       },
     ]
   }

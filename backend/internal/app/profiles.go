@@ -1,0 +1,150 @@
+package app
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/SwampPear/brood/backend/internal/apperr"
+	"github.com/SwampPear/brood/backend/internal/config"
+	"github.com/SwampPear/brood/backend/internal/home"
+)
+
+var (
+	hexColor  = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+	themeName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+)
+
+func assertLooks(profile config.Profile) error {
+	if !hexColor.MatchString(profile.Color) {
+		return apperr.Invalidf("%q is not a colour written as #rrggbb.", profile.Color)
+	}
+	if !themeName.MatchString(profile.Theme) {
+		return apperr.Invalidf("%q is not a theme name.", profile.Theme)
+	}
+	return nil
+}
+
+func (workspace *Workspace) CreateProfile(profile config.Profile) (config.Config, error) {
+	profile = profile.WithDefaults()
+	return workspace.Store.Update(func(next *config.Config) error {
+		if err := home.AssertName("profile", profile.Name); err != nil {
+			return err
+		}
+		if err := assertLooks(profile); err != nil {
+			return err
+		}
+		if next.HasProfile(profile.Name) {
+			return apperr.Takenf("%s already exists.", profile.Name)
+		}
+		next.Profiles = append(next.Profiles, profile)
+		next.Profile = &profile.Name
+		return nil
+	})
+}
+
+type ProfileChanges struct {
+	Name  *string `json:"name"`
+	Color *string `json:"color"`
+	Theme *string `json:"theme"`
+	// An empty line puts that agent back on its default.
+	AgentCommands map[string]string `json:"agentCommands"`
+}
+
+func apply(field *string, change *string) {
+	if change != nil {
+		*field = *change
+	}
+}
+
+func applyAgentCommands(commands map[string]string, changes map[string]string) error {
+	for id, line := range changes {
+		if _, known := config.AgentByID(id); !known {
+			return apperr.Invalidf("There is no agent named %s.", id)
+		}
+		if line = strings.TrimSpace(line); line == "" {
+			delete(commands, id)
+		} else {
+			commands[id] = line
+		}
+	}
+	return nil
+}
+
+func (workspace *Workspace) UpdateProfile(from string, changes ProfileChanges) (config.Config, error) {
+	return workspace.Store.Update(func(next *config.Config) error {
+		index := slices.IndexFunc(next.Profiles, func(known config.Profile) bool { return known.Name == from })
+		if index < 0 {
+			return apperr.NotFoundf("There is no profile named %s.", from)
+		}
+		profile := next.Profiles[index]
+		apply(&profile.Name, changes.Name)
+		apply(&profile.Color, changes.Color)
+		apply(&profile.Theme, changes.Theme)
+		if err := applyAgentCommands(profile.AgentCommands, changes.AgentCommands); err != nil {
+			return err
+		}
+		if err := home.AssertName("profile", profile.Name); err != nil {
+			return err
+		}
+		if err := assertLooks(profile); err != nil {
+			return err
+		}
+		if profile.Name != from && next.HasProfile(profile.Name) {
+			return apperr.Takenf("%s already exists.", profile.Name)
+		}
+		next.Profiles[index] = profile
+		if next.Profile != nil && *next.Profile == from {
+			next.Profile = &profile.Name
+		}
+		return nil
+	})
+}
+
+// DeleteProfile forgets the profile and opens the next one, or none when it was the last; projects belong to no profile, so they stay.
+func (workspace *Workspace) DeleteProfile(name string) (config.Config, error) {
+	return workspace.Store.Update(func(next *config.Config) error {
+		index := slices.IndexFunc(next.Profiles, func(known config.Profile) bool { return known.Name == name })
+		if index < 0 {
+			return apperr.NotFoundf("There is no profile named %s.", name)
+		}
+		next.Profiles = slices.Delete(next.Profiles, index, index+1)
+		if next.Profile != nil && *next.Profile == name {
+			next.Profile = nil
+			if len(next.Profiles) > 0 {
+				next.Profile = &next.Profiles[0].Name
+			}
+		}
+		return nil
+	})
+}
+
+func (workspace *Workspace) OpenProfile(name string) (config.Config, error) {
+	return workspace.Store.Update(func(next *config.Config) error {
+		if !next.HasProfile(name) {
+			return apperr.NotFoundf("There is no profile named %s.", name)
+		}
+		next.Profile = &name
+		return nil
+	})
+}
+
+// AgentCommand is the line a new shell of this agent is handed, the open profile's own or the default; an empty agent is a plain shell and is handed nothing.
+func (workspace *Workspace) AgentCommand(agentID string) (string, error) {
+	if agentID == "" {
+		return "", nil
+	}
+	agent, known := config.AgentByID(agentID)
+	if !known {
+		return "", apperr.NotFoundf("There is no agent named %s.", agentID)
+	}
+	held := workspace.Store.Config()
+	for _, profile := range held.Profiles {
+		if held.Profile != nil && profile.Name == *held.Profile {
+			if line, written := profile.AgentCommands[agentID]; written {
+				return line, nil
+			}
+		}
+	}
+	return agent.DefaultCommand, nil
+}

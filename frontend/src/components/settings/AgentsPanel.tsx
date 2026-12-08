@@ -34,10 +34,7 @@ export function AgentsPanel() {
 
   return (
     <Panel>
-      <Caption
-        name="Terminal Agents"
-        hint="The agents a terminal here can open as, and the line each runs in its shell. Left empty, an agent runs the default line."
-      >
+      <Caption name="Terminal Agents" hint="Edit terminal agent configurations.">
         <PanelTable>
           {workspace.agents.map((agent) => {
             const { label, icon } = agentLookOf(agent.id)
@@ -57,14 +54,10 @@ export function AgentsPanel() {
                     sections={[
                       {
                         actions: [
-                          { id: 'edit', label: 'Edit agent', icon: 'terminal', onSelect: () => setEditing(agent) },
-                          {
-                            id: 'default',
-                            label: 'Reset to default',
-                            icon: 'rotate-ccw',
-                            disabled: !written(agent.id),
-                            onSelect: () => void reset(agent.id),
-                          },
+                          { id: 'edit', label: 'Edit Agent', icon: 'terminal', onSelect: () => setEditing(agent) },
+                          ...(written(agent.id)
+                            ? [{ id: 'default', label: 'Reset to Default', icon: 'rotate-ccw' as const, onSelect: () => void reset(agent.id) }]
+                            : []),
                         ],
                       },
                     ]}

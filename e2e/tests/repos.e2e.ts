@@ -10,8 +10,8 @@ const row = (screen: Screen, name: string) => screen.getByRole('treeitem', name)
 
 async function openNewRepo(screen: Screen) {
   await screen.getByRole('tree').secondaryTap()
-  await screen.getByRole('menuitem', 'New repo').click()
-  return screen.getByRole('dialog', 'New repo')
+  await screen.getByRole('menuitem', 'New Repo').click()
+  return screen.getByRole('dialog', 'New Repo')
 }
 
 const git = (dir: string, ...args: string[]) =>
@@ -104,7 +104,7 @@ test('the project keeps notes of its own above its repos', async ({ app, screen,
   expect(names).toEqual(['plan.md', 'api'])
 
   await screen.getByRole('tree').secondaryTap()
-  await screen.getByRole('menuitem', 'New folder').click()
+  await screen.getByRole('menuitem', 'New Folder').click()
   await expect.poll(() => disk.exists('home/p/untitled')).toBe(true)
 })
 

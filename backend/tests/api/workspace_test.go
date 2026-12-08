@@ -351,20 +351,6 @@ func TestRecasingALinkedProjectOntoAHomeNameIsRefused(t *testing.T) {
 	c.refused("PUT", "/api/projects", `{"from":"Notes","to":"notes"}`, http.StatusConflict)
 }
 
-func TestDeletingAllDataForgetsLinkedProjectsButKeepsTheirFolders(t *testing.T) {
-	c := newClient(t)
-	folder := filepath.Join(t.TempDir(), "vault")
-	os.Mkdir(folder, 0o755)
-	c.ok("POST", "/api/projects/link", linkBody(folder))
-	c.ok("DELETE", "/api/data", "")
-	if _, err := os.Stat(folder); err != nil {
-		t.Errorf("the linked folder should stay: %v", err)
-	}
-	if projects := c.ok("GET", "/api/projects", "")["projects"].([]any); len(projects) != 0 {
-		t.Errorf("got %v", projects)
-	}
-}
-
 func TestReposAndDocsChangeTheTree(t *testing.T) {
 	c := newClient(t)
 	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
@@ -533,84 +519,27 @@ func TestProjectsAreListedWithTheirFolders(t *testing.T) {
 	}
 }
 
-func TestDeletingAllDataEmptiesTheHomeAndForgetsEveryProfile(t *testing.T) {
-	c := newClient(t)
-	c.ok("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
-	c.ok("POST", "/api/repos", `{"name":"api"}`)
-	os.WriteFile(filepath.Join(c.home, ".hidden"), []byte("x"), 0o644)
-	os.WriteFile(filepath.Join(c.home, "loose.txt"), []byte("x"), 0o644)
-
-	after := c.ok("DELETE", "/api/data", "")
-	if after["profile"] != nil || after["project"] != nil || len(after["recentProjects"].([]any)) != 0 {
-		t.Errorf("got %v", after)
-	}
-	if profiles := c.ok("GET", "/api/profiles", "")["profiles"].([]any); len(profiles) != 0 {
-		t.Errorf("got %v", profiles)
-	}
-	left, _ := os.ReadDir(c.home)
-	if len(left) != 2 || left[0].Name() != ".hidden" || left[1].Name() != "loose.txt" {
-		t.Errorf("only the projects should go: %v", left)
-	}
-}
-
-func TestDeletingAProfileOpensTheNextAndEmptiesTheHome(t *testing.T) {
+func TestDeletingAProfileOpensTheNextAndKeepsEveryProject(t *testing.T) {
 	c := newClient(t)
 	c.ok("POST", "/api/profiles", `{"name":"work","color":"#c084fc"}`)
 	c.ok("POST", "/api/profiles", `{"name":"you","color":"#22d3ee"}`)
 	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
-	linked := t.TempDir()
-	c.ok("POST", "/api/projects/link", `{"path":"`+linked+`"}`)
-	os.WriteFile(filepath.Join(c.home, "loose.txt"), []byte("x"), 0o644)
 
 	after := c.ok("DELETE", "/api/profiles?name=you", "")
-	if after["profile"] != "work" || after["project"] != nil || len(after["recentProjects"].([]any)) != 0 {
+	if after["profile"] != "work" || after["project"] != "handbook" {
 		t.Errorf("got %v", after)
 	}
 	if profiles := c.ok("GET", "/api/profiles", "")["profiles"].([]any); len(profiles) != 1 || profiles[0].(map[string]any)["name"] != "work" {
 		t.Errorf("got %v", profiles)
 	}
-	left, _ := os.ReadDir(c.home)
-	if len(left) != 1 || left[0].Name() != "loose.txt" {
-		t.Errorf("only the projects should go: %v", left)
-	}
-	if projects := c.ok("GET", "/api/projects", "")["projects"].([]any); len(projects) != 0 {
-		t.Errorf("a linked project should be forgotten: %v", projects)
-	}
-	if _, err := os.Stat(linked); err != nil {
-		t.Errorf("a linked folder should stay: %v", err)
+	if _, err := os.Stat(filepath.Join(c.home, "handbook")); err != nil {
+		t.Errorf("the project should stay: %v", err)
 	}
 
-	if last := c.ok("DELETE", "/api/profiles?name=work", ""); last["profile"] != nil {
+	if last := c.ok("DELETE", "/api/profiles?name=work", ""); last["profile"] != nil || last["project"] != "handbook" {
 		t.Errorf("got %v", last)
 	}
 	c.refused("DELETE", "/api/profiles?name=nobody", "", http.StatusNotFound)
-}
-
-func TestDeletingAllDataWithTheHomeGoneStillForgetsEveryProfile(t *testing.T) {
-	c := newClient(t)
-	c.ok("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
-	os.RemoveAll(c.home)
-	if after := c.ok("DELETE", "/api/data", ""); after["profile"] != nil || after["project"] != nil {
-		t.Errorf("got %v", after)
-	}
-}
-
-func TestAFailedRemovalLeavesNoProjectOpen(t *testing.T) {
-	c := newClient(t)
-	c.ok("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
-	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
-	os.Chmod(c.home, 0o555)
-	defer os.Chmod(c.home, 0o755)
-	status, _ := c.call("DELETE", "/api/data", "")
-	if status != http.StatusInternalServerError {
-		t.Fatalf("got %d", status)
-	}
-	if config := c.ok("GET", "/api/config", ""); config["project"] != nil {
-		t.Errorf("the config should not name a project that may be half gone: %v", config)
-	}
-	c.ok("GET", "/api/tree", "")
 }
 
 func TestOnlyListedOriginsCanFollowChanges(t *testing.T) {

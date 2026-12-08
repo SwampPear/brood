@@ -163,7 +163,7 @@ test('close others, from a tab’s menu, closes every tab but that one and ends 
   await app.open('/')
   const tabs = await openTerminals(screen, 3)
 
-  await chooseFromTabMenu(tabs.nth(0), screen, 'Close others')
+  await chooseFromTabMenu(tabs.nth(0), screen, 'Close Others')
 
   await expect(tabs).toHaveCount(1)
   await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true')
@@ -175,7 +175,7 @@ test('close to the right keeps the tabs before it', async ({ app, screen }) => {
   await app.open('/')
   const tabs = await openTerminals(screen, 3)
 
-  await chooseFromTabMenu(tabs.nth(0), screen, 'Close to the right')
+  await chooseFromTabMenu(tabs.nth(0), screen, 'Close to the Right')
 
   await expect(tabs).toHaveCount(1)
 })
@@ -186,16 +186,16 @@ test('close to the right and close others are left out where there is nothing to
 
   await tabs.nth(0).secondaryTap()
 
-  await expect(screen.getByRole('menuitem', 'Close all')).toBeVisible()
-  await expect(screen.getByRole('menuitem', 'Close to the right')).toHaveCount(0)
-  await expect(screen.getByRole('menuitem', 'Close others')).toHaveCount(0)
+  await expect(screen.getByRole('menuitem', 'Close All')).toBeVisible()
+  await expect(screen.getByRole('menuitem', 'Close to the Right')).toHaveCount(0)
+  await expect(screen.getByRole('menuitem', 'Close Others')).toHaveCount(0)
 })
 
 test('close all empties the strip and shows the main area again', async ({ app, screen, api }) => {
   await app.open('/')
   const tabs = await openTerminals(screen, 2)
 
-  await chooseFromTabMenu(tabs.nth(0), screen, 'Close all')
+  await chooseFromTabMenu(tabs.nth(0), screen, 'Close All')
 
   await expect(tabs).toHaveCount(0)
   await expect(screen.getByRole('tabpanel', 'Terminal')).toHaveCount(0)
@@ -247,8 +247,8 @@ test('the last tab’s menu leaves out close to the right but keeps close others
 
   await tabs.nth(1).secondaryTap()
 
-  await expect(screen.getByRole('menuitem', 'Close others')).toBeVisible()
-  await expect(screen.getByRole('menuitem', 'Close to the right')).toHaveCount(0)
+  await expect(screen.getByRole('menuitem', 'Close Others')).toBeVisible()
+  await expect(screen.getByRole('menuitem', 'Close to the Right')).toHaveCount(0)
 })
 
 async function chooseFromProjectsMenu(screen: Fixtures['screen'], item: string) {
@@ -338,23 +338,6 @@ test('after the backend restarts, a tab’s new shell opens in its own project, 
   expect(await waitForFile(disk, 'home/p/where.txt')).toMatch(/\/p\n$/)
 })
 
-test('deleting all data closes every tab and ends their shells', async ({ app, screen, api }) => {
-  await api.createProject('q')
-  await app.open('/')
-  await openTerminals(screen, 1)
-  await switchProject(screen, 'p')
-  await openTerminals(screen, 1)
-
-  await chooseFromProjectsMenu(screen, 'Settings')
-  await screen.getByRole('tab', 'Account').tap()
-  await screen.getByRole('button', 'Delete All Data…').tap()
-  await screen.getByRole('dialog', 'Delete all data?').getByLabel('Type delete all data to confirm').fill('delete all data')
-  await screen.getByRole('dialog', 'Delete all data?').getByRole('button', 'Delete All Data').tap()
-  await expect(screen.getByRole('dialog', 'Welcome to Brood')).toBeVisible()
-
-  expect(await api.request('DELETE', '/api/terminal?session=terminal%3A1')).toEqual({ closed: false })
-  expect(await api.request('DELETE', '/api/terminal?session=terminal%3A2')).toEqual({ closed: false })
-})
 
 test('the settings page shows no tab strip, and a terminal tab is still there after going back', async ({ app, screen }) => {
   await app.open('/')

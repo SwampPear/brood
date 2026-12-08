@@ -54,7 +54,7 @@ export function CreateRepoDialog({ onSubmit, onClose }: CreateRepoDialogProps) {
 
   return (
     <Modal
-      title="New repo"
+      title="New Repo"
       size="small"
       onClose={onClose}
       footer={

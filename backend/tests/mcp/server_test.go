@@ -199,7 +199,7 @@ func TestTheApiToolCallsAnAllowedRouteAndRefusesTheRest(t *testing.T) {
 		t.Errorf("got %q", answer)
 	}
 	tools.refused("api", map[string]any{"method": "POST", "route": "/api/doc", "params": map[string]any{"root": "repo:r", "path": "b.md", "kind": "file"}}, "GET /api/config, GET /api/projects, GET /api/agents")
-	tools.refused("api", map[string]any{"method": "DELETE", "route": "/api/data"}, "is not a route you can call")
+	tools.refused("api", map[string]any{"method": "DELETE", "route": "/api/repos", "params": map[string]any{"name": "r"}}, "is not a route you can call")
 	if _, err := os.Stat(tools.repo); err != nil {
 		t.Errorf("a denied route ran: %v", err)
 	}

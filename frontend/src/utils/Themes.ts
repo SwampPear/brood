@@ -76,7 +76,32 @@ const GROOVY: Theme = {
   },
 }
 
-export const THEMES = [SAND, INK, GROOVY]
+const SAGE: Theme = {
+  id: 'sage',
+  name: 'Sage',
+  scheme: 'dark',
+  colors: {
+    'sand-50': '#1b211c',
+    'sand-100': '#161b17',
+    'sand-200': '#121613',
+    'sand-300': '#252c26',
+    'sand-400': '#323b33',
+    'sand-500': '#5b6a5d',
+    'sand-600': '#bfcdb9',
+    ink: '#e2e8dc',
+    'ink-soft': '#c3cbbd',
+    'ink-faint': '#8f9a8a',
+    'opal-violet': '#b79ad6',
+    'opal-indigo': '#8f9bd6',
+    'opal-cyan': '#6fb8b4',
+    'opal-mint': '#8cbf8f',
+    'opal-gold': '#d2b46a',
+    'opal-rose': '#d6909f',
+    danger: '#f85149',
+  },
+}
+
+export const THEMES = [SAND, INK, GROOVY, SAGE]
 
 export const themeOf = (id: string) => THEMES.find((theme) => theme.id === id) ?? SAND
 

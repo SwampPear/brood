@@ -3,17 +3,18 @@
 import type { CSSProperties, RefObject } from 'react'
 import { Icon } from '@/components/core/icon/Icon'
 import { ContextMenu } from '@/components/core/menu/ContextMenu'
-import type { MenuAction, MenuSection } from '@/components/core/menu/Menu'
+import { Menu, type MenuAction, type MenuSection } from '@/components/core/menu/Menu'
+import { ICON_BUTTON_ANCHOR } from '@/components/core/surface/IconButton'
 import { ROW } from '@/components/core/surface/Row'
 import type { TreeDrag } from '@/hooks/explorer/useTreeDrag'
-import { sameRef, type CreateKind, type DocRef, type DocRoot, type GitChange, type TreeEntry } from '@/types/Doc'
+import { sameRef, worktreeBranchOf, type CreateKind, type DocRef, type DocRoot, type GitChange, type TreeEntry } from '@/types/Doc'
 import type { Refusal } from '@/types/Refusal'
 import { cx } from '@/utils/Cx'
 import { dropFolder } from '@/utils/Moves'
 import { displayName, fileTag, iconFor } from './Files'
 import { RenameRow } from './RenameRow'
 
-export type TreeCommand = 'rename' | 'delete' | 'delete-repo' | 'terminal'
+export type TreeCommand = 'rename' | 'delete' | 'delete-repo' | 'close-worktree' | 'terminal'
 
 const TINTS = ['violet', 'indigo', 'cyan', 'mint', 'gold', 'rose'].map((hue) => `var(--color-opal-${hue})`)
 
@@ -42,7 +43,7 @@ interface RowActions {
 }
 
 function menuFor(ref: DocRef, entry: TreeEntry, isRoot: boolean, { onCreate, onCommand }: RowActions): MenuSection<MenuAction>[] {
-  const what = entry.kind === 'dir' ? 'folder' : 'note'
+  const what = entry.kind === 'dir' ? 'Folder' : 'Note'
   const action = (command: TreeCommand, label: string, icon: MenuAction['icon'], danger = false): MenuAction => ({
     id: command,
     label,
@@ -58,14 +59,25 @@ function menuFor(ref: DocRef, entry: TreeEntry, isRoot: boolean, { onCreate, onC
   })
   const creating =
     entry.kind === 'dir'
-      ? [create('note', 'New note here', 'plus'), create('file', 'New file here', 'file'), create('folder', 'New folder here', 'plus')]
+      ? [create('note', 'New Note Here', 'plus'), create('file', 'New File Here', 'file'), create('folder', 'New Folder Here', 'plus')]
       : []
-  // A repo's own row has no name to type; it can only take the repo away.
+  // A repo's own row has no name to type; it can only take the repo away, and a worktree's row only the worktree.
   const acting = isRoot
-    ? [action('terminal', 'New terminal here', 'terminal'), action('delete-repo', 'Delete repo', 'close', true)]
+    ? [
+        action('terminal', 'New Terminal Here', 'terminal'),
+        worktreeBranchOf(ref.root) === undefined ? action('delete-repo', 'Delete Repo', 'close', true) : closing(ref, onCommand),
+      ]
     : [action('rename', `Rename ${what}`, 'file-text'), action('delete', `Delete ${what}`, 'close', true)]
   return [{ actions: [...creating, ...acting] }]
 }
+
+const closing = (ref: DocRef, onCommand: RowActions['onCommand']): MenuAction => ({
+  id: 'close-worktree',
+  label: 'Close Worktree',
+  icon: 'close',
+  danger: true,
+  onSelect: () => onCommand('close-worktree', ref),
+})
 
 interface TreeRowProps extends RowActions {
   entry: TreeEntry
@@ -151,6 +163,20 @@ export function TreeRow({
               {entry.kind === 'file' ? displayName(entry.name) : entry.name}
             </span>
             <span className="ml-auto flex shrink-0 items-center gap-[0.35rem]">
+              {isRoot && worktreeBranchOf(root) !== undefined && (
+                // The row behind would open or shut the worktree on the same press.
+                <span className="flex" onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
+                  <Menu
+                    label={entry.name}
+                    anchorLabel={`Options for ${entry.name}`}
+                    anchorClass={cx(ICON_BUTTON_ANCHOR, 'ml-0!')}
+                    align="end"
+                    sections={[{ actions: [closing(ref, onCommand)] }]}
+                  >
+                    <Icon name="ellipsis-vertical" size={14} />
+                  </Menu>
+                </span>
+              )}
               {isRoot && changeCount > 0 && (
                 <span className={cx(BADGE, 'rounded-sm bg-ink/9 px-[0.3rem] py-[0.1rem] text-ink-faint')} title={`${changeCount} changed`}>
                   {changeCount}

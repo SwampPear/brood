@@ -85,15 +85,15 @@ test('a note, a file and a folder made from the tree land in the tree and on dis
   await app.open('/')
   await row(screen, 'r').click()
 
-  await chooseFromRowMenu(screen, 'r', 'New note here')
+  await chooseFromRowMenu(screen, 'r', 'New Note Here')
   await typeNewName(screen, 'Untitled.md', 'plan')
   await expect(row(screen, 'plan.md')).toBeVisible()
 
-  await chooseFromRowMenu(screen, 'r', 'New file here')
+  await chooseFromRowMenu(screen, 'r', 'New File Here')
   await typeNewName(screen, 'Untitled', 'Makefile')
   await expect(row(screen, 'Makefile')).toBeVisible()
 
-  await chooseFromRowMenu(screen, 'r', 'New folder here')
+  await chooseFromRowMenu(screen, 'r', 'New Folder Here')
   await typeNewName(screen, 'Untitled', 'docs')
   await expect(row(screen, 'docs')).toBeVisible()
 
@@ -112,7 +112,7 @@ test('rename, move and delete from the tree reach the disk', async ({ app, scree
   await app.open('/')
   await row(screen, 'r').click()
 
-  await chooseFromRowMenu(screen, 'draft.md', 'Rename note')
+  await chooseFromRowMenu(screen, 'draft.md', 'Rename Note')
   await typeNewName(screen, 'draft.md', 'final')
   await expect(row(screen, 'final.md')).toBeVisible()
   await expect.poll(() => disk.exists('home/p/.repos/r/local/final.md')).toBe(true)
@@ -123,8 +123,7 @@ test('rename, move and delete from the tree reach the disk', async ({ app, scree
   expect(await disk.read('home/p/.repos/r/local/archive/final.md')).toBe('draft')
   expect(await disk.exists('home/p/.repos/r/local/final.md')).toBe(false)
 
-  await chooseFromRowMenu(screen, 'old', 'Delete folder')
-  await screen.getByRole('dialog').getByLabel('Type old to confirm').fill('old')
+  await chooseFromRowMenu(screen, 'old', 'Delete Folder')
   await screen.getByRole('dialog').getByRole('button', 'Delete').click()
   await expect(row(screen, 'old')).toBeHidden()
   await expect.poll(() => disk.exists('home/p/.repos/r/local/old')).toBe(false)
@@ -152,4 +151,23 @@ test('what changes on disk while the page is open shows in the tree without a re
 
   await rm(join(sandbox.homeDir, 'p', '.repos', 'r', 'local', 'made-outside.md'))
   await expect(row(screen, 'made-outside.md')).toBeHidden()
+})
+
+test('deleting a repo asks for its name to be typed, and a file does not', async ({ app, screen, disk, sandbox }) => {
+  await writeIntoRepo(sandbox.homeDir, { 'old.md': 'old\n' })
+  await app.open('/')
+  await row(screen, 'r').click()
+
+  await chooseFromRowMenu(screen, 'old.md', 'Delete Note')
+  await expect(screen.getByRole('dialog').getByRole('textbox')).toHaveCount(0)
+  await screen.getByRole('dialog').getByRole('button', 'Delete').click()
+  await expect.poll(() => disk.exists('home/p/.repos/r/local/old.md')).toBe(false)
+
+  await chooseFromRowMenu(screen, 'r', 'Delete Repo')
+  const confirm = screen.getByRole('dialog', 'Delete r?')
+  await expect(confirm.getByRole('button', 'Delete Repo')).toBeDisabled()
+  await confirm.getByLabel('Type r to confirm').fill('r')
+  await confirm.getByRole('button', 'Delete Repo').click()
+  await expect(row(screen, 'r')).toBeHidden()
+  expect(await disk.exists('home/p/.repos/r')).toBe(false)
 })

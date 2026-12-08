@@ -17,7 +17,7 @@ GET    /api/profiles                   {profiles: [{name, color, theme, agentCom
 POST   /api/profiles        {name, color}   makes one on the sand theme and switches to it, answers the config
 PUT    /api/profiles        {from, name?, color?, theme?, agentCommands?: {<agent>: line}}   changes what is given on the profile named from, an empty line putting that agent back on its default, answers the config
 POST   /api/profiles/open   {name}          answers the config
-DELETE /api/profiles        ?name=          forgets the profile and opens the next, then removes every project folder in the home, answers the config
+DELETE /api/profiles        ?name=          forgets the profile, opening the next if it was open, and leaves every project, answers the config
 GET    /api/projects                   {projects: [{name, path, linked}]}
 POST   /api/projects        {name}          makes one and opens it, answers the config
 POST   /api/projects/open   {name}          answers the config
@@ -38,7 +38,6 @@ POST   /api/doc             {root, path, kind: "file" | "dir"}
 POST   /api/doc/move        {root, from, to}
 DELETE /api/doc             ?root=&path=    a folder goes with everything in it
 GET    /api/agents                     {agents: [{id, defaultCommand}]}, the agents a terminal can open as, in the order they are offered
-DELETE /api/data                       forgets every profile and project, then removes the project folders, answers the config
 GET    /api/terminal        ?session=&project=&root=&agent=&scheme=&cols=&rows=   a WebSocket onto a login shell, a new one opening in the folder of root if given, a repo's open checkout, or else the named project's folder, told its ground is light or dark by scheme and, given an agent, typing the open profile's line for it or else its default once the shell's output has settled
 DELETE /api/terminal        ?session=       ends the shell, answers {closed}
 GET    /api/events                     a WebSocket sending {type: "tree", root} whenever something under a root changed on disk, whoever changed it

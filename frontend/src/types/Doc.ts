@@ -15,7 +15,10 @@ export const sameRef = (a: DocRef | null, b: DocRef | null) => a !== null && b !
 
 export const repoRoot = (name: string): DocRoot => `repo:${name}`
 
-export const repoOf = (root: DocRoot) => root.slice('repo:'.length)
+// A worktree open beside its repo is repo:<name>:<branch>; git takes no colon in a branch's name.
+export const repoOf = (root: DocRoot) => root.slice('repo:'.length).split(':')[0]
+
+export const worktreeBranchOf = (root: DocRoot): string | undefined => root.slice('repo:'.length).split(':')[1]
 
 export const isRepoRoot = (root: DocRoot) => root.startsWith('repo:')
 
