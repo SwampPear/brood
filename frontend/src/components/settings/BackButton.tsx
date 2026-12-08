@@ -5,7 +5,7 @@ import { cx } from '@/utils/Cx'
 
 export function BackButton() {
   return (
-    <Link href="/" aria-label="Back" title="Back" className={cx(ICON_BUTTON, 'size-row')}>
+    <Link href="/" aria-label="Back" title="Back" className={cx(ICON_BUTTON, 'ml-0! size-row')}>
       <Icon name="chevron-left" size={14} />
     </Link>
   )
