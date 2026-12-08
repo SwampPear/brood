@@ -53,6 +53,17 @@ type docCreate struct {
 	Kind tree.Kind `json:"kind"`
 }
 
+type docWrite struct {
+	Project string `json:"project"`
+	Root    string `json:"root"`
+	Path    string `json:"path"`
+	Text    string `json:"text"`
+}
+
+type docText struct {
+	Text string `json:"text"`
+}
+
 type docMove struct {
 	Root string `json:"root"`
 	From string `json:"from"`
@@ -167,6 +178,14 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, webOrigins []stri
 		return done{Ok: true}, workspace.DeleteRepo(request.URL.Query().Get("name"))
 	}))
 
+	mux.HandleFunc("GET /api/doc", answer(func(request *http.Request) (docText, error) {
+		query := request.URL.Query()
+		text, err := workspace.ReadDoc(query.Get("project"), query.Get("root"), query.Get("path"))
+		return docText{Text: text}, err
+	}))
+	mux.HandleFunc("PUT /api/doc", withBody(func(body docWrite) (done, error) {
+		return done{Ok: true}, workspace.WriteDoc(body.Project, body.Root, body.Path, body.Text)
+	}))
 	mux.HandleFunc("POST /api/doc", withBody(func(body docCreate) (done, error) {
 		return done{Ok: true}, workspace.CreateDoc(body.Root, body.Path, body.Kind)
 	}))

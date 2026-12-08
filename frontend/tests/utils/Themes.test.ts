@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { cssVariablesOf, SAND, terminalThemeOf, THEMES, themeOf } from '@/utils/Themes'
+import { cssVariablesOf, editorPaintOf, SAND, terminalThemeOf, THEMES, themeOf } from '@/utils/Themes'
 
 describe('themes', () => {
   it('names every colour as the custom property Tailwind reads', () => {
@@ -26,5 +26,10 @@ describe('themes', () => {
   it('paints the terminal in the theme it is shown in', () => {
     const ink = themeOf('ink')
     expect(terminalThemeOf(ink)).toMatchObject({ background: ink.colors['sand-50'], foreground: ink.colors.ink })
+  })
+
+  it('paints the editor on the theme’s ground, with syntax colours for its scheme', () => {
+    expect(editorPaintOf(SAND)).toMatchObject({ syntax: 'light-plus', ground: SAND.colors['sand-50'] })
+    expect(editorPaintOf(themeOf('ink')).syntax).toBe('dark-plus')
   })
 })

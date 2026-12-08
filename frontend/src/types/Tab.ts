@@ -1,5 +1,9 @@
+import type { DocRef } from './Doc'
+
 // A terminal with no agent is a plain shell.
-export type Tab = { kind: 'terminal'; id: string; agent?: string }
+export type Tab = { kind: 'terminal'; id: string; agent?: string } | ({ kind: 'doc'; id: string } & DocRef)
+
+export type DocTab = Extract<Tab, { kind: 'doc' }>
 
 export type TabKindName = Tab['kind']
 

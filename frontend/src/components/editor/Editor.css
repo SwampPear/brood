@@ -1,0 +1,243 @@
+.monaco-host {
+  --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --line: color-mix(in srgb, var(--color-ink) 12%, transparent);
+  background: var(--color-sand-50);
+}
+
+/* Monaco's focus ring lands on the hidden element it types into, which is the width of the caret's line. */
+.monaco-host .monaco-editor .native-edit-context:focus,
+.monaco-host .monaco-editor .ime-text-area:focus {
+  outline: none;
+}
+
+/* Prose sits at a reading measure; Monaco lays out to the box it is given, so the box is the measure. */
+.monaco-host.prose .monaco-mount {
+  max-width: 46rem;
+  margin-inline: auto;
+}
+
+.monaco-host.prose .monaco-editor .margin {
+  display: none;
+}
+
+/* Monaco draws the caret as tall as the line, which at prose line height stands clear of the text. !important because its height is inline. */
+.monaco-host.prose .monaco-editor .cursors-layer > .cursor {
+  height: calc(1.15em * var(--caret-scale, 1)) !important;
+  transform: translateY(calc((1.7em - 1.15em * var(--caret-scale, 1)) / 2));
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+}
+
+.monaco-editor .md-hidden {
+  display: none;
+}
+
+.monaco-editor .md-h1,
+.monaco-editor .md-h2,
+.monaco-editor .md-h3,
+.monaco-editor .md-h4,
+.monaco-editor .md-h5,
+.monaco-editor .md-h6 {
+  font-weight: 650;
+  letter-spacing: -0.018em;
+  color: var(--color-ink);
+}
+
+.monaco-editor .md-h1 {
+  font-size: 1.6em;
+}
+
+.monaco-editor .md-h2 {
+  font-size: 1.32em;
+}
+
+.monaco-editor .md-h3 {
+  font-size: 1.15em;
+}
+
+.monaco-editor .md-h4 {
+  font-size: 1.04em;
+}
+
+.monaco-editor .md-h5,
+.monaco-editor .md-h6 {
+  color: var(--color-ink-soft);
+}
+
+.monaco-editor .md-strong {
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.monaco-editor .md-emphasis {
+  font-style: italic;
+}
+
+.monaco-editor .md-strike {
+  text-decoration: line-through;
+  color: var(--color-ink-soft);
+}
+
+.monaco-editor .md-code,
+.monaco-editor .md-fence {
+  font-family: var(--mono);
+  font-size: 0.9em;
+}
+
+.monaco-editor .md-code {
+  color: var(--color-opal-mint);
+}
+
+.monaco-editor .md-link,
+.monaco-editor .md-wikilink {
+  color: var(--color-opal-indigo);
+  cursor: pointer;
+}
+
+.monaco-editor .md-quote {
+  color: var(--color-ink-soft);
+  font-style: italic;
+}
+
+/* The `-` and `[x]` are still in the text and still saved; they are drawn as what they mean, and Monaco is told the width changed so the caret lands right. */
+.monaco-editor .md-bullet,
+.monaco-editor .md-task {
+  font-size: 0;
+  letter-spacing: 0;
+}
+
+.monaco-editor .md-bullet::before {
+  content: '\2022';
+  font-size: 1rem;
+  color: var(--color-accent);
+}
+
+.monaco-editor .md-task::before {
+  content: '';
+  display: inline-block;
+  width: 0.82rem;
+  height: 0.82rem;
+  vertical-align: -0.1em;
+  border: 1.5px solid color-mix(in srgb, var(--color-ink) 30%, transparent);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+
+.monaco-editor .md-task:hover::before {
+  border-color: var(--color-accent);
+}
+
+.monaco-editor .md-task-done::before {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.monaco-editor .md-done {
+  text-decoration: line-through;
+  color: var(--color-ink-faint);
+}
+
+.monaco-editor .md-math-inline {
+  font-family: var(--mono);
+  color: var(--color-opal-gold);
+}
+
+.md-table-zone {
+  display: flex;
+  align-items: flex-start;
+  overflow-x: auto;
+  cursor: text;
+  border-radius: var(--radius-sm);
+}
+
+.md-table-zone:hover,
+.md-math-zone:hover {
+  background: var(--color-sand-100);
+}
+
+.md-table-frame {
+  display: grid;
+  grid-template-columns: auto 1rem;
+  grid-template-rows: auto 1rem;
+  gap: 0.25rem;
+  padding: 0.35rem 0;
+}
+
+.md-table {
+  border-collapse: collapse;
+  font-size: 0.95em;
+}
+
+.md-table th,
+.md-table td {
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--line);
+  text-align: left;
+  white-space: pre-wrap;
+}
+
+.md-table th {
+  font-weight: 650;
+  background: var(--color-sand-100);
+  color: var(--color-ink);
+}
+
+.md-table td {
+  color: color-mix(in srgb, var(--color-ink) 88%, transparent);
+}
+
+.md-table th.md-table-editing,
+.md-table td.md-table-editing {
+  outline: 1px solid var(--color-accent);
+  outline-offset: -1px;
+  background: var(--color-sand-100);
+}
+
+.md-table-add {
+  visibility: hidden;
+  padding: 0;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-ink-faint);
+  font-size: 0.7rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.md-table-zone:hover .md-table-add {
+  visibility: visible;
+}
+
+.md-table-add:hover {
+  border-style: solid;
+  background: var(--color-sand-100);
+  color: var(--color-ink);
+}
+
+.md-table-add-column {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.md-table-add-row {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.md-math-zone {
+  display: flex;
+  justify-content: center;
+  padding: 0.25rem 0;
+  color: var(--color-ink);
+  cursor: text;
+  border-radius: var(--radius-sm);
+}
+
+.md-math-block {
+  display: block;
+  text-align: center;
+}

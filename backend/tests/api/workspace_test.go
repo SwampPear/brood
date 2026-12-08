@@ -320,6 +320,33 @@ func TestReposAndDocsChangeTheTree(t *testing.T) {
 	c.refused("DELETE", "/api/repos?name=api", "", http.StatusNotFound)
 }
 
+func TestDocsReadAndWriteInTheProjectTheyName(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	c.ok("POST", "/api/repos", `{"name":"api"}`)
+
+	c.ok("PUT", "/api/doc", `{"project":"handbook","root":"repo:api","path":"README.md","text":"# API\n"}`)
+	if got := c.ok("GET", "/api/doc?project=handbook&root=repo:api&path=README.md", "")["text"]; got != "# API\n" {
+		t.Errorf("got %q", got)
+	}
+
+	c.ok("POST", "/api/projects", `{"name":"other"}`)
+	c.ok("POST", "/api/repos", `{"name":"api"}`)
+	c.ok("PUT", "/api/doc", `{"project":"handbook","root":"repo:api","path":"README.md","text":"typed before the switch\n"}`)
+	if body, _ := os.ReadFile(filepath.Join(c.home, "handbook", "api", "README.md")); string(body) != "typed before the switch\n" {
+		t.Errorf("handbook holds %q", body)
+	}
+	if body, _ := os.ReadFile(filepath.Join(c.home, "other", "api", "README.md")); string(body) == "typed before the switch\n" {
+		t.Error("the write landed in the project opened since")
+	}
+
+	c.refused("GET", "/api/doc?project=handbook&root=repo:api&path=gone.md", "", http.StatusNotFound)
+	c.refused("GET", "/api/doc?project=handbook&root=repo:api&path=../out.md", "", http.StatusBadRequest)
+	c.refused("GET", "/api/doc?project=nowhere&root=repo:api&path=README.md", "", http.StatusNotFound)
+	c.refused("PUT", "/api/doc", `{"project":"handbook","root":"repo:api","path":"gone.md","text":"x"}`, http.StatusNotFound)
+	c.refused("PUT", "/api/doc", `{"project":"handbook","root":"project","path":"README.md","text":"x"}`, http.StatusBadRequest)
+}
+
 func TestProfilesSwitchOnCreate(t *testing.T) {
 	c := newClient(t)
 	if got := c.ok("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`); got["profile"] != "you" {

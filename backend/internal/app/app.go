@@ -472,15 +472,28 @@ func (workspace *Workspace) DeleteRepo(name string) error {
 }
 
 func (workspace *Workspace) repoDir(root string) (string, error) {
-	name, isRepo := strings.CutPrefix(root, repoPrefix)
-	if !isRepo {
-		return "", apperr.Invalidf("%q is not a repo root.", root)
-	}
 	project, err := workspace.ProjectDir()
 	if err != nil {
 		return "", err
 	}
+	return repoDirIn(project, root)
+}
+
+func repoDirIn(project, root string) (string, error) {
+	name, isRepo := strings.CutPrefix(root, repoPrefix)
+	if !isRepo {
+		return "", apperr.Invalidf("%q is not a repo root.", root)
+	}
 	return home.Find("repo", project, name)
+}
+
+// A document's text is addressed by its project as well as its root, so a save still in flight when another project opens lands where it was typed.
+func (workspace *Workspace) docRepoDir(project, root string) (string, error) {
+	dir, err := workspace.ProjectDirOf(project)
+	if err != nil {
+		return "", err
+	}
+	return repoDirIn(dir, root)
 }
 
 func (workspace *Workspace) CreateDoc(root, docPath string, kind tree.Kind) error {
@@ -505,4 +518,20 @@ func (workspace *Workspace) DeleteDoc(root, docPath string) error {
 		return err
 	}
 	return tree.Remove(dir, docPath)
+}
+
+func (workspace *Workspace) ReadDoc(project, root, docPath string) (string, error) {
+	dir, err := workspace.docRepoDir(project, root)
+	if err != nil {
+		return "", err
+	}
+	return tree.ReadFile(dir, docPath)
+}
+
+func (workspace *Workspace) WriteDoc(project, root, docPath, text string) error {
+	dir, err := workspace.docRepoDir(project, root)
+	if err != nil {
+		return err
+	}
+	return tree.WriteFile(dir, docPath, text)
 }
