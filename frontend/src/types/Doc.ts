@@ -32,6 +32,10 @@ export type TreeEntry = TreeFile | TreeDir
 
 export type CreateKind = 'note' | 'file' | 'folder'
 
+export interface TreeWatchMessage {
+  type: 'changed'
+}
+
 export interface TreeRoot {
   root: DocRoot
   entries: TreeEntry[]

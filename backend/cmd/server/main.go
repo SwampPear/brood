@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"os"
 	"os/signal"
@@ -82,7 +83,7 @@ func run() error {
 	}
 	shells := terminal.NewShells()
 	defer shells.Close()
-	server, err := api.Start(api.Options{Port: chosen, WebOrigins: webOrigins(), Workspace: workspace, Shells: shells})
+	server, err := api.Start(api.Options{Port: chosen, WebOrigins: webOrigins(), Workspace: workspace, Shells: shells, MCPToken: rand.Text()})
 	if err != nil {
 		return err
 	}

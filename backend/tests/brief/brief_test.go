@@ -1,0 +1,95 @@
+package brief_test
+
+import (
+	. "github.com/SwampPear/brood/backend/internal/brief"
+
+	"encoding/json"
+	"flag"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/SwampPear/brood/backend/internal/catalog"
+)
+
+var update = flag.Bool("update", false, "write the golden briefs from what Write says now")
+
+func golden(t *testing.T, name, said string) {
+	t.Helper()
+	file := filepath.Join("testdata", name+".txt")
+	if *update {
+		if err := os.WriteFile(file, []byte(said), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if said != string(want) {
+		t.Errorf("%s differs from what Write says; run go test ./tests/brief -update and read the diff.\ngot:\n%s", file, said)
+	}
+}
+
+func project() State {
+	return State{
+		API:     "http://127.0.0.1:4242",
+		Home:    "/Users/me",
+		Profile: "me",
+		Project: &Place{Name: "notes", Path: "/Users/me/.brood/notes"},
+		Repos: []Place{
+			{Name: "app", Path: "/Users/me/.brood/notes/app"},
+			{Name: "site", Path: "/Users/me/.brood/notes/site"},
+		},
+		Skills:     []catalog.Entry{{Name: "hello", Description: "prove the skills folder works"}},
+		Personas:   []catalog.Entry{{Name: "writer", Description: "writes plainly"}},
+		Cwd:        "/Users/me/.brood/notes",
+		Tools:      []string{"list_tree", "api"},
+		ToolRoutes: []string{"GET /api/config"},
+	}
+}
+
+func TestABriefWithNoProjectSaysSo(t *testing.T) {
+	golden(t, "no-project", Write(State{API: "http://127.0.0.1:4242", Home: "/Users/me", Cwd: "/Users/me"}))
+}
+
+func TestATerminalIsToldTheRoutes(t *testing.T) {
+	golden(t, "terminal", Write(project()))
+}
+
+func TestAnAgentIsToldItsTools(t *testing.T) {
+	state := project()
+	state.Surface = Agent
+	golden(t, "agent", Write(state))
+}
+
+func TestTheCwdIsMarkedWhereverItIs(t *testing.T) {
+	state := project()
+	state.Cwd = "/Users/me/.brood/notes/site"
+	said := Write(state)
+	if !strings.Contains(said, "repo site  ~/.brood/notes/site   ← you are here") || strings.Count(said, "← you are here") != 1 {
+		t.Errorf("got:\n%s", said)
+	}
+}
+
+func TestSectionsWithNothingToSayAreLeftOut(t *testing.T) {
+	state := project()
+	state.Skills, state.Personas = nil, nil
+	said := Write(state)
+	if strings.Contains(said, "## Skills") || strings.Contains(said, "## Personas") {
+		t.Errorf("got:\n%s", said)
+	}
+}
+
+func TestTheTOMLFormReadsBackAsTheBrief(t *testing.T) {
+	said := Write(project()) + "\n\"quoted\" \\back\\slash\ttab é 日本 \x7f \x01 </tag> \u2028"
+	encoded := TOMLString(said)
+	if strings.ContainsAny(encoded, "\n\t\x7f\x01") {
+		t.Errorf("a control character was left bare: %q", encoded)
+	}
+	var decoded string
+	if err := json.Unmarshal([]byte(encoded), &decoded); err != nil || decoded != said {
+		t.Errorf("got %q, %v", decoded, err)
+	}
+}

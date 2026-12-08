@@ -73,6 +73,8 @@ type Request struct {
 	Rows         int
 	AgentCommand string
 	Dark         bool
+	// Env is added to the shell's own environment, over anything it inherits under the same name.
+	Env map[string]string
 }
 
 // Why a watcher is let go: the shell went to another watcher, the shell was ended on purpose, or the server is stopping and a new one will answer.
@@ -248,6 +250,9 @@ func (shells *Shells) spawn(request Request, id string) *shell {
 		ground = darkGround
 	}
 	command.Env = append(Ambient(), "TERM="+term, "COLORFGBG="+ground)
+	for name, value := range request.Env {
+		command.Env = append(command.Env, name+"="+value)
+	}
 	cols, rows := request.Cols, request.Rows
 	if cols <= 0 {
 		cols = defaultCols

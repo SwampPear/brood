@@ -2,6 +2,7 @@
 package tree
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -152,4 +153,96 @@ func Remove(dir, entryPath string) error {
 		}
 		return confined.RemoveAll(entryPath)
 	})
+}
+
+func ReadText(dir, entryPath string) (string, error) {
+	if err := checkPath(entryPath); err != nil {
+		return "", err
+	}
+	var text string
+	err := within(dir, func(confined *os.Root) error {
+		info, err := confined.Stat(entryPath)
+		if errors.Is(err, fs.ErrNotExist) {
+			return apperr.NotFoundf("%s is not here.", entryPath)
+		}
+		if err != nil {
+			return err
+		}
+		if info.IsDir() {
+			return apperr.Invalidf("%s is a folder.", entryPath)
+		}
+		body, err := confined.ReadFile(entryPath)
+		text = string(body)
+		return err
+	})
+	return text, err
+}
+
+func WriteText(dir, entryPath, text string) error {
+	if err := checkPath(entryPath); err != nil {
+		return err
+	}
+	return within(dir, func(confined *os.Root) error {
+		if info, err := confined.Stat(entryPath); err == nil && info.IsDir() {
+			return apperr.Invalidf("%s is a folder.", entryPath)
+		}
+		if err := confined.MkdirAll(path.Dir(entryPath), 0o755); err != nil {
+			return err
+		}
+		return confined.WriteFile(entryPath, []byte(text), 0o644)
+	})
+}
+
+type Match struct {
+	Path string
+	Line int
+	Text string
+}
+
+// largestSearched skips what is too big to be a document somebody wrote.
+const largestSearched = 1 << 20
+
+// Flatten is every entry under entries, each folder before what it holds.
+func Flatten(entries []Entry) []Entry {
+	flat := []Entry{}
+	for _, entry := range entries {
+		flat = append(flat, entry)
+		flat = append(flat, Flatten(entry.Children)...)
+	}
+	return flat
+}
+
+// Search finds the lines that mention query, matched without case, in the files the sidebar draws, stopping at limit.
+func Search(dir, query string, limit int) ([]Match, error) {
+	entries, err := Read(dir)
+	if err != nil {
+		return nil, err
+	}
+	wanted := strings.ToLower(query)
+	found := []Match{}
+	err = within(dir, func(confined *os.Root) error {
+		for _, entry := range Flatten(entries) {
+			file := entry.Path
+			if entry.Kind != File {
+				continue
+			}
+			if info, err := confined.Stat(file); err != nil || info.Size() > largestSearched {
+				continue
+			}
+			body, err := confined.ReadFile(file)
+			if err != nil || bytes.IndexByte(body, 0) >= 0 {
+				continue
+			}
+			for index, line := range strings.Split(string(body), "\n") {
+				if len(found) == limit {
+					return nil
+				}
+				if strings.Contains(strings.ToLower(line), wanted) {
+					found = append(found, Match{Path: file, Line: index + 1, Text: strings.TrimSpace(line)})
+				}
+			}
+		}
+		return nil
+	})
+	return found, err
 }

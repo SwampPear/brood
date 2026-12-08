@@ -83,7 +83,7 @@ export function AgentsPanel() {
         <NamePrompt
           title={`Edit ${agentLookOf(editing.id).label}`}
           confirmLabel="Save"
-          description="The line a terminal opened as this agent runs in its shell. Leave it empty to run the default."
+          description="The line a terminal opened as this agent runs in its shell. The shell holds brood's brief in $BROOD_BRIEF, and where brood's tools are in $BROOD_MCP_URL and $BROOD_MCP_CONFIG. Leave it empty to run the default."
           size="large"
           fieldLabel="Command"
           mono

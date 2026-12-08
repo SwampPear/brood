@@ -111,17 +111,28 @@ func wholeNumber(field string) int {
 	return value
 }
 
-func newShellIn(workspace *app.Workspace, project, agent string) (string, string, error) {
+type newShell struct {
+	dir          string
+	agentCommand string
+	env          map[string]string
+}
+
+func newShellIn(workspace *app.Workspace, request *http.Request, mcpToken string) (newShell, error) {
+	query := request.URL.Query()
+	project, agent := query.Get("project"), query.Get("agent")
 	dir, err := workspace.ProjectDirOf(project)
 	if err != nil {
-		return "", "", err
+		return newShell{}, err
 	}
 	command, err := workspace.AgentCommand(agent)
-	return dir, command, err
+	if err != nil {
+		return newShell{}, err
+	}
+	return newShell{dir: dir, agentCommand: command, env: shellEnv(workspace, "http://"+request.Host, mcpToken, project, dir, agent, command)}, nil
 }
 
 // terminalSocket attaches a socket to the shell it names. Closing the socket only detaches: ending a shell is said with DELETE /api/terminal.
-func terminalSocket(workspace *app.Workspace, shells *terminal.Shells, webOrigins []string) http.HandlerFunc {
+func terminalSocket(workspace *app.Workspace, shells *terminal.Shells, webOrigins []string, mcpToken string) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
 		// The library also lets in an origin naming the server's own host, and nothing the server answers on is a page to come from.
 		if !slices.Contains(webOrigins, request.Header.Get("Origin")) {
@@ -135,7 +146,7 @@ func terminalSocket(workspace *app.Workspace, shells *terminal.Shells, webOrigin
 		query := request.URL.Query()
 		session := query.Get("session")
 		// A shell already running answers whatever became of its project and its agent since; only a new one needs them.
-		dir, agentCommand, err := newShellIn(workspace, query.Get("project"), query.Get("agent"))
+		opening, err := newShellIn(workspace, request, mcpToken)
 		if err != nil && !shells.Holds(session) {
 			socket.Close(closeRefused, err.Error())
 			return
@@ -147,10 +158,11 @@ func terminalSocket(workspace *app.Workspace, shells *terminal.Shells, webOrigin
 		watcher := &pane{socket: socket, ctx: ctx, holding: true}
 		id, resumed, missed := shells.Attach(watcher, terminal.Request{
 			Session:      session,
-			Dir:          dir,
+			Dir:          opening.dir,
 			Cols:         wholeNumber(query.Get("cols")),
 			Rows:         wholeNumber(query.Get("rows")),
-			AgentCommand: agentCommand,
+			AgentCommand: opening.agentCommand,
+			Env:          opening.env,
 			Dark:         query.Get("scheme") == "dark",
 		})
 		watcher.send(map[string]any{"type": "ready", "session": id, "resumed": resumed})

@@ -36,3 +36,52 @@ func TestChangesStayInsideTheFolder(t *testing.T) {
 		t.Error("a folder moved into itself")
 	}
 }
+
+func TestTextIsWrittenWithItsFoldersAndReadBack(t *testing.T) {
+	dir := t.TempDir()
+	if err := WriteText(dir, "notes/deep/a.md", "# a\n"); err != nil {
+		t.Fatal(err)
+	}
+	text, err := ReadText(dir, "notes/deep/a.md")
+	if err != nil || text != "# a\n" {
+		t.Errorf("got %q, %v", text, err)
+	}
+	if WriteText(dir, "notes", "x") == nil {
+		t.Error("a folder was written over")
+	}
+	if _, err := ReadText(dir, "notes"); err == nil {
+		t.Error("a folder was read as text")
+	}
+	if _, err := ReadText(dir, "missing.md"); err == nil {
+		t.Error("a missing file was read")
+	}
+	for _, path := range []string{"../out.md", "/abs.md", ""} {
+		if WriteText(dir, path, "x") == nil {
+			t.Errorf("%q was written", path)
+		}
+		if _, err := ReadText(dir, path); err == nil {
+			t.Errorf("%q was read", path)
+		}
+	}
+}
+
+func TestSearchFindsLinesWithoutCaseAndStopsAtTheLimit(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "notes"), 0o755)
+	os.MkdirAll(filepath.Join(dir, ".git"), 0o755)
+	os.WriteFile(filepath.Join(dir, "notes", "a.md"), []byte("first\nthe Sync plan\nsync again\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, ".git", "hidden.md"), []byte("sync\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "blob.bin"), []byte("sync\x00"), 0o644)
+
+	found, err := Search(dir, "SYNC", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Match{{Path: "notes/a.md", Line: 2, Text: "the Sync plan"}, {Path: "notes/a.md", Line: 3, Text: "sync again"}}
+	if len(found) != 2 || found[0] != want[0] || found[1] != want[1] {
+		t.Errorf("got %+v", found)
+	}
+	if limited, _ := Search(dir, "sync", 1); len(limited) != 1 {
+		t.Errorf("got %+v", limited)
+	}
+}

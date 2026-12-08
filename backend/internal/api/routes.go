@@ -11,6 +11,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/chooser"
 	"github.com/SwampPear/brood/backend/internal/config"
+	"github.com/SwampPear/brood/backend/internal/mcp"
 	"github.com/SwampPear/brood/backend/internal/terminal"
 	"github.com/SwampPear/brood/backend/internal/tree"
 )
@@ -123,7 +124,8 @@ type done struct {
 	Ok bool `json:"ok"`
 }
 
-func Routes(workspace *app.Workspace, shells *terminal.Shells, webOrigins []string) http.Handler {
+// Routes serves the app, and its MCP tools under /mcp/<mcpToken>/<project> for the agents brood launches, whose shells are handed the token and their project.
+func Routes(workspace *app.Workspace, shells *terminal.Shells, webOrigins []string, mcpToken string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", answer(func(*http.Request) (done, error) { return done{Ok: true}, nil }))
 
@@ -182,7 +184,8 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, webOrigins []stri
 	mux.HandleFunc("GET /api/agents", answer(func(*http.Request) (map[string][]config.Agent, error) {
 		return map[string][]config.Agent{"agents": config.Agents}, nil
 	}))
-	mux.HandleFunc("GET /api/terminal", terminalSocket(workspace, shells, webOrigins))
+	mux.HandleFunc("GET /api/tree/watch", newTreeWatch(workspace).serve(webOrigins))
+	mux.HandleFunc("GET /api/terminal", terminalSocket(workspace, shells, webOrigins, mcpToken))
 	mux.HandleFunc("DELETE /api/terminal", answer(func(request *http.Request) (map[string]bool, error) {
 		session := request.URL.Query().Get("session")
 		if session == "" {
@@ -190,6 +193,7 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, webOrigins []stri
 		}
 		return map[string]bool{"closed": shells.Finish(session)}, nil
 	}))
+	mux.Handle("/mcp/{token}/{project}", onlyAgents(workspace, mcpToken, mcp.Handler(workspace, inProcess(mux))))
 	return onlyLoopback(allowOrigins(webOrigins, mux))
 }
 

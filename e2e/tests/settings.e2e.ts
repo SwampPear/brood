@@ -184,12 +184,21 @@ test('each terminal agent is listed with the line it runs, its default until one
   const panel = screen.getByRole('tabpanel', 'Agents')
 
   await expect(panel.getByText('Claude Code')).toBeVisible()
-  await expect(panel.getByText('claude --dangerously-skip-permissions')).toBeVisible()
+  await expect(panel.getByText('claude --dangerously-skip-permissions --mcp-config "$BROOD_MCP_CONFIG" --append-system-prompt "$BROOD_BRIEF"')).toBeVisible()
   await expect(panel.getByText('Muse Code')).toBeVisible()
-  await expect(panel.getByText('muse --yolo')).toBeVisible()
+  await expect(panel.getByText('muse --yolo -c mcpServers.brood.url="\\"$BROOD_MCP_URL\\"" "$BROOD_BRIEF_MUSE"')).toBeVisible()
   await expect(panel.getByText('Codex')).toBeVisible()
-  await expect(panel.getByText('codex --yolo')).toBeVisible()
+  await expect(panel.getByText('codex --yolo -c mcp_servers.brood.url="$BROOD_MCP_URL" -c developer_instructions="$BROOD_BRIEF_TOML"')).toBeVisible()
   await expect(panel.getByText('Default')).toHaveCount(3)
+})
+
+test("an agent's edit dialog says where its shell holds brood's brief and tools", async ({ app, screen, api }) => {
+  await api.createProfile()
+  await app.open('/settings?section=agents')
+
+  await screen.getByRole('tabpanel', 'Agents').getByRole('button', 'Options for Codex').click()
+  await screen.getByRole('menuitem', 'Edit agent').click()
+  await expect(screen.getByText(/holds brood's brief in \$BROOD_BRIEF, and where brood's tools are in \$BROOD_MCP_URL and \$BROOD_MCP_CONFIG/)).toBeVisible()
 })
 
 test("an agent's line is edited from its menu, saved on the profile, and reset to the default", async ({ app, screen, api, disk, browser }) => {
@@ -211,6 +220,6 @@ test("an agent's line is edited from its menu, saved on the profile, and reset t
 
   await panel.getByRole('button', 'Options for Claude Code').click()
   await screen.getByRole('menuitem', 'Reset to default').click()
-  await expect(panel.getByText('claude --dangerously-skip-permissions')).toBeVisible()
+  await expect(panel.getByText('claude --dangerously-skip-permissions --mcp-config "$BROOD_MCP_CONFIG" --append-system-prompt "$BROOD_BRIEF"')).toBeVisible()
   await expect.poll(async () => (await savedAgentCommands(disk))?.claude).toBeUndefined()
 })

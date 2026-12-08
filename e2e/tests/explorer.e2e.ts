@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../fixtures/brood.ts'
@@ -140,4 +140,16 @@ test('a file written to disk while the page is open shows after a reload', async
   await browser.reload()
   await row(screen, 'r').click()
   await expect(row(screen, 'later.md')).toBeVisible()
+})
+
+test('what changes on disk while the page is open shows in the tree without a reload', async ({ app, screen, sandbox }) => {
+  await app.open('/')
+  await row(screen, 'r').click()
+  await expect(row(screen, 'README.md')).toBeVisible()
+
+  await writeIntoRepo(sandbox.homeDir, { 'made-outside.md': 'from a shell' })
+  await expect(row(screen, 'made-outside.md')).toBeVisible()
+
+  await rm(join(sandbox.homeDir, 'p', 'r', 'made-outside.md'))
+  await expect(row(screen, 'made-outside.md')).toBeHidden()
 })
