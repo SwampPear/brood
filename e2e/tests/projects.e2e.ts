@@ -1,3 +1,4 @@
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../fixtures/brood.ts'
@@ -21,7 +22,7 @@ async function recentProjects(screen: Screen): Promise<string[]> {
 }
 
 async function createThroughUi(screen: Screen, name: string) {
-  await chooseFromProjectsMenu(screen, 'New project')
+  await chooseFromProjectsMenu(screen, 'New Project')
   await screen.getByLabel('Name').fill(name)
   await screen.getByRole('button', 'Create Project').tap()
 }
@@ -40,7 +41,7 @@ test('creating a project refuses an empty, a taken and a dotted name', async ({ 
   await api.createProfile()
   await api.createProject('handbook')
   await app.open('/')
-  await chooseFromProjectsMenu(screen, 'New project')
+  await chooseFromProjectsMenu(screen, 'New Project')
   const dialog = screen.getByRole('dialog', 'New Project')
   const create = dialog.getByRole('button', 'Create Project')
 
@@ -60,24 +61,42 @@ test('creating a project refuses an empty, a taken and a dotted name', async ({ 
   expect(await disk.list('home')).toEqual(['handbook'])
 })
 
-test('the project picker says when there are none and marks the open one', async ({ app, screen, api }) => {
+test('cancelling the folder dialog from Open Project changes nothing', async ({ app, screen, api, disk }) => {
   await api.createProfile()
-  await app.open('/')
-  await chooseFromProjectsMenu(screen, 'Open project')
-  const picker = screen.getByRole('dialog', 'Open Project')
-  await expect(picker.getByText('There are no projects yet.')).toBeVisible()
-  await picker.getByRole('button', 'Close').tap()
-
   await api.createProject('handbook')
-  await api.createProject('research')
   await app.open('/')
-  await chooseFromProjectsMenu(screen, 'Open project')
-  await expect(picker.getByRole('button', 'research')).toHaveAttribute('aria-current', 'true')
-  await expect(picker.getByRole('button', 'handbook')).toHaveAttribute('aria-current', 'false')
-
-  await picker.getByRole('button', 'handbook').tap()
-  await expect(picker).toBeHidden()
+  await chooseFromProjectsMenu(screen, 'Open Project')
   await expect(screen.getByText('handbook')).toBeVisible()
+  expect(await recentProjects(screen)).toEqual(['handbook'])
+  expect(await disk.list('home')).toEqual(['handbook'])
+})
+
+test('a folder chosen from Open Project opens where it stands, and removing it leaves the folder', async ({ app, screen, api, sandbox, disk }) => {
+  await api.createProfile()
+  await api.createProject('handbook')
+  const vault = join(sandbox.root, 'elsewhere', 'vault')
+  await mkdir(join(vault, 'notes'), { recursive: true })
+  await writeFile(sandbox.chosenFolder, `${vault}/\n`)
+  await app.open('/')
+
+  await chooseFromProjectsMenu(screen, 'Open Project')
+  await expect(screen.getByRole('treeitem', 'notes')).toBeVisible()
+  expect(await recentProjects(screen)).toEqual(['vault', 'handbook'])
+  expect(await disk.exists('home/vault')).toBe(false)
+
+  await chooseFromProjectsMenu(screen, 'Open Project')
+  expect(await recentProjects(screen)).toEqual(['vault', 'handbook'])
+
+  await chooseFromProjectsMenu(screen, 'Settings')
+  const panel = screen.getByRole('tabpanel', 'Project')
+  await expect(panel.getByText(vault)).toBeVisible()
+  await panel.getByRole('button', 'Remove Project').tap()
+  const confirm = screen.getByRole('dialog', 'Remove vault?')
+  await expect(confirm.getByText('Brood forgets vault; its folder stays on disk.')).toBeVisible()
+  await confirm.getByRole('button', 'Remove Project').tap()
+  await expect(panel.getByLabel('Name')).toHaveValue('handbook')
+  expect(await disk.exists('elsewhere/vault/notes')).toBe(true)
+  expect(await disk.list('home')).toEqual(['handbook'])
 })
 
 test('recent projects list the most recent first and reorder on a switch', async ({ app, screen, api }) => {

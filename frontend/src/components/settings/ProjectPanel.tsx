@@ -13,7 +13,21 @@ export function ProjectPanel() {
   if (!workspace.active) return null
   const { name } = workspace.active
 
-  const path = workspace.projects.find((project) => project.name === name)?.path
+  const project = workspace.projects.find((known) => known.name === name)
+  const path = project?.path
+  const removal = project?.linked
+    ? {
+        verb: 'Remove',
+        hint: 'Brood forgets the project; its folder stays on disk.',
+        description: `Brood forgets ${name}; its folder stays on disk.`,
+        consequence: 'Open the folder again to bring it back.',
+      }
+    : {
+        verb: 'Delete',
+        hint: 'The project’s folder is deleted from disk, with every repo in it.',
+        description: `${name}'s folder is deleted from disk, with every repo in it.`,
+        consequence: 'This cannot be undone.',
+      }
   return (
     <Panel>
       <RenameForm name={name} placeholder="handbook" onRename={(to) => workspace.renameProject(name, to)} />
@@ -25,21 +39,21 @@ export function ProjectPanel() {
       )}
 
       <Group legend="Danger zone" danger>
-        <Hint>The project&rsquo;s folder is deleted from disk, with every repo in it.</Hint>
+        <Hint>{removal.hint}</Hint>
         <Button danger onClick={() => setConfirmingDelete(true)}>
-          Delete Project
+          {removal.verb} Project
         </Button>
       </Group>
 
       {confirmingDelete && (
         <Confirm
-          title={`Delete ${name}?`}
-          description={`${name}'s folder is deleted from disk, with every repo in it.`}
-          confirmLabel="Delete Project"
+          title={`${removal.verb} ${name}?`}
+          description={removal.description}
+          confirmLabel={`${removal.verb} Project`}
           onConfirm={() => workspace.removeProject(name)}
           onClose={() => setConfirmingDelete(false)}
         >
-          This cannot be undone.
+          {removal.consequence}
         </Confirm>
       )}
     </Panel>

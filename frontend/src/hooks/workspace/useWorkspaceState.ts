@@ -186,6 +186,12 @@ export function useWorkspaceState() {
     },
 
     switchTo: (name: string) => run(broodApi.openProject(name).then(applyConfig)),
+    openFolder: () =>
+      run(
+        broodApi.chooseFolder().then(async (path) => {
+          if (path !== null) await applyConfig(await broodApi.linkProject(path))
+        }),
+      ),
     createProject: (name: string): Promise<Refusal> => refusalOf(broodApi.createProject(name).then(applyConfig)),
     renameProject: (from: string, to: string): Promise<Refusal> =>
       to === from

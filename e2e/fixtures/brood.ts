@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, readdir, readFile, realpath, rm, stat } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir, platform, tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { test as base } from '@e2e-dev/web'
@@ -31,7 +31,15 @@ export interface Sandbox {
   root: string
   userDataDir: string
   homeDir: string
+  // The folder dialog the backend opens is answered with the path written here, and cancelled while nothing is.
+  chosenFolder: string
 }
+
+// Stands in for osascript on the backend's PATH, so the native folder dialog never opens during a run.
+const fakeOsascript = `#!/bin/sh
+answer="$(dirname "$0")/../chosen-folder"
+if [ -f "$answer" ]; then cat "$answer"; else echo "execution error: User canceled. (-128)" >&2; exit 1; fi
+`
 
 function requiredEnv(name: string): string {
   const value = process.env[name]
@@ -86,7 +94,10 @@ async function stopBackend(backend: ChildProcess) {
 export const test = base.extend<{ sandbox: Sandbox; backend: Backend; api: BroodApi; disk: Disk }>({
   sandbox: async ({}, use) => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'brood-e2e-')))
-    const sandbox = { root, userDataDir: join(root, 'userData'), homeDir: join(root, 'home') }
+    const sandbox = { root, userDataDir: join(root, 'userData'), homeDir: join(root, 'home'), chosenFolder: join(root, 'chosen-folder') }
+    await mkdir(join(root, 'bin'))
+    await writeFile(join(root, 'bin', 'osascript'), fakeOsascript)
+    await chmod(join(root, 'bin', 'osascript'), 0o755)
     assertInsideSandbox(root, sandbox.userDataDir)
     assertInsideSandbox(root, sandbox.homeDir)
     try {
@@ -108,7 +119,7 @@ export const test = base.extend<{ sandbox: Sandbox; backend: Backend; api: Brood
           detached: true,
           stdio: ['ignore', 'pipe', 'pipe'],
           env: {
-            PATH: process.env.PATH,
+            PATH: `${join(sandbox.root, 'bin')}:${process.env.PATH}`,
             HOME: process.env.HOME,
             BROOD_PORT: apiPort,
             BROOD_WEB_ORIGINS: webOrigin,

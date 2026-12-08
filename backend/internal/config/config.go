@@ -38,25 +38,41 @@ func (profile Profile) WithDefaults() Profile {
 	return profile
 }
 
+// LinkedProject is a folder outside the projects home that brood opens where it is; brood never creates, moves or removes the folder itself.
+type LinkedProject struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
+
 type Config struct {
 	Profile *string `json:"profile"`
 	Project *string `json:"project"`
 	// RecentProjects is most recently opened first.
-	RecentProjects []string  `json:"recentProjects"`
-	Profiles       []Profile `json:"profiles"`
+	RecentProjects []string        `json:"recentProjects"`
+	Profiles       []Profile       `json:"profiles"`
+	LinkedProjects []LinkedProject `json:"linkedProjects"`
 }
 
 func Default() Config {
-	return Config{RecentProjects: []string{}, Profiles: []Profile{}}
+	return Config{RecentProjects: []string{}, Profiles: []Profile{}, LinkedProjects: []LinkedProject{}}
 }
 
 func (config Config) Clone() Config {
 	config.RecentProjects = append([]string{}, config.RecentProjects...)
 	config.Profiles = append([]Profile{}, config.Profiles...)
+	config.LinkedProjects = append([]LinkedProject{}, config.LinkedProjects...)
 	for index := range config.Profiles {
 		config.Profiles[index].AgentCommands = maps.Clone(config.Profiles[index].AgentCommands)
 	}
 	return config
+}
+
+func (config Config) LinkedProject(name string) (LinkedProject, bool) {
+	index := slices.IndexFunc(config.LinkedProjects, func(linked LinkedProject) bool { return linked.Name == name })
+	if index < 0 {
+		return LinkedProject{}, false
+	}
+	return config.LinkedProjects[index], true
 }
 
 func (config Config) HasProfile(name string) bool {
@@ -91,6 +107,9 @@ func Open(file string) (*Store, error) {
 	}
 	if read.Profiles == nil {
 		read.Profiles = []Profile{}
+	}
+	if read.LinkedProjects == nil {
+		read.LinkedProjects = []LinkedProject{}
 	}
 	for index := range read.Profiles {
 		read.Profiles[index] = read.Profiles[index].WithDefaults()

@@ -25,7 +25,7 @@ test('with no project open there are no project settings', async ({ app, screen,
   await api.createProfile()
   await app.open('/')
   await screen.getByRole('button', 'Projects').tap()
-  await expect(screen.getByRole('menuitem', 'Open project')).toBeVisible()
+  await expect(screen.getByRole('menuitem', 'Open Project')).toBeVisible()
   await expect(screen.getByRole('menuitem', 'Settings')).toBeHidden()
 })
 

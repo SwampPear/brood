@@ -174,6 +174,8 @@ func (workspace *Workspace) OpenProfile(name string) (config.Config, error) {
 type Project struct {
 	Name string `json:"name"`
 	Path string `json:"path"`
+	// Linked is a folder brood opens where it stands and only forgets on delete.
+	Linked bool `json:"linked"`
 }
 
 func (workspace *Workspace) Projects() ([]Project, error) {
@@ -182,11 +184,44 @@ func (workspace *Workspace) Projects() ([]Project, error) {
 	for _, name := range names {
 		projects = append(projects, Project{Name: name, Path: filepath.Join(workspace.HomeDir, name)})
 	}
+	for _, linked := range workspace.Store.Config().LinkedProjects {
+		projects = append(projects, Project{Name: linked.Name, Path: linked.Path, Linked: true})
+	}
 	return projects, err
+}
+
+// projectDir answers for a linked project with its own folder and for any other with its folder in the home.
+func (workspace *Workspace) projectDir(held config.Config, name string) (string, error) {
+	linked, isLinked := held.LinkedProject(name)
+	if !isLinked {
+		return home.Find("project", workspace.HomeDir, name)
+	}
+	if info, err := os.Stat(linked.Path); err != nil || !info.IsDir() {
+		return "", apperr.NotFoundf("%s is no longer at %s.", name, linked.Path)
+	}
+	return linked.Path, nil
+}
+
+func (workspace *Workspace) assertProjectNameFree(held config.Config, name string) error {
+	if _, isLinked := held.LinkedProject(name); isLinked {
+		return apperr.Takenf("%s already exists.", name)
+	}
+	_, err := home.Find("project", workspace.HomeDir, name)
+	switch {
+	case err == nil:
+		return apperr.Takenf("%s already exists.", name)
+	case isNotFound(err):
+		return nil
+	default:
+		return err
+	}
 }
 
 func (workspace *Workspace) CreateProject(name string) (config.Config, error) {
 	return workspace.Store.Update(func(next *config.Config) error {
+		if _, isLinked := next.LinkedProject(name); isLinked {
+			return apperr.Takenf("%s already exists.", name)
+		}
 		if _, err := home.Create("project", workspace.HomeDir, name); err != nil {
 			return err
 		}
@@ -197,7 +232,7 @@ func (workspace *Workspace) CreateProject(name string) (config.Config, error) {
 
 func (workspace *Workspace) OpenProject(name string) (config.Config, error) {
 	return workspace.Store.Update(func(next *config.Config) error {
-		if _, err := home.Find("project", workspace.HomeDir, name); err != nil {
+		if _, err := workspace.projectDir(*next, name); err != nil {
 			return err
 		}
 		open(next, name)
@@ -205,13 +240,83 @@ func (workspace *Workspace) OpenProject(name string) (config.Config, error) {
 	})
 }
 
+// LinkProject opens a folder as a project where it stands, named after the folder; a folder already known, linked or in the home, is opened rather than linked twice.
+func (workspace *Workspace) LinkProject(path string) (config.Config, error) {
+	if !filepath.IsAbs(path) {
+		return config.Config{}, apperr.Invalidf("%q is not an absolute path.", path)
+	}
+	path = filepath.Clean(path)
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return config.Config{}, apperr.NotFoundf("There is no folder at %s.", path)
+	}
+	if err != nil {
+		return config.Config{}, err
+	}
+	if !info.IsDir() {
+		return config.Config{}, apperr.Invalidf("%s is not a folder.", path)
+	}
+	name := filepath.Base(path)
+	return workspace.Store.Update(func(next *config.Config) error {
+		if filepath.Dir(path) == filepath.Clean(workspace.HomeDir) {
+			if _, err := home.Find("project", workspace.HomeDir, name); err != nil {
+				return err
+			}
+			open(next, name)
+			return nil
+		}
+		for _, linked := range next.LinkedProjects {
+			if linked.Path == path {
+				open(next, linked.Name)
+				return nil
+			}
+		}
+		if err := home.AssertName("project", name); err != nil {
+			return err
+		}
+		if err := workspace.assertProjectNameFree(*next, name); err != nil {
+			return err
+		}
+		next.LinkedProjects = append(next.LinkedProjects, config.LinkedProject{Name: name, Path: path})
+		open(next, name)
+		return nil
+	})
+}
+
+// renameLinked changes only the name brood knows a linked project by; its folder keeps its own name.
+func (workspace *Workspace) renameLinked(next *config.Config, from, to string) error {
+	if err := home.AssertName("project", to); err != nil {
+		return err
+	}
+	if !strings.EqualFold(from, to) {
+		if err := workspace.assertProjectNameFree(*next, to); err != nil {
+			return err
+		}
+	}
+	for index := range next.LinkedProjects {
+		if next.LinkedProjects[index].Name == from {
+			next.LinkedProjects[index].Name = to
+		}
+	}
+	return nil
+}
+
 func (workspace *Workspace) RenameProject(from, to string) (config.Config, error) {
 	return workspace.Store.Update(func(next *config.Config) error {
 		if from == to {
 			return nil
 		}
-		if err := home.Rename("project", workspace.HomeDir, from, to); err != nil {
-			return err
+		if _, isLinked := next.LinkedProject(from); isLinked {
+			if err := workspace.renameLinked(next, from, to); err != nil {
+				return err
+			}
+		} else {
+			if _, isLinked := next.LinkedProject(to); isLinked {
+				return apperr.Takenf("%s already exists.", to)
+			}
+			if err := home.Rename("project", workspace.HomeDir, from, to); err != nil {
+				return err
+			}
 		}
 		next.RecentProjects = without(next.RecentProjects, to)
 		for index, recent := range next.RecentProjects {
@@ -226,13 +331,17 @@ func (workspace *Workspace) RenameProject(from, to string) (config.Config, error
 	})
 }
 
-// DeleteProject also forgets a project whose folder went away outside the app, which would otherwise stay open in the config with no way to clear it.
+// DeleteProject also forgets a project whose folder went away outside the app, which would otherwise stay open in the config with no way to clear it. A linked project is only forgotten: its folder is the user's and stays where it is.
 func (workspace *Workspace) DeleteProject(name string) (config.Config, error) {
 	return workspace.Store.Update(func(next *config.Config) error {
-		err := home.Delete("project", workspace.HomeDir, name)
-		remembered := slices.Contains(next.RecentProjects, name) || (next.Project != nil && *next.Project == name)
-		if err != nil && !(isNotFound(err) && remembered) {
-			return err
+		if _, isLinked := next.LinkedProject(name); isLinked {
+			next.LinkedProjects = slices.DeleteFunc(next.LinkedProjects, func(linked config.LinkedProject) bool { return linked.Name == name })
+		} else {
+			err := home.Delete("project", workspace.HomeDir, name)
+			remembered := slices.Contains(next.RecentProjects, name) || (next.Project != nil && *next.Project == name)
+			if err != nil && !(isNotFound(err) && remembered) {
+				return err
+			}
 		}
 		next.RecentProjects = without(next.RecentProjects, name)
 		if next.Project == nil || *next.Project != name {
@@ -240,7 +349,7 @@ func (workspace *Workspace) DeleteProject(name string) (config.Config, error) {
 		}
 		next.Project = nil
 		for _, recent := range next.RecentProjects {
-			if _, err := home.Find("project", workspace.HomeDir, recent); err == nil {
+			if _, err := workspace.projectDir(*next, recent); err == nil {
 				next.Project = &recent
 				return nil
 			}
@@ -250,7 +359,7 @@ func (workspace *Workspace) DeleteProject(name string) (config.Config, error) {
 }
 
 func (workspace *Workspace) ProjectDirOf(name string) (string, error) {
-	return home.Find("project", workspace.HomeDir, name)
+	return workspace.projectDir(workspace.Store.Config(), name)
 }
 
 // AgentCommand is the line a new shell of this agent is handed, the open profile's own or the default; an empty agent is a plain shell and is handed nothing.
@@ -278,7 +387,7 @@ func (workspace *Workspace) ProjectDir() (string, error) {
 	if project == nil {
 		return "", apperr.NotFoundf("No project is open.")
 	}
-	return home.Find("project", workspace.HomeDir, *project)
+	return workspace.projectDir(workspace.Store.Config(), *project)
 }
 
 func repoTree(name, dir string) (RepoTree, error) {

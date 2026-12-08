@@ -37,10 +37,10 @@ export function ProjectMenu({ recentProjects, activeName, onSelect, onCommand, o
   const sections: MenuSection[] = [
     {
       actions: [
-        ...(activeName === null ? [] : [{ id: 'settings', label: 'Settings', icon: 'settings' as const, onSelect: onSettings }]),
         ...(recentProjects.length > 0 ? [recent] : []),
-        { id: 'open', label: 'Open project', icon: 'folder-open', onSelect: () => onCommand('open') },
-        { id: 'new', label: 'New project', icon: 'plus', onSelect: () => onCommand('new') },
+        { id: 'open', label: 'Open Project', icon: 'folder-open', onSelect: () => onCommand('open') },
+        { id: 'new', label: 'New Project', icon: 'plus', onSelect: () => onCommand('new') },
+        ...(activeName === null ? [] : [{ id: 'settings', label: 'Settings', icon: 'settings' as const, onSelect: onSettings }]),
       ],
     },
   ]

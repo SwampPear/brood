@@ -138,6 +138,99 @@ func TestRenamingOntoARecentNameListsItOnce(t *testing.T) {
 	}
 }
 
+func linkBody(path string) string {
+	body, _ := json.Marshal(map[string]string{"path": path})
+	return string(body)
+}
+
+func TestALinkedProjectOpensWhereItStands(t *testing.T) {
+	c := newClient(t)
+	folder := filepath.Join(t.TempDir(), "vault")
+	os.MkdirAll(filepath.Join(folder, "notes"), 0o755)
+
+	linked := c.ok("POST", "/api/projects/link", linkBody(folder+"/"))
+	if linked["project"] != "vault" {
+		t.Errorf("linking should open the folder under its own name: %v", linked)
+	}
+	roots := c.ok("GET", "/api/tree", "")["roots"].([]any)
+	if len(roots) != 1 || roots[0].(map[string]any)["label"] != "notes" {
+		t.Errorf("the tree should be the linked folder's: %v", roots)
+	}
+	if _, err := os.Stat(filepath.Join(c.home, "vault")); !os.IsNotExist(err) {
+		t.Errorf("linking should put nothing in the home: %v", err)
+	}
+	projects := c.ok("GET", "/api/projects", "")["projects"].([]any)
+	if len(projects) != 1 || projects[0].(map[string]any)["path"] != folder || projects[0].(map[string]any)["linked"] != true {
+		t.Errorf("the linked project should be listed at its folder: %v", projects)
+	}
+
+	again := c.ok("POST", "/api/projects/link", linkBody(folder))
+	if len(again["recentProjects"].([]any)) != 1 {
+		t.Errorf("linking the same folder twice should open it, not add it: %v", again)
+	}
+	c.refused("POST", "/api/projects", `{"name":"vault"}`, http.StatusConflict)
+}
+
+func TestLinkingRefusesWhatIsNotAFolderOrNameIsTaken(t *testing.T) {
+	c := newClient(t)
+	c.refused("POST", "/api/projects/link", `{"path":"relative/vault"}`, http.StatusBadRequest)
+	c.refused("POST", "/api/projects/link", linkBody(filepath.Join(t.TempDir(), "missing")), http.StatusNotFound)
+	file := filepath.Join(t.TempDir(), "file.md")
+	os.WriteFile(file, []byte("# file\n"), 0o644)
+	c.refused("POST", "/api/projects/link", linkBody(file), http.StatusBadRequest)
+
+	c.ok("POST", "/api/projects", `{"name":"vault"}`)
+	other := filepath.Join(t.TempDir(), "vault")
+	os.Mkdir(other, 0o755)
+	c.refused("POST", "/api/projects/link", linkBody(other), http.StatusConflict)
+
+	inHome := c.ok("POST", "/api/projects/link", linkBody(filepath.Join(c.home, "vault")))
+	if inHome["project"] != "vault" {
+		t.Errorf("a folder in the home should open as the project it is: %v", inHome)
+	}
+}
+
+func TestDeletingOrRenamingALinkedProjectLeavesItsFolder(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/projects", `{"name":"handbook"}`)
+	folder := filepath.Join(t.TempDir(), "vault")
+	os.Mkdir(folder, 0o755)
+	c.ok("POST", "/api/projects/link", linkBody(folder))
+
+	c.refused("PUT", "/api/projects", `{"from":"vault","to":"handbook"}`, http.StatusConflict)
+	c.refused("PUT", "/api/projects", `{"from":"handbook","to":"vault"}`, http.StatusConflict)
+	renamed := c.ok("PUT", "/api/projects", `{"from":"vault","to":"notes"}`)
+	if renamed["project"] != "notes" {
+		t.Errorf("rename should carry the open project: %v", renamed)
+	}
+	if _, err := os.Stat(folder); err != nil {
+		t.Errorf("renaming should leave the folder as it was: %v", err)
+	}
+
+	after := c.ok("DELETE", "/api/projects?name=notes", "")
+	if after["project"] != "handbook" {
+		t.Errorf("deleting the open project should open the next recent one: %v", after)
+	}
+	if _, err := os.Stat(folder); err != nil {
+		t.Errorf("deleting should only forget the folder: %v", err)
+	}
+	c.refused("POST", "/api/projects/open", `{"name":"notes"}`, http.StatusNotFound)
+}
+
+func TestDeletingAllDataForgetsLinkedProjectsButKeepsTheirFolders(t *testing.T) {
+	c := newClient(t)
+	folder := filepath.Join(t.TempDir(), "vault")
+	os.Mkdir(folder, 0o755)
+	c.ok("POST", "/api/projects/link", linkBody(folder))
+	c.ok("DELETE", "/api/data", "")
+	if _, err := os.Stat(folder); err != nil {
+		t.Errorf("the linked folder should stay: %v", err)
+	}
+	if projects := c.ok("GET", "/api/projects", "")["projects"].([]any); len(projects) != 0 {
+		t.Errorf("got %v", projects)
+	}
+}
+
 func TestReposAndDocsChangeTheTree(t *testing.T) {
 	c := newClient(t)
 	c.ok("POST", "/api/projects", `{"name":"handbook"}`)

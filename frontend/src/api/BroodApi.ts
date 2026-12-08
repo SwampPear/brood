@@ -57,6 +57,9 @@ export const broodApi = {
   projects: () => request<{ projects: Project[] }>('GET', '/api/projects').then((answer) => answer.projects),
   createProject: (name: string) => request<Config>('POST', '/api/projects', { name }),
   openProject: (name: string) => request<Config>('POST', '/api/projects/open', { name }),
+  linkProject: (path: string) => request<Config>('POST', '/api/projects/link', { path }),
+  // Null when the person cancelled the dialog.
+  chooseFolder: () => request<{ path: string | null }>('POST', '/api/folders/choose').then((answer) => answer.path),
   renameProject: (from: string, to: string) => request<Config>('PUT', '/api/projects', { from, to }),
   deleteProject: (name: string) => request<Config>('DELETE', `/api/projects?${query({ name })}`),
 
