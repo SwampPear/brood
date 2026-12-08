@@ -45,6 +45,7 @@ func TestMacOSAnswersWithThePickAndCancelsOnItsErrorNumber(t *testing.T) {
 }
 
 func TestLinuxTriesZenityThenKdialog(t *testing.T) {
+	t.Setenv("DISPLAY", ":0")
 	onPath(t, map[string]string{"zenity": `for arg; do case $arg in --filename=*) echo "${arg#--filename=}zen";; esac; done`})
 	if path, err := pick(t, "linux"); path != "/start/zen" || err != nil {
 		t.Errorf("got %q, %v", path, err)
@@ -62,6 +63,34 @@ func TestLinuxTriesZenityThenKdialog(t *testing.T) {
 	var refusal *apperr.Error
 	if !errors.As(err, &refusal) || refusal.Message != "Choosing a folder needs zenity or kdialog." {
 		t.Errorf("with neither it should say what is missing: %v", err)
+	}
+}
+
+func TestLinuxWithNoDisplayIsRefusedRatherThanCancelled(t *testing.T) {
+	t.Setenv("DISPLAY", "")
+	t.Setenv("WAYLAND_DISPLAY", "")
+	onPath(t, map[string]string{"zenity": `echo "cannot open display: " >&2; exit 1`})
+	_, err := pick(t, "linux")
+	var refusal *apperr.Error
+	if !errors.As(err, &refusal) {
+		t.Errorf("no display should be refused, not taken for a cancel: %v", err)
+	}
+	t.Setenv("WAYLAND_DISPLAY", "wayland-0")
+	onPath(t, map[string]string{"zenity": `echo "/picked"`})
+	if path, err := pick(t, "linux"); path != "/picked" || err != nil {
+		t.Errorf("Wayland alone is a display: %q, %v", path, err)
+	}
+}
+
+func TestAPickKeepsTheSpacesAtTheEndOfItsName(t *testing.T) {
+	t.Setenv("DISPLAY", ":0")
+	onPath(t, map[string]string{"zenity": `printf '/home/u/foo \n'`})
+	if path, err := pick(t, "linux"); path != "/home/u/foo " || err != nil {
+		t.Errorf("got %q, %v", path, err)
+	}
+	onPath(t, map[string]string{"powershell": `printf 'C:\\foo \r\n'`})
+	if path, err := pick(t, "windows"); path != `C:\foo ` || err != nil {
+		t.Errorf("got %q, %v", path, err)
 	}
 }
 

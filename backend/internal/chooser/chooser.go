@@ -24,8 +24,9 @@ const appleScript = `on run argv
 	POSIX path of (choose folder with prompt "` + prompt + `" default location (POSIX file (item 1 of argv)))
 end run`
 
-// The owner form is topmost so the dialog opens in front of the browser rather than behind it.
-const powerShellScript = `Add-Type -AssemblyName System.Windows.Forms
+// Windows PowerShell writes redirected output in the OEM code page unless told otherwise, and a path is read back as UTF-8 without a byte-order mark. The owner form is topmost so the dialog opens in front of the browser rather than behind it.
+const powerShellScript = `[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+Add-Type -AssemblyName System.Windows.Forms
 $owner = New-Object System.Windows.Forms.Form -Property @{TopMost = $true}
 $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
 $dialog.Description = '` + prompt + `'
@@ -72,6 +73,10 @@ func Folder(ctx context.Context, startIn string) (string, error) {
 
 // FolderOn is Folder with the dialogs of the system named by goos, as runtime.GOOS names them.
 func FolderOn(ctx context.Context, goos, startIn string) (string, error) {
+	// zenity exits 1 both when cancelled and when it cannot open a display, so a session with no display is refused before either can be mistaken for the other.
+	if goos != "darwin" && goos != "windows" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
+		return "", apperr.Invalidf("Choosing a folder needs a desktop session, and neither DISPLAY nor WAYLAND_DISPLAY is set.")
+	}
 	dialogs, needs := dialogsFor(goos, startIn)
 	for _, one := range dialogs {
 		path, err := run(ctx, one, startIn)
@@ -99,5 +104,6 @@ func run(ctx context.Context, one dialog, startIn string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSpace(string(out)), nil
+	// Only the line ending is the program's: spaces at the end belong to the folder's name.
+	return strings.TrimSuffix(strings.TrimSuffix(string(out), "\n"), "\r"), nil
 }
