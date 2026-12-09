@@ -328,3 +328,127 @@ func TestNoShellsWorkInNoFolders(t *testing.T) {
 		t.Errorf("with no shells there is nothing to look up: %v %v", folders, err)
 	}
 }
+
+func waitForState(t *testing.T, shells *Shells, id string, want State) {
+	t.Helper()
+	for range 500 {
+		if shells.States()[id] == want {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("the shell never became %s; it is %s", want, shells.States()[id])
+}
+
+// readyShell answers a shell whose startup has printed and gone quiet, so what it writes next can count.
+func readyShell(t *testing.T, shells *Shells, request Request) string {
+	t.Helper()
+	watcher := &recorder{}
+	id, _, _ := shells.Attach(watcher, request)
+	shells.Write(id, "echo ready-$((1+1))\n")
+	waitFor(t, watcher, "ready-2")
+	time.Sleep(600 * time.Millisecond)
+	return id
+}
+
+type heardStates struct {
+	mutex sync.Mutex
+	heard map[string][]State
+}
+
+func listen(shells *Shells) *heardStates {
+	listener := &heardStates{heard: map[string][]State{}}
+	shells.OnStateChange(func(session string, state State) {
+		listener.mutex.Lock()
+		defer listener.mutex.Unlock()
+		listener.heard[session] = append(listener.heard[session], state)
+	})
+	return listener
+}
+
+func (listener *heardStates) of(id string) []State {
+	listener.mutex.Lock()
+	defer listener.mutex.Unlock()
+	return slices.Clone(listener.heard[id])
+}
+
+func TestAShellIsWorkingWhileItKeepsWritingAndIdleOnceItStops(t *testing.T) {
+	shells, dir := newShells(t)
+	listener := listen(shells)
+	id := readyShell(t, shells, Request{Dir: dir})
+
+	shells.Write(id, "while :; do echo spinning; sleep 0.1; done\n")
+	waitForState(t, shells, id, Working)
+	shells.Write(id, "\x03")
+	waitForState(t, shells, id, Idle)
+
+	if heard := listener.of(id); !slices.Equal(heard, []State{Working, Idle}) {
+		t.Errorf("the listener heard %v", heard)
+	}
+}
+
+func TestWhatAShellPrintsAsItStartsIsNotWork(t *testing.T) {
+	shells, dir := newShells(t)
+	os.WriteFile(filepath.Join(dir, ".profile"), []byte("for i in 1 2 3 4 5 6 7 8; do echo starting; sleep 0.05; done\n"), 0o644)
+	watcher := &recorder{}
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir, Env: map[string]string{"HOME": dir}})
+	for range 100 {
+		if state := shells.States()[id]; state == Working {
+			t.Fatal("a shell starting up was taken for working")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !strings.Contains(watcher.said(), "starting") {
+		t.Fatalf("the startup file never ran: %q", watcher.said())
+	}
+}
+
+func TestAShellThatRingsWaitsOnThePersonUntilTheyType(t *testing.T) {
+	shells, dir := newShells(t)
+	id := readyShell(t, shells, Request{Dir: dir})
+	shells.Write(id, "sleep 0.5; printf 'needs you\\007\\n'\n")
+	waitForState(t, shells, id, Waiting)
+	shells.Write(id, "\x1b[I\x1b[O")
+	time.Sleep(500 * time.Millisecond)
+	if state := shells.States()[id]; state != Waiting {
+		t.Fatalf("a ring was forgotten without anyone typing: %s", state)
+	}
+
+	shells.Write(id, "\n")
+	waitForState(t, shells, id, Idle)
+}
+
+func TestABellAnsweringAKeyIsNotACall(t *testing.T) {
+	shells, dir := newShells(t)
+	id := readyShell(t, shells, Request{Dir: dir})
+	shells.Write(id, "printf 'no match\\007\\n'\n")
+	time.Sleep(600 * time.Millisecond)
+	if state := shells.States()[id]; state == Waiting {
+		t.Fatal("a bell straight after a key was taken for a call")
+	}
+}
+
+func TestTypingQuicklyIsNotWork(t *testing.T) {
+	shells, dir := newShells(t)
+	id := readyShell(t, shells, Request{Dir: dir})
+	for _, char := range "echo typed-by-hand" {
+		shells.Write(id, string(char))
+		time.Sleep(50 * time.Millisecond)
+		if state := shells.States()[id]; state == Working {
+			t.Fatal("the echo of typing was taken for work")
+		}
+	}
+}
+
+func TestAShellThatEndsIsSaidToBeGone(t *testing.T) {
+	shells, dir := newShells(t)
+	listener := listen(shells)
+	id, _, _ := shells.Attach(&recorder{}, Request{Dir: dir})
+	shells.Finish(id)
+	if heard := listener.of(id); !slices.Equal(heard, []State{Gone}) {
+		t.Errorf("the listener heard %v", heard)
+	}
+	if _, listed := shells.States()[id]; listed {
+		t.Error("a finished shell is still listed")
+	}
+}

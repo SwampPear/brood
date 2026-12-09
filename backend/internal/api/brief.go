@@ -14,12 +14,12 @@ import (
 )
 
 // shellEnv is what a new shell is born with: the brief in each form an agent takes it, and where brood's MCP tools are. A shell running an agent's default line gets the brief that names the tools, since that line connects them; a plain shell or a line the profile wrote gets the one that names the routes.
-func shellEnv(workspace *app.Workspace, apiURL, mcpToken, project, dir, agentID, agentCommand string) map[string]string {
+func shellEnv(workspace *app.Workspace, apiURL, mcpToken, project, projectDir, cwd, agentID, agentCommand string) map[string]string {
 	surface := brief.Terminal
 	if agent, known := config.AgentByID(agentID); known && agentCommand == agent.DefaultCommand {
 		surface = brief.Agent
 	}
-	said := brief.Write(briefState(workspace, surface, apiURL, project, dir))
+	said := brief.Write(briefState(workspace, surface, apiURL, project, projectDir, cwd))
 	mcpURL := apiURL + "/mcp/" + mcpToken + "/" + url.PathEscape(project)
 	mcpConfig, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"brood": map[string]string{"type": "http", "url": mcpURL}}})
 	return map[string]string{
@@ -31,7 +31,7 @@ func shellEnv(workspace *app.Workspace, apiURL, mcpToken, project, dir, agentID,
 	}
 }
 
-func briefState(workspace *app.Workspace, surface brief.Surface, apiURL, project, dir string) brief.State {
+func briefState(workspace *app.Workspace, surface brief.Surface, apiURL, project, dir, cwd string) brief.State {
 	userHome, _ := os.UserHomeDir()
 	state := brief.State{
 		Surface:    surface,
@@ -40,7 +40,7 @@ func briefState(workspace *app.Workspace, surface brief.Surface, apiURL, project
 		Project:    &brief.Place{Name: project, Path: dir},
 		Skills:     catalog.Skills(dir),
 		Personas:   catalog.Personas(dir),
-		Cwd:        dir,
+		Cwd:        cwd,
 		Tools:      mcp.ToolNames,
 		ToolRoutes: mcp.Allowed,
 	}

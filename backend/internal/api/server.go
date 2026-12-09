@@ -37,6 +37,7 @@ func Start(options Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	PublishTerminalStates(options.Shells, options.Events)
 	requests, cancelRequests := context.WithCancel(context.Background())
 	server := &Server{
 		URL: "http://" + listener.Addr().String(),

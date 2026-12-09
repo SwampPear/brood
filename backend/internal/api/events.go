@@ -10,7 +10,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/watch"
 )
 
-// eventsSocket sends each change the watcher hears, {type: "tree", root}, until the page goes away. The page sends nothing.
+// eventsSocket sends each change the hub hears, {type: "tree", root} or {type: "terminal", session, state}, until the page goes away. The page sends nothing.
 func eventsSocket(hub *watch.Hub, webOrigins []string) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
 		if !slices.Contains(webOrigins, request.Header.Get("Origin")) {
@@ -29,7 +29,11 @@ func eventsSocket(hub *watch.Hub, webOrigins []string) http.HandlerFunc {
 			case <-ctx.Done():
 				socket.Close(websocket.StatusGoingAway, "")
 				return
-			case event := <-heard:
+			case event, open := <-heard:
+				if !open {
+					socket.Close(websocket.StatusTryAgainLater, "fell behind")
+					return
+				}
 				body, _ := json.Marshal(event)
 				if socket.Write(ctx, websocket.MessageText, body) != nil {
 					return

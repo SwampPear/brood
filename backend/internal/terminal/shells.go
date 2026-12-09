@@ -39,6 +39,24 @@ const promptSettles = 250 * time.Millisecond
 
 const scrollback = 256 * 1024
 
+// A shell is working while it keeps writing: every agent animates a spinner as it works and writes nothing once idle, and one stray redraw is not work.
+const (
+	workingWithin    = 2 * time.Second
+	workingWrites    = 4
+	echoAfterInput   = 300 * time.Millisecond
+	judgeStatesEvery = 250 * time.Millisecond
+)
+
+// State is what a shell is doing: working, idle, or waiting on the person since it rang for them. Gone is said once, when a shell has ended.
+type State string
+
+const (
+	Idle    State = "idle"
+	Working State = "working"
+	Waiting State = "waiting"
+	Gone    State = "gone"
+)
+
 // A server started from inside a Claude Code session hands these down, and a claude run in the shell would then think it is a nested child.
 var inheritedSession = []string{
 	"CLAUDECODE",
@@ -105,32 +123,108 @@ type shell struct {
 	// The agent's command until it is typed, and the wait for the shell's output to settle before typing it.
 	agentCommand string
 	settling     *time.Timer
+
+	state     State
+	writes    []time.Time
+	typedAt   time.Time
+	attention attention
+	// Rung for the person, who has not typed since.
+	called bool
+	// Startup files print in bursts that are not work, so writes count only once the shell's output has first gone quiet.
+	settled     bool
+	lastWriteAt time.Time
 }
 
 type Shells struct {
 	now func() time.Time
 
-	mutex  sync.Mutex
-	held   map[string]*shell
-	reaper chan struct{}
+	mutex        sync.Mutex
+	held         map[string]*shell
+	reaper       chan struct{}
+	stateChanged func(session string, state State)
+	// Held while a change is worked out and told, so a shell's last state is never told after its end.
+	telling sync.Mutex
 }
 
 func NewShells() *Shells {
 	shells := &Shells{now: time.Now, held: map[string]*shell{}, reaper: make(chan struct{})}
-	go shells.reaping()
+	go shells.tending()
 	return shells
 }
 
-func (shells *Shells) reaping() {
-	ticker := time.NewTicker(reapEvery)
-	defer ticker.Stop()
+func (shells *Shells) tending() {
+	reaping := time.NewTicker(reapEvery)
+	defer reaping.Stop()
+	judging := time.NewTicker(judgeStatesEvery)
+	defer judging.Stop()
 	for {
 		select {
 		case <-shells.reaper:
 			return
-		case <-ticker.C:
+		case <-reaping.C:
 			shells.ReapNow(detachedFor)
+		case <-judging.C:
+			shells.judgeStates()
 		}
+	}
+}
+
+// OnStateChange is told each time a shell's state changes.
+func (shells *Shells) OnStateChange(listener func(session string, state State)) {
+	shells.mutex.Lock()
+	defer shells.mutex.Unlock()
+	shells.stateChanged = listener
+}
+
+func (shells *Shells) States() map[string]State {
+	shells.mutex.Lock()
+	defer shells.mutex.Unlock()
+	states := make(map[string]State, len(shells.held))
+	for id, one := range shells.held {
+		one.mutex.Lock()
+		states[id] = one.state
+		one.mutex.Unlock()
+	}
+	return states
+}
+
+func (shells *Shells) judgeStates() {
+	shells.telling.Lock()
+	defer shells.telling.Unlock()
+	now := shells.now()
+	shells.mutex.Lock()
+	listener := shells.stateChanged
+	changed := map[string]State{}
+	for id, one := range shells.held {
+		one.mutex.Lock()
+		if state := one.judge(now); state != one.state {
+			one.state = state
+			changed[id] = state
+		}
+		one.mutex.Unlock()
+	}
+	shells.mutex.Unlock()
+	if listener == nil {
+		return
+	}
+	for id, state := range changed {
+		listener(id, state)
+	}
+}
+
+// judge is called with the shell's mutex held.
+func (one *shell) judge(now time.Time) State {
+	one.writes = slices.DeleteFunc(one.writes, func(at time.Time) bool { return now.Sub(at) > workingWithin })
+	if !one.settled && now.Sub(one.lastWriteAt) >= promptSettles {
+		one.settled = true
+	}
+	switch {
+	case one.called:
+		return Waiting
+	case len(one.writes) >= workingWrites:
+		return Working
+	default:
+		return Idle
 	}
 }
 
@@ -166,10 +260,19 @@ func (shells *Shells) Attach(watcher Watcher, request Request) (id string, resum
 	return one.id, found != nil, missed
 }
 
+// Write types into a shell, which answers whoever it was waiting on. What the terminal sends on its own, a reply to a query, a focus change or the mouse, is not the person typing.
 func (shells *Shells) Write(id, data string) {
-	if one := shells.shell(id); one != nil {
-		one.pty.WriteString(data)
+	one := shells.shell(id)
+	if one == nil {
+		return
 	}
+	if !isTerminalReport(data) {
+		one.mutex.Lock()
+		one.typedAt = shells.now()
+		one.called = false
+		one.mutex.Unlock()
+	}
+	one.pty.WriteString(data)
 }
 
 // Resize ignores a zero dimension, which a pty rejects and a hidden terminal reports.
@@ -260,7 +363,7 @@ func (shells *Shells) spawn(request Request, id string) *shell {
 	if rows <= 0 {
 		rows = defaultRows
 	}
-	one := &shell{id: id, cmd: command, agentCommand: request.AgentCommand}
+	one := &shell{id: id, cmd: command, agentCommand: request.AgentCommand, state: Idle, lastWriteAt: shells.now()}
 	file, err := pty.StartWithSize(command, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
 	if err != nil {
 		// Filed anyway so the tab asking is answered; the message says why, and it reaps like any other.
@@ -275,8 +378,8 @@ func (shells *Shells) spawn(request Request, id string) *shell {
 	return one
 }
 
-// settleThenType restarts the wait on every output, so the command is typed once, after the last burst. Called with the shell's mutex held.
-func (one *shell) settleThenType() {
+// settleThenType restarts the wait on every output, so the command is typed once, after the last burst; its echo is typing, not work. Called with the shell's mutex held.
+func (one *shell) settleThenType(now func() time.Time) {
 	if one.settling != nil {
 		one.settling.Reset(promptSettles)
 		return
@@ -285,6 +388,7 @@ func (one *shell) settleThenType() {
 		one.mutex.Lock()
 		command := one.agentCommand
 		one.agentCommand = ""
+		one.typedAt = now()
 		one.mutex.Unlock()
 		if command != "" {
 			one.pty.WriteString(command + "\r")
@@ -305,9 +409,10 @@ func (shells *Shells) pump(one *shell) {
 			if len(whole) > 0 {
 				one.mutex.Lock()
 				one.backlog = tail(append(one.backlog, whole...))
+				one.heard(whole, shells.now())
 				watcher := one.watcher
 				if one.agentCommand != "" {
-					one.settleThenType()
+					one.settleThenType(shells.now)
 				}
 				one.mutex.Unlock()
 				if watcher != nil {
@@ -328,11 +433,7 @@ func (shells *Shells) pump(one *shell) {
 			code = 1
 		}
 	}
-	shells.mutex.Lock()
-	if shells.held[one.id] == one {
-		delete(shells.held, one.id)
-	}
-	shells.mutex.Unlock()
+	shells.forget(one)
 
 	one.mutex.Lock()
 	watcher := one.watcher
@@ -344,12 +445,27 @@ func (shells *Shells) pump(one *shell) {
 	}
 }
 
-func (shells *Shells) kill(id string, why Departure) bool {
+// forget takes a shell off the list and says it ended, unless another shell has taken its name since.
+func (shells *Shells) forget(one *shell) bool {
+	shells.telling.Lock()
+	defer shells.telling.Unlock()
 	shells.mutex.Lock()
-	one := shells.held[id]
-	delete(shells.held, id)
+	if shells.held[one.id] != one {
+		shells.mutex.Unlock()
+		return false
+	}
+	delete(shells.held, one.id)
+	listener := shells.stateChanged
 	shells.mutex.Unlock()
-	if one == nil {
+	if listener != nil {
+		listener(one.id, Gone)
+	}
+	return true
+}
+
+func (shells *Shells) kill(id string, why Departure) bool {
+	one := shells.shell(id)
+	if one == nil || !shells.forget(one) {
 		return false
 	}
 	// The watcher is let go before the pty closes, so a killed shell is not reported as an exit to a pane that may be remounting under the same name.
@@ -367,6 +483,18 @@ func (shells *Shells) kill(id string, why Departure) bool {
 		watcher.Close(why)
 	}
 	return true
+}
+
+// heard counts a write as work unless it echoes what was just typed, and a ring for the person makes the shell wait on them, unless it answers a key, as a shell rings on a completion that found nothing. Called with the shell's mutex held.
+func (one *shell) heard(data []byte, at time.Time) {
+	one.lastWriteAt = at
+	answersTyping := at.Sub(one.typedAt) <= echoAfterInput
+	if one.settled && !answersTyping {
+		one.writes = append(one.writes, at)
+	}
+	if one.attention.scan(data) && !answersTyping {
+		one.called = true
+	}
 }
 
 // tail cuts the backlog on a line where it can, so what a returning pane replays does not open mid-line.

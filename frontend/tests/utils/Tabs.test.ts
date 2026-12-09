@@ -4,6 +4,8 @@ import {
   NO_TABS,
   tabsRemoved,
   nextTerminalId,
+  newTerminalTab,
+  withRepoTabsRenamed,
   withDocOpened,
   withDocsMoved,
   parseStoredTabs,
@@ -108,6 +110,40 @@ describe('tabs', () => {
     ].reduce((tabs, ref) => withDocOpened(tabs, 'p', ref), NO_TABS).tabsByScope.p
     expect(ids(tabsRemoved(opened, { kind: 'removed', root: 'repo:api', path: 'notes' }))).toEqual(['doc:1'])
     expect(ids(tabsRemoved(opened, { kind: 'removed', root: 'repo:api' }))).toEqual(['doc:1', 'doc:2'])
+  })
+
+  it('opens a terminal in a root, numbered with every other terminal', () => {
+    expect(newTerminalTab(three, 'claude', 'repo:api:feature')).toEqual({
+      kind: 'terminal',
+      id: 'terminal:4',
+      agent: 'claude',
+      root: 'repo:api:feature',
+    })
+    expect(newTerminalTab(NO_TABS)).toEqual({ kind: 'terminal', id: 'terminal:1' })
+  })
+
+  it('closes a terminal with its whole root, and keeps it when only a path inside the root goes', () => {
+    const open: Tab[] = [
+      { kind: 'terminal', id: 'terminal:1', root: 'repo:api:feature' },
+      { kind: 'terminal', id: 'terminal:2' },
+      { kind: 'doc', id: 'doc:1', root: 'repo:api:feature', path: 'a.md' },
+    ]
+    expect(ids(tabsRemoved(open, { kind: 'removed', root: 'repo:api:feature' }))).toEqual(['terminal:1', 'doc:1'])
+    expect(ids(tabsRemoved(open, { kind: 'removed', root: 'repo:api:feature', path: 'a.md' }))).toEqual(['doc:1'])
+  })
+
+  it("follows a renamed repo in a terminal's root and leaves one with no root alone", () => {
+    const open = { tabsByScope: { p: [newTerminalTab(NO_TABS, undefined, 'repo:api:feature'), terminal('terminal:2')] }, activeByScope: {} }
+    expect(withRepoTabsRenamed(open, 'p', { kind: 'repo-renamed', from: 'api', to: 'core' }).tabsByScope.p).toEqual([
+      { kind: 'terminal', id: 'terminal:1', root: 'repo:core:feature' },
+      terminal('terminal:2'),
+    ])
+  })
+
+  it("keeps a stored terminal's root and drops a terminal whose root is not a name", () => {
+    const rooted: Tab = { kind: 'terminal', id: 'terminal:1', root: 'repo:api:feature' }
+    const stored = { tabsByScope: { p: [rooted, { kind: 'terminal', id: 'terminal:2', root: 3 }] }, activeByScope: {} }
+    expect(parseStoredTabs(JSON.stringify(stored)).tabsByScope.p).toEqual([rooted])
   })
 
   it('closes the tabs of every worktree put to sleep at once', () => {

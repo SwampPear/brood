@@ -208,6 +208,9 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 	mux.HandleFunc("GET /api/agents", answer(func(*http.Request) (map[string][]config.Agent, error) {
 		return map[string][]config.Agent{"agents": config.Agents}, nil
 	}))
+	mux.HandleFunc("GET /api/terminals", answer(func(*http.Request) (map[string][]terminalState, error) {
+		return map[string][]terminalState{"terminals": terminalStates(shells)}, nil
+	}))
 	mux.HandleFunc("GET /api/terminal", terminalSocket(workspace, shells, webOrigins, mcpToken))
 	mux.HandleFunc("GET /api/events", eventsSocket(events, webOrigins))
 	mux.HandleFunc("DELETE /api/terminal", answer(func(request *http.Request) (map[string]bool, error) {

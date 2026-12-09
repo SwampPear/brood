@@ -6,11 +6,13 @@ import { ContextMenu } from '@/components/core/menu/ContextMenu'
 import type { MenuAction, MenuSection } from '@/components/core/menu/Menu'
 import { OptionsMenu } from '@/components/core/menu/OptionsMenu'
 import { ROW } from '@/components/core/surface/Row'
+import { StatusDot } from '@/components/terminal/StatusDot'
 import type { TreeDrag } from '@/hooks/explorer/useTreeDrag'
 import { sameRef, worktreeBranchOf, type CreateKind, type DocRef, type DocRoot, type GitChange, type TreeEntry } from '@/types/Doc'
 import type { Refusal } from '@/types/Refusal'
 import { cx } from '@/utils/Cx'
 import { dropFolder } from '@/utils/Moves'
+import type { RootStatus } from '@/utils/TerminalStates'
 import { displayName, fileTag, iconFor } from './Files'
 import { RenameRow } from './RenameRow'
 
@@ -88,6 +90,8 @@ interface TreeRowProps extends RowActions {
   cursor: boolean
   renaming: boolean
   drag: TreeDrag
+  // What the terminals open in this root are doing, on a root's own row.
+  status?: RootStatus
   onActivate: () => void
   onFocus: () => void
   onRename: (name: string | null) => Promise<Refusal>
@@ -107,6 +111,7 @@ export function TreeRow({
   cursor,
   renaming,
   drag,
+  status,
   onActivate,
   onFocus,
   onCreate,
@@ -159,6 +164,7 @@ export function TreeRow({
               {entry.kind === 'file' ? displayName(entry.name) : entry.name}
             </span>
             <span className="ml-auto flex shrink-0 items-center gap-[0.35rem]">
+              {status && <StatusDot state={status.state} label={status.label} />}
               {isRoot && worktreeBranchOf(root) !== undefined && (
                 // The row behind would open or shut the worktree on the same press.
                 <span className="flex" onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>

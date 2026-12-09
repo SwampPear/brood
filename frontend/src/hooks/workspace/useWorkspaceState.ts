@@ -23,11 +23,16 @@ import type { Profile } from '@/types/Profile'
 import type { Project, ScopeChange } from '@/types/Project'
 import type { Refusal } from '@/types/Refusal'
 import type { RepoCreate } from '@/types/Repo'
+import type { WorkspaceEvent } from '@/types/Event'
+import type { TerminalState } from '@/types/Terminal'
 import { messageOf } from '@/utils/Errors'
 import { OPAL_HUES } from '@/utils/Opal'
 import { basename, joinPath, parentOf } from '@/utils/Path'
 import { sleptNotice } from '@/utils/Sleep'
+import { withTerminalChange } from '@/utils/TerminalStates'
 import { folderOf, isNameTaken, untitledIn } from '@/utils/Tree'
+
+type TerminalEvent = Extract<WorkspaceEvent, { type: 'terminal' }>
 
 // Changes heard from disk inside this window are read once.
 const TREE_RELOAD_MS = 60
@@ -45,6 +50,7 @@ export function useWorkspaceState() {
   const [projects, setProjects] = useState<Project[]>([])
   const [roots, setRoots] = useState<TreeRoot[]>([])
   const [agents, setAgents] = useState<AgentInfo[]>([])
+  const [terminalStates, setTerminalStates] = useState<Record<string, TerminalState>>({})
   const [renaming, setRenaming] = useState<DocRef | null>(null)
   // What went wrong that nobody asked to be told about in a field: the server down, or an answer that was not a refusal.
   const [failure, setFailure] = useState<string | null>(null)
@@ -114,8 +120,26 @@ export function useWorkspaceState() {
     // Anything may have changed while the socket was away, the open project included.
     const reloadEverything = () =>
       Promise.all([broodApi.config().then(setConfig), broodApi.projects().then(setProjects), loadTree()]).catch(reportFailure)
+    // Every state is read again on each connection, since a shell may have changed while the socket was away. Changes heard while the list is on its way are newer than it, so they are laid over it.
+    let heardDuringReload: TerminalEvent[] | null = null
+    const reloadTerminalStates = () => {
+      const heard: TerminalEvent[] = []
+      heardDuringReload = heard
+      broodApi
+        .terminalStates()
+        .then((terminals) => {
+          if (heardDuringReload === heard) heardDuringReload = null
+          const listed = Object.fromEntries(terminals.map(({ session, state }) => [session, state]))
+          setTerminalStates(heard.reduce((states, { session, state }) => withTerminalChange(states, session, state), listed))
+        })
+        .catch(reportFailure)
+    }
     const connection = broodApi.events({
       onMessage: (event) => {
+        if (event.type === 'terminal') {
+          heardDuringReload?.push(event)
+          return setTerminalStates((current) => withTerminalChange(current, event.session, event.state))
+        }
         if (event.type === 'slept') {
           const repo = repoOf(event.root)
           setNotice(sleptNotice(repo, event.branches, event.freedBytes))
@@ -125,6 +149,7 @@ export function useWorkspaceState() {
         reloadTree()
       },
       onLive: (live) => {
+        if (live) reloadTerminalStates()
         if (live && hasBeenLive) reloadEverything()
         hasBeenLive ||= live
       },
@@ -180,6 +205,7 @@ export function useWorkspaceState() {
     loaded,
     failure,
     agents,
+    terminalStates,
     profiles,
     profile,
     switchProfile: (name: string) => run(broodApi.openProfile(name).then(applyConfig)),

@@ -285,3 +285,91 @@ test('renaming a project from its settings works with one of its worktree folder
   await expect(settings.getByRole('alert')).toHaveCount(0)
   expect(git(join(sandbox.projectsDir, 'q', '.brood', 'worktrees', 'api', 'feature'), 'branch', '--show-current')).toBe('feature')
 })
+
+async function waitForFile(disk: Fixtures['disk'], path: string) {
+  const deadline = Date.now() + 10_000
+  while (!(await disk.exists(path))) {
+    if (Date.now() > deadline) throw new Error(`${path} never appeared`)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  return disk.read(path)
+}
+
+async function runInTab(screen: Screen, browser: Fixtures['browser'], tab: string, line: string) {
+  await screen.getByRole('tabpanel', tab).click()
+  await browser.keyboard.type(line)
+  await browser.keyboard.press('Enter')
+}
+
+test('a terminal opened beside a worktree’s tab runs in the worktree, and goes when the worktree is deleted', async ({
+  app,
+  screen,
+  browser,
+  disk,
+}) => {
+  await app.open('/')
+  await newBranch(screen, 'feature')
+  await row(screen, 'api · feature').click()
+  await row(screen, 'README.md').click()
+  await screen.getByRole('button', 'New tab').click()
+  await screen.getByRole('menuitem', 'Terminal').click()
+
+  await expect(screen.getByRole('tab', 'Terminal · feature')).toHaveAttribute('aria-selected', 'true')
+  await runInTab(screen, browser, 'Terminal · feature', 'pwd > ../../../../where.txt')
+  expect(await waitForFile(disk, 'projects/p/where.txt')).toMatch(/\/p\/\.brood\/worktrees\/api\/feature\n$/)
+
+  await screen.getByRole('button', 'New tab').click()
+  await screen.getByRole('menuitem', 'Terminal').click()
+  await expect(screen.getByRole('tab', 'Terminal · feature')).toHaveCount(2)
+
+  await deleteWorktree(screen, 'api · feature')
+  await expect(row(screen, 'api · feature')).toBeHidden()
+  await expect(screen.getByRole('tab', 'Terminal · feature')).toHaveCount(0)
+  await expect(screen.getByRole('tab', 'README')).toHaveCount(0)
+})
+
+test('a worktree’s row shows what its terminals are doing: waiting after a bell, working while output flows, idle once it stops', async ({
+  app,
+  screen,
+  browser,
+}) => {
+  await app.open('/')
+  await newBranch(screen, 'feature')
+  await row(screen, 'api · feature').click()
+  await row(screen, 'README.md').click()
+  await screen.getByRole('button', 'New tab').click()
+  await screen.getByRole('menuitem', 'Terminal').click()
+  const worktree = row(screen, 'api · feature')
+  const tab = screen.getByRole('tab', 'Terminal · feature')
+  await expect(worktree.getByRole('img', '1 idle')).toBeVisible()
+
+  await runInTab(screen, browser, 'Terminal · feature', "sleep 0.5; printf 'needs you\\a\\n'")
+  await expect(worktree.getByRole('img', '1 waiting')).toBeVisible()
+  await expect(tab.getByRole('img', 'waiting')).toBeVisible()
+
+  await runInTab(screen, browser, 'Terminal · feature', 'for i in $(seq 30); do echo spinning; sleep 0.1; done')
+  await expect(worktree.getByRole('img', '1 working')).toBeVisible()
+  await expect(worktree.getByRole('img', '1 idle')).toBeVisible({
+    timeout: 10_000,
+  })
+  await expect(row(screen, 'api').getByRole('img')).toHaveCount(0)
+})
+
+test('a terminal closed while waiting leaves no red behind for the next one under its name', async ({ app, screen, browser }) => {
+  await app.open('/')
+  await newBranch(screen, 'feature')
+  await row(screen, 'api · feature').click()
+  await row(screen, 'README.md').click()
+  await screen.getByRole('button', 'New tab').click()
+  await screen.getByRole('menuitem', 'Terminal').click()
+  await runInTab(screen, browser, 'Terminal · feature', "sleep 0.5; printf 'needs you\\a\\n'")
+  await expect(row(screen, 'api · feature').getByRole('img', '1 waiting')).toBeVisible()
+
+  await screen.getByRole('button', 'Close Terminal · feature').click()
+  await expect(row(screen, 'api · feature').getByRole('img')).toHaveCount(0)
+  await row(screen, 'README.md').click()
+  await screen.getByRole('button', 'New tab').click()
+  await screen.getByRole('menuitem', 'Terminal').click()
+  await expect(screen.getByRole('tab', 'Terminal · feature').getByRole('img', 'idle')).toBeVisible()
+  await expect(row(screen, 'api · feature').getByRole('img', '1 idle')).toBeVisible()
+})
