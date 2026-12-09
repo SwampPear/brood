@@ -96,7 +96,7 @@ const repoSections = (workspace: Workspace): Section[] =>
 const PAGE =
   'grid min-h-0 flex-1 content-start items-start gap-x-8 gap-y-4 overflow-auto px-6 pt-12 pb-24 text-xs text-ink grid-cols-[minmax(0,1fr)_minmax(0,36rem)_minmax(0,1fr)] max-[64rem]:grid-cols-[11rem_minmax(0,1fr)]'
 
-const RAIL = 'sticky top-0 col-start-1 row-start-1 flex w-44 flex-col gap-inset justify-self-end max-[64rem]:w-auto max-[64rem]:justify-self-stretch'
+const RAIL = 'sticky top-0 col-start-1 row-start-1 flex w-44 flex-col gap-4 justify-self-end max-[64rem]:w-auto max-[64rem]:justify-self-stretch'
 
 export function SettingsView({ section }: { section: string | null }) {
   const workspace = useWorkspace()
@@ -114,6 +114,7 @@ export function SettingsView({ section }: { section: string | null }) {
           if (rows.length === 0) return null
           return (
             <div key={group} className="flex flex-col gap-inset">
+              <h2 className="m-0 px-[0.4rem] pb-[0.15rem] text-[0.7rem] font-semibold text-ink-faint">{group}</h2>
               <div role="tablist" aria-label={`${group} settings`} className="flex flex-col gap-inset">
                 {rows.map((row) => (
                   <button

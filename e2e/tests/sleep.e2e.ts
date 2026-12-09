@@ -153,6 +153,38 @@ test("the days before a worktree sleeps are saved on the profile, and 0 turns sl
   ).toBe(0);
 });
 
+test("the days before a worktree sleeps step up and down by one, and stop at 0", async ({
+  app,
+  screen,
+  disk,
+}) => {
+  await app.open("/settings?section=worktrees");
+  const days = screen.getByRole("spinbutton", "Days before a worktree sleeps");
+  await expect(days).toHaveValue("14");
+
+  await screen
+    .getByRole("button", "Increase Days before a worktree sleeps")
+    .click();
+  await expect(days).toHaveValue("15");
+  await days.fill("1");
+  await screen
+    .getByRole("button", "Decrease Days before a worktree sleeps")
+    .click();
+  await expect(days).toHaveValue("0");
+  await expect(
+    screen.getByRole("button", "Decrease Days before a worktree sleeps"),
+  ).toBeDisabled();
+
+  await screen.getByRole("button", "Save").click();
+  await expect(screen.getByRole("button", "Save")).toBeDisabled();
+  const { profiles } = await disk.readJson<{
+    profiles: { name: string; sleepAfterDays: number }[];
+  }>("userData/config.json");
+  expect(
+    profiles.find((profile) => profile.name === "tester")?.sleepAfterDays,
+  ).toBe(0);
+});
+
 test("Sleep Dormant Worktrees puts to sleep a worktree a month untouched", async ({
   app,
   screen,
