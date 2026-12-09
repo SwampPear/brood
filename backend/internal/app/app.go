@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"sync"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
@@ -14,6 +15,19 @@ import (
 
 type Workspace struct {
 	Store *config.Store
+	// WorkingFolders is every folder a terminal's processes are working in, which a worktree must not be put to sleep under; nil when nothing runs terminals.
+	WorkingFolders func() ([]string, error)
+
+	// repoLocks holds a mutex per repo, by its key, so changes to its worktrees, a sweep's included, run one at a time.
+	repoLocks sync.Map
+}
+
+// lockRepo holds a repo's lock and answers how to let it go.
+func (workspace *Workspace) lockRepo(key string) func() {
+	held, _ := workspace.repoLocks.LoadOrStore(key, &sync.Mutex{})
+	mutex := held.(*sync.Mutex)
+	mutex.Lock()
+	return mutex.Unlock
 }
 
 func New(store *config.Store) *Workspace {

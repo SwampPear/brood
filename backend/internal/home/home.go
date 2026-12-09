@@ -16,6 +16,7 @@ const (
 	ReposFolder     = ".repos"
 	ContextFolder   = ".brood"
 	WorktreesFolder = "worktrees"
+	AsleepFolder    = "asleep"
 )
 
 func AssertName(what, name string) error {
@@ -135,12 +136,15 @@ func CreateRepo(project, name string) (string, error) {
 	return Create("repo", reposParent(project), name)
 }
 
-// DeleteRepo takes a repo's folder in .repos and its worktrees in .brood with it.
+// DeleteRepo takes a repo's folder in .repos and its worktrees and sleeping worktrees in .brood with it.
 func DeleteRepo(project, name string) error {
 	if err := Delete("repo", reposParent(project), name); err != nil {
 		return err
 	}
-	return os.RemoveAll(filepath.Join(project, ContextFolder, WorktreesFolder, name))
+	return errors.Join(
+		os.RemoveAll(filepath.Join(project, ContextFolder, WorktreesFolder, name)),
+		os.RemoveAll(filepath.Join(project, ContextFolder, AsleepFolder, name)),
+	)
 }
 
 // Real is a path with its links resolved, the way git records one.

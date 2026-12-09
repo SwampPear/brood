@@ -48,8 +48,11 @@ type ProfileChanges struct {
 	Color *string `json:"color"`
 	Theme *string `json:"theme"`
 	// An empty line puts that agent back on its default.
-	AgentCommands map[string]string `json:"agentCommands"`
+	AgentCommands  map[string]string `json:"agentCommands"`
+	SleepAfterDays *int              `json:"sleepAfterDays"`
 }
+
+const mostSleepAfterDays = 365
 
 func apply(field *string, change *string) {
 	if change != nil {
@@ -83,6 +86,12 @@ func (workspace *Workspace) UpdateProfile(from string, changes ProfileChanges) (
 		apply(&profile.Theme, changes.Theme)
 		if err := applyAgentCommands(profile.AgentCommands, changes.AgentCommands); err != nil {
 			return err
+		}
+		if days := changes.SleepAfterDays; days != nil {
+			if *days < 0 || *days > mostSleepAfterDays {
+				return apperr.Invalidf("Worktrees sleep after 0 to %d days, and %d is not in that.", mostSleepAfterDays, *days)
+			}
+			profile.SleepAfterDays = days
 		}
 		if err := home.AssertName("profile", profile.Name); err != nil {
 			return err

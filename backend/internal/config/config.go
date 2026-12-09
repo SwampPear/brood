@@ -15,12 +15,17 @@ import (
 
 const DefaultTheme = "sand"
 
+// DefaultSleepAfterDays is how long a worktree goes without activity before the sweep puts it to sleep, for a profile that has not chosen.
+const DefaultSleepAfterDays = 14
+
 type Profile struct {
 	Name  string `json:"name"`
 	Color string `json:"color"`
 	Theme string `json:"theme"`
 	// AgentCommands holds only the lines this profile has written; an agent missing from it runs its default.
 	AgentCommands map[string]string `json:"agentCommands"`
+	// SleepAfterDays is how many days a worktree goes without activity before the sweep puts it to sleep; 0 turns the sweep off.
+	SleepAfterDays *int `json:"sleepAfterDays"`
 }
 
 // WithDefaults fills in what a profile saved before a setting existed, or made without naming it, leaves out.
@@ -35,6 +40,10 @@ func (profile Profile) WithDefaults() Profile {
 		}
 	}
 	profile.AgentCommands = commands
+	if profile.SleepAfterDays == nil {
+		days := DefaultSleepAfterDays
+		profile.SleepAfterDays = &days
+	}
 	return profile
 }
 
@@ -154,15 +163,15 @@ func (store *Store) Update(change func(config *Config) error) (Config, error) {
 	if err := change(&next); err != nil {
 		return Config{}, err
 	}
-	if err := writeJSON(store.File, next); err != nil {
+	if err := WriteJSON(store.File, next); err != nil {
 		return Config{}, err
 	}
 	store.current = next
 	return next.Clone(), nil
 }
 
-// writeJSON writes a value as indented JSON in one step, so a reader never finds the file half written.
-func writeJSON(file string, value any) error {
+// WriteJSON writes a value as indented JSON in one step, so a reader never finds the file half written.
+func WriteJSON(file string, value any) error {
 	var body bytes.Buffer
 	encoder := json.NewEncoder(&body)
 	encoder.SetEscapeHTML(false)

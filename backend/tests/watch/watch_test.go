@@ -202,3 +202,25 @@ func TestAnIgnoredFolderThatAppearsLaterIsLeftOutToo(t *testing.T) {
 	os.WriteFile(filepath.Join(f.checkout, "web", "node_modules", "react", "more.js"), []byte("more"), 0o644)
 	f.expectQuiet()
 }
+
+func TestAHeldEventWaitsForTheFirstPageToListen(t *testing.T) {
+	hub := NewHub()
+	hub.Hold(Event{Type: "slept", Root: "repo:api", Branches: []string{"old"}})
+	heard, stop := hub.Listen()
+	defer stop()
+	select {
+	case event := <-heard:
+		if event.Type != "slept" || event.Root != "repo:api" {
+			t.Errorf("got %+v", event)
+		}
+	default:
+		t.Fatal("the event held while nobody listened should reach the first listener")
+	}
+	again, stopAgain := hub.Listen()
+	defer stopAgain()
+	select {
+	case event := <-again:
+		t.Errorf("a held event is told once, and %+v was told again", event)
+	default:
+	}
+}

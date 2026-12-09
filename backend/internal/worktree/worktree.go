@@ -29,6 +29,17 @@ type Branch struct {
 	Prunable   bool   `json:"prunable"`
 	// RemoteOnly is a branch on origin with no local branch yet; opening it makes one that tracks it.
 	RemoteOnly bool `json:"remoteOnly"`
+	// Asleep is a worktree taken off disk to be woken by opening it. Gone is one asleep whose branch has since been deleted.
+	Asleep  bool       `json:"asleep,omitempty"`
+	SleptAt *time.Time `json:"sleptAt,omitempty"`
+	Gone    bool       `json:"gone,omitempty"`
+	// SetAside is the files kept for it that are not in its checkout: an asleep branch's, or a woken one's that could not go back. SleepProblem says why they are not a plain sleep, and they stay until discarded.
+	SetAside     []string `json:"setAside,omitempty"`
+	SleepProblem string   `json:"sleepProblem,omitempty"`
+	// LastActivity, Dormant and Blocked are a checkout's as a candidate for sleep; Blocked is why it cannot sleep.
+	LastActivity *time.Time `json:"lastActivity,omitempty"`
+	Dormant      bool       `json:"dormant,omitempty"`
+	Blocked      string     `json:"blocked,omitempty"`
 }
 
 // Repo is a repository of a project, named by its folder in .repos.
@@ -117,6 +128,31 @@ func List(repo Repo) ([]Branch, error) {
 		}
 		taken[name] = true
 		branches = append(branches, Branch{Name: name, Folder: repo.folderFor(name), RemoteOnly: !isLocal})
+	}
+	return withSetAsides(repo, branches)
+}
+
+// withSetAsides marks each branch with what sleep kept for it, and lists one whose branch is gone, since its files are still kept.
+func withSetAsides(repo Repo, branches []Branch) ([]Branch, error) {
+	records, err := SetAsides(repo)
+	if err != nil {
+		return nil, err
+	}
+	for _, record := range records {
+		index := slices.IndexFunc(branches, func(branch Branch) bool { return branch.Name == record.Branch })
+		if index < 0 {
+			branches = append(branches, Branch{Name: record.Branch, Folder: repo.folderFor(record.Branch), Gone: true})
+			index = len(branches) - 1
+		}
+		branch := &branches[index]
+		if record.Problem == "" && record.WokenAt == nil && !branch.CheckedOut {
+			sleptAt := record.SleptAt
+			branch.Asleep, branch.SleptAt = true, &sleptAt
+		}
+		branch.SleepProblem = record.Problem
+		if len(record.Files) > 0 || record.Problem != "" {
+			branch.SetAside = record.Files
+		}
 	}
 	return branches, nil
 }
@@ -252,7 +288,7 @@ func Remove(repo Repo, name string) (Branch, error) {
 // Rename moves a repo's primary checkout and its worktrees folder to a new name, and tells git where each worktree went. A worktree made outside the project stays where it is.
 func Rename(repo Repo, to string) error {
 	renamed := Repo{Project: repo.Project, Name: to}
-	for _, folder := range []string{renamed.primary(), renamed.path(renamed.worktrees())} {
+	for _, folder := range []string{renamed.primary(), renamed.path(renamed.worktrees()), renamed.path(renamed.asleep())} {
 		if _, err := os.Lstat(folder); err == nil {
 			return apperr.Takenf("%s already exists.", folder)
 		}
@@ -282,5 +318,11 @@ func Rename(repo Repo, to string) error {
 			return errors.Join(err, os.Rename(renamed.primary(), repo.primary()))
 		}
 	}
-	return repair(renamed.primary(), linked)
+	if err := repair(renamed.primary(), linked); err != nil {
+		return err
+	}
+	if isDir(repo.path(repo.asleep())) {
+		return os.Rename(repo.path(repo.asleep()), renamed.path(renamed.asleep()))
+	}
+	return nil
 }

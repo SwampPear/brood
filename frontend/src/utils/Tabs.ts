@@ -42,7 +42,8 @@ export function withRepoTabsRenamed(tabs: OpenTabs, scope: string, change: Extra
   return { ...tabs, tabsByScope: { ...tabs.tabsByScope, [scope]: renamed } }
 }
 
-export function tabsRemoved(open: Tab[], change: Extract<DocTreeChange, { kind: 'removed' }>): Tab[] {
+export function tabsRemoved(open: Tab[], change: Extract<DocTreeChange, { kind: 'removed' | 'roots-removed' }>): Tab[] {
+  if (change.kind === 'roots-removed') return open.filter((tab) => isDocTab(tab) && change.roots.includes(tab.root))
   const { root, path } = change
   return open.filter((tab) => isDocTab(tab) && tab.root === root && (path === undefined || tab.path === path || isInsideFolder(tab.path, path)))
 }
