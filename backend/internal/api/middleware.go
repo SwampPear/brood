@@ -57,7 +57,7 @@ func allowOrigins(webOrigins []string, next http.Handler) http.Handler {
 	})
 }
 
-// onlyAgents lets in the shells brood launched, each by the token it was born with and only onto its own profile and project; no browser page gets in, since a page always sends an Origin and an agent never does.
+// onlyAgents lets in the shells brood launched, each by the token it was born with and only onto its own project; no browser page gets in, since a page always sends an Origin and an agent never does.
 func onlyAgents(workspace *app.Workspace, broker *a2a.Broker, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.Header.Get("Origin") != "" {
@@ -65,11 +65,11 @@ func onlyAgents(workspace *app.Workspace, broker *a2a.Broker, next http.Handler)
 			return
 		}
 		card, known := broker.Card(request.PathValue("token"))
-		if !known || card.Profile != request.PathValue("profile") || card.Project != request.PathValue("project") {
+		if !known || card.Project != request.PathValue("project") {
 			write(writer, http.StatusNotFound, map[string]string{"error": "There are no tools here."})
 			return
 		}
-		if _, err := workspace.ProjectDirIn(request.PathValue("profile"), request.PathValue("project")); err != nil {
+		if _, err := workspace.ProjectDirOf(request.PathValue("project")); err != nil {
 			writeFailure(writer, err)
 			return
 		}

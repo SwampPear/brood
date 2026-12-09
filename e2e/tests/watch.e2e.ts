@@ -17,7 +17,7 @@ test('a note written to disk outside the app shows up, and goes when it is delet
   await app.open('/')
   await expect(row(screen, 'api')).toBeVisible()
 
-  const note = join(sandbox.profileDir('tester'), 'p', 'outside.md')
+  const note = join(sandbox.projectsDir, 'p', 'outside.md')
   await writeFile(note, '# written elsewhere\n')
   await expect(row(screen, 'outside.md')).toBeVisible()
 
@@ -30,8 +30,8 @@ test('a file written into a repo shows up in that repo', async ({ app, screen, s
   await row(screen, 'api').click()
   await expect(row(screen, 'README.md')).toBeVisible()
 
-  await mkdir(join(sandbox.profileDir('tester'), 'p', '.repos', 'api', 'docs'))
-  await writeFile(join(sandbox.profileDir('tester'), 'p', '.repos', 'api', 'docs', 'guide.md'), '# guide\n')
+  await mkdir(join(sandbox.projectsDir, 'p', '.repos', 'api', 'docs'))
+  await writeFile(join(sandbox.projectsDir, 'p', '.repos', 'api', 'docs', 'guide.md'), '# guide\n')
   await expect(row(screen, 'docs')).toBeVisible()
   await row(screen, 'docs').click()
   await expect(row(screen, 'guide.md')).toBeVisible()
@@ -41,7 +41,7 @@ test('a repo made on disk outside the app shows up', async ({ app, screen, sandb
   await app.open('/')
   await expect(row(screen, 'api')).toBeVisible()
 
-  await mkdir(join(sandbox.profileDir('tester'), 'p', '.repos', 'web'), {
+  await mkdir(join(sandbox.projectsDir, 'p', '.repos', 'web'), {
     recursive: true,
   })
   await expect(row(screen, 'web')).toBeVisible()

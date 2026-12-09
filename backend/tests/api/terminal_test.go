@@ -50,8 +50,7 @@ func newTerminalServer(t *testing.T) terminalServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	broodHome := resolved(t, t.TempDir())
-	workspace := app.New(store, broodHome)
+	workspace := app.New(store)
 	if _, err := workspace.CreateProfile(config.Profile{Name: "you", Color: "#c084fc"}); err != nil {
 		t.Fatal(err)
 	}
@@ -61,11 +60,11 @@ func newTerminalServer(t *testing.T) terminalServer {
 	broker := brokerOf(workspace, shells)
 	server := httptest.NewServer(Routes(workspace, shells, events, broker, []string{"http://site.test"}))
 	t.Cleanup(server.Close)
-	return terminalServer{t: t, url: server.URL, projectsDir: filepath.Join(broodHome, "you"), shells: shells, workspace: workspace, events: events, broker: broker}
+	return terminalServer{t: t, url: server.URL, projectsDir: resolved(t, t.TempDir()), shells: shells, workspace: workspace, events: events, broker: broker}
 }
 
 func (server terminalServer) newProject(name string) string {
-	return newProjectNamed(name)
+	return newProjectIn(server.projectsDir, name)
 }
 
 func (server terminalServer) do(method, path, body string) *http.Response {

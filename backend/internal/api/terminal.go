@@ -124,17 +124,17 @@ type newShell struct {
 	card  a2a.Card
 }
 
-// newShellIn is where a new shell starts: in its project's folder, as the open profile knows it. Mother runs as the agent the profile chose for it, and only while the server holds its passphrase.
+// newShellIn is where a new shell starts: in its project's folder.
 func newShellIn(workspace *app.Workspace, request *http.Request) (newShell, error) {
 	query := request.URL.Query()
 	project, agent, mother := query.Get("project"), query.Get("agent"), query.Get("mother") == "1"
-	profile, err := app.OpenProfileOf(workspace.Store.Config())
+	dir, err := workspace.ProjectDirOf(project)
 	if err != nil {
 		return newShell{}, err
 	}
-	dir, err := workspace.ProjectDirIn(profile, project)
-	if err != nil {
-		return newShell{}, err
+	profile := ""
+	if open := workspace.Store.Config().Profile; open != nil {
+		profile = *open
 	}
 	passphrase := ""
 	if mother {
@@ -155,7 +155,7 @@ func newShellIn(workspace *app.Workspace, request *http.Request) (newShell, erro
 		card.Agent = agent
 	}
 	token := rand.Text()
-	place := shellPlace{apiURL: "http://" + request.Host, token: token, profile: profile, project: project, dir: dir}
+	place := shellPlace{apiURL: "http://" + request.Host, token: token, project: project, dir: dir}
 	return newShell{dir: dir, agentCommand: command, env: shellEnv(workspace, place, part, passphrase), token: token, card: card}, nil
 }
 

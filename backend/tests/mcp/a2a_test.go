@@ -53,10 +53,10 @@ func TestAPlainShellsAgentToolsRefuse(t *testing.T) {
 
 func TestATokenReachesOnlyItsOwnProject(t *testing.T) {
 	tools := newTools(t)
-	if _, err := tools.workspace.CreateProject("q"); err != nil {
+	if _, err := tools.workspace.CreateProject("q", tools.projectsDir); err != nil {
 		t.Fatal(err)
 	}
-	if status := post(t, tools.url+"/mcp/test-token/you/q", ""); status != http.StatusNotFound {
+	if status := post(t, tools.url+"/mcp/test-token/q", ""); status != http.StatusNotFound {
 		t.Errorf("a token on another project's path got %d", status)
 	}
 }

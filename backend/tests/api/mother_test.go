@@ -158,27 +158,27 @@ func TestThePassphraseIsKeptOnlyAsAHashAndUnlocksMotherAfterARestart(t *testing.
 	fakeAgents(t)
 	t.Setenv("SHELL", "/bin/sh")
 	configFile := filepath.Join(t.TempDir(), "config.json")
-	broodHome := resolved(t, t.TempDir())
+	projectsDir := resolved(t, t.TempDir())
 	serve := func() terminalServer {
 		store, err := config.Open(configFile)
 		if err != nil {
 			t.Fatal(err)
 		}
-		workspace := app.New(store, broodHome)
+		workspace := app.New(store)
 		shells := terminal.NewShells()
 		t.Cleanup(shells.Close)
 		server := httptest.NewServer(Routes(workspace, shells, watch.NewHub(), brokerOf(workspace, shells), []string{"http://site.test"}))
 		t.Cleanup(server.Close)
-		return terminalServer{t: t, url: server.URL, projectsDir: filepath.Join(broodHome, "you"), shells: shells, workspace: workspace}
+		return terminalServer{t: t, url: server.URL, projectsDir: projectsDir, shells: shells, workspace: workspace}
 	}
 	first := serve()
 	first.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
 	first.do("POST", "/api/projects", first.newProject("p"))
 	first.setUpMother()
 
-	saved := waitForFile(t, filepath.Join(broodHome, "you", "profile.json"))
+	saved := waitForFile(t, configFile)
 	if strings.Contains(saved, motherPassphrase) || !strings.Contains(saved, `"passphraseHash"`) || !strings.Contains(saved, `"agent": "claude"`) {
-		t.Errorf("profile.json holds:\n%s", saved)
+		t.Errorf("config.json holds:\n%s", saved)
 	}
 	if listed := profilesOf(t, first); !strings.Contains(listed, `"mother":{"agent":"claude","unlocked":true}`) || strings.Contains(listed, "passphrase") {
 		t.Errorf("got %s", listed)

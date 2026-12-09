@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"slices"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -127,13 +128,48 @@ func applyNudges(nudges map[string]bool, changes map[string]bool) error {
 	return nil
 }
 
+func (workspace *Workspace) profileNamed(name string) (config.Profile, error) {
+	held := workspace.Store.Config()
+	index := slices.IndexFunc(held.Profiles, func(known config.Profile) bool { return known.Name == name })
+	if index < 0 {
+		return config.Profile{}, apperr.NotFoundf("There is no profile named %s.", name)
+	}
+	return held.Profiles[index].WithDefaults(), nil
+}
+
+// MotherView is mother as the page is shown it: its agent, and whether the server holds its passphrase now, never the hash.
+type MotherView struct {
+	Agent    string `json:"agent"`
+	Unlocked bool   `json:"unlocked"`
+}
+
+// ProfileView is a profile as the page is shown it, its mother's hash left out.
+type ProfileView struct {
+	config.Profile
+	Mother *MotherView `json:"mother"`
+}
+
+func (workspace *Workspace) ProfileViews() []ProfileView {
+	views := []ProfileView{}
+	for _, profile := range workspace.Store.Config().Profiles {
+		view := ProfileView{Profile: profile.WithDefaults()}
+		if profile.Mother != nil {
+			_, unlocked := workspace.passphrases.held(profile.Name)
+			view.Mother = &MotherView{Agent: profile.Mother.Agent, Unlocked: unlocked}
+		}
+		views = append(views, view)
+	}
+	return views
+}
+
 // UnlockMother holds the open profile's mother passphrase again, as after a restart, once it matches the hash on disk.
 func (workspace *Workspace) UnlockMother(passphrase string) error {
-	name, err := OpenProfileOf(workspace.Store.Config())
-	if err != nil {
-		return err
+	held := workspace.Store.Config()
+	if held.Profile == nil {
+		return apperr.NotFoundf("No profile is open.")
 	}
-	profile, err := workspace.readProfile(name)
+	name := *held.Profile
+	profile, err := workspace.profileNamed(name)
 	if err != nil {
 		return err
 	}
@@ -150,13 +186,13 @@ func (workspace *Workspace) UnlockMother(passphrase string) error {
 
 // CheckMotherPassphrase is whether a passphrase is the profile's mother's.
 func (workspace *Workspace) CheckMotherPassphrase(profileName, passphrase string) bool {
-	profile, err := workspace.readProfile(profileName)
+	profile, err := workspace.profileNamed(profileName)
 	return err == nil && passphraseMatches(profile.Mother, strings.TrimSpace(passphrase))
 }
 
 // MotherOf is the agent a profile's mother runs as and the passphrase its shell is handed, refused when it is not set up or is locked.
 func (workspace *Workspace) MotherOf(profileName string) (agent, passphrase string, err error) {
-	profile, err := workspace.readProfile(profileName)
+	profile, err := workspace.profileNamed(profileName)
 	if err != nil {
 		return "", "", err
 	}
@@ -172,6 +208,6 @@ func (workspace *Workspace) MotherOf(profileName string) (agent, passphrase stri
 
 // NudgesOn is whether brood types a nudge into an agent's terminal when it has mail: only when the profile switched it on, and never for a profile it cannot read.
 func (workspace *Workspace) NudgesOn(profileName, agentID string) bool {
-	profile, err := workspace.readProfile(profileName)
+	profile, err := workspace.profileNamed(profileName)
 	return err == nil && profile.NudgesOn(agentID)
 }

@@ -62,7 +62,7 @@ const agentSurface = "Brood's own tools reach you over MCP"
 // isShellsOwnURL is whether an MCP URL is on the shell's profile and project with a token of the shell's own, one the broker knows.
 func isShellsOwnURL(server terminalServer, url string) bool {
 	token, found := strings.CutPrefix(url, server.url+"/mcp/")
-	token, found2 := strings.CutSuffix(token, "/you/p")
+	token, found2 := strings.CutSuffix(token, "/p")
 	_, known := server.broker.Card(token)
 	return found && found2 && known
 }

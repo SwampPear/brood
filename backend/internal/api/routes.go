@@ -2,10 +2,12 @@ package api
 
 import (
 	"net/http"
+	"os"
 
 	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/apperr"
+	"github.com/SwampPear/brood/backend/internal/chooser"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/mcp"
 	"github.com/SwampPear/brood/backend/internal/terminal"
@@ -19,11 +21,24 @@ type configView struct {
 }
 
 func viewOf(held config.Config) configView {
-	return configView{Profile: held.Profile, Project: held.OpenProject()}
+	return configView{Profile: held.Profile, Project: held.OpenProjectName()}
 }
 
 type named struct {
 	Name string `json:"name"`
+}
+
+type located struct {
+	Path string `json:"path"`
+}
+
+type projectCreate struct {
+	Name   string `json:"name"`
+	Parent string `json:"parent"`
+}
+
+type chosen struct {
+	Path *string `json:"path"`
 }
 
 type defaultBranchChoice struct {
@@ -63,28 +78,27 @@ type branchNamed struct {
 	Name string `json:"name"`
 }
 
-type passphraseGiven struct {
-	Passphrase string `json:"passphrase"`
-}
-
 type docMove struct {
 	Root string `json:"root"`
 	From string `json:"from"`
 	To   string `json:"to"`
 }
 
+type passphraseGiven struct {
+	Passphrase string `json:"passphrase"`
+}
+
 func asView(held config.Config, err error) (configView, error) { return viewOf(held), err }
 
-// Routes serves the app, and its MCP tools under /mcp/<token>/<profile>/<project> for the shells brood launches, each handed a token of its own, its profile and its project.
+// Routes serves the app, and its MCP tools under /mcp/<token>/<project> for the shells brood launches, each handed a token of its own and its project.
 func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub, broker *a2a.Broker, webOrigins []string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", answer(func(*http.Request) (done, error) { return done{Ok: true}, nil }))
 
 	mux.HandleFunc("GET /api/config", answer(func(*http.Request) (configView, error) { return viewOf(workspace.Store.Config()), nil }))
 
-	mux.HandleFunc("GET /api/profiles", answer(func(*http.Request) (map[string][]config.Profile, error) {
-		profiles, err := workspace.Profiles()
-		return map[string][]config.Profile{"profiles": profiles}, err
+	mux.HandleFunc("GET /api/profiles", answer(func(*http.Request) (map[string][]app.ProfileView, error) {
+		return map[string][]app.ProfileView{"profiles": workspace.ProfileViews()}, nil
 	}))
 	mux.HandleFunc("POST /api/profiles", withBody(func(profile config.Profile) (configView, error) { return asView(workspace.CreateProfile(profile)) }))
 	mux.HandleFunc("PUT /api/profiles", withBody(func(body profileUpdate) (configView, error) {
@@ -99,11 +113,26 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		projects, err := workspace.Projects()
 		return map[string][]app.Project{"projects": projects}, err
 	}))
-	mux.HandleFunc("POST /api/projects", withBody(func(body named) (configView, error) { return asView(workspace.CreateProject(body.Name)) }))
+	mux.HandleFunc("POST /api/projects", withBody(func(body projectCreate) (configView, error) {
+		return asView(workspace.CreateProject(body.Name, body.Parent))
+	}))
 	mux.HandleFunc("POST /api/projects/open", withBody(func(body named) (configView, error) { return asView(workspace.OpenProject(body.Name)) }))
+	mux.HandleFunc("POST /api/projects/link", withBody(func(body located) (configView, error) { return asView(workspace.LinkProject(body.Path)) }))
 	mux.HandleFunc("PUT /api/projects", withBody(func(body renaming) (configView, error) { return asView(workspace.RenameProject(body.From, body.To)) }))
 	mux.HandleFunc("DELETE /api/projects", answer(func(request *http.Request) (configView, error) {
 		return asView(workspace.DeleteProject(request.URL.Query().Get("name")))
+	}))
+
+	mux.HandleFunc("POST /api/folders/choose", answer(func(request *http.Request) (chosen, error) {
+		userHome, err := os.UserHomeDir()
+		if err != nil {
+			return chosen{}, err
+		}
+		path, err := chooser.Folder(request.Context(), userHome)
+		if path == "" {
+			return chosen{}, err
+		}
+		return chosen{Path: &path}, err
 	}))
 
 	mux.HandleFunc("GET /api/tree", answer(func(*http.Request) (map[string][]app.RepoTree, error) {
@@ -201,6 +230,6 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		}
 		return map[string]bool{"closed": shells.Finish(session)}, nil
 	}))
-	mux.Handle("/mcp/{token}/{profile}/{project}", onlyAgents(workspace, broker, mcp.Handler(workspace, broker, inProcess(mux))))
+	mux.Handle("/mcp/{token}/{project}", onlyAgents(workspace, broker, mcp.Handler(workspace, broker, inProcess(mux))))
 	return onlyLoopback(allowOrigins(webOrigins, refreshingWatches(events, mux)))
 }

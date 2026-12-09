@@ -273,11 +273,11 @@ var ToolNames = []string{
 	"a2a_claim_mother", "a2a_rule", "a2a_escalate", "a2a_broadcast",
 }
 
-// Handler serves a server per profile and project named in the request's path over streamable HTTP, as the card its token names. Stateless, because every tool is one request and one answer, so there is no session to keep.
+// Handler serves a server per project named in the request's path over streamable HTTP, as the card its token names. Stateless, because every tool is one request and one answer, so there is no session to keep.
 func Handler(workspace *app.Workspace, broker *a2a.Broker, call Call) http.Handler {
 	return sdk.NewStreamableHTTPHandler(func(request *http.Request) *sdk.Server {
 		project := request.PathValue("project")
-		docs, err := workspace.DocsIn(request.PathValue("profile"), project)
+		docs, err := workspace.DocsOf(project)
 		if err != nil {
 			return nil
 		}

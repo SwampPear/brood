@@ -38,13 +38,12 @@ func newTools(t *testing.T) tools {
 	if err != nil {
 		t.Fatal(err)
 	}
-	broodHome := t.TempDir()
-	projectsDir := filepath.Join(broodHome, "you")
-	workspace := app.New(store, broodHome)
+	projectsDir, _ := filepath.EvalSymlinks(t.TempDir())
+	workspace := app.New(store)
 	if _, err := workspace.CreateProfile(config.Profile{Name: "you", Color: "#c084fc"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := workspace.CreateProject("p"); err != nil {
+	if _, err := workspace.CreateProject("p", projectsDir); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := workspace.CreateRepo(app.RepoCreate{Name: "r"}); err != nil {
@@ -58,7 +57,7 @@ func newTools(t *testing.T) tools {
 	t.Cleanup(server.Close)
 
 	held := tools{t: t, url: server.URL, projectsDir: projectsDir, workspace: workspace, repo: filepath.Join(projectsDir, "p", ".repos", "r"), broker: broker}
-	held.session = held.connect("/mcp/test-token/you/p")
+	held.session = held.connect("/mcp/test-token/p")
 	return held
 }
 
@@ -78,7 +77,7 @@ func (tools tools) as(token string, card a2a.Card) tools {
 	tools.t.Helper()
 	card.Profile, card.Project, card.Dir = "you", "p", filepath.Join(tools.projectsDir, "p")
 	tools.broker.File(token, card)
-	tools.session = tools.connect("/mcp/" + token + "/you/p")
+	tools.session = tools.connect("/mcp/" + token + "/p")
 	return tools
 }
 
@@ -192,7 +191,7 @@ func TestADocumentTooLongToHandOverWholeIsRefusedRatherThanCut(t *testing.T) {
 
 func TestTheToolsStayOnTheirShellsProjectWhenTheAppOpensAnother(t *testing.T) {
 	tools := newTools(t)
-	if _, err := tools.workspace.CreateProject("q"); err != nil {
+	if _, err := tools.workspace.CreateProject("q", tools.projectsDir); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tools.workspace.CreateRepo(app.RepoCreate{Name: "r"}); err != nil {
@@ -208,27 +207,6 @@ func TestTheToolsStayOnTheirShellsProjectWhenTheAppOpensAnother(t *testing.T) {
 	}
 	if listed := tools.ok("list_tree", nil); !strings.Contains(listed, "mine.md") {
 		t.Errorf("listed another project: %q", listed)
-	}
-}
-
-func TestTheToolsStayOnTheirShellsProfileWhenTheAppOpensAnotherWithAProjectOfTheSameName(t *testing.T) {
-	tools := newTools(t)
-	if _, err := tools.workspace.CreateProfile(config.Profile{Name: "work", Color: "#22d3ee"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tools.workspace.CreateProject("p"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tools.workspace.CreateRepo(app.RepoCreate{Name: "r"}); err != nil {
-		t.Fatal(err)
-	}
-
-	tools.ok("write_doc", map[string]any{"root": "repo:r", "path": "mine.md", "text": "for you"})
-	if tools.onDisk("mine.md") != "for you" {
-		t.Errorf("not in your p: %q", tools.onDisk("mine.md"))
-	}
-	if _, err := os.Stat(filepath.Join(filepath.Dir(tools.projectsDir), "work", "p", ".repos", "r", "mine.md")); !os.IsNotExist(err) {
-		t.Errorf("landed in work's p, open in the app: %v", err)
 	}
 }
 
@@ -265,16 +243,16 @@ func post(t *testing.T, url string, origin string) int {
 
 func TestOnlyAnAgentWithTheTokenReachesTheTools(t *testing.T) {
 	tools := newTools(t)
-	if status := post(t, tools.url+"/mcp/wrong-token/you/p", ""); status != http.StatusNotFound {
+	if status := post(t, tools.url+"/mcp/wrong-token/p", ""); status != http.StatusNotFound {
 		t.Errorf("a wrong token got %d", status)
 	}
-	if status := post(t, tools.url+"/mcp/test-token/you/p", "http://site.test"); status != http.StatusForbidden {
+	if status := post(t, tools.url+"/mcp/test-token/p", "http://site.test"); status != http.StatusForbidden {
 		t.Errorf("a page got %d", status)
 	}
-	if status := post(t, tools.url+"/mcp/test-token/you/nowhere", ""); status != http.StatusNotFound {
+	if status := post(t, tools.url+"/mcp/test-token/nowhere", ""); status != http.StatusNotFound {
 		t.Errorf("a project that is not there got %d", status)
 	}
-	if status := post(t, tools.url+"/mcp/test-token/you/p", ""); status != http.StatusOK {
+	if status := post(t, tools.url+"/mcp/test-token/p", ""); status != http.StatusOK {
 		t.Errorf("an agent got %d", status)
 	}
 }

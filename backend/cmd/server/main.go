@@ -15,7 +15,6 @@ import (
 	"github.com/SwampPear/brood/backend/internal/api"
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/config"
-	"github.com/SwampPear/brood/backend/internal/home"
 	"github.com/SwampPear/brood/backend/internal/settings"
 	"github.com/SwampPear/brood/backend/internal/terminal"
 	"github.com/SwampPear/brood/backend/internal/watch"
@@ -70,14 +69,7 @@ func run() error {
 	if store.SetAside != "" {
 		fmt.Fprintf(os.Stderr, "brood: %s would not parse, so it was moved to %s and this run starts from the defaults\n", store.File, store.SetAside)
 	}
-	broodHome, err := folderFromEnv("BROOD_HOME", home.DefaultDir)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(broodHome, 0o755); err != nil {
-		return err
-	}
-	workspace := app.New(store, broodHome)
+	workspace := app.New(store)
 	if err := workspace.PrepareOpenProject(); err != nil {
 		fmt.Fprintf(os.Stderr, "brood: the open project was closed: %s\n", err)
 	}

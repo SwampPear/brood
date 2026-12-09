@@ -35,7 +35,7 @@ test('a new terminal tab runs a shell in the project folder', async ({ app, scre
   await screen.getByRole('tabpanel', 'Terminal').click()
   await run(browser, 'echo made-in-the-terminal > made.txt')
 
-  expect(await waitForFile(disk, 'home/tester/p/made.txt')).toBe('made-in-the-terminal\n')
+  expect(await waitForFile(disk, 'projects/p/made.txt')).toBe('made-in-the-terminal\n')
 })
 
 test('a reload brings the tab back attached to the same shell', async ({ app, screen, browser }) => {
@@ -83,7 +83,7 @@ test('⌘J shows and hides the bottom terminal, which keeps its shell while hidd
   await expect(panel).toBeVisible()
   await panel.click()
   await run(browser, 'echo "$MARK" > panel.txt')
-  expect(await waitForFile(disk, 'home/tester/p/panel.txt')).toBe('kept-while-hidden\n')
+  expect(await waitForFile(disk, 'projects/p/panel.txt')).toBe('kept-while-hidden\n')
 
   await panel.getByRole('button', 'Hide terminal').click()
   await expect(panel).toBeHidden()
@@ -106,7 +106,7 @@ test('the bottom terminal opens an agent beside its shell from the agent buttons
   await panel.getByRole('button', 'Shell').click()
   await panel.click()
   await run(browser, 'echo "$MARK" > panel.txt')
-  expect(await waitForFile(disk, 'home/tester/p/panel.txt')).toBe('the-panel-shell\n')
+  expect(await waitForFile(disk, 'projects/p/panel.txt')).toBe('the-panel-shell\n')
 })
 
 test('the bottom terminal goes away when its shell exits', async ({ app, screen, browser }) => {
