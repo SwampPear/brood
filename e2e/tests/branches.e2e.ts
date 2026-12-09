@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { writeFile } from 'node:fs/promises'
+import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../fixtures/brood.ts'
@@ -268,4 +268,20 @@ test('a renamed project moves its folder and keeps every worktree working and op
   expect(git(join(moved, '.brood', 'worktrees', 'api', 'feature'), 'branch', '--show-current')).toBe('feature')
   await app.open('/')
   await expect(row(screen, 'api · feature')).toBeVisible()
+})
+
+test('renaming a project from its settings works with one of its worktree folders gone from disk', async ({ app, screen, api, sandbox }) => {
+  await api.request('POST', '/api/branches', { root: 'repo:api', name: 'feature' })
+  await api.request('POST', '/api/branches', { root: 'repo:api', name: 'gone' })
+  await rm(join(worktreesDir, 'gone'), { recursive: true, force: true })
+  await app.open('/')
+
+  await screen.getByRole('button', 'Projects').tap()
+  await screen.getByRole('menuitem', 'Settings').tap()
+  const settings = screen.getByRole('tabpanel', 'Project')
+  await settings.getByLabel('Name').fill('q')
+  await settings.getByRole('button', 'Rename').tap()
+  await expect(settings.getByText(join(sandbox.profileDir('tester'), 'q'))).toBeVisible()
+  await expect(settings.getByRole('alert')).toHaveCount(0)
+  expect(git(join(sandbox.profileDir('tester'), 'q', '.brood', 'worktrees', 'api', 'feature'), 'branch', '--show-current')).toBe('feature')
 })

@@ -9,9 +9,9 @@ import (
 	"github.com/SwampPear/brood/backend/internal/home"
 )
 
-// repair tells git, from a repo's primary checkout, where each of its worktrees now is. A path with nothing at it is left out: there is nothing there to repair, and git refuses the whole repair for one path it cannot find.
+// repair tells git, from a repo's primary checkout, where each of its worktrees now is. A path that holds no checkout is left out: there is nothing there to repair, and git refuses the whole repair for one path it cannot use.
 func repair(primary string, linked []string) error {
-	present := slices.DeleteFunc(slices.Clone(linked), func(path string) bool { return !isDir(path) })
+	present := slices.DeleteFunc(slices.Clone(linked), func(path string) bool { return !isFile(filepath.Join(path, ".git")) })
 	if len(present) == 0 {
 		return nil
 	}
@@ -39,7 +39,7 @@ func Relocated(from, to string) error {
 		for _, checkout := range checkouts[1:] {
 			if relative, err := filepath.Rel(from, checkout.Path); err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
 				linked = append(linked, filepath.Join(to, relative))
-			} else {
+			} else if !checkout.Prunable {
 				linked = append(linked, checkout.Path)
 			}
 		}

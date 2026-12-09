@@ -79,7 +79,7 @@ func flatten(repo Repo) error {
 	return repair(dir, linked)
 }
 
-// moveEverythingBeside empties the repo's folder of all but local, each checkout beside it into the repo's worktrees folder, and answers with where each of the repo's worktrees now is. A worktree git knows is moved by git, a locked one too; a folder git does not know, a stale checkout or another repository, is moved as it is.
+// moveEverythingBeside empties the repo's folder of all but local into the repo's worktrees folder, each entry moved as it is, and answers with where each of the repo's worktrees now is for git to be told. A move by git is refused for a worktree with submodules, which would leave the project unable to open.
 func moveEverythingBeside(repo Repo, old string) ([]string, error) {
 	known := map[string]bool{}
 	linked := []string{}
@@ -90,9 +90,9 @@ func moveEverythingBeside(repo Repo, old string) ([]string, error) {
 		}
 		beside := home.Real(repo.primary())
 		for _, checkout := range checkouts[1:] {
-			if filepath.Dir(checkout.Path) == beside && !checkout.Prunable {
+			if filepath.Dir(checkout.Path) == beside {
 				known[filepath.Base(checkout.Path)] = true
-			} else {
+			} else if !checkout.Prunable {
 				linked = append(linked, checkout.Path)
 			}
 		}
@@ -113,22 +113,17 @@ func moveEverythingBeside(repo Repo, old string) ([]string, error) {
 		if err := os.MkdirAll(repo.path(repo.worktrees()), 0o755); err != nil {
 			return nil, err
 		}
-		from, to := filepath.Join(repo.primary(), name), repo.path(folder)
-		if !known[name] {
-			if err := os.Rename(from, to); err != nil {
-				return nil, err
-			}
-			continue
-		}
-		if _, err := git.Run(old, "worktree", "move", "--force", "--force", from, to); err != nil {
+		if err := os.Rename(filepath.Join(repo.primary(), name), repo.path(folder)); err != nil {
 			return nil, err
 		}
-		linked = append(linked, to)
+		if known[name] {
+			linked = append(linked, repo.path(folder))
+		}
 	}
 	return linked, nil
 }
 
-// finishLiftUps finishes a repo a stopped run left in its hidden passing folder, its own folder already taken away, and tells git where its worktrees are.
+// finishLiftUps finishes a repo a stopped run left in its hidden passing folder, its own folder emptied or already taken away, and tells git where its worktrees are.
 func finishLiftUps(project string) error {
 	parent := filepath.Join(project, home.ReposFolder)
 	entries, err := os.ReadDir(parent)
@@ -141,7 +136,8 @@ func finishLiftUps(project string) error {
 			continue
 		}
 		repo := Repo{Project: project, Name: name}
-		if _, err := os.Lstat(repo.primary()); err == nil {
+		os.Remove(filepath.Join(repo.primary(), ".DS_Store"))
+		if err := os.Remove(repo.primary()); err != nil && !errors.Is(err, os.ErrNotExist) {
 			continue
 		}
 		if err := os.Rename(filepath.Join(parent, entry.Name()), repo.primary()); err != nil {
@@ -153,13 +149,26 @@ func finishLiftUps(project string) error {
 		folders, _ := home.Folders(repo.path(repo.worktrees()))
 		linked := []string{}
 		for _, folder := range folders {
-			linked = append(linked, filepath.Join(repo.path(repo.worktrees()), folder))
+			if path := filepath.Join(repo.path(repo.worktrees()), folder); worktreeOfRepo(path, repo.primary()) {
+				linked = append(linked, path)
+			}
 		}
 		if err := repair(repo.primary(), linked); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// worktreeOfRepo answers whether a folder's .git file points into the repo kept at primary, at any of the places it has been kept.
+func worktreeOfRepo(folder, primary string) bool {
+	body, err := os.ReadFile(filepath.Join(folder, ".git"))
+	if err != nil {
+		return false
+	}
+	gitdir, isLink := strings.CutPrefix(strings.TrimSpace(string(body)), "gitdir: ")
+	relative, err := filepath.Rel(home.Real(primary), gitdir)
+	return isLink && err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }
 
 // liftUp makes local the repo's folder by way of a hidden sibling, which nothing lists while the two trade places.

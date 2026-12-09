@@ -18,11 +18,20 @@ type Project struct {
 }
 
 // openProfileDir is the open profile's folder, which holds its projects.
-func (workspace *Workspace) openProfileDir(held config.Config) (string, error) {
+// OpenProfileOf is the name of the profile open in held.
+func OpenProfileOf(held config.Config) (string, error) {
 	if held.Profile == nil {
 		return "", apperr.NotFoundf("No profile is open.")
 	}
-	return workspace.profileDir(*held.Profile)
+	return *held.Profile, nil
+}
+
+func (workspace *Workspace) openProfileDir(held config.Config) (string, error) {
+	profile, err := OpenProfileOf(held)
+	if err != nil {
+		return "", err
+	}
+	return workspace.profileDir(profile)
 }
 
 // Projects is the open profile's projects, the folders in its own that are brood projects; none when no profile is open.
@@ -43,10 +52,11 @@ func (workspace *Workspace) Projects() ([]Project, error) {
 }
 
 func (workspace *Workspace) projectDir(held config.Config, name string) (string, error) {
-	if held.Profile == nil {
-		return "", apperr.NotFoundf("No profile is open.")
+	profile, err := OpenProfileOf(held)
+	if err != nil {
+		return "", err
 	}
-	return workspace.ProjectDirIn(*held.Profile, name)
+	return workspace.ProjectDirIn(profile, name)
 }
 
 // ProjectDirIn is a project's folder as one profile knows it, whichever profile is open.

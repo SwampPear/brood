@@ -155,6 +155,35 @@ func TestARenamedProjectWhoseWorktreeFolderIsGoneStillMovesWithItsSettings(t *te
 	}
 }
 
+func TestARenamedProjectGitCannotFollowIsPutBackWhereItWas(t *testing.T) {
+	c, _, worktrees := handbookWithRepo(t)
+	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)
+	if err := os.WriteFile(filepath.Join(worktrees, "feature", ".git"), []byte("gitdir: /nowhere\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	c.refused("PUT", "/api/projects", `{"from":"handbook","to":"manual"}`, http.StatusBadRequest)
+	if !exists(filepath.Join(c.projectsDir, "handbook", ".repos", "api", ".git")) || exists(filepath.Join(c.projectsDir, "manual")) {
+		t.Errorf("the project's folder should be back where it was")
+	}
+	if config := c.ok("GET", "/api/config", ""); config["project"] != "handbook" {
+		t.Errorf("the project should still be open under its old name: %v", config)
+	}
+}
+
+func TestARenamedProjectKeepsAWorktreeOutsideItThatLostItsCheckoutFile(t *testing.T) {
+	c, local, _ := handbookWithRepo(t)
+	outside := filepath.Join(t.TempDir(), "outside")
+	gitIn(t, local, "worktree", "add", "-q", "-b", "outside", outside)
+	if err := os.Remove(filepath.Join(outside, ".git")); err != nil {
+		t.Fatal(err)
+	}
+
+	if renamed := c.ok("PUT", "/api/projects", `{"from":"handbook","to":"manual"}`); renamed["project"] != "manual" {
+		t.Errorf("the rename should not trip over a worktree it never moves: %v", renamed)
+	}
+}
+
 func TestDeletingARepoTakesItsWorktrees(t *testing.T) {
 	c, _, worktrees := handbookWithRepo(t)
 	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)
