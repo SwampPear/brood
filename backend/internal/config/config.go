@@ -21,7 +21,7 @@ type Profile struct {
 	Theme string `json:"theme"`
 	// AgentCommands holds only the lines this profile has written; an agent missing from it runs its default.
 	AgentCommands map[string]string `json:"agentCommands"`
-	// Nudges holds only the agents this profile has switched off; brood types a nudge into every other agent's terminal when it has mail.
+	// Nudges holds only the agents this profile has switched nudges on for; brood types a nudge into their terminals when they have mail. Off by default, since a nudge is typed into whatever has the terminal.
 	Nudges map[string]bool `json:"nudges"`
 	Mother *Mother         `json:"mother"`
 }
@@ -35,10 +35,7 @@ type Mother struct {
 	Unlocked bool `json:"unlocked"`
 }
 
-func (profile Profile) NudgesOn(agentID string) bool {
-	on, said := profile.Nudges[agentID]
-	return on || !said
-}
+func (profile Profile) NudgesOn(agentID string) bool { return profile.Nudges[agentID] }
 
 // WithDefaults fills in what a profile saved before a setting existed, or made without naming it, leaves out.
 func (profile Profile) WithDefaults() Profile {
@@ -54,8 +51,8 @@ func (profile Profile) WithDefaults() Profile {
 	profile.AgentCommands = commands
 	nudges := map[string]bool{}
 	for id, on := range profile.Nudges {
-		if _, known := AgentByID(id); known && !on {
-			nudges[id] = false
+		if _, known := AgentByID(id); known && on {
+			nudges[id] = true
 		}
 	}
 	profile.Nudges = nudges

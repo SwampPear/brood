@@ -1,10 +1,11 @@
 package a2a_test
 
 import (
-	"slices"
 	"testing"
 	"time"
 )
+
+const line = "[brood a2a] There is mail for you. Call a2a_inbox."
 
 func (held *agents) nextNudge() (nudged, bool) {
 	select {
@@ -31,7 +32,7 @@ func TestMotherIsNudgedForACcAndNoWorkerForMailToAnother(t *testing.T) {
 		}
 		got[one.id] = one.line
 	}
-	if got["m0"] != "[brood a2a] Waiting for you: cc 1. Call a2a_inbox." || got["b2"] != "[brood a2a] Waiting for you: message 1. Call a2a_inbox." {
+	if got["m0"] != line || got["b2"] != line {
 		t.Errorf("got %q", got)
 	}
 	if _, nudgedC3 := got["c3"]; nudgedC3 {
@@ -46,7 +47,7 @@ func TestABurstOfMailIsOneNudgeAWindow(t *testing.T) {
 	held.open("b2", "muse")
 
 	ok(t)(codex.Send("b2", "one", ""))
-	if first, found := held.nextNudge(); !found || first.line != "[brood a2a] Waiting for you: message 1. Call a2a_inbox." {
+	if first, found := held.nextNudge(); !found || first.line != line {
 		t.Fatalf("got %q", first)
 	}
 	ok(t)(codex.Send("b2", "two", ""))
@@ -56,32 +57,19 @@ func TestABurstOfMailIsOneNudgeAWindow(t *testing.T) {
 	}
 }
 
-func (held *agents) nudgesFor(id string) []string {
-	lines := []string{}
-	for {
-		got, found := held.nextNudge()
-		if !found {
-			return lines
-		}
-		if got.id == id {
-			lines = append(lines, got.line)
-		}
-	}
-}
-
-func TestABurstIsWordedFromWhatIsUnreadWhenTheNudgeGoes(t *testing.T) {
+func TestNudgesSwitchedOffAfterOneIsWaitingStopIt(t *testing.T) {
 	held := newAgents(t)
 	held.broker.NudgeEvery(200 * time.Millisecond)
-	codex, mother := held.open("a1", "codex"), held.mother("m0")
+	codex := held.open("a1", "codex")
 	held.open("b2", "muse")
-
-	ok(t)(mother.Broadcast("listen"))
-	time.Sleep(50 * time.Millisecond)
 	ok(t)(codex.Send("b2", "one", ""))
+	held.nextNudge()
 	ok(t)(codex.Send("b2", "two", ""))
-	got := held.nudgesFor("b2")
-	if !slices.Equal(got, []string{"[brood a2a] Waiting for you: broadcast 1. Call a2a_inbox.", "[brood a2a] Waiting for you: message 2, broadcast 1. Call a2a_inbox."}) {
-		t.Errorf("got %q", got)
+	held.mutex.Lock()
+	held.quieted["muse"] = true
+	held.mutex.Unlock()
+	if got, found := held.nextNudge(); found {
+		t.Errorf("a nudge waiting went out after nudges were switched off: %q", got)
 	}
 }
 

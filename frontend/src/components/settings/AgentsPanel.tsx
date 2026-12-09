@@ -21,13 +21,13 @@ export function AgentsPanel() {
   if (!profile) return null
   const written = (id: string) => profile.agentCommands[id] ?? ''
   const write = (id: string, command: string) => workspace.updateProfile({ agentCommands: { [id]: command } })
-  const nudgesOn = (id: string) => profile.nudges[id] !== false
+  const nudgesOn = (id: string) => profile.nudges[id] === true
 
   return (
     <Panel>
       <Caption
         name="Terminal Agents"
-        hint="Edit terminal agent configurations. Brood types a nudge into an agent's terminal when another agent has sent it something, unless its nudges are off."
+        hint="Edit terminal agent configurations. With nudges on, brood types a line and a return into an agent's terminal when another agent has sent it something. It waits until the agent is running and you have stopped typing for five seconds, but it cannot see a prompt the agent is showing, so a nudge can answer a waiting permission prompt or send a draft you left."
       >
         <PanelTable>
           {workspace.agents.map((agent) => {
@@ -38,7 +38,7 @@ export function AgentsPanel() {
                 icon={<Icon name={icon} size={18} />}
                 label={label}
                 hint={written(agent.id) || agent.defaultCommand}
-                meta={[!written(agent.id) && 'Default', !nudgesOn(agent.id) && 'Nudges off'].filter(Boolean).join(' · ') || undefined}
+                meta={[!written(agent.id) && 'Default', nudgesOn(agent.id) && 'Nudges on'].filter(Boolean).join(' · ') || undefined}
                 actions={
                   <OptionsMenu
                     label={label}

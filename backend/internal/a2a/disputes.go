@@ -71,7 +71,7 @@ func (dispute Dispute) Markdown() string {
 		{"about", strings.Join(dispute.About, ", ")},
 		{"ruled by", dispute.RuledBy},
 	} {
-		said.WriteString(strings.TrimRight(field[0]+": "+field[1], " ") + "\n")
+		said.WriteString(strings.TrimRight(field[0]+": "+oneLine(field[1]), " ") + "\n")
 	}
 	said.WriteString("---\n\n# " + dispute.Title + "\n")
 	for _, stance := range dispute.Positions {
@@ -91,6 +91,9 @@ func (dispute Dispute) Markdown() string {
 	}
 	return said.String()
 }
+
+// oneLine keeps a value on its header line, so nothing in it can add a field or end the block.
+func oneLine(value string) string { return strings.Join(strings.Fields(value), " ") }
 
 func listOf(value string) []string {
 	items := []string{}
@@ -195,7 +198,11 @@ func readDispute(projectDir, id string) (Dispute, error) {
 	if err != nil {
 		return Dispute{}, err
 	}
-	return ParseDispute(path, string(body))
+	dispute, err := ParseDispute(path, string(body))
+	if err == nil && dispute.ID != id {
+		return Dispute{}, fmt.Errorf("%s names itself %s; a dispute's id is its file's name", path, dispute.ID)
+	}
+	return dispute, err
 }
 
 func writeDispute(projectDir string, dispute Dispute) error {
@@ -266,6 +273,12 @@ func (seat Seat) RaiseDispute(title, position string, parties, about []string) (
 	if len(named) == 0 {
 		return "", apperr.Invalidf("Name at least one other agent the dispute is with.")
 	}
+	about = slices.DeleteFunc(slices.Clone(about), func(item string) bool { return strings.TrimSpace(item) == "" })
+	for _, item := range about {
+		if strings.ContainsAny(item, ",\r\n") {
+			return "", apperr.Invalidf("Each about is one doc path or repo:branch, with no comma or line break: %q", item)
+		}
+	}
 	if one.Role != Mother {
 		named = append([]string{one.ID}, named...)
 	}
@@ -275,7 +288,7 @@ func (seat Seat) RaiseDispute(title, position string, parties, about []string) (
 		State:     Open,
 		RaisedBy:  one.ID,
 		Parties:   named,
-		About:     slices.DeleteFunc(slices.Clone(about), func(item string) bool { return strings.TrimSpace(item) == "" }),
+		About:     about,
 		Positions: []Stance{{By: one.ID, Text: position}},
 	}
 	if err := writeDispute(one.Dir, dispute); err != nil {

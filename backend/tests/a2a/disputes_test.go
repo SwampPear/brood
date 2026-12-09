@@ -165,3 +165,31 @@ func TestDisputesAreListedYoursFirst(t *testing.T) {
 		t.Errorf("got %q", listed)
 	}
 }
+
+func TestAnAboutCannotWriteIntoTheHeader(t *testing.T) {
+	held := newAgents(t)
+	codex := held.open("a1", "codex")
+	held.open("b2", "muse")
+	for _, about := range []string{"x\nstate: ruled", "a.md, b.md", "x\n---\n"} {
+		_, err := codex.RaiseDispute("sync", "mine", []string{"b2"}, []string{about})
+		refused(t, "", err, "with no comma or line break")
+	}
+	if disputes, _ := Disputes(held.dir); len(disputes) != 0 {
+		t.Errorf("a refused dispute was written: %+v", disputes)
+	}
+}
+
+func TestADisputeWhoseIdIsNotItsFileNameIsPassedOver(t *testing.T) {
+	held := newAgents(t)
+	codex := held.open("a1", "codex")
+	held.open("b2", "muse")
+	id := raise(t, codex, "sync", "mine", "b2")
+	file := held.disputeFile(id)
+	os.WriteFile(filepath.Join(held.dir, DisputesFolder, "copied.md"), []byte(strings.Replace(file, "id: "+id, "id: ../../elsewhere", 1)), 0o644)
+	disputes, err := Disputes(held.dir)
+	if err != nil || len(disputes) != 1 || disputes[0].ID != id {
+		t.Errorf("got %+v, %v", disputes, err)
+	}
+	_, err = codex.AddPosition("copied", "x")
+	refused(t, "", err, "a dispute's id is its file's name")
+}

@@ -219,3 +219,13 @@ func profilesOf(t *testing.T, server terminalServer) string {
 	json.NewDecoder(response.Body).Decode(&body)
 	return string(body)
 }
+
+func TestMotherIsNotSetUpByChoosingItsAgentAlone(t *testing.T) {
+	server := motherServer(t)
+	if response := server.do("PUT", "/api/profiles", `{"from":"you","mother":{"agent":"codex"}}`); response.StatusCode != http.StatusBadRequest {
+		t.Errorf("got %d", response.StatusCode)
+	}
+	if listed := profilesOf(t, server); !strings.Contains(listed, `"mother":null`) {
+		t.Errorf("got %s", listed)
+	}
+}

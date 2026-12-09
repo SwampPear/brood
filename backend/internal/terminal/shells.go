@@ -183,7 +183,7 @@ func (shells *Shells) Write(id, data string) {
 	}
 }
 
-// Nudge types a line into a shell, then a return, once its output has settled and the person has stopped typing; a newer line replaces one still waiting.
+// Nudge types a line into a shell, then a return, once its output has settled and the person has stopped typing, and only while the agent rather than the shell holds the terminal; a newer line replaces one still waiting.
 func (shells *Shells) Nudge(id, line string) {
 	one := shells.shell(id)
 	if one == nil {
@@ -321,7 +321,8 @@ func (one *shell) settleThenType(now func() time.Time) {
 		line := one.nudge
 		one.nudge = ""
 		one.mutex.Unlock()
-		if line != "" {
+		// An agent that has exited leaves the shell's prompt behind, where the line would run as a command.
+		if line != "" && one.agentInFront() {
 			one.pty.WriteString(line)
 			time.AfterFunc(enterAfter, func() { one.pty.WriteString("\r") })
 		}

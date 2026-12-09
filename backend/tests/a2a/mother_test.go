@@ -67,3 +67,13 @@ func TestMothersBroadcastReachesEveryOtherAgent(t *testing.T) {
 		t.Errorf("mother heard its own broadcast: %q", got)
 	}
 }
+
+func TestACardThatGaveAWrongPassphraseWaitsBeforeTryingAgain(t *testing.T) {
+	held := newAgents(t)
+	codex := held.open("a1", "codex")
+	_, err := codex.ClaimMother("guess")
+	refused(t, "", err, "That is not mother's passphrase.")
+	_, err = codex.ClaimMother(passphrase)
+	refused(t, "", err, "try again in 10 seconds")
+	ok(t)(held.open("b2", "muse").ClaimMother(passphrase))
+}

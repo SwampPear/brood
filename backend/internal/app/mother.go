@@ -84,6 +84,9 @@ func applyMother(profile *config.Profile, changes *MotherChanges) (string, error
 	if changes == nil {
 		return "", nil
 	}
+	if profile.Mother == nil && changes.Passphrase == nil {
+		return "", apperr.Invalidf("Give mother a passphrase to set it up.")
+	}
 	if profile.Mother == nil {
 		profile.Mother = &config.Mother{Agent: defaultMotherAgent}
 	}
@@ -116,9 +119,9 @@ func applyNudges(nudges map[string]bool, changes map[string]bool) error {
 			return apperr.Invalidf("There is no agent named %s.", id)
 		}
 		if on {
-			delete(nudges, id)
+			nudges[id] = true
 		} else {
-			nudges[id] = false
+			delete(nudges, id)
 		}
 	}
 	return nil
@@ -167,8 +170,8 @@ func (workspace *Workspace) MotherOf(profileName string) (agent, passphrase stri
 	return profile.Mother.Agent, passphrase, nil
 }
 
-// NudgesOn is whether brood types a nudge into an agent's terminal when it has mail, on unless the profile switched it off.
+// NudgesOn is whether brood types a nudge into an agent's terminal when it has mail: only when the profile switched it on, and never for a profile it cannot read.
 func (workspace *Workspace) NudgesOn(profileName, agentID string) bool {
 	profile, err := workspace.readProfile(profileName)
-	return err != nil || profile.NudgesOn(agentID)
+	return err == nil && profile.NudgesOn(agentID)
 }

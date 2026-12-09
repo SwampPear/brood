@@ -143,26 +143,27 @@ test("after a restart mother is locked until its passphrase is given again", asy
   );
 });
 
-test("an agent's nudges switched off in settings are kept on the profile, and switched on again", async ({
+test("an agent's nudges are off until switched on in settings, which keeps them on the profile", async ({
   app,
   screen,
   disk,
 }) => {
   await app.open("/settings?section=agents");
+  await expect(screen.getByText("Default · Nudges on")).toBeHidden();
   await screen.getByRole("button", "Options for Codex").click();
-  await screen.getByRole("menuitem", "Turn Nudges Off").click();
-  await expect(screen.getByText("Default · Nudges off")).toBeVisible();
+  await screen.getByRole("menuitem", "Turn Nudges On").click();
+  await expect(screen.getByText("Default · Nudges on")).toBeVisible();
   expect(
     (
       await disk.readJson<{ nudges?: Record<string, boolean> }>(
         "home/tester/profile.json",
       )
     ).nudges,
-  ).toEqual({ codex: false });
+  ).toEqual({ codex: true });
 
   await screen.getByRole("button", "Options for Codex").click();
-  await screen.getByRole("menuitem", "Turn Nudges On").click();
-  await expect(screen.getByText("Default · Nudges off")).toBeHidden();
+  await screen.getByRole("menuitem", "Turn Nudges Off").click();
+  await expect(screen.getByText("Default · Nudges on")).toBeHidden();
   expect(
     (
       await disk.readJson<{ nudges?: Record<string, boolean> }>(

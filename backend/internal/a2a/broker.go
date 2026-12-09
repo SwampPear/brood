@@ -76,7 +76,12 @@ type held struct {
 	inbox   []Entry
 	arrived chan struct{}
 	nudging nudging
+	// wrongClaim is when this card last gave a wrong passphrase, so it cannot guess at the rate a passphrase check allows.
+	wrongClaim time.Time
 }
+
+// claimPause is how long a card that gave a wrong passphrase waits before it may try again.
+const claimPause = 10 * time.Second
 
 type Broker struct {
 	hooks Hooks
@@ -367,16 +372,27 @@ func (entry Entry) String() string {
 	return fmt.Sprintf("[%s %s %s] from %s:\n%s", stamp, entry.Kind, entry.Dispute, entry.From, entry.Text)
 }
 
-// ClaimMother turns the caller into its project's mother when the passphrase is right, taking the role from whoever held it.
+// ClaimMother turns the caller into its project's mother when the passphrase is right, taking the role from whoever held it. The passphrase is checked outside the lock, since a check takes long enough to hold up every other agent.
 func (seat Seat) ClaimMother(passphrase string) (string, error) {
 	seat.broker.mutex.Lock()
-	defer seat.broker.mutex.Unlock()
 	one, err := seat.caller()
+	if err == nil && seat.broker.now().Sub(one.wrongClaim) < claimPause {
+		err = apperr.Invalidf("That card gave a wrong passphrase a moment ago; try again in %d seconds.", int(claimPause.Seconds()))
+	}
+	seat.broker.mutex.Unlock()
 	if err != nil {
 		return "", err
 	}
+	right := seat.broker.hooks.CheckPassphrase(one.Profile, passphrase)
+
+	seat.broker.mutex.Lock()
+	defer seat.broker.mutex.Unlock()
+	if one, err = seat.caller(); err != nil {
+		return "", err
+	}
 	mother := seat.broker.motherOf(one.Dir)
-	if !seat.broker.hooks.CheckPassphrase(one.Profile, passphrase) {
+	if !right {
+		one.wrongClaim = seat.broker.now()
 		fmt.Fprintf(os.Stderr, "brood: %s (%s) gave a wrong passphrase for mother in %s\n", one.ID, one.Agent, one.Project)
 		if mother != nil && mother != one {
 			seat.broker.deliver(mother, Entry{Kind: Notice, From: one.ID, Text: one.ID + " (" + one.Agent + ") tried to claim the mother role with a wrong passphrase."})

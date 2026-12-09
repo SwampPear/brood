@@ -5,7 +5,7 @@ export interface Profile {
   theme: string
   // Only the lines this profile wrote; an agent missing here runs its default. Saving an empty line puts it back on the default.
   agentCommands: Record<string, string>
-  // Only the agents this profile switched nudges off for.
+  // Only the agents this profile switched nudges on for; they are off by default.
   nudges: Record<string, boolean>
   mother: Mother | null
 }
