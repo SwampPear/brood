@@ -1,15 +1,19 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
+import { useState } from 'react'
+import { NamePrompt } from '@/components/core/dialog/NamePrompt'
 import { ContextMenu } from '@/components/core/menu/ContextMenu'
 import { Menu, type MenuSection, type MenuAction } from '@/components/core/menu/Menu'
 import { Icon } from '@/components/core/icon/Icon'
 import { ICON_BUTTON, ICON_BUTTON_ANCHOR } from '@/components/core/surface/IconButton'
 import { useTabs } from '@/hooks/tabs/useTabs'
+import { useUnsettledDisputes } from '@/hooks/tabs/useUnsettledDisputes'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { DocRoot, TreeRoot } from '@/types/Doc'
 import type { Tab } from '@/types/Tab'
 import { cx } from '@/utils/Cx'
-import { newTerminalTab } from '@/utils/Tabs'
+import { motherTabOf, newTerminalTab } from '@/utils/Tabs'
 import { stateOf } from '@/utils/TerminalStates'
 import { BranchMenu } from '../explorer/BranchMenu'
 import { agentLookOf } from '../terminal/AgentLooks'
@@ -28,12 +32,26 @@ function branchRootOf(roots: TreeRoot[], activeRoot: DocRoot | undefined): TreeR
 export function TabStrip() {
   const tabs = useTabs()
   const workspace = useWorkspace()
+  const router = useRouter()
+  const [unlocking, setUnlocking] = useState(false)
+  const motherTab = motherTabOf(tabs.tabs)
+  const unsettled = useUnsettledDisputes(motherTab !== undefined, workspace.roots)
   if (tabs.scope === null) return <div className="flex-1" />
 
   // A new terminal opens where the active tab is, and the branch offered is that root's.
   const activeRoot = tabs.tabs.find((tab) => tab.id === tabs.activeId)?.root
   const branchRoot = branchRootOf(workspace.roots, activeRoot)
   const openTerminal = (agent?: string) => tabs.open((current) => newTerminalTab(current, agent, activeRoot))
+  const mother = workspace.profile?.mother ?? null
+  // Mother serves the whole project, so its tab opens in the project's folder wherever the active tab is.
+  const openMotherTab = (agent: string) => tabs.open((current) => ({ ...newTerminalTab(current, agent), mother: true }))
+  // A project has one mother: choosing it again goes to the tab it has. A locked mother has no shell behind its tab, since the server lost the passphrase when it stopped, so unlocking opens it afresh.
+  const openMother = () => {
+    if (!mother) return router.push('/settings?section=mother')
+    if (!mother.unlocked) return setUnlocking(true)
+    if (motherTab) return tabs.pick(motherTab.id)
+    openMotherTab(mother.agent)
+  }
   const newTabMenu: MenuSection[] = [
     {
       actions: [
@@ -41,6 +59,7 @@ export function TabStrip() {
         ...workspace.agents.map(({ id }): MenuAction => ({ id, ...agentLookOf(id), onSelect: () => openTerminal(id) })),
       ],
     },
+    { actions: [{ id: 'mother', label: 'Mother', icon: 'crown', onSelect: openMother }] },
   ]
 
   const menuFor = (tab: Tab, index: number): MenuSection<MenuAction>[] => {
@@ -83,6 +102,14 @@ export function TabStrip() {
                 {tab.kind === 'terminal' && (
                   <StatusDot state={stateOf(workspace.terminalStates, tab.id)} label={stateOf(workspace.terminalStates, tab.id)} />
                 )}
+                {tab === motherTab && unsettled > 0 && (
+                  <span
+                    className="shrink-0 rounded-full bg-opal-violet/20 px-[0.3rem] text-[0.65rem] leading-[1.1rem] text-ink"
+                    aria-label={`${unsettled} unsettled ${unsettled === 1 ? 'dispute' : 'disputes'}`}
+                  >
+                    {unsettled}
+                  </span>
+                )}
                 <button
                   type="button"
                   className={cx(ICON_BUTTON, 'ml-1 size-4 opacity-0 group-hover:opacity-100 group-aria-selected:opacity-100')}
@@ -102,6 +129,25 @@ export function TabStrip() {
       <Menu hover label="New tab" anchorLabel="New tab" anchorClass={cx(ICON_BUTTON_ANCHOR, 'ml-0! size-row')} sections={newTabMenu}>
         <Icon name="plus" size={14} />
       </Menu>
+      {unlocking && mother && (
+        <NamePrompt
+          title="Unlock Mother"
+          confirmLabel="Unlock"
+          description="Brood keeps only a hash of mother's passphrase, so it asks for the passphrase again after it restarts."
+          fieldLabel="Passphrase"
+          placeholder="Mother's passphrase"
+          mono
+          onSubmit={async (passphrase) => {
+            const refusal = await workspace.unlockMother(passphrase)
+            if (refusal !== null) return refusal
+            // Opened before the dead tab closes, so the new one is numbered past it and connects afresh rather than taking over its pane.
+            openMotherTab(mother.agent)
+            if (motherTab) tabs.close([motherTab])
+            return null
+          }}
+          onClose={() => setUnlocking(false)}
+        />
+      )}
       {branchRoot && (
         <div className="ml-auto flex min-w-0 shrink">
           <BranchMenu root={branchRoot.root} branch={branchRoot.branch ?? ''} />

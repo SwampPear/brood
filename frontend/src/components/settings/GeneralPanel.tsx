@@ -11,7 +11,7 @@ import { Icon } from '@/components/core/icon/Icon'
 import { ROW } from '@/components/core/surface/Row'
 import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import type { Profile } from '@/types/Profile'
+import type { ProfileChanges } from '@/types/Profile'
 import type { Theme } from '@/types/Theme'
 import { cx } from '@/utils/Cx'
 import { OPAL_HUES } from '@/utils/Opal'
@@ -47,7 +47,7 @@ export function GeneralPanel() {
   if (!profile) return null
 
   const name = draft.name.trim()
-  const changes: Partial<Profile> = {
+  const changes: ProfileChanges = {
     ...(name !== profile.name && { name }),
     ...(draft.theme !== profile.theme && { theme: draft.theme }),
     ...(draft.color !== profile.color && { color: draft.color }),

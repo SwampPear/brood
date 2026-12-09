@@ -14,7 +14,8 @@ import (
 )
 
 type Workspace struct {
-	Store *config.Store
+	Store       *config.Store
+	passphrases *passphrases
 	// WorkingFolders is every folder a terminal's processes are working in, which a worktree must not be put to sleep under; nil when nothing runs terminals.
 	WorkingFolders func() ([]string, error)
 
@@ -31,7 +32,7 @@ func (workspace *Workspace) lockRepo(key string) func() {
 }
 
 func New(store *config.Store) *Workspace {
-	return &Workspace{Store: store}
+	return &Workspace{Store: store, passphrases: &passphrases{byProfile: map[string]string{}}}
 }
 
 // open makes a project folder the open project, and the most recently opened.

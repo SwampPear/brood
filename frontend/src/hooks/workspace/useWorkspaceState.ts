@@ -19,7 +19,7 @@ import {
   type TreeEntry,
   type TreeRoot,
 } from '@/types/Doc'
-import type { Profile } from '@/types/Profile'
+import type { Profile, ProfileChanges } from '@/types/Profile'
 import type { Project, ScopeChange } from '@/types/Project'
 import type { Refusal } from '@/types/Refusal'
 import type { RepoCreate } from '@/types/Repo'
@@ -212,8 +212,16 @@ export function useWorkspaceState() {
 
     createProfile: (name: string): Promise<Refusal> => refusalOf(broodApi.createProfile({ name, color: unusedColor(profiles) }).then(applyProfiles)),
 
-    updateProfile: (changes: Partial<Profile>): Promise<Refusal> =>
+    updateProfile: (changes: ProfileChanges): Promise<Refusal> =>
       profile === null ? Promise.resolve('No profile is open.') : refusalOf(broodApi.updateProfile(profile.name, changes).then(applyProfiles)),
+
+    unlockMother: (passphrase: string): Promise<Refusal> =>
+      refusalOf(
+        broodApi
+          .unlockMother(passphrase)
+          .then(() => broodApi.profiles())
+          .then(setProfiles),
+      ),
 
     deleteProfile: (name: string) => run(broodApi.deleteProfile(name).then(applyProfiles)),
 

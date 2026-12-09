@@ -7,7 +7,9 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +40,12 @@ const reapEvery = time.Minute
 const promptSettles = 250 * time.Millisecond
 
 const scrollback = 256 * 1024
+
+// A nudge waits this long after the person's last keystroke, so it does not land in the middle of what they are typing.
+const typingPause = 5 * time.Second
+
+// The return goes this long after a nudge's text: sent together, a TUI can take the two as one paste and keep the return as a newline.
+const enterAfter = 100 * time.Millisecond
 
 // A shell is working while it keeps writing: every agent animates a spinner as it works and writes nothing once idle, and one stray redraw is not work.
 const (
@@ -120,9 +128,15 @@ type shell struct {
 	backlog    []byte
 	watcher    Watcher
 	detachedAt time.Time
-	// The agent's command until it is typed, and the wait for the shell's output to settle before typing it.
+	// The agent's command until it is typed, then any nudge waiting, and the wait for the shell's output to settle before typing either.
 	agentCommand string
+	nudge        string
+	nudgeWanted  func() bool
 	settling     *time.Timer
+	// agentProgram is the program the agent's command runs, its first word; a nudge goes only while a process running it holds the terminal.
+	agentProgram string
+	// lastInput is when the person last typed, which a nudge waits on; typedAt also counts what brood types.
+	lastInput time.Time
 
 	state     State
 	writes    []time.Time
@@ -269,10 +283,47 @@ func (shells *Shells) Write(id, data string) {
 	if !isTerminalReport(data) {
 		one.mutex.Lock()
 		one.typedAt = shells.now()
+		one.lastInput = one.typedAt
 		one.called = false
 		one.mutex.Unlock()
 	}
 	one.pty.WriteString(data)
+}
+
+// Nudge types a line into a shell, then a return, once its output has settled and the person has stopped typing, only while the agent brood started holds the terminal, and only if stillWanted says so as it goes; a newer line replaces one still waiting.
+func (shells *Shells) Nudge(id, line string, stillWanted func() bool) {
+	one := shells.shell(id)
+	if one == nil {
+		return
+	}
+	one.mutex.Lock()
+	defer one.mutex.Unlock()
+	one.nudge, one.nudgeWanted = line, stillWanted
+	one.settleThenType(shells.now)
+}
+
+// agentInFront is whether the agent's program holds the terminal: not the shell, and not some other program the person ran after the agent exited. The terminal's foreground process group is asked, then whether any process in it runs the agent's program, which a launcher may run as its first argument, as node does, or hand to a binary of its own named for it, as muse does with muse-bin-<version>.
+func (one *shell) agentInFront() bool {
+	front := one.foreground()
+	if front == 0 || one.agentProgram == "" {
+		return false
+	}
+	listed, err := exec.Command("ps", "-axo", "pgid=,args=").Output()
+	if err != nil {
+		return false
+	}
+	for line := range strings.SplitSeq(string(listed), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || fields[0] != strconv.Itoa(front) {
+			continue
+		}
+		for _, word := range fields[1:min(len(fields), 3)] {
+			if name := filepath.Base(word); name == one.agentProgram || strings.HasPrefix(name, one.agentProgram+"-") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Resize ignores a zero dimension, which a pty rejects and a hidden terminal reports.
@@ -364,6 +415,9 @@ func (shells *Shells) spawn(request Request, id string) *shell {
 		rows = defaultRows
 	}
 	one := &shell{id: id, cmd: command, agentCommand: request.AgentCommand, state: Idle, lastWriteAt: shells.now()}
+	if words := strings.Fields(request.AgentCommand); len(words) > 0 {
+		one.agentProgram = filepath.Base(words[0])
+	}
 	file, err := pty.StartWithSize(command, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
 	if err != nil {
 		// Filed anyway so the tab asking is answered; the message says why, and it reaps like any other.
@@ -378,7 +432,7 @@ func (shells *Shells) spawn(request Request, id string) *shell {
 	return one
 }
 
-// settleThenType restarts the wait on every output, so the command is typed once, after the last burst; its echo is typing, not work. Called with the shell's mutex held.
+// settleThenType restarts the wait on every output, so what waits is typed once, after the last burst: the agent's command first, and a nudge only once the agent is running. Either one's echo is typing, not work. Called with the shell's mutex held.
 func (one *shell) settleThenType(now func() time.Time) {
 	if one.settling != nil {
 		one.settling.Reset(promptSettles)
@@ -386,12 +440,31 @@ func (one *shell) settleThenType(now func() time.Time) {
 	}
 	one.settling = time.AfterFunc(promptSettles, func() {
 		one.mutex.Lock()
-		command := one.agentCommand
-		one.agentCommand = ""
-		one.typedAt = now()
-		one.mutex.Unlock()
-		if command != "" {
+		if one.agentCommand != "" {
+			command := one.agentCommand
+			one.agentCommand = ""
+			one.typedAt = now()
+			one.mutex.Unlock()
 			one.pty.WriteString(command + "\r")
+			return
+		}
+		if typing := one.lastInput.Add(typingPause).Sub(now()); one.nudge != "" && typing > 0 {
+			one.settling.Reset(typing)
+			one.mutex.Unlock()
+			return
+		}
+		line, wanted := one.nudge, one.nudgeWanted
+		one.nudge, one.nudgeWanted = "", nil
+		one.mutex.Unlock()
+		// An agent that has exited leaves the shell's prompt, or whatever the person ran next, holding the terminal, where the line would run as a command.
+		if line != "" && one.agentInFront() && (wanted == nil || wanted()) {
+			// A nudge sets the agent to work as a person's typing does, so it ends a wait on the person as typing does.
+			one.mutex.Lock()
+			one.typedAt = now()
+			one.called = false
+			one.mutex.Unlock()
+			one.pty.WriteString(line)
+			time.AfterFunc(enterAfter, func() { one.pty.WriteString("\r") })
 		}
 	})
 }
@@ -411,7 +484,7 @@ func (shells *Shells) pump(one *shell) {
 				one.backlog = tail(append(one.backlog, whole...))
 				one.heard(whole, shells.now())
 				watcher := one.watcher
-				if one.agentCommand != "" {
+				if one.agentCommand != "" || one.nudge != "" {
 					one.settleThenType(shells.now)
 				}
 				one.mutex.Unlock()
@@ -473,6 +546,7 @@ func (shells *Shells) kill(id string, why Departure) bool {
 	watcher := one.watcher
 	one.watcher = nil
 	one.agentCommand = ""
+	one.nudge, one.nudgeWanted = "", nil
 	one.mutex.Unlock()
 
 	if one.cmd.Process != nil {

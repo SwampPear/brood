@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 
+	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/terminal"
 	"github.com/SwampPear/brood/backend/internal/watch"
@@ -19,7 +20,7 @@ type Options struct {
 	WebOrigins []string
 	Workspace  *app.Workspace
 	Shells     *terminal.Shells
-	MCPToken   string
+	Broker     *a2a.Broker
 	Events     *watch.Hub
 }
 
@@ -42,7 +43,7 @@ func Start(options Options) (*Server, error) {
 	server := &Server{
 		URL: "http://" + listener.Addr().String(),
 		http: &http.Server{
-			Handler:     Routes(options.Workspace, options.Shells, options.Events, options.WebOrigins, options.MCPToken),
+			Handler:     Routes(options.Workspace, options.Shells, options.Events, options.Broker, options.WebOrigins),
 			BaseContext: func(net.Listener) context.Context { return requests },
 		},
 	}

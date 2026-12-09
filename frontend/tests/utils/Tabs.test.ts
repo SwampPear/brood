@@ -8,6 +8,7 @@ import {
   withRepoTabsRenamed,
   withDocOpened,
   withDocsMoved,
+  motherTabOf,
   parseStoredTabs,
   withScopeRenamed,
   withScopesRemoved,
@@ -84,6 +85,18 @@ describe('tabs', () => {
     const unknownAgent: Tab = { kind: 'terminal', id: 'terminal:5', agent: 'gone' }
     const stored = { tabsByScope: { p: [agentTab, unknownAgent, { kind: 'terminal', id: 'terminal:6', agent: 7 }] }, activeByScope: {} }
     expect(parseStoredTabs(JSON.stringify(stored)).tabsByScope.p).toEqual([agentTab, unknownAgent])
+  })
+
+  it('keeps a mother tab as one and finds it among the rest', () => {
+    const motherTab: Tab = { kind: 'terminal', id: 'terminal:4', agent: 'claude', mother: true }
+    const stored = {
+      tabsByScope: { p: [terminal('terminal:1'), motherTab, { kind: 'terminal', id: 'terminal:5', mother: 'yes' }] },
+      activeByScope: {},
+    }
+    const open = parseStoredTabs(JSON.stringify(stored)).tabsByScope.p!
+    expect(open).toEqual([terminal('terminal:1'), motherTab])
+    expect(motherTabOf(open)).toEqual(motherTab)
+    expect(motherTabOf([terminal('terminal:1')])).toBeUndefined()
   })
 
   it('opens a document once, numbered rather than named for its path', () => {

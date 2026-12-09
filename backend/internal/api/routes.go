@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/chooser"
@@ -87,21 +88,29 @@ type docMove struct {
 	To   string `json:"to"`
 }
 
+type passphraseGiven struct {
+	Passphrase string `json:"passphrase"`
+}
+
 func asView(held config.Config, err error) (configView, error) { return viewOf(held), err }
 
-// Routes serves the app, and its MCP tools under /mcp/<mcpToken>/<project> for the agents brood launches, whose shells are handed the token and their project.
-func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub, webOrigins []string, mcpToken string) http.Handler {
+// Routes serves the app, and its MCP tools under /mcp/<token>/<project> for the shells brood launches, each handed a token of its own and its project.
+func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub, broker *a2a.Broker, webOrigins []string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", answer(func(*http.Request) (done, error) { return done{Ok: true}, nil }))
 
 	mux.HandleFunc("GET /api/config", answer(func(*http.Request) (configView, error) { return viewOf(workspace.Store.Config()), nil }))
 
-	mux.HandleFunc("GET /api/profiles", answer(func(*http.Request) (map[string][]config.Profile, error) {
-		return map[string][]config.Profile{"profiles": workspace.Store.Config().Profiles}, nil
+	mux.HandleFunc("GET /api/profiles", answer(func(*http.Request) (map[string][]app.ProfileView, error) {
+		return map[string][]app.ProfileView{"profiles": workspace.ProfileViews()}, nil
 	}))
 	mux.HandleFunc("POST /api/profiles", withBody(func(profile config.Profile) (configView, error) { return asView(workspace.CreateProfile(profile)) }))
 	mux.HandleFunc("PUT /api/profiles", withBody(func(body profileUpdate) (configView, error) {
-		return asView(workspace.UpdateProfile(body.From, body.ProfileChanges))
+		updated, err := workspace.UpdateProfile(body.From, body.ProfileChanges)
+		if err == nil && body.Name != nil && *body.Name != body.From {
+			broker.RenameProfile(body.From, *body.Name)
+		}
+		return asView(updated, err)
 	}))
 	mux.HandleFunc("DELETE /api/profiles", answer(func(request *http.Request) (configView, error) {
 		return asView(workspace.DeleteProfile(request.URL.Query().Get("name")))
@@ -211,7 +220,18 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 	mux.HandleFunc("GET /api/terminals", answer(func(*http.Request) (map[string][]terminalState, error) {
 		return map[string][]terminalState{"terminals": terminalStates(shells)}, nil
 	}))
-	mux.HandleFunc("GET /api/terminal", terminalSocket(workspace, shells, webOrigins, mcpToken))
+	mux.HandleFunc("POST /api/mother/unlock", withBody(func(body passphraseGiven) (done, error) {
+		return done{Ok: true}, workspace.UnlockMother(body.Passphrase)
+	}))
+	mux.HandleFunc("GET /api/a2a/disputes", answer(func(*http.Request) (map[string][]a2a.Dispute, error) {
+		dir, err := workspace.ProjectDir()
+		if err != nil {
+			return nil, err
+		}
+		disputes, err := a2a.Disputes(dir)
+		return map[string][]a2a.Dispute{"disputes": disputes}, err
+	}))
+	mux.HandleFunc("GET /api/terminal", terminalSocket(workspace, shells, broker, webOrigins))
 	mux.HandleFunc("GET /api/events", eventsSocket(events, webOrigins))
 	mux.HandleFunc("DELETE /api/terminal", answer(func(request *http.Request) (map[string]bool, error) {
 		session := request.URL.Query().Get("session")
@@ -220,6 +240,6 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		}
 		return map[string]bool{"closed": shells.Finish(session)}, nil
 	}))
-	mux.Handle("/mcp/{token}/{project}", onlyAgents(workspace, mcpToken, mcp.Handler(workspace, inProcess(mux))))
+	mux.Handle("/mcp/{token}/{project}", onlyAgents(workspace, broker, mcp.Handler(workspace, broker, inProcess(mux))))
 	return onlyLoopback(allowOrigins(webOrigins, refreshingWatches(events, mux)))
 }

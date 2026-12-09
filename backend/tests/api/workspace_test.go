@@ -31,8 +31,8 @@ func newClient(t *testing.T) client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workspace := app.New(store)
-	return client{t: t, handler: Routes(workspace, terminal.NewShells(), watch.NewHub(), []string{"http://site.test"}, "test-token"), projectsDir: resolved(t, t.TempDir()), workspace: workspace}
+	workspace, shells := app.New(store), terminal.NewShells()
+	return client{t: t, handler: Routes(workspace, shells, watch.NewHub(), brokerOf(workspace, shells), []string{"http://site.test"}), projectsDir: resolved(t, t.TempDir()), workspace: workspace}
 }
 
 // newClientWithProfile is a client with the profile you open.

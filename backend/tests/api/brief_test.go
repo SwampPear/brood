@@ -59,6 +59,14 @@ func agentServer(t *testing.T) terminalServer {
 
 const agentSurface = "Brood's own tools reach you over MCP"
 
+// isShellsOwnURL is whether an MCP URL is on the shell's profile and project with a token of the shell's own, one the broker knows.
+func isShellsOwnURL(server terminalServer, url string) bool {
+	token, found := strings.CutPrefix(url, server.url+"/mcp/")
+	token, found2 := strings.CutSuffix(token, "/p")
+	_, known := server.broker.Card(token)
+	return found && found2 && known
+}
+
 func TestClaudesDefaultLineHandsItTheToolsAndTheBrief(t *testing.T) {
 	server := agentServer(t)
 	args := argsOf(t, server, "claude")
@@ -71,7 +79,7 @@ func TestClaudesDefaultLineHandsItTheToolsAndTheBrief(t *testing.T) {
 	if err := json.Unmarshal([]byte(args[2]), &mcpConfig); err != nil {
 		t.Fatal(err)
 	}
-	if brood := mcpConfig.MCPServers["brood"]; brood.Type != "http" || brood.URL != server.url+"/mcp/test-token/p" {
+	if brood := mcpConfig.MCPServers["brood"]; brood.Type != "http" || !isShellsOwnURL(server, brood.URL) {
 		t.Errorf("got %+v", mcpConfig)
 	}
 	if !strings.Contains(args[4], agentSurface) || !strings.Contains(args[4], "repo r") || !strings.Contains(args[4], "profile  you") {
@@ -82,7 +90,7 @@ func TestClaudesDefaultLineHandsItTheToolsAndTheBrief(t *testing.T) {
 func TestCodexsDefaultLineHandsItTheToolsAndTheBriefAsTOML(t *testing.T) {
 	server := agentServer(t)
 	args := argsOf(t, server, "codex")
-	if len(args) != 5 || args[1] != "-c" || args[2] != "mcp_servers.brood.url="+server.url+"/mcp/test-token/p" {
+	if len(args) != 5 || args[1] != "-c" || !strings.HasPrefix(args[2], "mcp_servers.brood.url=") || !isShellsOwnURL(server, strings.TrimPrefix(args[2], "mcp_servers.brood.url=")) {
 		t.Fatalf("got %q", args)
 	}
 	encoded, found := strings.CutPrefix(args[4], "developer_instructions=")
@@ -95,7 +103,7 @@ func TestCodexsDefaultLineHandsItTheToolsAndTheBriefAsTOML(t *testing.T) {
 func TestMusesDefaultLineHandsItTheToolsAndTheBriefAsItsFirstMessage(t *testing.T) {
 	server := agentServer(t)
 	args := argsOf(t, server, "muse")
-	if len(args) != 4 || args[2] != `mcpServers.brood.url="`+server.url+`/mcp/test-token/p"` {
+	if len(args) != 4 || !strings.HasPrefix(args[2], `mcpServers.brood.url="`) || !isShellsOwnURL(server, strings.TrimSuffix(strings.TrimPrefix(args[2], `mcpServers.brood.url="`), `"`)) {
 		t.Fatalf("got %q", args)
 	}
 	if !strings.Contains(args[3], agentSurface) || !strings.HasSuffix(args[3], "wait for the person to tell you what they want.") {
@@ -121,7 +129,7 @@ func TestAPlainShellIsBornWithTheBriefAndWhereTheToolsAre(t *testing.T) {
 	typeInto(t, socket, `printf '%s|%s|%s' "$BROOD_MCP_URL" "$BROOD_BRIEF_TOML" "$BROOD_BRIEF_MUSE" > env.txt; printf '%s' "$BROOD_BRIEF" > brief.txt`+"\r")
 	said := waitForFile(t, filepath.Join(server.projectsDir, "p", "brief.txt"))
 	env := strings.SplitN(waitForFile(t, filepath.Join(server.projectsDir, "p", "env.txt")), "|", 2)
-	if !strings.HasPrefix(said, "You are running in a terminal inside brood") || env[0] != server.url+"/mcp/test-token/p" {
+	if !strings.HasPrefix(said, "You are running in a terminal inside brood") || !isShellsOwnURL(server, env[0]) {
 		t.Errorf("got %q and:\n%s", env, said)
 	}
 	if !strings.HasPrefix(env[1], `"You are running`) || !strings.Contains(env[1], `"|You are running`) {

@@ -99,8 +99,14 @@ function isTab(value: unknown): value is Tab {
   const tab = value as Tab
   if (!TAB_KIND_NAMES.includes(tab.kind) || typeof tab.id !== 'string') return false
   if (tab.kind === 'doc') return typeof tab.root === 'string' && tab.root.startsWith('repo:') && typeof tab.path === 'string'
-  return (tab.agent === undefined || typeof tab.agent === 'string') && (tab.root === undefined || typeof tab.root === 'string')
+  return (
+    (tab.agent === undefined || typeof tab.agent === 'string') &&
+    (tab.root === undefined || typeof tab.root === 'string') &&
+    (tab.mother === undefined || typeof tab.mother === 'boolean')
+  )
 }
+
+export const motherTabOf = (open: Tab[]) => open.find((tab) => tab.kind === 'terminal' && tab.mother)
 
 export function parseStoredTabs(stored: string | null): OpenTabs {
   const parsed = parseStored(stored)

@@ -7,10 +7,12 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/tree"
 )
@@ -62,6 +64,53 @@ type calling struct {
 	Params map[string]any `json:"params,omitempty" jsonschema:"every parameter the route takes; where each goes on the wire is decided for you"`
 }
 
+type nothing struct{}
+
+type sending struct {
+	To     string `json:"to" jsonschema:"a card id from a2a_agents, mother, or all"`
+	Text   string `json:"text" jsonschema:"the message"`
+	Thread string `json:"thread,omitempty" jsonschema:"the thread this answers, from the message you are answering; unsaid opens a new one"`
+}
+
+type waiting struct {
+	WaitSeconds int `json:"wait_seconds,omitempty" jsonschema:"how long to wait for something when nothing is unread, up to 45; unsaid answers at once"`
+}
+
+type raising struct {
+	Title    string   `json:"title" jsonschema:"what the dispute is about, in a line"`
+	Position string   `json:"position" jsonschema:"your side of it, and why"`
+	Parties  []string `json:"parties" jsonschema:"the card ids of the agents you disagree with"`
+	About    []string `json:"about,omitempty" jsonschema:"the doc paths, or repo:branch, the dispute is over"`
+}
+
+type positioning struct {
+	Dispute string `json:"dispute" jsonschema:"the dispute's id"`
+	Text    string `json:"text" jsonschema:"your side of it, and why; it replaces any position you filed before"`
+}
+
+type filtering struct {
+	State string `json:"state,omitempty" jsonschema:"only disputes in this state: open, escalated or ruled; unsaid is all"`
+}
+
+type claiming struct {
+	Passphrase string `json:"passphrase" jsonschema:"mother's passphrase, from $BROOD_MOTHER_PASSPHRASE"`
+}
+
+type ruling struct {
+	Dispute   string `json:"dispute" jsonschema:"the dispute's id"`
+	Ruling    string `json:"ruling" jsonschema:"what is to be done, said so each party knows what it must do"`
+	Reasoning string `json:"reasoning" jsonschema:"why, citing the files and positions you read"`
+}
+
+type escalating struct {
+	Dispute  string `json:"dispute" jsonschema:"the dispute's id"`
+	Question string `json:"question" jsonschema:"what the person is to decide"`
+}
+
+type broadcasting struct {
+	Text string `json:"text" jsonschema:"the directive every agent in the project gets"`
+}
+
 func said(text string) *sdk.CallToolResult {
 	return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: text}}}
 }
@@ -87,8 +136,18 @@ func tool[In any](server *sdk.Server, name, description string, run func(In) (st
 	})
 }
 
-// NewServer is the MCP server for one project, the one the agent's shell opened in: the document tools reach its repos however the app moves, and api reaches the allowed routes through call.
-func NewServer(project string, docs app.Docs, call Call) *sdk.Server {
+func waitingTool(server *sdk.Server, name, description string, run func(context.Context, waiting) (string, error)) {
+	sdk.AddTool(server, &sdk.Tool{Name: name, Description: description}, func(ctx context.Context, _ *sdk.CallToolRequest, input waiting) (*sdk.CallToolResult, any, error) {
+		text, err := run(ctx, input)
+		if err != nil {
+			return nil, nil, err
+		}
+		return said(text), nil, nil
+	})
+}
+
+// NewServer is the MCP server for one project, the one the agent's shell opened in: the document tools reach its repos however the app moves, api reaches the allowed routes through call, and the a2a tools reach the other agents as the seat's card.
+func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat) *sdk.Server {
 	server := sdk.NewServer(&sdk.Implementation{Name: "brood", Version: "1"}, nil)
 
 	tool(server, "list_tree", "The files and folders of project "+project+": its own notes under the project root, where it keeps any, and each repo's under repo:<name>. Start here when you do not already know what a root holds.", func(input listing) (string, error) {
@@ -178,20 +237,50 @@ func NewServer(project string, docs app.Docs, call Call) *sdk.Server {
 		return cut(answer), err
 	})
 
+	tool(server, "a2a_whoami", "Your card among the agents brood runs in this project, and who mother is right now.", func(nothing) (string, error) { return seat.Whoami() })
+	tool(server, "a2a_agents", "Every agent brood is running in this project: its card id, which agent it is, and whether it is mother. Use the ids to send to one or name it in a dispute.", func(nothing) (string, error) { return seat.Agents() })
+	tool(server, "a2a_send", "Send a message to another agent by its card id, to mother, or to all. Coordinate this way before touching something another agent owns. Mother sees every message. Answer a message with its thread.", func(input sending) (string, error) {
+		return seat.Send(input.To, input.Text, input.Thread)
+	})
+	waitingTool(server, "a2a_inbox", "Your unread messages, disputes and rulings, oldest first; reading them empties the inbox. Call it when a line starting [brood a2a] appears in your terminal. With wait_seconds, waits that long for something when nothing is unread.", func(ctx context.Context, input waiting) (string, error) {
+		return seat.Inbox(ctx, time.Duration(input.WaitSeconds)*time.Second)
+	})
+	tool(server, "a2a_raise_dispute", "Open a dispute with other agents when you disagree on something one of you is about to do or undo, rather than overwrite their work. Files your position and tells mother and the parties. Mother's ruling is binding.", func(input raising) (string, error) {
+		return seat.RaiseDispute(input.Title, input.Position, input.Parties, input.About)
+	})
+	tool(server, "a2a_add_position", "File or replace your position on a dispute you are a party to, before it is ruled.", func(input positioning) (string, error) {
+		return seat.AddPosition(input.Dispute, input.Text)
+	})
+	tool(server, "a2a_disputes", "The project's disputes, yours first, each as its file reads.", func(input filtering) (string, error) { return seat.Disputes(input.State) })
+	tool(server, "a2a_claim_mother", "Take the mother role in this project. Only mother is given the passphrase; a wrong one is refused and reported.", func(input claiming) (string, error) {
+		return seat.ClaimMother(input.Passphrase)
+	})
+	tool(server, "a2a_rule", "Mother only: settle a dispute, with your reasoning, and hand the ruling to every party.", func(input ruling) (string, error) {
+		return seat.Rule(input.Dispute, input.Ruling, input.Reasoning)
+	})
+	tool(server, "a2a_escalate", "Mother only: hand an open dispute to the person, who rules on it in its file. For product direction, anything that deploys or speaks as the person, and anything you cannot check.", func(input escalating) (string, error) {
+		return seat.Escalate(input.Dispute, input.Question)
+	})
+	tool(server, "a2a_broadcast", "Mother only: a directive to every agent in the project.", func(input broadcasting) (string, error) { return seat.Broadcast(input.Text) })
+
 	return server
 }
 
 // ToolNames are the tools NewServer registers, for the brief to name.
-var ToolNames = []string{"list_tree", "read_doc", "search_docs", "edit_doc", "write_doc", "move_doc", "delete_doc", "api"}
+var ToolNames = []string{
+	"list_tree", "read_doc", "search_docs", "edit_doc", "write_doc", "move_doc", "delete_doc", "api",
+	"a2a_whoami", "a2a_agents", "a2a_send", "a2a_inbox", "a2a_raise_dispute", "a2a_add_position", "a2a_disputes",
+	"a2a_claim_mother", "a2a_rule", "a2a_escalate", "a2a_broadcast",
+}
 
-// Handler serves a server per project named in the request's path over streamable HTTP. Stateless, because every tool is one request and one answer, so there is no session to keep.
-func Handler(workspace *app.Workspace, call Call) http.Handler {
+// Handler serves a server per project named in the request's path over streamable HTTP, as the card its token names. Stateless, because every tool is one request and one answer, so there is no session to keep.
+func Handler(workspace *app.Workspace, broker *a2a.Broker, call Call) http.Handler {
 	return sdk.NewStreamableHTTPHandler(func(request *http.Request) *sdk.Server {
 		project := request.PathValue("project")
 		docs, err := workspace.DocsOf(project)
 		if err != nil {
 			return nil
 		}
-		return NewServer(project, docs, call)
+		return NewServer(project, docs, call, broker.As(request.PathValue("token")))
 	}, &sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 }
