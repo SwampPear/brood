@@ -7,7 +7,7 @@ import type { ScopeChange } from '@/types/Project'
 import { forgetShell } from '@/utils/KnownShells'
 import { newPanelShell, panelKindsOf, panelShellOf, parseStoredPanelShells } from '@/utils/PanelShells'
 import { withoutKey } from '@/utils/Records'
-import { keysWithin, onlyWithin, withoutScopes, withScopeKeysRenamed } from '@/utils/Scopes'
+import { keysWithin, withoutScopes, withScopeKeysRenamed } from '@/utils/Scopes'
 
 const PANEL_HEIGHT_KEY = 'brood.terminal.height'
 const PANEL_SHELLS_KEY = 'brood.terminal.panels'
@@ -22,7 +22,7 @@ function parseStoredHeight(stored: string | null) {
   return height >= MIN_PANEL_HEIGHT ? height : DEFAULT_PANEL_HEIGHT
 }
 
-export function useTerminalsState(profile: string | null, scope: string | null, scopeChange: ScopeChange | null, agentIds: string[]) {
+export function useTerminalsState(scope: string | null, scopeChange: ScopeChange | null, agentIds: string[]) {
   const [panels, setPanels] = useState<Record<string, PanelState>>({})
   // Each project's panel shell, kept across reloads so ⌘J after one reattaches to the same shell.
   const [panelShells, setPanelShells] = usePersistedState<Record<string, string>>(PANEL_SHELLS_KEY, {}, parseStoredPanelShells)
@@ -59,7 +59,7 @@ export function useTerminalsState(profile: string | null, scope: string | null, 
 
   return {
     scope,
-    panels: onlyWithin(panels, profile),
+    panels,
     panelShells,
     panelOpen: scope !== null && panels[scope] === 'open',
     panelHeight,

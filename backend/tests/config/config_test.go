@@ -11,7 +11,7 @@ import (
 
 func TestAMissingFileIsAFirstRun(t *testing.T) {
 	store, err := Open(filepath.Join(t.TempDir(), "config.json"))
-	if err != nil || store.SetAside != "" || store.Config().Profile != nil || store.Config().OpenProject() != nil {
+	if err != nil || store.SetAside != "" || store.Config().Profile != nil || store.Config().OpenProject != nil || len(store.Config().Profiles) != 0 {
 		t.Errorf("got %+v, %v", store, err)
 	}
 }
@@ -35,19 +35,23 @@ func TestAMalformedFileIsSetAsideBeforeAnythingWritesOverIt(t *testing.T) {
 func TestAnUpdateIsReadBackByTheNextRun(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "config.json")
 	store, _ := Open(file)
-	profile := "you"
+	profile, project := "you", "/somewhere/handbook"
 	if _, err := store.Update(func(next *Config) error {
 		next.Profile = &profile
-		next.OpenProjects["you"] = "handbook"
-		next.OpenProjects["work"] = "diary"
+		next.Profiles = []Profile{{Name: "you", Color: "#c084fc", Theme: DefaultTheme, AgentCommands: map[string]string{"claude": "claude"}}}
+		next.OpenProject = &project
+		next.ProjectFolders = []string{project, "/elsewhere/diary"}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
 	reopened, err := Open(file)
 	held := reopened.Config()
-	if err != nil || *held.OpenProject() != "handbook" || held.OpenProjects["work"] != "diary" {
+	if err != nil || *held.OpenProject != project || *held.OpenProjectName() != "handbook" || held.ProjectFolders[1] != "/elsewhere/diary" || held.Profiles[0].AgentCommands["claude"] != "claude" {
 		t.Errorf("got %+v, %v", held, err)
+	}
+	if diary, known := held.ProjectFolder("diary"); !known || diary != "/elsewhere/diary" {
+		t.Errorf("a project should be found by its folder's name: %q", diary)
 	}
 }
 
@@ -61,15 +65,15 @@ func TestAProfileSavedBeforeASettingExistedOpensOnItsDefaultAndForgetsAgentsThat
 	}
 }
 
-func TestAConfigFromBeforeProfilesWereFoldersKeepsOnlyWhatIsOpen(t *testing.T) {
+func TestAConfigFromBeforeProjectsWereFoldersKeepsItsProfilesAndNoProjects(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "config.json")
-	os.WriteFile(file, []byte(`{"profile":"you","project":"vault","recentProjects":["vault"],"profiles":[{"name":"you","color":"#c084fc","projects":[{"name":"vault","path":"/somewhere/vault"}]}],"openWorktrees":{"/somewhere/vault#api":["feature"]}}`), 0o600)
+	os.WriteFile(file, []byte(`{"profile":"you","project":"vault","recentProjects":["vault"],"projects":[{"name":"vault","path":"/somewhere/vault"}],"profiles":[{"name":"you","color":"#c084fc"}],"openProjects":{"you":"vault"},"openWorktrees":{"/somewhere/vault#api":["feature"]}}`), 0o600)
 	store, err := Open(file)
 	if err != nil {
 		t.Fatal(err)
 	}
 	held := store.Config()
-	if *held.Profile != "you" || held.OpenProject() != nil || len(held.OpenWorktrees["/somewhere/vault#api"]) != 1 {
+	if *held.Profile != "you" || len(held.Profiles) != 1 || held.OpenProject != nil || len(held.ProjectFolders) != 0 || len(held.OpenWorktrees["/somewhere/vault#api"]) != 1 {
 		t.Errorf("got %+v", held)
 	}
 	if _, err := store.Update(func(*Config) error { return nil }); err != nil {
@@ -78,7 +82,7 @@ func TestAConfigFromBeforeProfilesWereFoldersKeepsOnlyWhatIsOpen(t *testing.T) {
 	body, _ := os.ReadFile(file)
 	var saved map[string]any
 	json.Unmarshal(body, &saved)
-	for _, key := range []string{"project", "recentProjects", "profiles"} {
+	for _, key := range []string{"project", "recentProjects", "projects", "openProjects"} {
 		if _, kept := saved[key]; kept {
 			t.Errorf("the saved file should not keep %s: %s", key, body)
 		}
