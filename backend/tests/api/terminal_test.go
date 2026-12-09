@@ -40,7 +40,7 @@ type terminalServer struct {
 }
 
 func brokerOf(workspace *app.Workspace, shells *terminal.Shells) *a2a.Broker {
-	return a2a.NewBroker(a2a.Hooks{Alive: shells.Holds, CheckPassphrase: workspace.CheckMotherPassphrase, NudgesOn: workspace.NudgesOn, Nudge: shells.Nudge})
+	return a2a.NewBroker(a2a.Hooks{Alive: shells.Holds, CheckPassphrase: workspace.CheckMotherPassphrase})
 }
 
 func newTerminalServer(t *testing.T) terminalServer {

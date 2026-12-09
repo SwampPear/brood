@@ -12,26 +12,18 @@ import (
 
 const passphrase = "correct horse battery staple"
 
-type nudged struct {
-	id          string
-	line        string
-	stillWanted func() bool
-}
-
 type agents struct {
 	t      *testing.T
 	broker *Broker
 	dir    string
-	nudges chan nudged
 
-	mutex   sync.Mutex
-	gone    map[string]bool
-	quieted map[string]bool
+	mutex sync.Mutex
+	gone  map[string]bool
 }
 
 func newAgents(t *testing.T) *agents {
 	t.Helper()
-	held := &agents{t: t, dir: t.TempDir(), nudges: make(chan nudged, 64), gone: map[string]bool{}, quieted: map[string]bool{}}
+	held := &agents{t: t, dir: t.TempDir(), gone: map[string]bool{}}
 	held.broker = NewBroker(Hooks{
 		Alive: func(id string) bool {
 			held.mutex.Lock()
@@ -39,14 +31,7 @@ func newAgents(t *testing.T) *agents {
 			return !held.gone[id]
 		},
 		CheckPassphrase: func(profile, given string) bool { return profile == "you" && given == passphrase },
-		NudgesOn: func(profile, agent string) bool {
-			held.mutex.Lock()
-			defer held.mutex.Unlock()
-			return !held.quieted[agent]
-		},
-		Nudge: func(id, line string, stillWanted func() bool) { held.nudges <- nudged{id, line, stillWanted} },
 	})
-	held.broker.NudgeEvery(0)
 	return held
 }
 

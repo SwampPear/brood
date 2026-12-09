@@ -242,7 +242,7 @@ func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat) *sdk.Ser
 	tool(server, "a2a_send", "Send a message to another agent by its card id, to mother, or to all. Coordinate this way before touching something another agent owns. Mother sees every message. Answer a message with its thread.", func(input sending) (string, error) {
 		return seat.Send(input.To, input.Text, input.Thread)
 	})
-	waitingTool(server, "a2a_inbox", "Your unread messages, disputes and rulings, oldest first; reading them empties the inbox. Call it when a line starting [brood a2a] appears in your terminal. With wait_seconds, waits that long for something when nothing is unread.", func(ctx context.Context, input waiting) (string, error) {
+	waitingTool(server, "a2a_inbox", "Your unread messages, disputes and rulings, oldest first; reading them empties the inbox. Nothing announces new mail, so check it when you start a task, before you touch shared code, and when you finish a step. With wait_seconds, waits that long for something when nothing is unread.", func(ctx context.Context, input waiting) (string, error) {
 		return seat.Inbox(ctx, time.Duration(input.WaitSeconds)*time.Second)
 	})
 	tool(server, "a2a_raise_dispute", "Open a dispute with other agents when you disagree on something one of you is about to do or undo, rather than overwrite their work. Files your position and tells mother and the parties. Mother's ruling is binding.", func(input raising) (string, error) {

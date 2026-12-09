@@ -52,7 +52,6 @@ type ProfileChanges struct {
 	// An empty line puts that agent back on its default.
 	AgentCommands  map[string]string `json:"agentCommands"`
 	SleepAfterDays *int              `json:"sleepAfterDays"`
-	Nudges         map[string]bool   `json:"nudges"`
 	Mother         *MotherChanges    `json:"mother"`
 }
 
@@ -91,9 +90,6 @@ func (workspace *Workspace) UpdateProfile(from string, changes ProfileChanges) (
 		apply(&profile.Color, changes.Color)
 		apply(&profile.Theme, changes.Theme)
 		if err := applyAgentCommands(profile.AgentCommands, changes.AgentCommands); err != nil {
-			return err
-		}
-		if err := applyNudges(profile.Nudges, changes.Nudges); err != nil {
 			return err
 		}
 		var err error

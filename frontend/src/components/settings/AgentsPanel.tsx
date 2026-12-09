@@ -21,14 +21,10 @@ export function AgentsPanel() {
   if (!profile) return null
   const written = (id: string) => profile.agentCommands[id] ?? ''
   const write = (id: string, command: string) => workspace.updateProfile({ agentCommands: { [id]: command } })
-  const nudgesOn = (id: string) => profile.nudges[id] === true
 
   return (
     <Panel>
-      <Caption
-        name="Terminal Agents"
-        hint="Edit terminal agent configurations. With nudges on, brood types a line and a return into an agent's terminal when another agent has sent it something. It waits until the agent is running and you have stopped typing for five seconds, but it cannot see a prompt the agent is showing, so a nudge can answer a waiting permission prompt or send a draft you left."
-      >
+      <Caption name="Terminal Agents">
         <PanelTable>
           {workspace.agents.map((agent) => {
             const { label, icon } = agentLookOf(agent.id)
@@ -38,7 +34,7 @@ export function AgentsPanel() {
                 icon={<Icon name={icon} size={18} />}
                 label={label}
                 hint={written(agent.id) || agent.defaultCommand}
-                meta={[!written(agent.id) && 'Default', nudgesOn(agent.id) && 'Nudges on'].filter(Boolean).join(' · ') || undefined}
+                meta={written(agent.id) ? undefined : 'Default'}
                 actions={
                   <OptionsMenu
                     label={label}
@@ -56,12 +52,6 @@ export function AgentsPanel() {
                                 },
                               ]
                             : []),
-                          {
-                            id: 'nudges',
-                            label: nudgesOn(agent.id) ? 'Turn Nudges Off' : 'Turn Nudges On',
-                            icon: 'bot' as const,
-                            onSelect: () => void resetting.run(() => workspace.updateProfile({ nudges: { [agent.id]: !nudgesOn(agent.id) } })),
-                          },
                         ],
                       },
                     ]}
@@ -78,7 +68,7 @@ export function AgentsPanel() {
         <NamePrompt
           title={`Edit ${agentLookOf(editing.id).label}`}
           confirmLabel="Save"
-          description="The line a terminal opened as this agent runs in its shell. The shell holds brood's brief in $BROOD_BRIEF, and where brood's tools are in $BROOD_MCP_URL and $BROOD_MCP_CONFIG. Leave it empty to run the default."
+          description="Runs when a terminal opens as this agent. Empty runs the default. Available: $BROOD_BRIEF, $BROOD_MCP_URL, $BROOD_MCP_CONFIG."
           size="large"
           fieldLabel="Command"
           mono

@@ -13,7 +13,6 @@ interface SavedMother {
 
 interface SavedProfile {
   name: string
-  nudges: Record<string, boolean>
   mother: SavedMother | null
 }
 
@@ -51,7 +50,7 @@ test('mother set up in settings keeps only a hash of the passphrase it shows onc
   const mother = (await savedProfile(disk)).mother as SavedMother
   expect(mother.agent).toBe('claude')
   expect(mother.passphraseHash).toMatch(/^[0-9a-f]{64}$/)
-  await expect(screen.getByText('Brood holds the passphrase until it stops, and hands it to mother alone.')).toBeVisible()
+  await expect(screen.getByText('Unlocked.')).toBeVisible()
 })
 
 test('mother opens from the new tab menu once, and choosing it again goes to its tab', async ({ app, screen, browser }) => {
@@ -139,18 +138,4 @@ test('a mother tab left open across a restart asks for the passphrase and opens 
   await expect(screen.getByRole('tab', 'Mother')).toHaveAttribute('aria-selected', 'true')
   await expect(screen.getByText(/Mother is locked/)).toBeHidden()
   await expect.poll(() => api.request('DELETE', '/api/terminal?session=terminal%3A2')).toEqual({ closed: true })
-})
-
-test("an agent's nudges are off until switched on in settings, which keeps them on the profile", async ({ app, screen, disk }) => {
-  await app.open('/settings?section=agents')
-  await expect(screen.getByText('Default · Nudges on')).toBeHidden()
-  await screen.getByRole('button', 'Options for Codex').click()
-  await screen.getByRole('menuitem', 'Turn Nudges On').click()
-  await expect(screen.getByText('Default · Nudges on')).toBeVisible()
-  expect((await savedProfile(disk)).nudges).toEqual({ codex: true })
-
-  await screen.getByRole('button', 'Options for Codex').click()
-  await screen.getByRole('menuitem', 'Turn Nudges Off').click()
-  await expect(screen.getByText('Default · Nudges on')).toBeHidden()
-  expect((await savedProfile(disk)).nudges).toEqual({})
 })

@@ -114,20 +114,6 @@ func applyMother(profile *config.Profile, changes *MotherChanges) (string, error
 	return passphrase, nil
 }
 
-func applyNudges(nudges map[string]bool, changes map[string]bool) error {
-	for id, on := range changes {
-		if _, known := config.AgentByID(id); !known {
-			return apperr.Invalidf("There is no agent named %s.", id)
-		}
-		if on {
-			nudges[id] = true
-		} else {
-			delete(nudges, id)
-		}
-	}
-	return nil
-}
-
 func (workspace *Workspace) profileNamed(name string) (config.Profile, error) {
 	held := workspace.Store.Config()
 	index := slices.IndexFunc(held.Profiles, func(known config.Profile) bool { return known.Name == name })
@@ -204,10 +190,4 @@ func (workspace *Workspace) MotherOf(profileName string) (agent, passphrase stri
 		return "", "", apperr.Invalidf("Mother is locked: give its passphrase to open it.")
 	}
 	return profile.Mother.Agent, passphrase, nil
-}
-
-// NudgesOn is whether brood types a nudge into an agent's terminal when it has mail: only when the profile switched it on, and never for a profile it cannot read.
-func (workspace *Workspace) NudgesOn(profileName, agentID string) bool {
-	profile, err := workspace.profileNamed(profileName)
-	return err == nil && profile.NudgesOn(agentID)
 }
