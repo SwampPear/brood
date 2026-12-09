@@ -38,7 +38,7 @@ export function WorkspaceTree() {
         current={shownDoc}
         onOpen={tabs.openDoc}
         onSelectRoot={tabs.selectRoot}
-        chosenRoot={tabs.root}
+        chosenRoot={tabs.chosen}
         onCreate={workspace.create}
         onCommand={onCommand}
         onCreateRepo={() => setCreatingRepo(true)}

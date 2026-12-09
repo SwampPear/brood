@@ -69,6 +69,7 @@ export function useTabsState(
     tabsByScope: openTabs.tabsByScope,
     tabs,
     root,
+    chosen,
     shown: tabsShownIn(tabs, root),
     activeId: scope === null ? null : (openTabs.activeByScope[scope] ?? null),
     open(tab: Tab | ((current: OpenTabs) => Tab)) {
@@ -82,7 +83,7 @@ export function useTabsState(
       if (scope !== null) setOpenTabs((current) => withTabPicked(current, scope, id))
     },
     selectRoot(chosenRoot: DocRoot) {
-      if (scope !== null && chosenRoot !== root) setOpenTabs((current) => withRootSelected(current, scope, chosenRoot))
+      if (scope !== null && chosenRoot !== chosen) setOpenTabs((current) => withRootSelected(current, scope, chosenRoot))
     },
     close(closing: Tab[]) {
       if (scope === null) return

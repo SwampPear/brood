@@ -30,7 +30,7 @@ interface ExplorerProps {
   onOpen: (ref: DocRef) => void
   // Anything chosen in a checkout chooses the checkout, whose tabs the strip then shows.
   onSelectRoot: (root: DocRoot) => void
-  // The checkout whose tabs the strip shows, opened in the tree wherever it was chosen.
+  // The checkout chosen last, opened in the tree when it was chosen from elsewhere.
   chosenRoot: DocRoot
   onCreate: (kind: CreateKind, at: DocRef) => void
   onCommand: (command: TreeCommand, ref: DocRef) => void
@@ -116,18 +116,22 @@ export function Explorer({
     })
   })
 
-  // A checkout chosen from outside the tree, as from the branch menu, is switched to here; one chosen by a row here is left as the row put it.
+  // A checkout chosen from outside the tree, as from the branch menu, is switched to here once the tree shows it; one chosen by a row here is left as the row put it.
   const chosenHere = useRef<DocRoot | null>(null)
   const lastChosen = useRef(chosenRoot)
+  const switchingTo = useRef<DocRoot | null>(null)
+  const chosenIsShown = roots.some((tree) => tree.root === chosenRoot)
   useEffect(() => {
-    if (chosenRoot === lastChosen.current) return
-    lastChosen.current = chosenRoot
-    const fromHere = chosenRoot === chosenHere.current
-    chosenHere.current = null
-    if (fromHere) return
+    if (chosenRoot !== lastChosen.current) {
+      lastChosen.current = chosenRoot
+      switchingTo.current = chosenRoot === chosenHere.current ? null : chosenRoot
+      chosenHere.current = null
+    }
+    if (switchingTo.current === null || !chosenIsShown) return
+    switchingTo.current = null
     setExpanded((previous) => withCheckoutOpened(previous, roots, chosenRoot))
     setCursor((previous) => ({ ...previous, key: refKey({ root: chosenRoot, path: '' }) }))
-  }, [chosenRoot])
+  }, [chosenRoot, chosenIsShown])
 
   // A row cannot be typed into while the folder holding it is shut.
   useEffect(() => {

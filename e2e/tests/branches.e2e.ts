@@ -61,7 +61,6 @@ test('a new branch gets a worktree in the project’s .brood/worktrees, shown un
   expect(git(join(worktreesDir, 'feature'), 'branch', '--show-current')).toBe('feature')
 
   await writeFile(join(worktreesDir, 'feature', 'README.md'), '# api, on feature\n')
-  await row(screen, 'feature').click()
   await expect(row(screen, 'README.md').getByText('M', { exact: true })).toBeVisible()
   expect(git(repoDir, 'status', '--porcelain')).toBe('')
 })
@@ -100,7 +99,6 @@ test('the branch menu follows the tab on show, and a branch asked for from a wor
   git(join(worktreesDir, 'feature'), 'add', 'plan.md')
   git(join(worktreesDir, 'feature'), 'commit', '-m', 'plan')
 
-  await row(screen, 'feature').click()
   await row(screen, 'plan.md').click()
   await expect(screen.getByRole('button', 'Branch feature')).toBeVisible()
   await newBranch(screen, 'feature-child', 'feature')
@@ -190,7 +188,7 @@ test('every checkout sits under its repo’s row by its branch alone, the defaul
   await expect(row(screen, 'main')).toBeVisible()
 
   const names = await Promise.all((await screen.getByRole('treeitem').all()).map((one) => one.getAttribute('aria-label')))
-  expect(names.slice(names.indexOf('api'))).toEqual(['api', 'main', 'work', 'feature'])
+  expect(names.slice(names.indexOf('api'))).toEqual(['api', 'main', 'README.md', 'work', 'feature'])
 })
 
 test('the branch menu lists checkouts and bare branches in one list, with no headings', async ({ app, screen }) => {
@@ -339,7 +337,7 @@ test('the tab strip shows the tabs of the checkout chosen last, and goes back to
   await expect(screen.getByRole('tab', 'Terminal · feature')).toHaveAttribute('aria-selected', 'true')
 
   await row(screen, 'main').click()
-  await row(screen, 'README.md').click()
+  await screen.getByRole('treeitem', 'README.md', { exact: true }).first().click()
   await expect(screen.getByRole('tab', 'README')).toHaveAttribute('aria-selected', 'true')
   await expect(screen.getByRole('tab', 'Terminal · feature')).toHaveCount(0)
   await expect(screen.getByRole('button', 'Branch main')).toBeVisible()
@@ -359,7 +357,7 @@ test('choosing a branch from the branch menu puts that checkout’s tabs in the 
   await row(screen, 'api').click()
   await newBranch(screen, 'feature')
   await row(screen, 'main').click()
-  await row(screen, 'README.md').click()
+  await screen.getByRole('treeitem', 'README.md', { exact: true }).first().click()
   await expect(screen.getByRole('tab', 'README')).toHaveAttribute('aria-selected', 'true')
 
   await screen.getByRole('button', 'Branch main').click()
@@ -433,7 +431,6 @@ test('a terminal opened beside a worktree’s tab runs in the worktree, and goes
   await app.open('/')
   await row(screen, 'api').click()
   await newBranch(screen, 'feature')
-  await row(screen, 'feature').click()
   await row(screen, 'README.md').click()
   await screen.getByRole('button', 'New tab').click()
   await screen.getByRole('menuitem', 'Terminal').click()
@@ -460,7 +457,6 @@ test('a worktree’s row shows what its terminals are doing: waiting after a bel
   await app.open('/')
   await row(screen, 'api').click()
   await newBranch(screen, 'feature')
-  await row(screen, 'feature').click()
   await row(screen, 'README.md').click()
   await screen.getByRole('button', 'New tab').click()
   await screen.getByRole('menuitem', 'Terminal').click()
@@ -484,7 +480,6 @@ test('a terminal closed while waiting leaves no red behind for the next one unde
   await app.open('/')
   await row(screen, 'api').click()
   await newBranch(screen, 'feature')
-  await row(screen, 'feature').click()
   await row(screen, 'README.md').click()
   await screen.getByRole('button', 'New tab').click()
   await screen.getByRole('menuitem', 'Terminal').click()
