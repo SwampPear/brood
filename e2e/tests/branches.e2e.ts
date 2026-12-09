@@ -158,8 +158,7 @@ test('a branch opened from the menu shows under its repo, each checkout with its
 
   await screen.getByRole('button', 'Branch main').click()
   await screen.getByRole('menuitemradio', 'from-shell').click()
-  await expect(row(screen, 'from-shell')).toBeVisible()
-  await row(screen, 'from-shell').click()
+  await expect(row(screen, 'from-shell')).toHaveAttribute('aria-expanded', 'true')
   await expect(row(screen, 'only-here.md')).toBeVisible()
   await expect(screen.getByRole('treeitem', 'README.md')).toHaveCount(1)
 

@@ -38,10 +38,13 @@ interface RootGroup {
   trees: TreeRoot[]
 }
 
+const checkoutRepoOf = (tree: Pick<TreeRoot, 'root' | 'branch'>) =>
+  isRepoRoot(tree.root) && tree.branch !== undefined ? repoOf(tree.root) : undefined
+
 function groupsOf(roots: TreeRoot[]): RootGroup[] {
   const groups: RootGroup[] = []
   for (const tree of roots) {
-    const repo = isRepoRoot(tree.root) && tree.branch !== undefined ? repoOf(tree.root) : undefined
+    const repo = checkoutRepoOf(tree)
     const last = groups.at(-1)
     if (repo !== undefined && last?.repo === repo) last.trees.push(tree)
     else groups.push({ repo, trees: [tree] })
@@ -108,8 +111,10 @@ export function folderKeys(roots: TreeRoot[]): Set<string> {
       keys.add(refKey({ root, path: entry.path }))
       collect(entry.children, root)
     })
-  for (const { root, entries, branch } of roots) {
-    if (isRepoRoot(root) && branch !== undefined) keys.add(groupKey(repoOf(root)))
+  for (const tree of roots) {
+    const { root, entries } = tree
+    const repo = checkoutRepoOf(tree)
+    if (repo !== undefined) keys.add(groupKey(repo))
     keys.add(refKey({ root, path: '' }))
     collect(entries, root)
   }
@@ -118,12 +123,13 @@ export function folderKeys(roots: TreeRoot[]): Set<string> {
 
 // A repo shows one checkout open at a time: the chosen one opens under its repo's row, and the others fold away.
 export function withCheckoutOpened(expanded: Set<string>, roots: TreeRoot[], chosen: DocRoot): Set<string> {
-  if (!roots.some((tree) => tree.root === chosen && tree.branch !== undefined)) return expanded
-  const repo = repoOf(chosen)
-  const siblings = roots.filter((tree) => tree.root !== chosen && tree.branch !== undefined && isRepoRoot(tree.root) && repoOf(tree.root) === repo)
+  const chosenTree = roots.find((tree) => tree.root === chosen)
+  const chosenRepo = chosenTree && checkoutRepoOf(chosenTree)
+  if (chosenRepo === undefined) return expanded
+  const siblings = roots.filter((tree) => tree.root !== chosen && checkoutRepoOf(tree) === chosenRepo)
   const next = new Set(expanded)
   siblings.forEach((tree) => next.delete(refKey({ root: tree.root, path: '' })))
-  next.add(groupKey(repo))
+  next.add(groupKey(chosenRepo))
   next.add(refKey({ root: chosen, path: '' }))
   return next
 }
