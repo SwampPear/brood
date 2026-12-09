@@ -8,7 +8,6 @@ import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 export function TerminalsProvider({ children }: { children: ReactNode }) {
   const workspace = useWorkspace()
   const terminals = useTerminalsState(
-    workspace.profile?.name ?? null,
     workspace.scope,
     workspace.scopeChange,
     workspace.agents.map((agent) => agent.id),

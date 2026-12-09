@@ -65,8 +65,11 @@ export const broodApi = {
   deleteProfile: (name: string) => request<Config>('DELETE', `/api/profiles?${query({ name })}`),
 
   projects: () => request<{ projects: Project[] }>('GET', '/api/projects').then((answer) => answer.projects),
-  createProject: (name: string) => request<Config>('POST', '/api/projects', { name }),
+  createProject: (name: string, parent: string) => request<Config>('POST', '/api/projects', { name, parent }),
   openProject: (name: string) => request<Config>('POST', '/api/projects/open', { name }),
+  linkProject: (path: string) => request<Config>('POST', '/api/projects/link', { path }),
+  // Answers null when the person closes the dialog without choosing.
+  chooseFolder: () => request<{ path: string | null }>('POST', '/api/folders/choose').then((answer) => answer.path),
   renameProject: (from: string, to: string) => request<Config>('PUT', '/api/projects', { from, to }),
   deleteProject: (name: string) => request<Config>('DELETE', `/api/projects?${query({ name })}`),
 

@@ -158,7 +158,7 @@ func TestAFolderWithoutDotReposIsRefusedAndLeftAsItIs(t *testing.T) {
 	c := newClientWithProfile(t)
 	folder := filepath.Join(c.projectsDir, "vault")
 	os.MkdirAll(filepath.Join(folder, "api"), 0o755)
-	c.refused("POST", "/api/projects/open", `{"name":"vault"}`, http.StatusBadRequest)
+	c.refused("POST", "/api/projects/link", linkBody(folder), http.StatusBadRequest)
 	if exists(filepath.Join(folder, ".brood")) || exists(filepath.Join(folder, ".repos")) {
 		t.Errorf("a refused folder should be left as it is")
 	}
@@ -172,7 +172,7 @@ func TestAFolderWithDotReposIsReadFromIt(t *testing.T) {
 	folder := filepath.Join(c.projectsDir, "vault")
 	os.MkdirAll(filepath.Join(folder, ".repos", "api"), 0o755)
 	os.WriteFile(filepath.Join(folder, "plan.md"), []byte("# plan\n"), 0o644)
-	c.ok("POST", "/api/projects/open", `{"name":"vault"}`)
+	c.ok("POST", "/api/projects/link", linkBody(folder))
 
 	roots := rootsOf(c)
 	if len(roots) != 2 || roots[0]["root"] != "project" || roots[1]["root"] != "repo:api" {
@@ -185,7 +185,7 @@ func TestOpeningAFolderMovesARepoKeptInLocalUpIntoDotRepos(t *testing.T) {
 	folder := filepath.Join(c.projectsDir, "vault")
 	os.MkdirAll(filepath.Join(folder, ".repos", "api", "local"), 0o755)
 	os.WriteFile(filepath.Join(folder, ".repos", "api", "local", "README.md"), []byte("# api\n"), 0o644)
-	c.ok("POST", "/api/projects/open", `{"name":"vault"}`)
+	c.ok("POST", "/api/projects/link", linkBody(folder))
 
 	if !exists(filepath.Join(folder, ".repos", "api", "README.md")) || exists(filepath.Join(folder, ".repos", "api", "local")) {
 		t.Errorf("the repo's files should be in .repos/api, and local gone")
