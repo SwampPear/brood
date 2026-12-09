@@ -205,15 +205,15 @@ test('each terminal agent is listed with the line it runs, its default until one
   await expect(panel.getByText('Default')).toHaveCount(3)
 })
 
-test("an agent's edit dialog names the variables its shell holds brood's brief and tools in", async ({ app, screen, api }) => {
+test("an agent's edit dialog is its command alone, with no description", async ({ app, screen, api }) => {
   await api.createProfile()
   await app.open('/settings?section=agents')
 
   await screen.getByRole('tabpanel', 'Agents').getByRole('button', 'Options for Codex').click()
   await screen.getByRole('menuitem', 'Edit Agent').click()
-  await expect(
-    screen.getByText(/Available: \$BROOD_BRIEF, \$BROOD_MCP_URL, \$BROOD_MCP_CONFIG\./),
-  ).toBeVisible()
+  const dialog = screen.getByRole('dialog', 'Edit Codex')
+  await expect(dialog.getByLabel('Command')).toBeVisible()
+  await expect(dialog).not.toHaveAttribute('aria-describedby')
 })
 
 test("an agent's line is edited from its menu, saved on the profile, and reset to the default", async ({ app, screen, api, disk, browser }) => {

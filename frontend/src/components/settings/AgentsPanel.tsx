@@ -68,9 +68,9 @@ export function AgentsPanel() {
         <NamePrompt
           title={`Edit ${agentLookOf(editing.id).label}`}
           confirmLabel="Save"
-          description="Runs when a terminal opens as this agent. Empty runs the default. Available: $BROOD_BRIEF, $BROOD_MCP_URL, $BROOD_MCP_CONFIG."
           size="large"
           fieldLabel="Command"
+          fieldLabelHidden
           mono
           allowEmpty
           initialValue={written(editing.id) || editing.defaultCommand}

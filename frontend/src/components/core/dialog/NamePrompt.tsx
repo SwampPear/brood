@@ -16,6 +16,7 @@ interface NamePromptProps {
   // Lets the prompt be answered with nothing, where nothing means something, such as going back to a default.
   allowEmpty?: boolean
   fieldLabel?: string
+  fieldLabelHidden?: boolean
   mono?: boolean
   size?: ComponentProps<typeof Modal>['size']
   onSubmit: (name: string) => Promise<Refusal>
@@ -31,6 +32,7 @@ export function NamePrompt({
   initialValue = '',
   allowEmpty = false,
   fieldLabel,
+  fieldLabelHidden,
   mono,
   size = 'small',
   onSubmit,
@@ -60,6 +62,7 @@ export function NamePrompt({
           refusal={form.refusal}
           placeholder={placeholder}
           label={fieldLabel}
+          labelHidden={fieldLabelHidden}
           mono={mono}
           required={!allowEmpty}
         />
