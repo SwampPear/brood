@@ -1,7 +1,7 @@
-import type { DocRef, DocRoot } from './Doc'
+import type { DocRef } from './Doc'
 
-// A terminal with no agent is a plain shell. One opened from a root starts in its folder, a repo's open checkout; otherwise it starts in the project's.
-export type Tab = { kind: 'terminal'; id: string; agent?: string; root?: DocRoot } | ({ kind: 'doc'; id: string } & DocRef)
+// A terminal with no agent is a plain shell, started in the project's folder.
+export type Tab = { kind: 'terminal'; id: string; agent?: string } | ({ kind: 'doc'; id: string } & DocRef)
 
 export type DocTab = Extract<Tab, { kind: 'doc' }>
 

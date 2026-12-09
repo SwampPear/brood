@@ -7,7 +7,6 @@ import { DocView } from '@/components/doc/DocView'
 import { displayName, iconFor } from '@/components/explorer/Files'
 import { agentLookOf } from '@/components/terminal/AgentLooks'
 import { TerminalSession } from '@/components/terminal/TerminalSession'
-import { isRepoRoot, repoOf, worktreeBranchOf } from '@/types/Doc'
 import type { Tab, TabKindName } from '@/types/Tab'
 import { forgetShell } from '@/utils/KnownShells'
 import { basename } from '@/utils/Path'
@@ -23,20 +22,12 @@ type TabKinds = { [Kind in TabKindName]: TabKind<Extract<Tab, { kind: Kind }>> }
 
 const TAB_KINDS: TabKinds = {
   terminal: {
-    label: (tab) =>
-      [
-        tab.agent ? agentLookOf(tab.agent).label : 'Terminal',
-        tab.root && isRepoRoot(tab.root) && repoOf(tab.root),
-        tab.root && worktreeBranchOf(tab.root),
-      ]
-        .filter(Boolean)
-        .join(' · '),
+    label: (tab) => (tab.agent ? agentLookOf(tab.agent).label : 'Terminal'),
     icon: (tab) => (tab.agent ? agentLookOf(tab.agent).icon : 'terminal'),
     Pane: ({ tab, project, active, drop }) => (
       <TerminalSession
         name={tab.id}
         project={project}
-        root={tab.root}
         agent={tab.agent}
         active={active}
         onExit={() => {

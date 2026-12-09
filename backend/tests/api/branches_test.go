@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -130,6 +131,27 @@ func TestARenamedProjectKeepsItsWorktreesOpen(t *testing.T) {
 	c.ok("DELETE", "/api/projects?name=manual", "")
 	if config := c.ok("GET", "/api/config", ""); config["project"] != nil {
 		t.Errorf("got %v", config)
+	}
+}
+
+func TestARenamedProjectWhoseWorktreeFolderIsGoneStillMovesWithItsSettings(t *testing.T) {
+	c, _, worktrees := handbookWithRepo(t)
+	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)
+	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"gone"}`)
+	c.ok("PUT", "/api/repos/default-branch", `{"name":"api","branch":"feature"}`)
+	if err := os.RemoveAll(filepath.Join(worktrees, "gone")); err != nil {
+		t.Fatal(err)
+	}
+
+	if renamed := c.ok("PUT", "/api/projects", `{"from":"handbook","to":"manual"}`); renamed["project"] != "manual" {
+		t.Errorf("the project should stay open under its new name: %v", renamed)
+	}
+	moved := filepath.Join(c.projectsDir, "manual", ".brood", "worktrees", "api", "feature")
+	if branch := gitIn(t, moved, "branch", "--show-current"); branch != "feature" {
+		t.Errorf("the worktree still on disk should still be a checkout: %q", branch)
+	}
+	if details := c.ok("GET", "/api/repos/details?name=api", ""); details["defaultBranch"] != "feature" {
+		t.Errorf("the repo's settings should follow the rename: %v", details)
 	}
 }
 

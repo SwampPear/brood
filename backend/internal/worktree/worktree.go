@@ -282,9 +282,5 @@ func Rename(repo Repo, to string) error {
 			return errors.Join(err, os.Rename(renamed.primary(), repo.primary()))
 		}
 	}
-	if len(linked) == 0 {
-		return nil
-	}
-	_, err := git.Run(renamed.primary(), append([]string{"worktree", "repair"}, linked...)...)
-	return err
+	return repair(renamed.primary(), linked)
 }

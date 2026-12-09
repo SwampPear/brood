@@ -313,17 +313,3 @@ func TestAnUnknownAgentOpensNoShell(t *testing.T) {
 		t.Errorf("%d shells were started", server.shells.Count())
 	}
 }
-
-func TestAShellOpenedFromARepoStartsInThatRepoOfItsOwnProjectWhicheverIsOpen(t *testing.T) {
-	server := newTerminalServer(t)
-	for _, project := range []string{"first", "second"} {
-		server.do("POST", "/api/projects", server.newProject(project))
-		server.do("POST", "/api/repos", `{"name":"api"}`)
-	}
-	socket, next := server.dialURL(server.socketURL("tab", "first") + "&root=repo:api")
-	typeInto(t, socket, "pwd\n")
-	said := readUntil(t, next, filepath.Join("first", ".repos", "api"))
-	if strings.Contains(said, "second") {
-		t.Errorf("the shell started in the open project's repo: %q", said)
-	}
-}

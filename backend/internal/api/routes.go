@@ -70,7 +70,7 @@ type docMove struct {
 
 func asView(held config.Config, err error) (configView, error) { return viewOf(held), err }
 
-// Routes serves the app, and its MCP tools under /mcp/<mcpToken>/<project> for the agents brood launches, whose shells are handed the token and their project.
+// Routes serves the app, and its MCP tools under /mcp/<mcpToken>/<profile>/<project> for the agents brood launches, whose shells are handed the token, their profile and their project.
 func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub, webOrigins []string, mcpToken string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", answer(func(*http.Request) (done, error) { return done{Ok: true}, nil }))
@@ -163,7 +163,7 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 	mux.HandleFunc("POST /api/branches/open", withBody(func(body branchNamed) (app.BranchList, error) { return workspace.OpenBranch(body.Root, body.Name) }))
 	mux.HandleFunc("DELETE /api/branches", answer(func(request *http.Request) (app.BranchList, error) {
 		query := request.URL.Query()
-		return workspace.CloseWorktree(query.Get("root"), query.Get("name"))
+		return workspace.DeleteWorktree(query.Get("root"), query.Get("name"))
 	}))
 
 	mux.HandleFunc("GET /api/agents", answer(func(*http.Request) (map[string][]config.Agent, error) {
@@ -178,6 +178,6 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		}
 		return map[string]bool{"closed": shells.Finish(session)}, nil
 	}))
-	mux.Handle("/mcp/{token}/{project}", onlyAgents(workspace, mcpToken, mcp.Handler(workspace, inProcess(mux))))
+	mux.Handle("/mcp/{token}/{profile}/{project}", onlyAgents(workspace, mcpToken, mcp.Handler(workspace, inProcess(mux))))
 	return onlyLoopback(allowOrigins(webOrigins, refreshingWatches(events, mux)))
 }

@@ -138,8 +138,8 @@ func (workspace *Workspace) OpenBranch(root, name string) (BranchList, error) {
 	return workspace.listOf(repo)
 }
 
-// CloseWorktree takes a worktree out of the tree and off disk, keeping its branch. One made outside the project is not brood's to remove, so it is only taken out of the tree.
-func (workspace *Workspace) CloseWorktree(root, name string) (BranchList, error) {
+// DeleteWorktree takes a worktree out of the tree and off disk, keeping its branch. One made outside the project is not brood's to remove, so it is only taken out of the tree.
+func (workspace *Workspace) DeleteWorktree(root, name string) (BranchList, error) {
 	repo, err := workspace.branchedRepo(root)
 	if err != nil {
 		return BranchList{}, err

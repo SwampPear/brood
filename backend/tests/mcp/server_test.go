@@ -54,7 +54,7 @@ func newTools(t *testing.T) tools {
 	t.Cleanup(server.Close)
 
 	client := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "1"}, nil)
-	session, err := client.Connect(context.Background(), &sdk.StreamableClientTransport{Endpoint: server.URL + "/mcp/test-token/p", MaxRetries: -1}, nil)
+	session, err := client.Connect(context.Background(), &sdk.StreamableClientTransport{Endpoint: server.URL + "/mcp/test-token/you/p", MaxRetries: -1}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,6 +191,27 @@ func TestTheToolsStayOnTheirShellsProjectWhenTheAppOpensAnother(t *testing.T) {
 	}
 }
 
+func TestTheToolsStayOnTheirShellsProfileWhenTheAppOpensAnotherWithAProjectOfTheSameName(t *testing.T) {
+	tools := newTools(t)
+	if _, err := tools.workspace.CreateProfile(config.Profile{Name: "work", Color: "#22d3ee"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tools.workspace.CreateProject("p"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tools.workspace.CreateRepo(app.RepoCreate{Name: "r"}); err != nil {
+		t.Fatal(err)
+	}
+
+	tools.ok("write_doc", map[string]any{"root": "repo:r", "path": "mine.md", "text": "for you"})
+	if tools.onDisk("mine.md") != "for you" {
+		t.Errorf("not in your p: %q", tools.onDisk("mine.md"))
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(tools.projectsDir), "work", "p", ".repos", "r", "mine.md")); !os.IsNotExist(err) {
+		t.Errorf("landed in work's p, open in the app: %v", err)
+	}
+}
+
 func TestTheApiToolCallsAnAllowedRouteAndRefusesTheRest(t *testing.T) {
 	tools := newTools(t)
 	if answer := tools.ok("api", map[string]any{"method": "GET", "route": "/api/config"}); !strings.Contains(answer, `"project":"p"`) {
@@ -224,16 +245,16 @@ func post(t *testing.T, url string, origin string) int {
 
 func TestOnlyAnAgentWithTheTokenReachesTheTools(t *testing.T) {
 	tools := newTools(t)
-	if status := post(t, tools.url+"/mcp/wrong-token/p", ""); status != http.StatusNotFound {
+	if status := post(t, tools.url+"/mcp/wrong-token/you/p", ""); status != http.StatusNotFound {
 		t.Errorf("a wrong token got %d", status)
 	}
-	if status := post(t, tools.url+"/mcp/test-token/p", "http://site.test"); status != http.StatusForbidden {
+	if status := post(t, tools.url+"/mcp/test-token/you/p", "http://site.test"); status != http.StatusForbidden {
 		t.Errorf("a page got %d", status)
 	}
-	if status := post(t, tools.url+"/mcp/test-token/nowhere", ""); status != http.StatusNotFound {
+	if status := post(t, tools.url+"/mcp/test-token/you/nowhere", ""); status != http.StatusNotFound {
 		t.Errorf("a project that is not there got %d", status)
 	}
-	if status := post(t, tools.url+"/mcp/test-token/p", ""); status != http.StatusOK {
+	if status := post(t, tools.url+"/mcp/test-token/you/p", ""); status != http.StatusOK {
 		t.Errorf("an agent got %d", status)
 	}
 }

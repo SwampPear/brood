@@ -2,11 +2,22 @@ package worktree
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/SwampPear/brood/backend/internal/git"
 	"github.com/SwampPear/brood/backend/internal/home"
 )
+
+// repair tells git, from a repo's primary checkout, where each of its worktrees now is. A path with nothing at it is left out: there is nothing there to repair, and git refuses the whole repair for one path it cannot find.
+func repair(primary string, linked []string) error {
+	present := slices.DeleteFunc(slices.Clone(linked), func(path string) bool { return !isDir(path) })
+	if len(present) == 0 {
+		return nil
+	}
+	_, err := git.Run(primary, append([]string{"worktree", "repair"}, present...)...)
+	return err
+}
 
 // Relocated tells git where every checkout of a project went when its folder moved: each one that was inside the old folder is at the same place in the new one, and one made outside it stays where it is. from is the old folder with its links resolved, as git recorded it.
 func Relocated(from, to string) error {
@@ -26,18 +37,13 @@ func Relocated(from, to string) error {
 		}
 		linked := []string{}
 		for _, checkout := range checkouts[1:] {
-			relative, err := filepath.Rel(from, checkout.Path)
-			switch {
-			case err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)):
+			if relative, err := filepath.Rel(from, checkout.Path); err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
 				linked = append(linked, filepath.Join(to, relative))
-			case !checkout.Prunable:
+			} else {
 				linked = append(linked, checkout.Path)
 			}
 		}
-		if len(linked) == 0 {
-			continue
-		}
-		if _, err := git.Run(primary, append([]string{"worktree", "repair"}, linked...)...); err != nil {
+		if err := repair(primary, linked); err != nil {
 			return err
 		}
 	}

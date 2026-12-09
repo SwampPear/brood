@@ -9,7 +9,6 @@ export type TerminalServerMessage =
 // What a new shell is opened with, asked again on every reconnect since a shell that is gone is replaced by a new one.
 export interface TerminalOpening {
   project: string
-  root?: string
   agent?: string
   scheme: 'light' | 'dark'
 }

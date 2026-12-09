@@ -7,7 +7,7 @@ import type { ScopeChange } from '@/types/Project'
 import { forgetShell } from '@/utils/KnownShells'
 import { newPanelShell, panelKindsOf, panelShellOf, parseStoredPanelShells } from '@/utils/PanelShells'
 import { withoutKey } from '@/utils/Records'
-import { keysWithin, onlyWithin, withoutScopes, withScopeRenamed } from '@/utils/Scopes'
+import { keysWithin, onlyWithin, withoutScopes, withScopeKeysRenamed } from '@/utils/Scopes'
 
 const PANEL_HEIGHT_KEY = 'brood.terminal.height'
 const PANEL_SHELLS_KEY = 'brood.terminal.panels'
@@ -30,8 +30,8 @@ export function useTerminalsState(profile: string | null, scope: string | null, 
 
   useEffect(() => {
     if (scopeChange?.kind === 'renamed') {
-      setPanels((current) => withScopeRenamed(current, scopeChange.from, scopeChange.to))
-      setPanelShells((current) => withScopeRenamed(current, scopeChange.from, scopeChange.to))
+      setPanels((current) => withScopeKeysRenamed(current, scopeChange.from, scopeChange.to))
+      setPanelShells((current) => withScopeKeysRenamed(current, scopeChange.from, scopeChange.to))
     }
     if (scopeChange?.kind === 'removed') {
       for (const closing of keysWithin(panelShells, scopeChange.scopes)) {

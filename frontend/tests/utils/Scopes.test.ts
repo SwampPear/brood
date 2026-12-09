@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { keysWithin, onlyWithin, projectOfScope, scopeOf, withoutScopes, withScopeRenamed } from '@/utils/Scopes'
+import { keysWithin, onlyWithin, projectOfScope, scopeOf, withoutScopes, withScopeKeysRenamed } from '@/utils/Scopes'
 
 const open = { 'you/p': 1, 'you/pq': 2, 'work/p': 3 }
 
@@ -16,8 +16,8 @@ describe('scopes', () => {
   })
 
   it('renames one project scope, or every scope of a renamed profile', () => {
-    expect(withScopeRenamed(open, 'you/p', 'you/r')).toEqual({ 'you/r': 1, 'you/pq': 2, 'work/p': 3 })
-    expect(withScopeRenamed(open, 'you', 'me')).toEqual({ 'me/p': 1, 'me/pq': 2, 'work/p': 3 })
+    expect(withScopeKeysRenamed(open, 'you/p', 'you/r')).toEqual({ 'you/r': 1, 'you/pq': 2, 'work/p': 3 })
+    expect(withScopeKeysRenamed(open, 'you', 'me')).toEqual({ 'me/p': 1, 'me/pq': 2, 'work/p': 3 })
   })
 
   it('removes one project scope, or every scope of a removed profile', () => {

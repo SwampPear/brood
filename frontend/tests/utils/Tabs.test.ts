@@ -110,16 +110,6 @@ describe('tabs', () => {
     expect(ids(tabsRemoved(opened, { kind: 'removed', root: 'repo:api' }))).toEqual(['doc:1', 'doc:2'])
   })
 
-  it('closes the terminals of a root that is removed, and keeps them when only a path in it goes', () => {
-    const open: Tab[] = [
-      { kind: 'terminal', id: 'terminal:1', root: 'repo:api:feature' },
-      { kind: 'terminal', id: 'terminal:2', root: 'repo:api' },
-      { kind: 'terminal', id: 'terminal:3' },
-    ]
-    expect(ids(tabsRemoved(open, { kind: 'removed', root: 'repo:api:feature' }))).toEqual(['terminal:1'])
-    expect(ids(tabsRemoved(open, { kind: 'removed', root: 'repo:api', path: 'notes' }))).toEqual([])
-  })
-
   it('keeps a stored document tab and drops one that names no repo', () => {
     const doc: Tab = { kind: 'doc', id: 'doc:1', root: 'repo:api', path: 'a.md' }
     const stored = {

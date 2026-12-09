@@ -11,6 +11,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/SwampPear/brood/backend/internal/app"
+	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/terminal"
 )
 
@@ -117,14 +118,15 @@ type newShell struct {
 	env          map[string]string
 }
 
-// newShellIn is where a new shell starts: in the folder of the root it was opened from, a repo's open checkout, or else in its project's folder.
+// newShellIn is where a new shell starts: in its project's folder, as the open profile knows it.
 func newShellIn(workspace *app.Workspace, request *http.Request, mcpToken string) (newShell, error) {
 	query := request.URL.Query()
-	project, root, agent := query.Get("project"), query.Get("root"), query.Get("agent")
-	dir, err := workspace.ProjectDirOf(project)
-	if err == nil && root != "" {
-		dir, err = workspace.RootDirOf(project, root)
+	project, agent := query.Get("project"), query.Get("agent")
+	profile := workspace.Store.Config().Profile
+	if profile == nil {
+		return newShell{}, apperr.NotFoundf("No profile is open.")
 	}
+	dir, err := workspace.ProjectDirIn(*profile, project)
 	if err != nil {
 		return newShell{}, err
 	}
@@ -132,7 +134,7 @@ func newShellIn(workspace *app.Workspace, request *http.Request, mcpToken string
 	if err != nil {
 		return newShell{}, err
 	}
-	return newShell{dir: dir, agentCommand: command, env: shellEnv(workspace, "http://"+request.Host, mcpToken, project, dir, agent, command)}, nil
+	return newShell{dir: dir, agentCommand: command, env: shellEnv(workspace, "http://"+request.Host, mcpToken, *profile, project, dir, agent, command)}, nil
 }
 
 // terminalSocket attaches a socket to the shell it names. Closing the socket only detaches: ending a shell is said with DELETE /api/terminal.

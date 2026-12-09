@@ -224,6 +224,52 @@ func TestARepoKeptInLocalIsMovedUpAndItsCheckoutsBesideIntoDotBrood(t *testing.T
 	}
 }
 
+func TestALockedWorktreeAndAFolderGitDoesNotKnowBesideLocalAreMovedToo(t *testing.T) {
+	repo := oldLayout(t)
+	gitIn(t, filepath.Join(local(repo), "local"), "worktree", "lock", filepath.Join(local(repo), "beside"))
+	stale := filepath.Join(local(repo), "stale")
+	os.MkdirAll(stale, 0o755)
+	os.WriteFile(filepath.Join(stale, ".git"), []byte("gitdir: /nowhere/.git/worktrees/stale\n"), 0o644)
+	os.WriteFile(filepath.Join(stale, "notes.md"), []byte("kept"), 0o644)
+
+	if err := Flatten(repo.Project); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitIn(t, worktreeOf(repo, "beside"), "branch", "--show-current"); got != "beside" {
+		t.Errorf("the locked worktree should be moved and still on its branch: %q", got)
+	}
+	if body, err := os.ReadFile(filepath.Join(worktreeOf(repo, "stale"), "notes.md")); err != nil || string(body) != "kept" {
+		t.Errorf("a folder git does not know should be moved as it is: %q %v", body, err)
+	}
+	if got := gitIn(t, local(repo), "branch", "--show-current"); got != "main" {
+		t.Errorf("the primary checkout should be .repos/api: %q", got)
+	}
+}
+
+func TestARepoAStoppedRunLeftInItsPassingFolderIsFinished(t *testing.T) {
+	repo := oldLayout(t)
+	old := filepath.Join(local(repo), "local")
+	gitIn(t, old, "worktree", "move", filepath.Join(local(repo), "beside"), worktreeOf(repo, "beside"))
+	passing := filepath.Join(repo.Project, ".repos", ".api.local")
+	if err := os.Rename(old, passing); err != nil {
+		t.Fatal(err)
+	}
+	os.RemoveAll(local(repo))
+
+	if err := Flatten(repo.Project); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(passing); !os.IsNotExist(err) {
+		t.Errorf("the passing folder should be gone: %v", err)
+	}
+	if got := gitIn(t, local(repo), "branch", "--show-current"); got != "main" {
+		t.Errorf("the primary checkout should be .repos/api: %q", got)
+	}
+	if got := gitIn(t, worktreeOf(repo, "beside"), "branch", "--show-current"); got != "beside" {
+		t.Errorf("its worktree should find it again: %q", got)
+	}
+}
+
 func TestARepoInTheNewLayoutWithAFolderNamedLocalIsLeftAlone(t *testing.T) {
 	repo := repoWithRemote(t)
 	os.MkdirAll(filepath.Join(local(repo), "local"), 0o755)

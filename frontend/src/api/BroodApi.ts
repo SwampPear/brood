@@ -96,9 +96,9 @@ export const broodApi = {
   // The opening and size are asked for on each reconnect, since either may have changed while the socket was away.
   terminal: (session: string, opening: () => TerminalOpening, size: () => TerminalSize, handlers: SocketHandlers<TerminalServerMessage>) =>
     openReconnectingSocket<TerminalClientMessage, TerminalServerMessage>(() => {
-      const { project, root, agent, scheme } = opening()
+      const { project, agent, scheme } = opening()
       const { cols, rows } = size()
-      const params = { session, project, scheme, cols: String(cols), rows: String(rows), ...(agent && { agent }), ...(root && { root }) }
+      const params = { session, project, scheme, cols: String(cols), rows: String(rows), ...(agent && { agent }) }
       return `${BASE_URL.replace(/^http/, 'ws')}/api/terminal?${query(params)}`
     }, handlers),
   events: (handlers: SocketHandlers<WorkspaceEvent>) =>

@@ -8,7 +8,7 @@ const isWithin = (key: string, scope: string) => key === scope || key.startsWith
 export const keysWithin = (record: Record<string, unknown>, scopes: string[]) =>
   Object.keys(record).filter((key) => scopes.some((scope) => isWithin(key, scope)))
 
-export const withScopeRenamed = <Value>(record: Record<string, Value>, from: string, to: string): Record<string, Value> =>
+export const withScopeKeysRenamed = <Value>(record: Record<string, Value>, from: string, to: string): Record<string, Value> =>
   Object.fromEntries(Object.entries(record).map(([key, value]) => [isWithin(key, from) ? `${to}${key.slice(from.length)}` : key, value]))
 
 export const withoutScopes = <Value>(record: Record<string, Value>, scopes: string[]): Record<string, Value> =>

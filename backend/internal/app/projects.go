@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,11 +43,19 @@ func (workspace *Workspace) Projects() ([]Project, error) {
 }
 
 func (workspace *Workspace) projectDir(held config.Config, name string) (string, error) {
-	profile, err := workspace.openProfileDir(held)
+	if held.Profile == nil {
+		return "", apperr.NotFoundf("No profile is open.")
+	}
+	return workspace.ProjectDirIn(*held.Profile, name)
+}
+
+// ProjectDirIn is a project's folder as one profile knows it, whichever profile is open.
+func (workspace *Workspace) ProjectDirIn(profile, name string) (string, error) {
+	profileDir, err := workspace.profileDir(profile)
 	if err != nil {
 		return "", err
 	}
-	dir, err := home.Find("project", profile, name)
+	dir, err := home.Find("project", profileDir, name)
 	if err != nil {
 		return "", err
 	}
@@ -125,15 +134,25 @@ func folderFree(what, parent, name string) (string, error) {
 	return filepath.Join(parent, name), nil
 }
 
-// moveFolder moves a folder holding projects, each named by where it is in the folder, "." for the folder itself; what is saved for each repo goes with it, and git is told where each checkout went.
+// moveFolder moves a folder holding projects, each named by where it is in the folder, "." for the folder itself; what is saved for each repo goes with it, and git is told where each checkout went. When git cannot be told, the folder is put back where it was.
 func moveFolder(next *config.Config, from, to string, projects []string) error {
 	real := home.Real(from)
 	if err := os.Rename(from, to); err != nil {
 		return err
 	}
+	if err := relocate(real, to, projects); err != nil {
+		realTo := home.Real(to)
+		return errors.Join(err, os.Rename(to, from), relocate(realTo, from, projects))
+	}
 	for _, project := range projects {
 		moveRepoKeys(next, filepath.Join(from, project), filepath.Join(to, project))
-		if err := worktree.Relocated(filepath.Join(real, project), filepath.Join(to, project)); err != nil {
+	}
+	return nil
+}
+
+func relocate(from, to string, projects []string) error {
+	for _, project := range projects {
+		if err := worktree.Relocated(filepath.Join(from, project), filepath.Join(to, project)); err != nil {
 			return err
 		}
 	}
@@ -202,10 +221,6 @@ func renameKey[Saved any](byRepo map[string]Saved, from, to string) {
 	if isSaved && to != "" {
 		byRepo[to] = saved
 	}
-}
-
-func (workspace *Workspace) ProjectDirOf(name string) (string, error) {
-	return workspace.projectDir(workspace.Store.Config(), name)
 }
 
 func (workspace *Workspace) ProjectDir() (string, error) {

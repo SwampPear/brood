@@ -2,7 +2,7 @@ import { sameRef, withRepoRenamed, type DocRef, type DocTreeChange } from '@/typ
 import type { DocTab, OpenTabs, Tab, TabKindName } from '@/types/Tab'
 import { isInsideFolder, rebasePath } from './Path'
 import { isRecord } from './Records'
-import { withoutScopes, withScopeRenamed as withRecordScopeRenamed } from './Scopes'
+import { withoutScopes, withScopeKeysRenamed } from './Scopes'
 import { parseStored } from './Stored'
 
 export const NO_TABS: OpenTabs = { tabsByScope: {}, activeByScope: {} }
@@ -38,17 +38,13 @@ export function withDocsMoved(tabs: OpenTabs, scope: string, change: Extract<Doc
 
 export function withRepoTabsRenamed(tabs: OpenTabs, scope: string, change: Extract<DocTreeChange, { kind: 'repo-renamed' }>): OpenTabs {
   const open = tabs.tabsByScope[scope] ?? []
-  const renamed = open.map((tab) => (tab.root === undefined ? tab : { ...tab, root: withRepoRenamed(tab.root, change.from, change.to) }))
+  const renamed = open.map((tab) => (isDocTab(tab) ? { ...tab, root: withRepoRenamed(tab.root, change.from, change.to) } : tab))
   return { ...tabs, tabsByScope: { ...tabs.tabsByScope, [scope]: renamed } }
 }
 
 export function tabsRemoved(open: Tab[], change: Extract<DocTreeChange, { kind: 'removed' }>): Tab[] {
   const { root, path } = change
-  return open.filter((tab) =>
-    isDocTab(tab)
-      ? tab.root === root && (path === undefined || tab.path === path || isInsideFolder(tab.path, path))
-      : path === undefined && tab.root === root,
-  )
+  return open.filter((tab) => isDocTab(tab) && tab.root === root && (path === undefined || tab.path === path || isInsideFolder(tab.path, path)))
 }
 
 export function withTabOpened(tabs: OpenTabs, scope: string, tab: Tab): OpenTabs {
@@ -80,8 +76,8 @@ export function withTabsClosed(tabs: OpenTabs, scope: string, closingIds: string
 }
 
 export const withScopeRenamed = (tabs: OpenTabs, from: string, to: string): OpenTabs => ({
-  tabsByScope: withRecordScopeRenamed(tabs.tabsByScope, from, to),
-  activeByScope: withRecordScopeRenamed(tabs.activeByScope, from, to),
+  tabsByScope: withScopeKeysRenamed(tabs.tabsByScope, from, to),
+  activeByScope: withScopeKeysRenamed(tabs.activeByScope, from, to),
 })
 
 export const withScopesRemoved = (tabs: OpenTabs, scopes: string[]): OpenTabs => ({
