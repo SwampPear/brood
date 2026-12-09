@@ -14,7 +14,7 @@ import { dropFolder } from '@/utils/Moves'
 import { displayName, fileTag, iconFor } from './Files'
 import { RenameRow } from './RenameRow'
 
-export type TreeCommand = 'rename' | 'delete' | 'delete-repo' | 'close-worktree' | 'delete-worktree' | 'terminal'
+export type TreeCommand = 'rename' | 'delete' | 'repo-settings' | 'delete-worktree'
 
 const TINTS = ['violet', 'indigo', 'cyan', 'mint', 'gold', 'rose'].map((hue) => `var(--color-opal-${hue})`)
 
@@ -52,7 +52,6 @@ const commandAction = (
 ): MenuAction => ({ id: command, label, icon, danger, onSelect: () => onCommand(command, ref) })
 
 const worktreeActions = (ref: DocRef, onCommand: RowActions['onCommand']) => [
-  commandAction(ref, onCommand, 'close-worktree', 'Close Worktree', 'close', true),
   commandAction(ref, onCommand, 'delete-worktree', 'Delete Worktree', 'close', true),
 ]
 
@@ -66,16 +65,12 @@ function menuFor(ref: DocRef, entry: TreeEntry, isRoot: boolean, { onCreate, onC
     icon,
     onSelect: () => onCreate(kind, ref),
   })
-  const creating =
-    entry.kind === 'dir'
-      ? [create('note', 'New Note Here', 'plus'), create('file', 'New File Here', 'file'), create('folder', 'New Folder Here', 'plus')]
-      : []
-  // A repo's own row has no name to type; it can only take the repo away, and a worktree's row only the worktree.
+  const creating = entry.kind === 'dir' ? [create('file', 'New File Here', 'file'), create('folder', 'New Folder Here', 'plus')] : []
+  // A repo's own row has no name to type; it leads to the repo's settings, and a worktree's row can only take the worktree away.
   const acting = isRoot
-    ? [
-        action('terminal', 'New Terminal Here', 'terminal'),
-        ...(worktreeBranchOf(ref.root) === undefined ? [action('delete-repo', 'Delete Repo', 'close', true)] : worktreeActions(ref, onCommand)),
-      ]
+    ? worktreeBranchOf(ref.root) === undefined
+      ? [action('repo-settings', 'Repo Settings', 'settings')]
+      : worktreeActions(ref, onCommand)
     : [action('rename', `Rename ${what}`, 'file-text'), action('delete', `Delete ${what}`, 'close', true)]
   return [{ actions: [...creating, ...acting] }]
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/git"
 	"github.com/SwampPear/brood/backend/internal/home"
+	"github.com/SwampPear/brood/backend/internal/worktree"
 )
 
 type RepoGit string
@@ -137,7 +138,84 @@ func (workspace *Workspace) DeleteRepo(name string) error {
 		if err := home.DeleteRepo(project, name); err != nil {
 			return err
 		}
-		delete(next.OpenWorktrees, config.RepoKey(project, name))
+		renameKey(next.OpenWorktrees, config.RepoKey(project, name), "")
+		renameKey(next.Repos, config.RepoKey(project, name), "")
+		return nil
+	})
+	return err
+}
+
+// RepoDetails is what a repo's settings show: whether it is a repository, where its origin is, and its default branch.
+type RepoDetails struct {
+	Name          string `json:"name"`
+	IsRepository  bool   `json:"isRepository"`
+	RemoteURL     string `json:"remoteUrl,omitempty"`
+	DefaultBranch string `json:"defaultBranch,omitempty"`
+}
+
+func (workspace *Workspace) RepoDetails(name string) (RepoDetails, error) {
+	project, err := workspace.ProjectDir()
+	if err != nil {
+		return RepoDetails{}, err
+	}
+	checkout, err := home.Checkout(project, name)
+	if err != nil {
+		return RepoDetails{}, err
+	}
+	details := RepoDetails{Name: name, IsRepository: isDir(filepath.Join(checkout, ".git"))}
+	if !details.IsRepository {
+		return details, nil
+	}
+	if origin, err := git.Run(checkout, "remote", "get-url", "origin"); err == nil {
+		details.RemoteURL = strings.TrimSpace(origin.Stdout)
+	}
+	details.DefaultBranch = defaultBranchOf(workspace.Store.Config(), worktree.Repo{Project: project, Name: name})
+	return details, nil
+}
+
+// SetDefaultBranch chooses the branch new branches are cut from and whose checkout leads the repo. It must be one of the repo's own branches; an empty one goes back to origin's.
+func (workspace *Workspace) SetDefaultBranch(name, branch string) (RepoDetails, error) {
+	repo, err := workspace.branchedRepo(RepoRoot(name))
+	if err != nil {
+		return RepoDetails{}, err
+	}
+	if branch != "" && !worktree.HasBranch(repo.Repo, branch) {
+		return RepoDetails{}, apperr.NotFoundf("%s has no branch %s.", name, branch)
+	}
+	if _, err := workspace.Store.Update(func(next *config.Config) error {
+		if branch == "" {
+			delete(next.Repos, repo.key)
+		} else {
+			next.Repos[repo.key] = config.RepoSettings{DefaultBranch: branch}
+		}
+		return nil
+	}); err != nil {
+		return RepoDetails{}, err
+	}
+	return workspace.RepoDetails(name)
+}
+
+// RenameRepo moves a repo's folder and its worktrees to the new name, and files its open worktrees under it.
+func (workspace *Workspace) RenameRepo(from, to string) error {
+	if from == to {
+		return nil
+	}
+	if err := home.AssertName("repo", to); err != nil {
+		return err
+	}
+	project, err := workspace.ProjectDir()
+	if err != nil {
+		return err
+	}
+	if _, err := home.Checkout(project, from); err != nil {
+		return err
+	}
+	_, err = workspace.Store.Update(func(next *config.Config) error {
+		if err := worktree.Rename(worktree.Repo{Project: project, Name: from}, to); err != nil {
+			return err
+		}
+		renameKey(next.OpenWorktrees, config.RepoKey(project, from), config.RepoKey(project, to))
+		renameKey(next.Repos, config.RepoKey(project, from), config.RepoKey(project, to))
 		return nil
 	})
 	return err

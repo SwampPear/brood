@@ -1,4 +1,4 @@
-// Package home is how a project folder is laid out: the project's own notes and a .repos folder holding one folder per repo with its primary checkout, local; a branch's own checkouts are in .brood/worktrees/<repo>.
+// Package home is how brood's folders are laid out: the home holds a folder per profile, <profile>/profile.json, and a profile's folder holds its projects; a project is its own notes and a .repos folder holding each repo's primary checkout, .repos/<repo>; a branch's own checkouts are in .brood/worktrees/<repo>.
 package home
 
 import (
@@ -13,8 +13,8 @@ import (
 )
 
 const (
+	ProfileFile     = "profile.json"
 	ReposFolder     = ".repos"
-	PrimaryCheckout = "local"
 	ContextFolder   = ".brood"
 	WorktreesFolder = "worktrees"
 )
@@ -57,6 +57,24 @@ func Folders(dir string) ([]string, error) {
 		}
 	}
 	return names, nil
+}
+
+func foldersHolding(parent string, holds func(dir string) bool) ([]string, error) {
+	names, err := Folders(parent)
+	return slices.DeleteFunc(names, func(name string) bool { return !holds(filepath.Join(parent, name)) }), err
+}
+
+// Profiles is the folders of the home that hold a profile.json.
+func Profiles(home string) ([]string, error) {
+	return foldersHolding(home, func(dir string) bool {
+		info, err := os.Stat(filepath.Join(dir, ProfileFile))
+		return err == nil && !info.IsDir()
+	})
+}
+
+// Projects is the folders of a profile that are brood projects.
+func Projects(profile string) ([]string, error) {
+	return foldersHolding(profile, func(dir string) bool { return AssertProject(dir) == nil })
 }
 
 func listed(parent, name string) (bool, error) {
@@ -106,24 +124,27 @@ func Delete(what, parent, name string) error {
 	return os.RemoveAll(dir)
 }
 
-// Layered answers whether a project keeps its repos in .repos. A project that does not is one from before .repos, whose top-level folders are its repos and which has no notes of its own.
-func Layered(project string) bool {
+// AssertProject refuses a folder that is not a brood project: one is a folder of notes with its repos in .repos.
+func AssertProject(project string) error {
 	info, err := os.Stat(filepath.Join(project, ReposFolder))
-	return err == nil && info.IsDir()
+	if err == nil && info.IsDir() {
+		return nil
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return apperr.Invalidf("%s is not a brood project: it has no %s folder.", project, ReposFolder)
 }
 
 func reposParent(project string) string {
-	if Layered(project) {
-		return filepath.Join(project, ReposFolder)
-	}
-	return project
+	return filepath.Join(project, ReposFolder)
 }
 
 func Repos(project string) ([]string, error) {
 	return Folders(reposParent(project))
 }
 
-// Checkout is the folder holding a repo's files: its primary checkout, or the repo's own folder in a project from before .repos.
+// Checkout is the folder holding a repo's files, its primary checkout, refused when there is no such repo.
 func Checkout(project, name string) (string, error) {
 	if _, err := Find("repo", reposParent(project), name); err != nil {
 		return "", err
@@ -131,22 +152,14 @@ func Checkout(project, name string) (string, error) {
 	return PrimaryOf(project, name), nil
 }
 
-// PrimaryOf is the folder holding a repo's own files, unchecked: .repos/<name>/local, or the repo's folder in a project from before .repos.
+// PrimaryOf is the folder holding a repo's own files, unchecked: .repos/<name>.
 func PrimaryOf(project, name string) string {
-	if Layered(project) {
-		return filepath.Join(project, ReposFolder, name, PrimaryCheckout)
-	}
-	return filepath.Join(project, name)
+	return filepath.Join(reposParent(project), name)
 }
 
-// CreateRepo makes the repo's folder and its empty primary checkout, and answers with the checkout.
+// CreateRepo makes the repo's folder, empty, which is its primary checkout.
 func CreateRepo(project, name string) (string, error) {
-	dir, err := Create("repo", reposParent(project), name)
-	if err != nil || !Layered(project) {
-		return dir, err
-	}
-	checkout := filepath.Join(dir, PrimaryCheckout)
-	return checkout, os.Mkdir(checkout, 0o755)
+	return Create("repo", reposParent(project), name)
 }
 
 // DeleteRepo takes a repo's folder in .repos and its worktrees in .brood with it.

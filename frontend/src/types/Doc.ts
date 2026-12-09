@@ -20,6 +20,12 @@ export const repoOf = (root: DocRoot) => root.slice('repo:'.length).split(':')[0
 
 export const worktreeBranchOf = (root: DocRoot): string | undefined => root.slice('repo:'.length).split(':')[1]
 
+// The same root under a repo's new name, a worktree's branch kept.
+export const withRepoRenamed = (root: DocRoot, from: string, to: string): DocRoot =>
+  isRepoRoot(root) && repoOf(root) === from
+    ? (`repo:${[to, worktreeBranchOf(root)].filter((part) => part !== undefined).join(':')}` as DocRoot)
+    : root
+
 export const isRepoRoot = (root: DocRoot) => root.startsWith('repo:')
 
 interface TreeFile {
@@ -54,7 +60,10 @@ export interface TreeRoot {
 }
 
 // A repo removed takes every document in it, so it names no path.
-export type DocTreeChange = { kind: 'moved'; root: DocRoot; from: DocPath; to: DocPath } | { kind: 'removed'; root: DocRoot; path?: DocPath }
+export type DocTreeChange =
+  | { kind: 'moved'; root: DocRoot; from: DocPath; to: DocPath }
+  | { kind: 'removed'; root: DocRoot; path?: DocPath }
+  | { kind: 'repo-renamed'; from: string; to: string }
 
-// The project is the one the change was made in, which may no longer be open by the time it is reported.
-export type DocChange = DocTreeChange & { project: string }
+// The scope is the project the change was made in, which may no longer be open by the time it is reported.
+export type DocChange = DocTreeChange & { scope: string }

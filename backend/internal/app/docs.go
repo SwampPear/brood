@@ -39,14 +39,11 @@ type Docs struct {
 }
 
 func (docs Docs) Tree() ([]RepoTree, error) {
-	trees := []RepoTree{}
-	if home.Layered(docs.dir) {
-		entries, err := tree.Read(docs.dir)
-		if err != nil {
-			return nil, err
-		}
-		trees = append(trees, RepoTree{Root: ProjectRoot, Entries: entries})
+	entries, err := tree.Read(docs.dir)
+	if err != nil {
+		return nil, err
 	}
+	trees := []RepoTree{{Root: ProjectRoot, Entries: entries}}
 	repos, err := home.Repos(docs.dir)
 	if err != nil {
 		return nil, err
@@ -74,7 +71,7 @@ func (docs Docs) withWorktrees(name string, repo RepoTree) ([]RepoTree, error) {
 	if repo.Branch == nil {
 		return []RepoTree{repo}, nil
 	}
-	defaultBranch := worktree.DefaultBranch(worktree.Repo{Project: docs.dir, Name: name})
+	defaultBranch := defaultBranchOf(docs.held, worktree.Repo{Project: docs.dir, Name: name})
 	repo.Label = checkoutLabel(name, *repo.Branch, defaultBranch)
 	trees := []RepoTree{repo}
 	for _, branch := range openWorktreesOf(docs.held, docs.dir, name) {
@@ -104,9 +101,6 @@ func checkoutLabel(name, branch, defaultBranch string) string {
 
 func (docs Docs) rootDir(root string) (string, error) {
 	if root == ProjectRoot {
-		if !home.Layered(docs.dir) {
-			return "", apperr.NotFoundf("This project keeps no notes of its own: its top-level folders are its repos.")
-		}
 		return docs.dir, nil
 	}
 	name, branch, isRepo := parseRepoRoot(root)

@@ -15,7 +15,7 @@ import { basename } from '@/utils/Path'
 interface TabKind<KindTab extends Tab> {
   label: (tab: KindTab) => string
   icon: (tab: KindTab) => IconName
-  Pane: (props: { tab: KindTab; scope: string; active: boolean; drop: () => void }) => ReactNode
+  Pane: (props: { tab: KindTab; project: string; active: boolean; drop: () => void }) => ReactNode
   closed: (tab: KindTab) => void
 }
 
@@ -32,10 +32,10 @@ const TAB_KINDS: TabKinds = {
         .filter(Boolean)
         .join(' · '),
     icon: (tab) => (tab.agent ? agentLookOf(tab.agent).icon : 'terminal'),
-    Pane: ({ tab, scope, active, drop }) => (
+    Pane: ({ tab, project, active, drop }) => (
       <TerminalSession
         name={tab.id}
-        project={scope}
+        project={project}
         root={tab.root}
         agent={tab.agent}
         active={active}
@@ -53,7 +53,7 @@ const TAB_KINDS: TabKinds = {
   doc: {
     label: (tab) => displayName(basename(tab.path)),
     icon: (tab) => iconFor(tab.path),
-    Pane: ({ tab, scope, active }) => <DocView project={scope} root={tab.root} path={tab.path} shown={active} />,
+    Pane: ({ tab, project, active }) => <DocView project={project} root={tab.root} path={tab.path} shown={active} />,
     closed: () => {},
   },
 }

@@ -21,7 +21,7 @@ test.beforeEach(async ({ api, sandbox }) => {
   await api.createProfile('tester')
   await api.createProject('p')
   await api.request('POST', '/api/repos', { name: 'api', git: 'local' })
-  checkout = join(sandbox.projectsDir, 'p', '.repos', 'api', 'local')
+  checkout = join(sandbox.profileDir('tester'), 'p', '.repos', 'api')
 })
 
 test('editing a committed file marks it M, and committing it in a shell clears the mark', async ({ app, screen }) => {

@@ -21,7 +21,8 @@ test('the project, profile and tab menus offer Title Case options with no ellips
 
   await screen.getByRole('button', 'Projects').tap()
   await expectStandardOptions(screen)
-  await screen.getByRole('menuitem', 'Recent').tap()
+  await screen.getByRole('menuitem', 'Select Project').tap()
+  await expectStandardOptions(screen)
   await screen.getByRole('menuitemradio', 'handbook').press('Escape')
 
   await screen.getByRole('button', 'Profiles').tap()

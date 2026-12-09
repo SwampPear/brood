@@ -1,4 +1,4 @@
-// Package config is the app's own state: who it is working as and which projects were opened, kept in the user data directory.
+// Package config is the app's own state, kept in the user data directory: which profile is open and which project each has open. Profiles and their projects are folders in the brood home and are read from there.
 package config
 
 import (
@@ -9,12 +9,12 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"sync"
 )
 
 const DefaultTheme = "sand"
 
+// Profile is a profile's own settings, kept in profile.json in its folder; its name is the folder's.
 type Profile struct {
 	Name  string `json:"name"`
 	Color string `json:"color"`
@@ -38,50 +38,43 @@ func (profile Profile) WithDefaults() Profile {
 	return profile
 }
 
-// ProjectFolder is a project brood knows and the folder it stands in, wherever that is.
-type ProjectFolder struct {
-	Name string `json:"name"`
-	Path string `json:"path"`
-}
-
 type Config struct {
 	Profile *string `json:"profile"`
-	Project *string `json:"project"`
-	// RecentProjects is most recently opened first.
-	RecentProjects []string        `json:"recentProjects"`
-	Profiles       []Profile       `json:"profiles"`
-	Projects       []ProjectFolder `json:"projects"`
+	// OpenProjects is the project each profile has open, by the profile's name.
+	OpenProjects map[string]string `json:"openProjects"`
 	// OpenWorktrees is the branches whose worktrees each repo shows beside its primary checkout, keyed <project folder>#<repo>.
 	OpenWorktrees map[string][]string `json:"openWorktrees"`
+	// Repos is what each repo's settings set, keyed as OpenWorktrees is.
+	Repos map[string]RepoSettings `json:"repos"`
+}
+
+type RepoSettings struct {
+	// DefaultBranch is the branch new branches are cut from and whose checkout leads its repo; empty leaves it to origin.
+	DefaultBranch string `json:"defaultBranch,omitempty"`
 }
 
 func RepoKey(projectDir, repo string) string { return projectDir + "#" + repo }
 
 func Default() Config {
-	return Config{RecentProjects: []string{}, Profiles: []Profile{}, Projects: []ProjectFolder{}, OpenWorktrees: map[string][]string{}}
+	return Config{OpenProjects: map[string]string{}, OpenWorktrees: map[string][]string{}, Repos: map[string]RepoSettings{}}
 }
 
 func (config Config) Clone() Config {
-	config.RecentProjects = append([]string{}, config.RecentProjects...)
-	config.Profiles = append([]Profile{}, config.Profiles...)
-	config.Projects = append([]ProjectFolder{}, config.Projects...)
+	config.OpenProjects = maps.Clone(config.OpenProjects)
 	config.OpenWorktrees = maps.Clone(config.OpenWorktrees)
-	for index := range config.Profiles {
-		config.Profiles[index].AgentCommands = maps.Clone(config.Profiles[index].AgentCommands)
-	}
+	config.Repos = maps.Clone(config.Repos)
 	return config
 }
 
-func (config Config) ProjectFolder(name string) (ProjectFolder, bool) {
-	index := slices.IndexFunc(config.Projects, func(project ProjectFolder) bool { return project.Name == name })
-	if index < 0 {
-		return ProjectFolder{}, false
+// OpenProject is the open profile's open project, nil when either is not.
+func (config Config) OpenProject() *string {
+	if config.Profile == nil {
+		return nil
 	}
-	return config.Projects[index], true
-}
-
-func (config Config) HasProfile(name string) bool {
-	return slices.ContainsFunc(config.Profiles, func(profile Profile) bool { return profile.Name == name })
+	if project, open := config.OpenProjects[*config.Profile]; open {
+		return &project
+	}
+	return nil
 }
 
 type Store struct {
@@ -89,13 +82,12 @@ type Store struct {
 	// SetAside is where a config.json that would not parse was moved, so the app can start on the defaults without the next save destroying it; empty when nothing was.
 	SetAside string
 
-	mutex                 sync.Mutex
-	current               Config
-	needsProjectMigration bool
+	mutex   sync.Mutex
+	current Config
 }
 
 func Open(file string) (*Store, error) {
-	store := &Store{File: file, current: Default(), needsProjectMigration: true}
+	store := &Store{File: file, current: Default()}
 	body, err := os.ReadFile(file)
 	if errors.Is(err, fs.ErrNotExist) {
 		return store, nil
@@ -103,42 +95,22 @@ func Open(file string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	var read struct {
-		Config
-		// LinkedProjects is where a config from before the projects home was removed kept the projects outside it.
-		LinkedProjects []ProjectFolder `json:"linkedProjects"`
-	}
+	read := Default()
 	if json.Unmarshal(body, &read) != nil {
 		store.SetAside = file + ".malformed"
 		return store, os.Rename(file, store.SetAside)
 	}
-	store.needsProjectMigration = read.Projects == nil
-	if read.Projects == nil {
-		read.Projects = read.LinkedProjects
-	}
-	if read.RecentProjects == nil {
-		read.RecentProjects = []string{}
-	}
-	if read.Profiles == nil {
-		read.Profiles = []Profile{}
-	}
-	if read.Projects == nil {
-		read.Projects = []ProjectFolder{}
+	if read.OpenProjects == nil {
+		read.OpenProjects = map[string]string{}
 	}
 	if read.OpenWorktrees == nil {
 		read.OpenWorktrees = map[string][]string{}
 	}
-	for index := range read.Profiles {
-		read.Profiles[index] = read.Profiles[index].WithDefaults()
+	if read.Repos == nil {
+		read.Repos = map[string]RepoSettings{}
 	}
-	store.current = read.Config
+	store.current = read
 	return store, nil
-}
-
-func (store *Store) NeedsProjectMigration() bool {
-	store.mutex.Lock()
-	defer store.mutex.Unlock()
-	return store.needsProjectMigration
 }
 
 func (store *Store) Config() Config {
@@ -155,20 +127,20 @@ func (store *Store) Update(change func(config *Config) error) (Config, error) {
 	if err := change(&next); err != nil {
 		return Config{}, err
 	}
-	if err := save(store.File, next); err != nil {
+	if err := WriteJSON(store.File, next); err != nil {
 		return Config{}, err
 	}
 	store.current = next
-	store.needsProjectMigration = false
 	return next.Clone(), nil
 }
 
-func save(file string, config Config) error {
+// WriteJSON writes a value as indented JSON in one step, so a reader never finds the file half written.
+func WriteJSON(file string, value any) error {
 	var body bytes.Buffer
 	encoder := json.NewEncoder(&body)
 	encoder.SetEscapeHTML(false)
 	encoder.SetIndent("", "  ")
-	if err := encoder.Encode(config); err != nil {
+	if err := encoder.Encode(value); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {

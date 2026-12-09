@@ -36,9 +36,13 @@ func newTools(t *testing.T) tools {
 	if err != nil {
 		t.Fatal(err)
 	}
-	projectsDir := t.TempDir()
-	workspace := app.New(store)
-	if _, err := workspace.CreateProject("p", projectsDir); err != nil {
+	broodHome := t.TempDir()
+	projectsDir := filepath.Join(broodHome, "you")
+	workspace := app.New(store, broodHome)
+	if _, err := workspace.CreateProfile(config.Profile{Name: "you", Color: "#c084fc"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.CreateProject("p"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := workspace.CreateRepo(app.RepoCreate{Name: "r"}); err != nil {
@@ -55,7 +59,7 @@ func newTools(t *testing.T) tools {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { session.Close() })
-	return tools{t: t, url: server.URL, projectsDir: projectsDir, workspace: workspace, repo: filepath.Join(projectsDir, "p", ".repos", "r", "local"), session: session}
+	return tools{t: t, url: server.URL, projectsDir: projectsDir, workspace: workspace, repo: filepath.Join(projectsDir, "p", ".repos", "r"), session: session}
 }
 
 func (tools tools) call(name string, arguments map[string]any) (string, bool) {
@@ -168,7 +172,7 @@ func TestADocumentTooLongToHandOverWholeIsRefusedRatherThanCut(t *testing.T) {
 
 func TestTheToolsStayOnTheirShellsProjectWhenTheAppOpensAnother(t *testing.T) {
 	tools := newTools(t)
-	if _, err := tools.workspace.CreateProject("q", tools.projectsDir); err != nil {
+	if _, err := tools.workspace.CreateProject("q"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tools.workspace.CreateRepo(app.RepoCreate{Name: "r"}); err != nil {
@@ -179,7 +183,7 @@ func TestTheToolsStayOnTheirShellsProjectWhenTheAppOpensAnother(t *testing.T) {
 	if tools.onDisk("mine.md") != "for p" {
 		t.Errorf("not in p: %q", tools.onDisk("mine.md"))
 	}
-	if _, err := os.Stat(filepath.Join(tools.projectsDir, "q", ".repos", "r", "local", "mine.md")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(tools.projectsDir, "q", ".repos", "r", "mine.md")); !os.IsNotExist(err) {
 		t.Errorf("landed in the open project q: %v", err)
 	}
 	if listed := tools.ok("list_tree", nil); !strings.Contains(listed, "mine.md") {

@@ -70,15 +70,16 @@ func run() error {
 	if store.SetAside != "" {
 		fmt.Fprintf(os.Stderr, "brood: %s would not parse, so it was moved to %s and this run starts from the defaults\n", store.File, store.SetAside)
 	}
-	workspace := app.New(store)
-	if store.NeedsProjectMigration() {
-		legacyProjectsDir, err := folderFromEnv("BROOD_HOME", home.DefaultDir)
-		if err != nil {
-			return err
-		}
-		if err := workspace.MigrateLegacyProjects(legacyProjectsDir); err != nil {
-			return err
-		}
+	broodHome, err := folderFromEnv("BROOD_HOME", home.DefaultDir)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(broodHome, 0o755); err != nil {
+		return err
+	}
+	workspace := app.New(store, broodHome)
+	if err := workspace.PrepareOpenProject(); err != nil {
+		fmt.Fprintf(os.Stderr, "brood: the open project was closed: %s\n", err)
 	}
 	chosen, err := port()
 	if err != nil {

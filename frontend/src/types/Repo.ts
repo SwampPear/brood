@@ -1,5 +1,12 @@
 export type RepoGit = 'none' | 'local' | 'remote'
 
+export interface RepoDetails {
+  name: string
+  isRepository: boolean
+  remoteUrl?: string
+  defaultBranch?: string
+}
+
 export interface RepoCreate {
   name: string
   git: RepoGit

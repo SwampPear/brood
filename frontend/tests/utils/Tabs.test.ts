@@ -7,8 +7,8 @@ import {
   withDocOpened,
   withDocsMoved,
   parseStoredTabs,
-  withScopeRemoved,
   withScopeRenamed,
+  withScopesRemoved,
   withTabOpened,
   withTabPicked,
   withTabsClosed,
@@ -62,7 +62,7 @@ describe('tabs', () => {
 
   it('forgets a removed scope and leaves the others', () => {
     const both = withTabOpened(three, 'q', terminal('terminal:4'))
-    const removed = withScopeRemoved(both, 'p')
+    const removed = withScopesRemoved(both, ['p'])
     expect(removed.tabsByScope.p).toBeUndefined()
     expect(removed.activeByScope.p).toBeUndefined()
     expect(ids(removed.tabsByScope.q)).toEqual(['terminal:4'])

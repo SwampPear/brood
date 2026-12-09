@@ -25,7 +25,7 @@ func gitIn(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// repoWithRemote is a project's repo api, its local a clone of a bare remote that also has a branch nobody has checked out.
+// repoWithRemote is a project's repo api, its primary checkout a clone of a bare remote that also has a branch nobody has checked out.
 func repoWithRemote(t *testing.T) Repo {
 	t.Helper()
 	root, _ := filepath.EvalSymlinks(t.TempDir())
@@ -37,13 +37,12 @@ func repoWithRemote(t *testing.T) Repo {
 	gitIn(t, seed, "push", "origin", "HEAD:main")
 	gitIn(t, seed, "push", "origin", "HEAD:only-on-origin")
 	repo := Repo{Project: filepath.Join(root, "project"), Name: "api"}
-	reposDir := filepath.Join(repo.Project, ".repos", "api")
-	os.MkdirAll(reposDir, 0o755)
-	gitIn(t, reposDir, "clone", remote, "local")
+	os.MkdirAll(filepath.Join(repo.Project, ".repos"), 0o755)
+	gitIn(t, root, "clone", remote, local(repo))
 	return repo
 }
 
-func local(repo Repo) string { return filepath.Join(repo.Project, ".repos", repo.Name, "local") }
+func local(repo Repo) string { return filepath.Join(repo.Project, ".repos", repo.Name) }
 
 func worktreeOf(repo Repo, folder string) string {
 	return filepath.Join(repo.Project, ".brood", "worktrees", repo.Name, folder)
@@ -67,7 +66,7 @@ func refusal(err error) apperr.Kind {
 
 func TestABranchIsCutIntoTheProjectsWorktreesFolder(t *testing.T) {
 	repo := repoWithRemote(t)
-	branch, err := Create(repo, local(repo), "feat/login")
+	branch, err := Create(repo, "main", "feat/login")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,17 +76,17 @@ func TestABranchIsCutIntoTheProjectsWorktreesFolder(t *testing.T) {
 	if got := gitIn(t, worktreeOf(repo, "feat-login"), "branch", "--show-current"); got != "feat/login" {
 		t.Errorf("the checkout is on %q", got)
 	}
-	if _, err := Create(repo, local(repo), "feat/login"); refusal(err) != apperr.Taken {
+	if _, err := Create(repo, "main", "feat/login"); refusal(err) != apperr.Taken {
 		t.Errorf("a branch made twice should be taken: %v", err)
 	}
-	if _, err := Create(repo, local(repo), "bad..name"); refusal(err) != apperr.Invalid {
+	if _, err := Create(repo, "main", "bad..name"); refusal(err) != apperr.Invalid {
 		t.Errorf("a name git refuses should be refused: %v", err)
 	}
 }
 
 func TestListPutsCheckoutsFirstThenBranchesWithNone(t *testing.T) {
 	repo := repoWithRemote(t)
-	Create(repo, local(repo), "feature")
+	Create(repo, "main", "feature")
 	gitIn(t, local(repo), "branch", "idle")
 	branches, err := List(repo)
 	if err != nil {
@@ -125,7 +124,7 @@ func TestOpeningABranchOnlyOnOriginMakesATrackingCheckout(t *testing.T) {
 
 func TestRemovingKeepsTheBranchAndRefusesWhatGitOrBroodShouldNotTake(t *testing.T) {
 	repo := repoWithRemote(t)
-	Create(repo, local(repo), "feature")
+	Create(repo, "main", "feature")
 	os.WriteFile(filepath.Join(worktreeOf(repo, "feature"), "draft.md"), []byte("draft"), 0o644)
 	if _, err := Remove(repo, "feature"); refusal(err) != apperr.Invalid || !strings.Contains(err.Error(), "untracked") {
 		t.Errorf("a checkout with changes should be refused in git's words: %v", err)
@@ -141,7 +140,7 @@ func TestRemovingKeepsTheBranchAndRefusesWhatGitOrBroodShouldNotTake(t *testing.
 		t.Errorf("the branch should stay")
 	}
 	if _, err := Remove(repo, "main"); refusal(err) != apperr.Invalid {
-		t.Errorf("local should never be removed: %v", err)
+		t.Errorf("the primary checkout should never be removed: %v", err)
 	}
 	if _, err := Remove(repo, "nothing"); refusal(err) != apperr.NotFound {
 		t.Errorf("got %v", err)
@@ -163,7 +162,7 @@ func TestAWorktreeMadeElsewhereIsListedButNotRemoved(t *testing.T) {
 
 func TestACheckoutDeletedByHandIsPrunedAndCanBeOpenedAgain(t *testing.T) {
 	repo := repoWithRemote(t)
-	Create(repo, local(repo), "feature")
+	Create(repo, "main", "feature")
 	os.RemoveAll(worktreeOf(repo, "feature"))
 	found, _, _ := Find(repo, "feature")
 	if !found.Prunable {
@@ -178,19 +177,61 @@ func TestACheckoutDeletedByHandIsPrunedAndCanBeOpenedAgain(t *testing.T) {
 	}
 }
 
-func TestACheckoutBesideLocalFromBeforeBroodIsTheReposOwn(t *testing.T) {
-	repo := repoWithRemote(t)
-	beside := filepath.Join(repo.Project, ".repos", "api", "old")
-	gitIn(t, local(repo), "worktree", "add", "-b", "old", beside)
-	found, exists, err := Find(repo, "old")
-	if err != nil || !exists || found.Outside || found.Folder != ".repos/api/old" {
-		t.Errorf("got %+v, %v", found, err)
-	}
-	if _, err := Remove(repo, "old"); err != nil {
+// oldLayout is a repo kept the way brood kept them before: its primary checkout in .repos/api/local, a branch checked out beside it, and one already in .brood.
+func oldLayout(t *testing.T) Repo {
+	t.Helper()
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	repo := Repo{Project: filepath.Join(root, "project"), Name: "api"}
+	old := filepath.Join(local(repo), "local")
+	os.MkdirAll(old, 0o755)
+	gitIn(t, old, "init", "-q", "-b", "main")
+	gitIn(t, old, "commit", "--allow-empty", "-m", "start")
+	gitIn(t, old, "worktree", "add", "-b", "beside", filepath.Join(local(repo), "beside"))
+	gitIn(t, old, "worktree", "add", "-b", "moved", worktreeOf(repo, "moved"))
+	return repo
+}
+
+func TestARepoKeptInLocalIsMovedUpAndItsCheckoutsBesideIntoDotBrood(t *testing.T) {
+	repo := oldLayout(t)
+	if err := Flatten(repo.Project); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(beside); !os.IsNotExist(err) {
-		t.Errorf("the folder should be gone")
+	if got := gitIn(t, local(repo), "branch", "--show-current"); got != "main" {
+		t.Errorf("the primary checkout should be .repos/api, on main: %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(local(repo), "local")); !os.IsNotExist(err) {
+		t.Errorf("local should be gone")
+	}
+	for folder, branch := range map[string]string{"beside": "beside", "moved": "moved"} {
+		if got := gitIn(t, worktreeOf(repo, folder), "branch", "--show-current"); got != branch {
+			t.Errorf("%s should still be a worktree on %s: %q", folder, branch, got)
+		}
+	}
+	branches, err := List(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, branch := range branches {
+		if branch.Prunable || branch.Outside {
+			t.Errorf("every checkout should be the repo's own and on disk: %+v", branch)
+		}
+	}
+	if !slices.Equal(names(branches), []string{"main", "beside", "moved"}) {
+		t.Errorf("got %v", names(branches))
+	}
+	if err := Flatten(repo.Project); err != nil {
+		t.Errorf("a project already flattened should be left alone: %v", err)
+	}
+}
+
+func TestARepoInTheNewLayoutWithAFolderNamedLocalIsLeftAlone(t *testing.T) {
+	repo := repoWithRemote(t)
+	os.MkdirAll(filepath.Join(local(repo), "local"), 0o755)
+	if err := Flatten(repo.Project); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(local(repo), "local")); err != nil {
+		t.Errorf("a repo's own folder named local should stay: %v", err)
 	}
 }
 
