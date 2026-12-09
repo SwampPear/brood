@@ -19,6 +19,11 @@ const CARET_ACTIVE = 'M4 10l8 6 8-6M6 5.5l6 4.5 6-4.5'
 const ICONS = {
   'caret-down': { d: CARET, activeD: CARET_ACTIVE },
   book: { d: 'M6 3h12v18H6zM6 17h12' },
+  brood: {
+    d: 'M71 231.5a52.5 52.5 0 0 1 105 0v99a52.5 52.5 0 0 1-105 0zM204 163.5a52.5 52.5 0 0 1 105 0v185a52.5 52.5 0 0 1-105 0zM337 188.5a52.5 52.5 0 0 1 105 0v99a52.5 52.5 0 0 1-105 0z',
+    filled: true,
+    viewBox: '61 61 390 390',
+  },
   check: { d: 'M5 12.5l4.5 4.5L19 7' },
   copy: { d: 'M10 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 16a2 2 0 0 1-1-1.73V5a2 2 0 0 1 2-2h9.27A2 2 0 0 1 16 4' },
   'folder-open': {

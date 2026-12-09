@@ -52,7 +52,7 @@ export function ProjectMenu({ projects, activeName, onSelect, onOpen, onNew, onS
 
   return (
     <div className={cx(ROW_LAYOUT, 'shrink-0 pr-[calc(0.4rem-3px)] text-sm')}>
-      <Icon name="book" size={14} className="shrink-0 text-opal-violet" />
+      <Icon name="brood" size={14} className="shrink-0 text-ink" />
       <span className="truncate">{activeName ?? 'No project'}</span>
       <Menu label="Projects" sections={sections} align="end" anchorLabel="Projects" anchorClass={ICON_BUTTON_ANCHOR}>
         <Icon name="more" size={14} />
