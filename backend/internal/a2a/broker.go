@@ -39,7 +39,7 @@ type Hooks struct {
 	Alive           func(id string) bool
 	CheckPassphrase func(profile, passphrase string) bool
 	NudgesOn        func(profile, agent string) bool
-	Nudge           func(id, line string)
+	Nudge           func(id, line string, stillWanted func() bool)
 }
 
 type Kind string
@@ -67,8 +67,9 @@ type Entry struct {
 }
 
 const (
-	inboxHolds  = 500
-	longestWait = 60 * time.Second
+	inboxHolds = 500
+	// longestWait stays under the 60 seconds an MCP client such as Codex gives a tool by default, since an inbox read is emptied before its answer is sent and a client that gave up first would lose it.
+	longestWait = 45 * time.Second
 )
 
 type held struct {
@@ -89,9 +90,11 @@ type Broker struct {
 	// nudgeEvery is how long a card goes between nudges, so a burst of mail becomes one line.
 	nudgeEvery time.Duration
 
+	// mutex guards the cards and their inboxes, and is held only for moments, since every agent's tool call asks it who is calling. disputes keeps two changes to the dispute files from crossing, and is taken before mutex, never inside it.
 	mutex    sync.Mutex
 	byToken  map[string]*held
 	messages int
+	disputes sync.Mutex
 }
 
 func NewBroker(hooks Hooks) *Broker {
@@ -101,10 +104,15 @@ func NewBroker(hooks Hooks) *Broker {
 // NudgeEvery sets how long a card goes between nudges; tests shorten it.
 func (broker *Broker) NudgeEvery(every time.Duration) { broker.nudgeEvery = every }
 
-// File gives a new shell its card, reached by the token in its MCP URL.
+// File gives a new shell its card, reached by the token in its MCP URL. A tab whose shell had gone opens a new one under the same id, so a card left from the old shell is dropped rather than seen alive again.
 func (broker *Broker) File(token string, card Card) {
 	broker.mutex.Lock()
 	defer broker.mutex.Unlock()
+	for old, one := range broker.byToken {
+		if one.ID == card.ID {
+			broker.forget(old, one)
+		}
+	}
 	card.Role = Worker
 	card.Since = broker.now()
 	broker.byToken[token] = &held{Card: card, arrived: make(chan struct{})}
@@ -125,10 +133,29 @@ func (broker *Broker) Card(token string) (Card, bool) {
 func (broker *Broker) live(token string) *held {
 	one := broker.byToken[token]
 	if one != nil && !broker.hooks.Alive(one.ID) {
-		delete(broker.byToken, token)
+		broker.forget(token, one)
 		return nil
 	}
 	return one
+}
+
+// forget drops a card and the nudge it had waiting. Called with the mutex held.
+func (broker *Broker) forget(token string, one *held) {
+	delete(broker.byToken, token)
+	if one.nudging.pending != nil {
+		one.nudging.pending.Stop()
+	}
+}
+
+// RenameProfile moves the cards of a renamed profile onto its new name, so their mother passphrase and nudges are still found.
+func (broker *Broker) RenameProfile(from, to string) {
+	broker.mutex.Lock()
+	defer broker.mutex.Unlock()
+	for _, one := range broker.byToken {
+		if one.Profile == from {
+			one.Profile = to
+		}
+	}
 }
 
 // inProject is every live card in A2A in a project, oldest first. Called with the mutex held.
@@ -159,17 +186,6 @@ func (broker *Broker) byID(dir, id string) *held {
 		}
 	}
 	return nil
-}
-
-// Agents is every live agent in a project, for the page.
-func (broker *Broker) Agents(dir string) []Card {
-	broker.mutex.Lock()
-	defer broker.mutex.Unlock()
-	cards := []Card{}
-	for _, one := range broker.inProject(dir) {
-		cards = append(cards, one.Card)
-	}
-	return cards
 }
 
 // deliver puts an entry in a card's inbox, wakes anyone waiting on it, and has the card nudged. Called with the mutex held.
@@ -376,14 +392,18 @@ func (entry Entry) String() string {
 func (seat Seat) ClaimMother(passphrase string) (string, error) {
 	seat.broker.mutex.Lock()
 	one, err := seat.caller()
-	if err == nil && seat.broker.now().Sub(one.wrongClaim) < claimPause {
-		err = apperr.Invalidf("That card gave a wrong passphrase a moment ago; try again in %d seconds.", int(claimPause.Seconds()))
+	profile := ""
+	if err == nil {
+		profile = one.Profile
+		if seat.broker.now().Sub(one.wrongClaim) < claimPause {
+			err = apperr.Invalidf("That card gave a wrong passphrase a moment ago; try again in %d seconds.", int(claimPause.Seconds()))
+		}
 	}
 	seat.broker.mutex.Unlock()
 	if err != nil {
 		return "", err
 	}
-	right := seat.broker.hooks.CheckPassphrase(one.Profile, passphrase)
+	right := seat.broker.hooks.CheckPassphrase(profile, passphrase)
 
 	seat.broker.mutex.Lock()
 	defer seat.broker.mutex.Unlock()

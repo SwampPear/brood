@@ -78,7 +78,7 @@ test('choosing mother before it is set up goes to its settings', async ({ app, s
 test("a dispute waiting on a ruling shows on mother's tab", async ({ app, screen, browser, sandbox }) => {
   await setUpMother(app, screen, browser)
   await openMother(app, screen)
-  const disputes = join(sandbox.profileDir('tester'), 'p', 'a2a', 'disputes')
+  const disputes = join(sandbox.projectsDir, 'p', 'a2a', 'disputes')
   await mkdir(disputes, { recursive: true })
   await writeFile(
     join(disputes, '2026-12-09-who-owns-sync.md'),
@@ -100,6 +100,24 @@ test('after a restart mother is locked until its passphrase is given again', asy
   await prompt.getByRole('button', 'Unlock').click()
   await expect(prompt).toBeHidden()
   await expect(screen.getByRole('tab', 'Mother')).toHaveAttribute('aria-selected', 'true')
+})
+
+test('a mother tab left open across a restart asks for the passphrase and opens afresh', async ({ app, screen, browser, backend, api }) => {
+  const passphrase = await setUpMother(app, screen, browser)
+  await openMother(app, screen)
+  await expect(screen.getByRole('tab', 'Mother')).toHaveCount(1)
+  await backend.restart()
+  await openMother(app, screen)
+  await expect(screen.getByText(/Mother is locked/)).toBeVisible()
+
+  const prompt = screen.getByRole('dialog', 'Unlock Mother')
+  await prompt.getByRole('textbox').fill(passphrase)
+  await prompt.getByRole('button', 'Unlock').click()
+  await expect(prompt).toBeHidden()
+  await expect(screen.getByRole('tab', 'Mother')).toHaveCount(1)
+  await expect(screen.getByRole('tab', 'Mother')).toHaveAttribute('aria-selected', 'true')
+  await expect(screen.getByText(/Mother is locked/)).toBeHidden()
+  await expect.poll(() => api.request('DELETE', '/api/terminal?session=terminal%3A2')).toEqual({ closed: true })
 })
 
 test("an agent's nudges are off until switched on in settings, which keeps them on the profile", async ({ app, screen, disk }) => {

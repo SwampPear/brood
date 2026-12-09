@@ -7,18 +7,18 @@ import (
 	"unsafe"
 )
 
-// agentInFront is whether something the shell started, the agent, holds the terminal rather than the shell itself, which leads its own process group. SyscallConn, not Fd, so the pty is not put into blocking mode under the reads pump is waiting on.
-func (one *shell) agentInFront() bool {
+// foreground is the process group that holds the terminal, 0 when it cannot be asked. SyscallConn, not Fd, so the pty is not put into blocking mode under the reads pump is waiting on.
+func (one *shell) foreground() int {
 	conn, err := one.pty.SyscallConn()
-	if err != nil || one.cmd.Process == nil {
-		return false
+	if err != nil {
+		return 0
 	}
 	var front int32
 	var errno syscall.Errno
 	if conn.Control(func(fd uintptr) {
 		_, _, errno = syscall.Syscall(syscall.SYS_IOCTL, fd, syscall.TIOCGPGRP, uintptr(unsafe.Pointer(&front)))
 	}) != nil || errno != 0 {
-		return false
+		return 0
 	}
-	return int(front) != one.cmd.Process.Pid
+	return int(front)
 }

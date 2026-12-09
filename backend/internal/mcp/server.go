@@ -73,7 +73,7 @@ type sending struct {
 }
 
 type waiting struct {
-	WaitSeconds int `json:"wait_seconds,omitempty" jsonschema:"how long to wait for something when nothing is unread, up to 60; unsaid answers at once"`
+	WaitSeconds int `json:"wait_seconds,omitempty" jsonschema:"how long to wait for something when nothing is unread, up to 45; unsaid answers at once"`
 }
 
 type raising struct {

@@ -44,16 +44,23 @@ type Dispute struct {
 	Ruling    string   `json:"ruling,omitempty"`
 	Reasoning string   `json:"reasoning,omitempty"`
 	RuledBy   string   `json:"ruledBy,omitempty"`
+	// Notes is whatever the person wrote between the title and the first section, kept as it is.
+	Notes string `json:"notes,omitempty"`
 }
 
-const askThePerson = "_Write your ruling under the Ruling heading below and save: brood hands it to every party._"
+const askThePerson = "_Write your ruling under the Ruling heading below. When it is finished, change `state: escalated` to `state: ruled` at the top and save: brood hands it to every party then, and not before._"
 
-// demoted pushes a first- or second-level heading in an agent's text two levels down, so nothing it wrote can open a section of the file, and a file written again comes out the same.
+// isSection is whether a line opens one of the sections brood reads; any other heading, the person's own included, is text of the section it is in.
+func isSection(line string) bool {
+	line = strings.TrimSpace(line)
+	return strings.HasPrefix(line, "## Position: ") || line == "## Question" || line == rulingHeading || line == "## Reasoning"
+}
+
+// demoted pushes a line of an agent's text that would open one of brood's sections two levels down, so nothing it wrote can end its section, and a file written again comes out the same.
 func demoted(text string) string {
 	lines := strings.Split(strings.TrimSpace(text), "\n")
 	for at, line := range lines {
-		level := len(line) - len(strings.TrimLeft(line, "#"))
-		if (level == 1 || level == 2) && (len(line) == level || line[level] == ' ') {
+		if isSection(line) {
 			lines[at] = "##" + line
 		}
 	}
@@ -74,6 +81,9 @@ func (dispute Dispute) Markdown() string {
 		said.WriteString(strings.TrimRight(field[0]+": "+oneLine(field[1]), " ") + "\n")
 	}
 	said.WriteString("---\n\n# " + dispute.Title + "\n")
+	if dispute.Notes != "" {
+		said.WriteString("\n" + demoted(dispute.Notes) + "\n")
+	}
 	for _, stance := range dispute.Positions {
 		said.WriteString("\n## Position: " + stance.By + "\n\n" + demoted(stance.Text) + "\n")
 	}
@@ -105,7 +115,7 @@ func listOf(value string) []string {
 	return items
 }
 
-// ParseDispute reads a dispute back from its file, the person's ruling included.
+// ParseDispute reads a dispute back from its file, the person's ruling included. Only brood's own headings start a section, so a heading the person writes stays in the section it is in, and the file comes back out of Markdown with nothing lost.
 func ParseDispute(path, text string) (Dispute, error) {
 	head, body, found := strings.Cut(strings.TrimPrefix(text, "---\n"), "\n---\n")
 	if !strings.HasPrefix(text, "---\n") || !found {
@@ -142,13 +152,15 @@ func ParseDispute(path, text string) (Dispute, error) {
 			dispute.Ruling = text
 		case heading == "## Reasoning":
 			dispute.Reasoning = text
+		default:
+			dispute.Notes = text
 		}
 	}
 	for line := range strings.SplitSeq(body, "\n") {
 		switch {
 		case strings.HasPrefix(line, "# ") && dispute.Title == "":
 			dispute.Title = strings.TrimPrefix(line, "# ")
-		case strings.HasPrefix(line, "## "):
+		case isSection(line):
 			flush()
 			heading, section = strings.TrimSpace(line), nil
 		default:
@@ -236,13 +248,32 @@ func (broker *Broker) newDisputeID(projectDir, title string) string {
 	}
 }
 
-// tell delivers an entry to each card named that is still here. Called with the mutex held.
-func (broker *Broker) tell(dir string, ids []string, entry Entry) {
+// tell delivers an entry to each card named that is still here, and to mother when it is told too and not among them. Takes the mutex.
+func (broker *Broker) tell(dir string, ids []string, toMother bool, entry Entry) {
+	broker.mutex.Lock()
+	defer broker.mutex.Unlock()
 	for _, id := range ids {
 		if one := broker.byID(dir, id); one != nil {
 			broker.deliver(one, entry)
 		}
 	}
+	if mother := broker.motherOf(dir); toMother && mother != nil && mother.ID != entry.From && !slices.Contains(ids, mother.ID) {
+		broker.deliver(mother, entry)
+	}
+}
+
+// card is the caller's card as it stands, for work done outside the mutex.
+func (seat Seat) card(mustBeMother bool) (Card, error) {
+	seat.broker.mutex.Lock()
+	defer seat.broker.mutex.Unlock()
+	one, err := seat.caller()
+	if err == nil && mustBeMother {
+		one, err = seat.asMother()
+	}
+	if err != nil {
+		return Card{}, err
+	}
+	return one.Card, nil
 }
 
 func without(ids []string, id string) []string {
@@ -251,27 +282,8 @@ func without(ids []string, id string) []string {
 
 // RaiseDispute opens a dispute between the caller and the parties named, files the caller's position, and tells mother and the parties. Mother raising one is not a party to it.
 func (seat Seat) RaiseDispute(title, position string, parties, about []string) (string, error) {
-	seat.broker.mutex.Lock()
-	defer seat.broker.mutex.Unlock()
-	one, err := seat.caller()
-	if err != nil {
-		return "", err
-	}
 	if strings.TrimSpace(title) == "" || strings.TrimSpace(position) == "" {
 		return "", apperr.Invalidf("A dispute needs a title and your position.")
-	}
-	named := []string{}
-	for _, id := range parties {
-		if id == one.ID || slices.Contains(named, id) {
-			continue
-		}
-		if seat.broker.byID(one.Dir, id) == nil {
-			return "", apperr.NotFoundf("There is no agent %s in this project; a2a_agents lists who is.", id)
-		}
-		named = append(named, id)
-	}
-	if len(named) == 0 {
-		return "", apperr.Invalidf("Name at least one other agent the dispute is with.")
 	}
 	about = slices.DeleteFunc(slices.Clone(about), func(item string) bool { return strings.TrimSpace(item) == "" })
 	for _, item := range about {
@@ -279,8 +291,11 @@ func (seat Seat) RaiseDispute(title, position string, parties, about []string) (
 			return "", apperr.Invalidf("Each about is one doc path or repo:branch, with no comma or line break: %q", item)
 		}
 	}
-	if one.Role != Mother {
-		named = append([]string{one.ID}, named...)
+	seat.broker.disputes.Lock()
+	defer seat.broker.disputes.Unlock()
+	one, named, err := seat.parties(parties)
+	if err != nil {
+		return "", err
 	}
 	dispute := Dispute{
 		ID:        seat.broker.newDisputeID(one.Dir, title),
@@ -294,19 +309,45 @@ func (seat Seat) RaiseDispute(title, position string, parties, about []string) (
 	if err := writeDispute(one.Dir, dispute); err != nil {
 		return "", err
 	}
-	entry := Entry{Kind: Raised, Dispute: dispute.ID, From: one.ID, Text: dispute.Title + "\nparties: " + strings.Join(named, ", ") + "\nfile: " + dispute.Path}
-	seat.broker.tell(one.Dir, without(named, one.ID), entry)
-	if mother := seat.broker.motherOf(one.Dir); mother != nil && mother != one {
-		seat.broker.deliver(mother, entry)
-	}
+	seat.broker.tell(one.Dir, without(named, one.ID), true, Entry{Kind: Raised, Dispute: dispute.ID, From: one.ID, Text: dispute.Title + "\nparties: " + strings.Join(named, ", ") + "\nfile: " + dispute.Path})
 	return "raised " + dispute.ID + ", kept in " + dispute.Path, nil
+}
+
+// parties is the caller and the parties to a dispute it raises: each named agent must be here, and the caller is one unless it is mother.
+func (seat Seat) parties(ids []string) (Card, []string, error) {
+	seat.broker.mutex.Lock()
+	defer seat.broker.mutex.Unlock()
+	one, err := seat.caller()
+	if err != nil {
+		return Card{}, nil, err
+	}
+	named := []string{}
+	for _, id := range ids {
+		if id == one.ID || slices.Contains(named, id) {
+			continue
+		}
+		if seat.broker.byID(one.Dir, id) == nil {
+			return Card{}, nil, apperr.NotFoundf("There is no agent %s in this project; a2a_agents lists who is.", id)
+		}
+		named = append(named, id)
+	}
+	if len(named) == 0 {
+		return Card{}, nil, apperr.Invalidf("Name at least one other agent the dispute is with.")
+	}
+	if one.Role != Mother {
+		named = append([]string{one.ID}, named...)
+	}
+	return one.Card, named, nil
 }
 
 // AddPosition files or replaces a party's position on a dispute not yet ruled, and tells mother.
 func (seat Seat) AddPosition(id, text string) (string, error) {
-	seat.broker.mutex.Lock()
-	defer seat.broker.mutex.Unlock()
-	one, err := seat.caller()
+	if strings.TrimSpace(text) == "" {
+		return "", apperr.Invalidf("Say something: the position is empty.")
+	}
+	seat.broker.disputes.Lock()
+	defer seat.broker.disputes.Unlock()
+	one, err := seat.card(false)
 	if err != nil {
 		return "", err
 	}
@@ -320,9 +361,6 @@ func (seat Seat) AddPosition(id, text string) (string, error) {
 	if dispute.State == Ruled {
 		return "", apperr.Invalidf("%s is ruled already: %s", id, dispute.Ruling)
 	}
-	if strings.TrimSpace(text) == "" {
-		return "", apperr.Invalidf("Say something: the position is empty.")
-	}
 	at := slices.IndexFunc(dispute.Positions, func(stance Stance) bool { return stance.By == one.ID })
 	if at < 0 {
 		dispute.Positions = append(dispute.Positions, Stance{By: one.ID, Text: text})
@@ -332,17 +370,15 @@ func (seat Seat) AddPosition(id, text string) (string, error) {
 	if err := writeDispute(one.Dir, dispute); err != nil {
 		return "", err
 	}
-	if mother := seat.broker.motherOf(one.Dir); mother != nil {
-		seat.broker.deliver(mother, Entry{Kind: Position, Dispute: id, From: one.ID, Text: text})
-	}
+	seat.broker.tell(one.Dir, nil, true, Entry{Kind: Position, Dispute: id, From: one.ID, Text: text})
 	return "filed your position on " + id, nil
 }
 
 // Disputes lists the project's disputes, the caller's first, as text for an agent.
 func (seat Seat) Disputes(state string) (string, error) {
-	seat.broker.mutex.Lock()
-	defer seat.broker.mutex.Unlock()
-	one, err := seat.caller()
+	seat.broker.disputes.Lock()
+	defer seat.broker.disputes.Unlock()
+	one, err := seat.card(false)
 	if err != nil {
 		return "", err
 	}
@@ -376,14 +412,14 @@ func (seat Seat) Disputes(state string) (string, error) {
 
 // Rule settles a dispute, open or escalated, and hands the ruling to every party.
 func (seat Seat) Rule(id, ruling, reasoning string) (string, error) {
-	seat.broker.mutex.Lock()
-	defer seat.broker.mutex.Unlock()
-	mother, err := seat.asMother()
-	if err != nil {
-		return "", err
-	}
 	if strings.TrimSpace(ruling) == "" {
 		return "", apperr.Invalidf("Say what the ruling is.")
+	}
+	seat.broker.disputes.Lock()
+	defer seat.broker.disputes.Unlock()
+	mother, err := seat.card(true)
+	if err != nil {
+		return "", err
 	}
 	dispute, err := readDispute(mother.Dir, id)
 	if err != nil {
@@ -396,20 +432,20 @@ func (seat Seat) Rule(id, ruling, reasoning string) (string, error) {
 	if err := writeDispute(mother.Dir, dispute); err != nil {
 		return "", err
 	}
-	seat.broker.tell(mother.Dir, dispute.Parties, Entry{Kind: Ruling, Dispute: id, From: mother.ID, Text: ruling + "\n\nReasoning: " + reasoning})
+	seat.broker.tell(mother.Dir, dispute.Parties, false, Entry{Kind: Ruling, Dispute: id, From: mother.ID, Text: ruling + "\n\nReasoning: " + reasoning})
 	return "ruled on " + id + " and told " + strings.Join(dispute.Parties, ", "), nil
 }
 
 // Escalate hands an open dispute to the person, who rules on it in its file.
 func (seat Seat) Escalate(id, question string) (string, error) {
-	seat.broker.mutex.Lock()
-	defer seat.broker.mutex.Unlock()
-	mother, err := seat.asMother()
-	if err != nil {
-		return "", err
-	}
 	if strings.TrimSpace(question) == "" {
 		return "", apperr.Invalidf("Say what the person is to decide.")
+	}
+	seat.broker.disputes.Lock()
+	defer seat.broker.disputes.Unlock()
+	mother, err := seat.card(true)
+	if err != nil {
+		return "", err
 	}
 	dispute, err := readDispute(mother.Dir, id)
 	if err != nil {
@@ -422,42 +458,45 @@ func (seat Seat) Escalate(id, question string) (string, error) {
 	if err := writeDispute(mother.Dir, dispute); err != nil {
 		return "", err
 	}
-	seat.broker.tell(mother.Dir, dispute.Parties, Entry{Kind: Escalated, Dispute: id, From: mother.ID, Text: "Mother handed this to the person: " + question})
+	seat.broker.tell(mother.Dir, dispute.Parties, false, Entry{Kind: Escalated, Dispute: id, From: mother.ID, Text: "Mother handed this to the person: " + question})
 	return "escalated " + id + "; the person rules in " + dispute.Path, nil
 }
 
-// SettlePersonsRulings looks in every project with a live agent for an escalated dispute the person has written a ruling into, marks it ruled and hands the ruling to its parties and mother.
+// SettlePersonsRulings looks in every project with a live agent for a dispute the person has marked ruled, notes that they ruled it, and hands the ruling to its parties and mother. A ruling being written is left alone until its state says it is finished, since the editor saves as the person types.
 func (broker *Broker) SettlePersonsRulings() {
 	broker.mutex.Lock()
-	defer broker.mutex.Unlock()
 	dirs := []string{}
 	for token := range broker.byToken {
 		if one := broker.live(token); one != nil && one.inA2A() && !slices.Contains(dirs, one.Dir) {
 			dirs = append(dirs, one.Dir)
 		}
 	}
+	broker.mutex.Unlock()
+	broker.disputes.Lock()
+	defer broker.disputes.Unlock()
 	for _, dir := range dirs {
 		broker.settlePersonsRulings(dir)
 	}
 }
 
+// settlePersonsRulings is SettlePersonsRulings for one project. Called with disputes held.
 func (broker *Broker) settlePersonsRulings(dir string) {
 	disputes, err := Disputes(dir)
 	if err != nil {
 		return
 	}
 	for _, dispute := range disputes {
-		if dispute.State != EscalatedTo || dispute.Ruling == "" {
+		if dispute.State != Ruled || dispute.RuledBy != "" {
 			continue
 		}
-		dispute.State, dispute.RuledBy = Ruled, thePerson
+		dispute.RuledBy = thePerson
 		if writeDispute(dir, dispute) != nil {
 			continue
 		}
-		entry := Entry{Kind: Ruling, Dispute: dispute.ID, From: thePerson, Text: dispute.Ruling}
-		broker.tell(dir, dispute.Parties, entry)
-		if mother := broker.motherOf(dir); mother != nil {
-			broker.deliver(mother, entry)
+		ruling := dispute.Ruling
+		if ruling == "" {
+			ruling = "The person marked it ruled without writing a ruling."
 		}
+		broker.tell(dir, dispute.Parties, true, Entry{Kind: Ruling, Dispute: dispute.ID, From: thePerson, Text: ruling})
 	}
 }

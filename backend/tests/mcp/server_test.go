@@ -51,7 +51,7 @@ func newTools(t *testing.T) tools {
 	}
 	shells := terminal.NewShells()
 	t.Cleanup(shells.Close)
-	broker := a2a.NewBroker(a2a.Hooks{Alive: func(string) bool { return true }, CheckPassphrase: workspace.CheckMotherPassphrase, NudgesOn: workspace.NudgesOn, Nudge: func(string, string) {}})
+	broker := a2a.NewBroker(a2a.Hooks{Alive: func(string) bool { return true }, CheckPassphrase: workspace.CheckMotherPassphrase, NudgesOn: workspace.NudgesOn, Nudge: func(string, string, func() bool) {}})
 	broker.File("test-token", a2a.Card{ID: "plain", Profile: "you", Project: "p", Dir: filepath.Join(projectsDir, "p")})
 	server := httptest.NewServer(api.Routes(workspace, shells, watch.NewHub(), broker, []string{"http://site.test"}))
 	t.Cleanup(server.Close)

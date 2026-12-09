@@ -43,11 +43,11 @@ export function TabStrip() {
   const openTerminal = (agent?: string, mother?: boolean) =>
     tabs.open((current) => ({ kind: 'terminal', id: nextTerminalId(current), ...(agent && { agent }), ...(mother && { mother }) }))
   const mother = workspace.profile?.mother ?? null
-  // A project has one mother: choosing it again goes to the tab it has.
+  // A project has one mother: choosing it again goes to the tab it has. A locked mother has no shell behind its tab, since the server lost the passphrase when it stopped, so unlocking opens it afresh.
   const openMother = () => {
-    if (motherTab) return tabs.pick(motherTab.id)
     if (!mother) return router.push('/settings?section=mother')
     if (!mother.unlocked) return setUnlocking(true)
+    if (motherTab) return tabs.pick(motherTab.id)
     openTerminal(mother.agent, true)
   }
   const newTabMenu: MenuSection[] = [
@@ -134,8 +134,11 @@ export function TabStrip() {
           mono
           onSubmit={async (passphrase) => {
             const refusal = await workspace.unlockMother(passphrase)
-            if (refusal === null) openTerminal(mother.agent, true)
-            return refusal
+            if (refusal !== null) return refusal
+            // Opened before the dead tab closes, so the new one is numbered past it and connects afresh rather than taking over its pane.
+            openTerminal(mother.agent, true)
+            if (motherTab) tabs.close([motherTab])
+            return null
           }}
           onClose={() => setUnlocking(false)}
         />

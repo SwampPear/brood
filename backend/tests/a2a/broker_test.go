@@ -13,8 +13,9 @@ import (
 const passphrase = "correct horse battery staple"
 
 type nudged struct {
-	id   string
-	line string
+	id          string
+	line        string
+	stillWanted func() bool
 }
 
 type agents struct {
@@ -43,7 +44,7 @@ func newAgents(t *testing.T) *agents {
 			defer held.mutex.Unlock()
 			return !held.quieted[agent]
 		},
-		Nudge: func(id, line string) { held.nudges <- nudged{id, line} },
+		Nudge: func(id, line string, stillWanted func() bool) { held.nudges <- nudged{id, line, stillWanted} },
 	})
 	held.broker.NudgeEvery(0)
 	return held
@@ -227,4 +228,29 @@ func TestWhoamiSaysWhoMotherIs(t *testing.T) {
 	if got := ok(t)(codex.Whoami()); !strings.Contains(got, "Mother is m0 (claude).") {
 		t.Errorf("got %q", got)
 	}
+}
+
+func TestAShellReopenedUnderItsOldIdReplacesItsOldCard(t *testing.T) {
+	held := newAgents(t)
+	codex := held.open("a1", "codex")
+	held.open("b2", "muse")
+	held.broker.File("token-b2-again", Card{ID: "b2", Agent: "muse", Profile: "you", Project: "p", Dir: held.dir})
+
+	if _, known := held.broker.Card("token-b2"); known {
+		t.Error("the old card lived on beside the new one")
+	}
+	if listed := ok(t)(codex.Agents()); strings.Count(listed, "b2") != 1 {
+		t.Errorf("got %q", listed)
+	}
+	ok(t)(codex.Send("b2", "hi", ""))
+	if got := inbox(t, held.broker.As("token-b2-again")); !strings.Contains(got, "hi") {
+		t.Errorf("the reopened shell missed its mail: %q", got)
+	}
+}
+
+func TestARenamedProfilesCardsKeepTheirMotherPassphrase(t *testing.T) {
+	held := newAgents(t)
+	held.broker.File("token-m0", Card{ID: "m0", Agent: "claude", Profile: "before", Project: "p", Dir: held.dir})
+	held.broker.RenameProfile("before", "you")
+	ok(t)(held.broker.As("token-m0").ClaimMother(passphrase))
 }

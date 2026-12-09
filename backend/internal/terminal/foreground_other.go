@@ -2,5 +2,5 @@
 
 package terminal
 
-// agentInFront cannot be asked of the terminal here, so no nudge is typed.
-func (one *shell) agentInFront() bool { return false }
+// foreground cannot be asked of the terminal here, so no agent is ever seen in front and no nudge is typed.
+func (one *shell) foreground() int { return 0 }

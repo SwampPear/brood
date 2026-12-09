@@ -77,7 +77,7 @@ func TestADisputeReadsBackFromItsFileAsItWasWritten(t *testing.T) {
 	held.mother("m0")
 	codex := held.open("a1", "codex")
 	held.open("b2", "muse")
-	id := raise(t, codex, "Rename the module", "# Why\nit reads better", "b2")
+	id := raise(t, codex, "Rename the module", "# Why\n## Ruling\nit reads better", "b2")
 
 	disputes, err := Disputes(held.dir)
 	if err != nil || len(disputes) != 1 {
@@ -87,7 +87,7 @@ func TestADisputeReadsBackFromItsFileAsItWasWritten(t *testing.T) {
 	if dispute.ID != id || dispute.State != Open || dispute.RaisedBy != "a1" || strings.Join(dispute.Parties, " ") != "a1 b2" || strings.Join(dispute.About, " ") != "notes/sync.md" {
 		t.Errorf("got %+v", dispute)
 	}
-	if len(dispute.Positions) != 1 || dispute.Positions[0].Text != "### Why\nit reads better" {
+	if len(dispute.Positions) != 1 || dispute.Positions[0].Text != "# Why\n#### Ruling\nit reads better" {
 		t.Errorf("a heading in a position escaped it: %+v", dispute.Positions)
 	}
 	if again, _ := ParseDispute(dispute.Path, dispute.Markdown()); again.Markdown() != dispute.Markdown() {
@@ -133,16 +133,26 @@ func TestAnEscalatedDisputeRuledInItsFileReachesThePartiesAndMother(t *testing.T
 	if got := inbox(t, codex); got != "Nothing new." {
 		t.Errorf("an empty ruling went out: %q", got)
 	}
-	written := strings.Replace(file, "## Ruling\n\n", "## Ruling\n\nNot this Friday.\n", 1)
-	os.WriteFile(filepath.Join(held.dir, DisputesFolder, id+".md"), []byte(written), 0o644)
+	path := filepath.Join(held.dir, DisputesFolder, id+".md")
+	typing := strings.Replace(file, "## Ruling\n\n", "## Ruling\n\nNot this", 1)
+	os.WriteFile(path, []byte(typing), 0o644)
+	held.broker.SettlePersonsRulings()
+	if got := inbox(t, codex); got != "Nothing new." {
+		t.Errorf("a ruling still being typed went out: %q", got)
+	}
+
+	finished := strings.Replace(file, "## Ruling\n\n", "## Ruling\n\nNot this Friday.\n\n## Why\n\nThe freeze.\n", 1)
+	finished = strings.Replace(finished, "state: escalated", "state: ruled", 1)
+	finished = strings.Replace(finished, "# Ship on Friday?\n", "# Ship on Friday?\n\nAsked Dana about this.\n", 1)
+	os.WriteFile(path, []byte(finished), 0o644)
 	held.broker.SettlePersonsRulings()
 	for _, seat := range []Seat{codex, muse, mother} {
-		if got := inbox(t, seat); !strings.Contains(got, "ruling "+id+"] from the person:\nNot this Friday.") {
+		if got := inbox(t, seat); !strings.Contains(got, "ruling "+id+"] from the person:\nNot this Friday.\n\n## Why\n\nThe freeze.") {
 			t.Errorf("got %q", got)
 		}
 	}
-	if file := held.disputeFile(id); !strings.Contains(file, "state: ruled") || !strings.Contains(file, "ruled by: the person") || !strings.Contains(file, "Is Friday's release the person's call?") {
-		t.Errorf("got:\n%s", file)
+	if file := held.disputeFile(id); !strings.Contains(file, "ruled by: the person") || !strings.Contains(file, "Is Friday's release the person's call?") || !strings.Contains(file, "Asked Dana about this.") || !strings.Contains(file, "## Why\n\nThe freeze.") {
+		t.Errorf("the person's own text was not kept:\n%s", file)
 	}
 	held.broker.SettlePersonsRulings()
 	if got := inbox(t, codex); got != "Nothing new." {

@@ -102,7 +102,11 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 	}))
 	mux.HandleFunc("POST /api/profiles", withBody(func(profile config.Profile) (configView, error) { return asView(workspace.CreateProfile(profile)) }))
 	mux.HandleFunc("PUT /api/profiles", withBody(func(body profileUpdate) (configView, error) {
-		return asView(workspace.UpdateProfile(body.From, body.ProfileChanges))
+		updated, err := workspace.UpdateProfile(body.From, body.ProfileChanges)
+		if err == nil && body.Name != nil && *body.Name != body.From {
+			broker.RenameProfile(body.From, *body.Name)
+		}
+		return asView(updated, err)
 	}))
 	mux.HandleFunc("DELETE /api/profiles", answer(func(request *http.Request) (configView, error) {
 		return asView(workspace.DeleteProfile(request.URL.Query().Get("name")))
@@ -205,13 +209,6 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 	}))
 	mux.HandleFunc("POST /api/mother/unlock", withBody(func(body passphraseGiven) (done, error) {
 		return done{Ok: true}, workspace.UnlockMother(body.Passphrase)
-	}))
-	mux.HandleFunc("GET /api/a2a/agents", answer(func(*http.Request) (map[string][]a2a.Card, error) {
-		dir, err := workspace.ProjectDir()
-		if err != nil {
-			return nil, err
-		}
-		return map[string][]a2a.Card{"agents": broker.Agents(dir)}, nil
 	}))
 	mux.HandleFunc("GET /api/a2a/disputes", answer(func(*http.Request) (map[string][]a2a.Dispute, error) {
 		dir, err := workspace.ProjectDir()

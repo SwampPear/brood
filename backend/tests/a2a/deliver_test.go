@@ -48,12 +48,12 @@ func TestABurstOfMailIsOneNudgeAWindow(t *testing.T) {
 
 	ok(t)(codex.Send("b2", "one", ""))
 	if first, found := held.nextNudge(); !found || first.line != line {
-		t.Fatalf("got %q", first)
+		t.Fatalf("got %q", first.line)
 	}
 	ok(t)(codex.Send("b2", "two", ""))
 	ok(t)(codex.Send("b2", "three", ""))
 	if again, found := held.nextNudge(); found {
-		t.Errorf("nudged again inside the window: %q", again)
+		t.Errorf("nudged again inside the window: %q", again.line)
 	}
 }
 
@@ -69,7 +69,7 @@ func TestNudgesSwitchedOffAfterOneIsWaitingStopIt(t *testing.T) {
 	held.quieted["muse"] = true
 	held.mutex.Unlock()
 	if got, found := held.nextNudge(); found {
-		t.Errorf("a nudge waiting went out after nudges were switched off: %q", got)
+		t.Errorf("a nudge waiting went out after nudges were switched off: %q", got.line)
 	}
 }
 
@@ -80,6 +80,20 @@ func TestAnAgentWithNudgesOffIsNotNudged(t *testing.T) {
 	held.open("b2", "muse")
 	ok(t)(codex.Send("b2", "quiet", ""))
 	if got, found := held.nextNudge(); found {
-		t.Errorf("got %q", got)
+		t.Errorf("got %q", got.line)
+	}
+}
+
+func TestANudgeIsNotWantedOnceItsMailIsRead(t *testing.T) {
+	held := newAgents(t)
+	codex, muse := held.open("a1", "codex"), held.open("b2", "muse")
+	ok(t)(codex.Send("b2", "hi", ""))
+	waiting, found := held.nextNudge()
+	if !found || !waiting.stillWanted() {
+		t.Fatal("no nudge was waiting")
+	}
+	inbox(t, muse)
+	if waiting.stillWanted() {
+		t.Error("a nudge was still wanted for mail already read")
 	}
 }

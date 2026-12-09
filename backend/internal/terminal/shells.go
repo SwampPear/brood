@@ -7,7 +7,9 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -111,8 +113,11 @@ type shell struct {
 	// The agent's command until it is typed, then any nudge waiting, and the wait for the shell's output to settle before typing either.
 	agentCommand string
 	nudge        string
+	nudgeWanted  func() bool
 	settling     *time.Timer
 	lastInput    time.Time
+	// agentProgram is the program the agent's command runs, its first word; a nudge goes only while a process running it holds the terminal.
+	agentProgram string
 }
 
 type Shells struct {
@@ -183,16 +188,40 @@ func (shells *Shells) Write(id, data string) {
 	}
 }
 
-// Nudge types a line into a shell, then a return, once its output has settled and the person has stopped typing, and only while the agent rather than the shell holds the terminal; a newer line replaces one still waiting.
-func (shells *Shells) Nudge(id, line string) {
+// Nudge types a line into a shell, then a return, once its output has settled and the person has stopped typing, only while the agent brood started holds the terminal, and only if stillWanted says so as it goes; a newer line replaces one still waiting.
+func (shells *Shells) Nudge(id, line string, stillWanted func() bool) {
 	one := shells.shell(id)
 	if one == nil {
 		return
 	}
 	one.mutex.Lock()
 	defer one.mutex.Unlock()
-	one.nudge = line
+	one.nudge, one.nudgeWanted = line, stillWanted
 	one.settleThenType(shells.now)
+}
+
+// agentInFront is whether the agent's program holds the terminal: not the shell, and not some other program the person ran after the agent exited. The terminal's foreground process group is asked, then whether any process in it runs the agent's program, which a launcher such as node may run as its first argument.
+func (one *shell) agentInFront() bool {
+	front := one.foreground()
+	if front == 0 || one.agentProgram == "" {
+		return false
+	}
+	listed, err := exec.Command("ps", "-axo", "pgid=,args=").Output()
+	if err != nil {
+		return false
+	}
+	for line := range strings.SplitSeq(string(listed), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || fields[0] != strconv.Itoa(front) {
+			continue
+		}
+		for _, word := range fields[1:min(len(fields), 3)] {
+			if filepath.Base(word) == one.agentProgram {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Resize ignores a zero dimension, which a pty rejects and a hidden terminal reports.
@@ -284,6 +313,9 @@ func (shells *Shells) spawn(request Request, id string) *shell {
 		rows = defaultRows
 	}
 	one := &shell{id: id, cmd: command, agentCommand: request.AgentCommand}
+	if words := strings.Fields(request.AgentCommand); len(words) > 0 {
+		one.agentProgram = filepath.Base(words[0])
+	}
 	file, err := pty.StartWithSize(command, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
 	if err != nil {
 		// Filed anyway so the tab asking is answered; the message says why, and it reaps like any other.
@@ -318,11 +350,11 @@ func (one *shell) settleThenType(now func() time.Time) {
 			one.mutex.Unlock()
 			return
 		}
-		line := one.nudge
-		one.nudge = ""
+		line, wanted := one.nudge, one.nudgeWanted
+		one.nudge, one.nudgeWanted = "", nil
 		one.mutex.Unlock()
-		// An agent that has exited leaves the shell's prompt behind, where the line would run as a command.
-		if line != "" && one.agentInFront() {
+		// An agent that has exited leaves the shell's prompt, or whatever the person ran next, holding the terminal, where the line would run as a command.
+		if line != "" && one.agentInFront() && (wanted == nil || wanted()) {
 			one.pty.WriteString(line)
 			time.AfterFunc(enterAfter, func() { one.pty.WriteString("\r") })
 		}
@@ -394,7 +426,7 @@ func (shells *Shells) kill(id string, why Departure) bool {
 	watcher := one.watcher
 	one.watcher = nil
 	one.agentCommand = ""
-	one.nudge = ""
+	one.nudge, one.nudgeWanted = "", nil
 	one.mutex.Unlock()
 
 	if one.cmd.Process != nil {
