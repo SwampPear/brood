@@ -82,17 +82,36 @@ func flatten(repo Repo) error {
 	return relinkSubmodules(linked)
 }
 
-// relinkSubmodules has git point each worktree's submodules at their repositories again, written relative as git writes them: the links it wrote lead nowhere once the worktree and the repo have both moved, and worktree repair does not reach them.
+// relinkSubmodules has git point each worktree's submodules at their repositories again, written relative as git writes them: the links it wrote lead nowhere once the repo's git folder has moved, and worktree repair does not reach them. Only a submodule .gitmodules lists and git links by a .git file is touched, so a clone of the user's own is never folded into the repo, and one worktree git refuses leaves the rest relinked.
 func relinkSubmodules(linked []string) error {
+	var failed []error
 	for _, worktree := range linked {
-		if !isFile(filepath.Join(worktree, ".gitmodules")) || !isFile(filepath.Join(worktree, ".git")) {
+		submodules := linkedSubmodules(worktree)
+		if len(submodules) == 0 {
 			continue
 		}
-		if _, err := git.Run(worktree, "submodule", "absorbgitdirs"); err != nil {
-			return err
+		if _, err := git.Run(worktree, append([]string{"submodule", "absorbgitdirs", "--"}, submodules...)...); err != nil {
+			failed = append(failed, err)
 		}
 	}
-	return nil
+	return errors.Join(failed...)
+}
+
+func linkedSubmodules(worktree string) []string {
+	if !isFile(filepath.Join(worktree, ".gitmodules")) || !isFile(filepath.Join(worktree, ".git")) {
+		return nil
+	}
+	listed, err := git.Run(worktree, "config", "--file", ".gitmodules", "--get-regexp", `^submodule\..*\.path$`)
+	if err != nil {
+		return nil
+	}
+	submodules := []string{}
+	for _, line := range strings.Split(strings.TrimSpace(listed.Stdout), "\n") {
+		if _, path, found := strings.Cut(line, " "); found && isFile(filepath.Join(worktree, path, ".git")) {
+			submodules = append(submodules, path)
+		}
+	}
+	return submodules
 }
 
 // moveEverythingBeside empties the repo's folder of all but local into the repo's worktrees folder, each entry moved as it is, and answers with where each of the repo's worktrees now is for git to be told. A move by git is refused for a worktree with submodules, which would leave the project unable to open. Every destination is checked before the first move, so a taken one moves nothing.

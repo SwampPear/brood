@@ -248,6 +248,7 @@ func TestALockedWorktreeAndAFolderGitDoesNotKnowBesideLocalAreMovedToo(t *testin
 
 func TestARepoAStoppedRunLeftInItsPassingFolderIsFinished(t *testing.T) {
 	repo := oldLayout(t)
+	withSubmodule(t, worktreeOf(repo, "moved"))
 	old := filepath.Join(local(repo), "local")
 	gitIn(t, old, "worktree", "move", filepath.Join(local(repo), "beside"), worktreeOf(repo, "beside"))
 	passing := filepath.Join(repo.Project, ".repos", ".api.local")
@@ -262,6 +263,7 @@ func TestARepoAStoppedRunLeftInItsPassingFolderIsFinished(t *testing.T) {
 	if _, err := os.Stat(passing); !os.IsNotExist(err) {
 		t.Errorf("the passing folder should be gone: %v", err)
 	}
+	assertSubmoduleWorks(t, worktreeOf(repo, "moved"))
 	if got := gitIn(t, local(repo), "branch", "--show-current"); got != "main" {
 		t.Errorf("the primary checkout should be .repos/api: %q", got)
 	}
@@ -270,15 +272,30 @@ func TestARepoAStoppedRunLeftInItsPassingFolderIsFinished(t *testing.T) {
 	}
 }
 
-func TestAWorktreeWithASubmoduleIsMovedWithIt(t *testing.T) {
-	repo := oldLayout(t)
-	library := filepath.Join(filepath.Dir(repo.Project), "library")
+func withSubmodule(t *testing.T, worktree string) {
+	t.Helper()
+	library := filepath.Join(t.TempDir(), "library")
 	os.MkdirAll(library, 0o755)
 	gitIn(t, library, "init", "-q", "-b", "main")
 	gitIn(t, library, "commit", "--allow-empty", "-m", "library")
-	beside := filepath.Join(local(repo), "beside")
-	gitIn(t, beside, "-c", "protocol.file.allow=always", "submodule", "add", "-q", library, "library")
-	gitIn(t, beside, "commit", "-q", "-m", "library")
+	gitIn(t, worktree, "-c", "protocol.file.allow=always", "submodule", "add", "-q", library, "library")
+	gitIn(t, worktree, "commit", "-q", "-m", "library")
+}
+
+func assertSubmoduleWorks(t *testing.T, worktree string) {
+	t.Helper()
+	if got := gitIn(t, filepath.Join(worktree, "library"), "status", "--porcelain"); got != "" {
+		t.Errorf("the submodule in %s should still be a checkout: %q", worktree, got)
+	}
+	if got := gitIn(t, worktree, "status", "--porcelain"); got != "" {
+		t.Errorf("%s should be clean: %q", worktree, got)
+	}
+}
+
+func TestWorktreesWithSubmodulesBesideLocalAndOutsideItKeepThem(t *testing.T) {
+	repo := oldLayout(t)
+	withSubmodule(t, filepath.Join(local(repo), "beside"))
+	withSubmodule(t, worktreeOf(repo, "moved"))
 
 	if err := Flatten(repo.Project); err != nil {
 		t.Fatal(err)
@@ -286,12 +303,8 @@ func TestAWorktreeWithASubmoduleIsMovedWithIt(t *testing.T) {
 	if got := gitIn(t, worktreeOf(repo, "beside"), "branch", "--show-current"); got != "beside" {
 		t.Errorf("the worktree should be moved and still on its branch: %q", got)
 	}
-	if got := gitIn(t, filepath.Join(worktreeOf(repo, "beside"), "library"), "status", "--porcelain"); got != "" {
-		t.Errorf("its submodule should come with it, still a checkout: %q", got)
-	}
-	if got := gitIn(t, worktreeOf(repo, "beside"), "status", "--porcelain"); got != "" {
-		t.Errorf("the worktree should be clean: %q", got)
-	}
+	assertSubmoduleWorks(t, worktreeOf(repo, "beside"))
+	assertSubmoduleWorks(t, worktreeOf(repo, "moved"))
 
 	renamed := Repo{Project: repo.Project + "-renamed", Name: repo.Name}
 	if err := os.Rename(repo.Project, renamed.Project); err != nil {
@@ -300,9 +313,8 @@ func TestAWorktreeWithASubmoduleIsMovedWithIt(t *testing.T) {
 	if err := Relocated(repo.Project, renamed.Project); err != nil {
 		t.Fatal(err)
 	}
-	if got := gitIn(t, filepath.Join(worktreeOf(renamed, "beside"), "library"), "status", "--porcelain"); got != "" {
-		t.Errorf("its submodule should still be a checkout once the project moves: %q", got)
-	}
+	assertSubmoduleWorks(t, worktreeOf(renamed, "beside"))
+	assertSubmoduleWorks(t, worktreeOf(renamed, "moved"))
 }
 
 func TestARepoAStoppedRunLeftBeforeItsFolderWasEmptiedIsFinished(t *testing.T) {
