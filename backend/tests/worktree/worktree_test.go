@@ -292,6 +292,17 @@ func TestAWorktreeWithASubmoduleIsMovedWithIt(t *testing.T) {
 	if got := gitIn(t, worktreeOf(repo, "beside"), "status", "--porcelain"); got != "" {
 		t.Errorf("the worktree should be clean: %q", got)
 	}
+
+	renamed := Repo{Project: repo.Project + "-renamed", Name: repo.Name}
+	if err := os.Rename(repo.Project, renamed.Project); err != nil {
+		t.Fatal(err)
+	}
+	if err := Relocated(repo.Project, renamed.Project); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitIn(t, filepath.Join(worktreeOf(renamed, "beside"), "library"), "status", "--porcelain"); got != "" {
+		t.Errorf("its submodule should still be a checkout once the project moves: %q", got)
+	}
 }
 
 func TestARepoAStoppedRunLeftBeforeItsFolderWasEmptiedIsFinished(t *testing.T) {

@@ -37,7 +37,7 @@ func Relocated(from, to string) error {
 		}
 		linked := []string{}
 		for _, checkout := range checkouts[1:] {
-			if relative, err := filepath.Rel(from, checkout.Path); err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+			if relative, inside := within(from, checkout.Path); inside {
 				linked = append(linked, filepath.Join(to, relative))
 			} else if !checkout.Prunable {
 				linked = append(linked, checkout.Path)
@@ -48,4 +48,10 @@ func Relocated(from, to string) error {
 		}
 	}
 	return nil
+}
+
+// within answers where path is relative to folder, and whether it is inside it at all.
+func within(folder, path string) (string, bool) {
+	relative, err := filepath.Rel(folder, path)
+	return relative, err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }
