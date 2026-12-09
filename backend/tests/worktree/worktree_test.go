@@ -278,6 +278,7 @@ func TestAWorktreeWithASubmoduleIsMovedWithIt(t *testing.T) {
 	gitIn(t, library, "commit", "--allow-empty", "-m", "library")
 	beside := filepath.Join(local(repo), "beside")
 	gitIn(t, beside, "-c", "protocol.file.allow=always", "submodule", "add", "-q", library, "library")
+	gitIn(t, beside, "commit", "-q", "-m", "library")
 
 	if err := Flatten(repo.Project); err != nil {
 		t.Fatal(err)
@@ -285,8 +286,11 @@ func TestAWorktreeWithASubmoduleIsMovedWithIt(t *testing.T) {
 	if got := gitIn(t, worktreeOf(repo, "beside"), "branch", "--show-current"); got != "beside" {
 		t.Errorf("the worktree should be moved and still on its branch: %q", got)
 	}
-	if _, err := os.Stat(filepath.Join(worktreeOf(repo, "beside"), "library", ".git")); err != nil {
-		t.Errorf("its submodule should come with it: %v", err)
+	if got := gitIn(t, filepath.Join(worktreeOf(repo, "beside"), "library"), "status", "--porcelain"); got != "" {
+		t.Errorf("its submodule should come with it, still a checkout: %q", got)
+	}
+	if got := gitIn(t, worktreeOf(repo, "beside"), "status", "--porcelain"); got != "" {
+		t.Errorf("the worktree should be clean: %q", got)
 	}
 }
 
@@ -307,6 +311,20 @@ func TestARepoAStoppedRunLeftBeforeItsFolderWasEmptiedIsFinished(t *testing.T) {
 	}
 	if got := gitIn(t, worktreeOf(repo, "beside"), "branch", "--show-current"); got != "beside" {
 		t.Errorf("its worktree should find it again: %q", got)
+	}
+}
+
+func TestATakenDestinationStopsTheMoveBeforeAnythingMoves(t *testing.T) {
+	repo := oldLayout(t)
+	os.MkdirAll(filepath.Join(local(repo), "zzz"), 0o755)
+	os.WriteFile(filepath.Join(local(repo), "zzz", ".git"), []byte("gitdir: /nowhere\n"), 0o644)
+	os.MkdirAll(worktreeOf(repo, "zzz"), 0o755)
+
+	if err := Flatten(repo.Project); err == nil {
+		t.Fatal("a taken destination should stop the move")
+	}
+	if got := gitIn(t, filepath.Join(local(repo), "beside"), "branch", "--show-current"); got != "beside" {
+		t.Errorf("beside should not have moved: %q", got)
 	}
 }
 

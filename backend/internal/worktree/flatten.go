@@ -2,6 +2,7 @@ package worktree
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -65,8 +66,9 @@ func flatten(repo Repo) error {
 	if err != nil || !oldLayout {
 		return err
 	}
+	real := home.Real(dir)
 	old := filepath.Join(dir, legacyPrimary)
-	linked, err := moveEverythingBeside(repo, old)
+	linked, moved, err := moveEverythingBeside(repo, old)
 	if err != nil {
 		return err
 	}
@@ -76,17 +78,57 @@ func flatten(repo Repo) error {
 	if !isDir(filepath.Join(dir, ".git")) {
 		return nil
 	}
-	return repair(dir, linked)
+	if err := repair(dir, linked); err != nil {
+		return err
+	}
+	for from, to := range moved {
+		if err := relinkSubmodules(filepath.Join(real, from), to, filepath.Join(real, legacyPrimary), real); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-// moveEverythingBeside empties the repo's folder of all but local into the repo's worktrees folder, each entry moved as it is, and answers with where each of the repo's worktrees now is for git to be told. A move by git is refused for a worktree with submodules, which would leave the project unable to open.
-func moveEverythingBeside(repo Repo, old string) ([]string, error) {
+// relinkSubmodules points each submodule of a worktree moved from from to to at its repository again, now that the repo's own moved from oldRepo to newRepo: git writes their links relative, and neither git worktree repair nor git submodule reaches a link that no longer leads anywhere.
+func relinkSubmodules(from, to, oldRepo, newRepo string) error {
+	return filepath.WalkDir(to, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.Name() != ".git" || entry.IsDir() || path == filepath.Join(to, ".git") {
+			return err
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		gitdir, isLink := strings.CutPrefix(strings.TrimSpace(string(body)), "gitdir: ")
+		if !isLink {
+			return nil
+		}
+		folder := filepath.Dir(path)
+		relative, _ := filepath.Rel(to, folder)
+		if !filepath.IsAbs(gitdir) {
+			gitdir = filepath.Join(from, relative, gitdir)
+		}
+		inRepo, err := filepath.Rel(oldRepo, gitdir)
+		if err != nil || inRepo == ".." || strings.HasPrefix(inRepo, ".."+string(filepath.Separator)) {
+			return nil
+		}
+		gitdir = filepath.Join(newRepo, inRepo)
+		if err := os.WriteFile(path, []byte("gitdir: "+gitdir+"\n"), 0o644); err != nil {
+			return err
+		}
+		_, err = git.Run(newRepo, "config", "--file", filepath.Join(gitdir, "config"), "core.worktree", folder)
+		return err
+	})
+}
+
+// moveEverythingBeside empties the repo's folder of all but local into the repo's worktrees folder, each entry moved as it is, and answers with where each of the repo's worktrees now is for git to be told, and where each it knew went from its name beside local. A move by git is refused for a worktree with submodules, which would leave the project unable to open. Every destination is checked before the first move, so a taken one moves nothing.
+func moveEverythingBeside(repo Repo, old string) ([]string, map[string]string, error) {
 	known := map[string]bool{}
 	linked := []string{}
 	if isDir(filepath.Join(old, ".git")) {
 		checkouts, err := git.Worktrees(old)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		beside := home.Real(repo.primary())
 		for _, checkout := range checkouts[1:] {
@@ -99,28 +141,34 @@ func moveEverythingBeside(repo Repo, old string) ([]string, error) {
 	}
 	entries, err := os.ReadDir(repo.primary())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	names := []string{}
 	for _, entry := range entries {
-		name := entry.Name()
-		if name == legacyPrimary || name == ".DS_Store" {
-			continue
+		if name := entry.Name(); name != legacyPrimary && name != ".DS_Store" {
+			names = append(names, name)
 		}
-		folder := filepath.Join(repo.worktrees(), name)
-		if err := assertFolderFree(repo, folder); err != nil {
-			return nil, err
+	}
+	for _, name := range names {
+		if err := assertFolderFree(repo, filepath.Join(repo.worktrees(), name)); err != nil {
+			return nil, nil, err
 		}
-		if err := os.MkdirAll(repo.path(repo.worktrees()), 0o755); err != nil {
-			return nil, err
-		}
-		if err := os.Rename(filepath.Join(repo.primary(), name), repo.path(folder)); err != nil {
-			return nil, err
+	}
+	if err := os.MkdirAll(repo.path(repo.worktrees()), 0o755); err != nil {
+		return nil, nil, err
+	}
+	moved := map[string]string{}
+	for _, name := range names {
+		to := repo.path(filepath.Join(repo.worktrees(), name))
+		if err := os.Rename(filepath.Join(repo.primary(), name), to); err != nil {
+			return nil, nil, err
 		}
 		if known[name] {
-			linked = append(linked, repo.path(folder))
+			linked = append(linked, to)
+			moved[name] = to
 		}
 	}
-	return linked, nil
+	return linked, moved, nil
 }
 
 // finishLiftUps finishes a repo a stopped run left in its hidden passing folder, its own folder emptied or already taken away, and tells git where its worktrees are.

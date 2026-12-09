@@ -135,7 +135,7 @@ test("an agent's tools stay on its own project after the app opens another", asy
   const written = await callTool(url, 'write_doc', { root: 'repo:r', path: 'mine.md', text: 'for p' })
   expect(written.result?.isError).toBeFalsy()
   expect(await disk.read('home/tester/p/.repos/r/mine.md')).toBe('for p')
-  expect(await disk.exists('home/tester/q/r/mine.md')).toBe(false)
+  expect(await disk.exists('home/tester/q/.repos/r/mine.md')).toBe(false)
 })
 
 test("an agent's tools stay on its own profile's project after the app opens a profile with a project of the same name", async ({
