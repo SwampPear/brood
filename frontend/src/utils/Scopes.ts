@@ -7,3 +7,6 @@ export const withScopeKeysRenamed = <Value>(record: Record<string, Value>, from:
   from in record ? { ...withoutKey(record, from), [to]: record[from]! } : record
 
 export const withoutScopes = <Value>(record: Record<string, Value>, scopes: string[]): Record<string, Value> => scopes.reduce(withoutKey, record)
+
+// A project's name holds no slash, so a key that does was saved as profile/project, when projects belonged to a profile, and is dropped.
+export const isProjectScope = (key: string) => !key.includes('/')

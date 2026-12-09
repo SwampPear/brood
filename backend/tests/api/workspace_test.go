@@ -232,12 +232,19 @@ func TestNamesMatchTheirSpellingOnDisk(t *testing.T) {
 	}
 }
 
-func TestRenamingOntoAProjectWhoseFolderIsGoneIsRefused(t *testing.T) {
+func TestRenamingOntoAProjectWhoseFolderIsGoneTakesItsName(t *testing.T) {
 	c := newClient(t)
 	c.ok("POST", "/api/projects", c.newProject("a"))
 	c.ok("POST", "/api/projects", c.newProject("b"))
 	os.RemoveAll(filepath.Join(c.projectsDir, "a"))
-	c.refused("PUT", "/api/projects", `{"from":"b","to":"a"}`, http.StatusConflict)
+	c.ok("PUT", "/api/projects", `{"from":"b","to":"a"}`)
+	projects := c.ok("GET", "/api/projects", "")["projects"].([]any)
+	if len(projects) != 1 || projects[0].(map[string]any)["path"] != filepath.Join(c.projectsDir, "a") {
+		t.Errorf("the gone project should be forgotten and its name go to the renamed folder: %v", projects)
+	}
+	if opened := c.ok("POST", "/api/projects/open", `{"name":"a"}`); opened["project"] != "a" {
+		t.Errorf("got %v", opened)
+	}
 }
 
 func TestAFolderOpensAsAProjectWhereItStands(t *testing.T) {
@@ -622,5 +629,40 @@ func TestOpeningAnotherProfileKeepsTheProjectOpenAndEveryProjectListed(t *testin
 	c.ok("POST", "/api/profiles/open", `{"name":"work"}`)
 	if names := namesOf(c.ok("GET", "/api/projects", "")["projects"].([]any)); len(names) != 2 || names[0] != "handbook" || names[1] != "research" {
 		t.Errorf("every profile should list every project: %v", names)
+	}
+}
+
+func TestAProjectMovedOutsideTheAppOpensAgainFromItsNewFolder(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
+	c.ok("POST", "/api/projects", c.newProject("research"))
+	moved := filepath.Join(resolved(t, t.TempDir()), "handbook")
+	if err := os.Rename(filepath.Join(c.projectsDir, "handbook"), moved); err != nil {
+		t.Fatal(err)
+	}
+
+	if opened := c.ok("POST", "/api/projects/link", linkBody(moved)); opened["project"] != "handbook" {
+		t.Errorf("the moved folder should open under its name: %v", opened)
+	}
+	projects := c.ok("GET", "/api/projects", "")["projects"].([]any)
+	if len(projects) != 2 || projects[0].(map[string]any)["path"] != moved {
+		t.Errorf("the project should be listed once, at its new folder: %v", projects)
+	}
+}
+
+func TestDeletingAProjectWhoseFolderIsNoLongerAProjectLeavesTheFolder(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
+	c.ok("POST", "/api/projects", c.newProject("research"))
+	folder := filepath.Join(c.projectsDir, "handbook")
+	os.RemoveAll(filepath.Join(folder, ".repos"))
+	os.WriteFile(filepath.Join(folder, "important.txt"), []byte("keep"), 0o644)
+
+	c.ok("DELETE", "/api/projects?name=handbook", "")
+	if !exists(filepath.Join(folder, "important.txt")) {
+		t.Error("a folder that is no longer a project should be forgotten, not removed")
+	}
+	if names := namesOf(c.ok("GET", "/api/projects", "")["projects"].([]any)); len(names) != 1 || names[0] != "research" {
+		t.Errorf("got %v", names)
 	}
 }

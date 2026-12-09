@@ -108,17 +108,6 @@ test('the project keeps notes of its own above its repos', async ({ app, screen,
   await expect.poll(() => disk.exists('projects/p/untitled')).toBe(true)
 })
 
-test('a folder without .repos in the profile is not offered as a project, and is left as it is', async ({ app, screen, disk, sandbox }) => {
-  await mkdir(join(sandbox.projectsDir, 'vault', 'api'), { recursive: true })
-  await app.open('/')
-  await screen.getByRole('button', 'Projects').tap()
-  await screen.getByRole('menuitem', 'Select Project').tap()
-
-  await expect(screen.getByRole('menuitemradio', 'p')).toBeVisible()
-  await expect(screen.getByRole('menuitemradio', 'vault')).toBeHidden()
-  expect(await disk.list('projects/vault')).toEqual(['api'])
-})
-
 test('a project whose repos are kept in .repos/<repo>/local is moved into .repos/<repo>, its worktrees into .brood/worktrees, when opened', async ({
   app,
   screen,

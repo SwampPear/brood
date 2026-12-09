@@ -12,6 +12,7 @@ describe('panel shells', () => {
     expect(parseStoredPanelShells('{not json')).toEqual({})
     expect(parseStoredPanelShells('[]')).toEqual({})
     expect(parseStoredPanelShells(JSON.stringify({ p: 'panel:1', q: 2 }))).toEqual({ p: 'panel:1' })
+    expect(parseStoredPanelShells(JSON.stringify({ p: 'panel:1', 'you/p': 'panel:2' }))).toEqual({ p: 'panel:1' })
   })
 
   it('keeps the panel name for its plain shell and names each agent after it', () => {

@@ -124,6 +124,9 @@ func Open(file string) (*Store, error) {
 	for index := range read.Profiles {
 		read.Profiles[index] = read.Profiles[index].WithDefaults()
 	}
+	if read.Profile != nil && !read.HasProfile(*read.Profile) {
+		read.Profile = nil
+	}
 	if read.ProjectFolders == nil {
 		read.ProjectFolders = []string{}
 	}

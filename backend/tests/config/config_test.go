@@ -88,3 +88,15 @@ func TestAConfigFromBeforeProjectsWereFoldersKeepsItsProfilesAndNoProjects(t *te
 		}
 	}
 }
+
+func TestAConfigWhoseProfileIsNotListedOpensWithNoProfile(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "config.json")
+	os.WriteFile(file, []byte(`{"profile":"Michael","openProjects":{"Michael":"liquid"},"openWorktrees":{},"repos":{}}`), 0o600)
+	store, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if held := store.Config(); held.Profile != nil || len(held.Profiles) != 0 || held.OpenProject != nil {
+		t.Errorf("got %+v", held)
+	}
+}

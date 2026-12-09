@@ -1,4 +1,4 @@
-import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../fixtures/brood.ts'
@@ -309,4 +309,20 @@ test('opening another profile keeps the open project, and every profile lists ev
   await expect(screen.getByText('diary')).toBeVisible()
   expect(await listedProjects(screen)).toEqual(['diary', 'handbook'])
   expect((await api.request<{ project: string }>('GET', '/api/config')).project).toBe('diary')
+})
+
+test('a project moved outside brood opens again from its new folder under its own name', async ({ app, screen, api, sandbox }) => {
+  await api.createProfile()
+  await api.createProject('handbook')
+  await api.createProject('research')
+  const moved = join(sandbox.root, 'elsewhere', 'handbook')
+  await mkdir(join(sandbox.root, 'elsewhere'), { recursive: true })
+  await rename(join(sandbox.projectsDir, 'handbook'), moved)
+  await writeFile(sandbox.chosenFolder, moved)
+  await app.open('/')
+
+  await fromSelectProject(screen, 'Open Project')
+  await expect(screen.getByText('handbook')).toBeVisible()
+  expect(await listedProjects(screen)).toEqual(['handbook', 'research'])
+  expect((await api.request<{ project: string }>('GET', '/api/config')).project).toBe('handbook')
 })

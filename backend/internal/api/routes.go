@@ -31,7 +31,6 @@ type located struct {
 	Path string `json:"path"`
 }
 
-// projectCreate names a new project and the folder to make it in.
 type projectCreate struct {
 	Name   string `json:"name"`
 	Parent string `json:"parent"`

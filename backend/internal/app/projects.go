@@ -35,15 +35,19 @@ func projectDir(held config.Config, name string) (string, error) {
 	if !isKnown {
 		return "", apperr.NotFoundf("There is no project named %s.", name)
 	}
+	return existingProject(name, dir)
+}
+
+func existingProject(name, dir string) (string, error) {
 	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
 		return "", apperr.NotFoundf("%s is no longer at %s.", name, dir)
 	}
 	return dir, home.AssertProject(dir)
 }
 
-// assertNameFree refuses a name brood already knows a project by, unless for the folder itself: a project is named by its folder, and two of one name could not be told apart.
+// assertNameFree refuses a name brood already knows a project by, unless for the folder itself: a project is named by its folder, and two of one name could not be told apart. A folder known but no longer a project, moved or removed outside the app, holds no name.
 func assertNameFree(held config.Config, name, itself string) error {
-	if known, isKnown := held.ProjectFolder(name); isKnown && known != itself {
+	if known, isKnown := held.ProjectFolder(name); isKnown && known != itself && home.AssertProject(known) == nil {
 		return apperr.Takenf("A project named %s is already at %s.", name, known)
 	}
 	return nil
@@ -107,7 +111,7 @@ func (workspace *Workspace) LinkProject(path string) (config.Config, error) {
 	}
 	return workspace.Store.Update(func(next *config.Config) error {
 		for _, known := range next.ProjectFolders {
-			if known == resolved {
+			if known == resolved || home.AssertProject(known) != nil {
 				continue
 			}
 			if _, inside := worktree.Within(known, resolved); inside {
@@ -147,6 +151,7 @@ func (workspace *Workspace) RenameProject(from, to string) (config.Config, error
 		if err := moveFolder(next, dir, target); err != nil {
 			return err
 		}
+		next.ProjectFolders = slices.DeleteFunc(forgetGoneNamed(next.ProjectFolders, to), func(folder string) bool { return folder == target })
 		for index, folder := range next.ProjectFolders {
 			if folder == dir {
 				next.ProjectFolders[index] = target
@@ -195,8 +200,10 @@ func (workspace *Workspace) DeleteProject(name string) (config.Config, error) {
 			return apperr.NotFoundf("There is no project named %s.", name)
 		}
 		if _, err := os.Stat(dir); err == nil {
-			if err := os.RemoveAll(dir); err != nil {
-				return err
+			if home.AssertProject(dir) == nil {
+				if err := os.RemoveAll(dir); err != nil {
+					return err
+				}
 			}
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -258,5 +265,5 @@ func (workspace *Workspace) ProjectDir() (string, error) {
 	if held.OpenProject == nil {
 		return "", apperr.NotFoundf("No project is open.")
 	}
-	return projectDir(held, filepath.Base(*held.OpenProject))
+	return existingProject(filepath.Base(*held.OpenProject), *held.OpenProject)
 }

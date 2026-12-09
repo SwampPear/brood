@@ -118,4 +118,10 @@ describe('tabs', () => {
     }
     expect(parseStoredTabs(JSON.stringify(stored)).tabsByScope.p).toEqual([doc])
   })
+
+  it('drops tabs stored under a profile and project, from before projects belonged to no profile', () => {
+    const doc: Tab = { kind: 'doc', id: 'doc:1', root: 'repo:api', path: 'a.md' }
+    const stored = { tabsByScope: { p: [doc], 'you/p': [doc] }, activeByScope: { p: 'doc:1', 'you/p': 'doc:1' } }
+    expect(parseStoredTabs(JSON.stringify(stored))).toEqual({ tabsByScope: { p: [doc] }, activeByScope: { p: 'doc:1' } })
+  })
 })

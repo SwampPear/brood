@@ -3,6 +3,7 @@ package app
 
 import (
 	"errors"
+	"path/filepath"
 	"slices"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
@@ -25,8 +26,13 @@ func open(next *config.Config, dir string) error {
 		return err
 	}
 	next.OpenProject = &dir
-	next.ProjectFolders = append([]string{dir}, slices.DeleteFunc(next.ProjectFolders, func(folder string) bool { return folder == dir })...)
+	next.ProjectFolders = append([]string{dir}, slices.DeleteFunc(forgetGoneNamed(next.ProjectFolders, filepath.Base(dir)), func(folder string) bool { return folder == dir })...)
 	return nil
+}
+
+// forgetGoneNamed drops the known folders of that name that are no longer projects, so the name finds only the folder that now holds it.
+func forgetGoneNamed(folders []string, name string) []string {
+	return slices.DeleteFunc(folders, func(folder string) bool { return filepath.Base(folder) == name && home.AssertProject(folder) != nil })
 }
 
 // prepare refuses a folder that is not a brood project, and readies one that is: its context folder made, and repos kept the old way moved into the layout brood keeps now.
