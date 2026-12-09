@@ -13,6 +13,7 @@ import { GeneralPanel } from './GeneralPanel'
 import { MotherPanel } from './MotherPanel'
 import { ProjectPanel } from './ProjectPanel'
 import { RepoPanel, repoSectionId } from './RepoPanel'
+import { WorktreesPanel } from './WorktreesPanel'
 
 interface Section {
   id: string
@@ -55,6 +56,15 @@ const SECTIONS: Section[] = [
     shown: (workspace) => workspace.profile !== null,
     subject: (workspace) => workspace.profile?.name ?? '',
     panel: () => <MotherPanel />,
+  },
+  {
+    id: 'worktrees',
+    label: 'Worktrees',
+    icon: 'moon',
+    group: 'Workflow',
+    shown: (workspace) => workspace.profile !== null,
+    subject: (workspace) => workspace.profile?.name ?? '',
+    panel: () => <WorktreesPanel />,
   },
   {
     id: 'project',

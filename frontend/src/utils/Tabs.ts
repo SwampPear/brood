@@ -1,4 +1,4 @@
-import { sameRef, withRepoRenamed, type DocRef, type DocTreeChange } from '@/types/Doc'
+import { sameRef, withRepoRenamed, type DocRef, type DocRoot, type DocTreeChange } from '@/types/Doc'
 import type { DocTab, OpenTabs, Tab, TabKindName } from '@/types/Tab'
 import { isInsideFolder, rebasePath } from './Path'
 import { isRecord } from './Records'
@@ -22,6 +22,13 @@ function nextIdOf(tabs: OpenTabs, kind: TabKindName): string {
 // One count across every scope, since a terminal's id names a shell and the backend holds them all in one place.
 export const nextTerminalId = (tabs: OpenTabs) => nextIdOf(tabs, 'terminal')
 
+export const newTerminalTab = (tabs: OpenTabs, agent?: string, root?: DocRoot): Tab => ({
+  kind: 'terminal',
+  id: nextTerminalId(tabs),
+  ...(agent && { agent }),
+  ...(root && { root }),
+})
+
 const isDocTab = (tab: Tab): tab is DocTab => tab.kind === 'doc'
 
 // A document's tab is numbered rather than named for its path, so a rename moves the open pane instead of remounting it.
@@ -38,13 +45,15 @@ export function withDocsMoved(tabs: OpenTabs, scope: string, change: Extract<Doc
 
 export function withRepoTabsRenamed(tabs: OpenTabs, scope: string, change: Extract<DocTreeChange, { kind: 'repo-renamed' }>): OpenTabs {
   const open = tabs.tabsByScope[scope] ?? []
-  const renamed = open.map((tab) => (isDocTab(tab) ? { ...tab, root: withRepoRenamed(tab.root, change.from, change.to) } : tab))
+  const renamed = open.map((tab) => (tab.root === undefined ? tab : { ...tab, root: withRepoRenamed(tab.root, change.from, change.to) }))
   return { ...tabs, tabsByScope: { ...tabs.tabsByScope, [scope]: renamed } }
 }
 
-export function tabsRemoved(open: Tab[], change: Extract<DocTreeChange, { kind: 'removed' }>): Tab[] {
+// A terminal goes only with its whole root, since its shell is in the root's folder and not at any path inside it.
+export function tabsRemoved(open: Tab[], change: Extract<DocTreeChange, { kind: 'removed' | 'roots-removed' }>): Tab[] {
+  if (change.kind === 'roots-removed') return open.filter((tab) => tab.root !== undefined && change.roots.includes(tab.root))
   const { root, path } = change
-  return open.filter((tab) => isDocTab(tab) && tab.root === root && (path === undefined || tab.path === path || isInsideFolder(tab.path, path)))
+  return open.filter((tab) => tab.root === root && (path === undefined || (isDocTab(tab) && (tab.path === path || isInsideFolder(tab.path, path)))))
 }
 
 export function withTabOpened(tabs: OpenTabs, scope: string, tab: Tab): OpenTabs {
@@ -90,7 +99,11 @@ function isTab(value: unknown): value is Tab {
   const tab = value as Tab
   if (!TAB_KIND_NAMES.includes(tab.kind) || typeof tab.id !== 'string') return false
   if (tab.kind === 'doc') return typeof tab.root === 'string' && tab.root.startsWith('repo:') && typeof tab.path === 'string'
-  return (tab.agent === undefined || typeof tab.agent === 'string') && (tab.mother === undefined || typeof tab.mother === 'boolean')
+  return (
+    (tab.agent === undefined || typeof tab.agent === 'string') &&
+    (tab.root === undefined || typeof tab.root === 'string') &&
+    (tab.mother === undefined || typeof tab.mother === 'boolean')
+  )
 }
 
 export const motherTabOf = (open: Tab[]) => open.find((tab) => tab.kind === 'terminal' && tab.mother)

@@ -22,6 +22,7 @@ type client struct {
 	handler http.Handler
 	// projectsDir is the folder the tests make their projects in.
 	projectsDir string
+	workspace   *app.Workspace
 }
 
 func newClient(t *testing.T) client {
@@ -31,7 +32,7 @@ func newClient(t *testing.T) client {
 		t.Fatal(err)
 	}
 	workspace, shells := app.New(store), terminal.NewShells()
-	return client{t: t, handler: Routes(workspace, shells, watch.NewHub(), brokerOf(workspace, shells), []string{"http://site.test"}), projectsDir: resolved(t, t.TempDir())}
+	return client{t: t, handler: Routes(workspace, shells, watch.NewHub(), brokerOf(workspace, shells), []string{"http://site.test"}), projectsDir: resolved(t, t.TempDir()), workspace: workspace}
 }
 
 // newClientWithProfile is a client with the profile you open.

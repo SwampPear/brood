@@ -15,6 +15,9 @@ import (
 
 const DefaultTheme = "sand"
 
+// DefaultSleepAfterDays is how long a worktree goes without activity before the sweep puts it to sleep, for a profile that has not chosen.
+const DefaultSleepAfterDays = 14
+
 type Profile struct {
 	Name  string `json:"name"`
 	Color string `json:"color"`
@@ -24,6 +27,8 @@ type Profile struct {
 	// Nudges holds only the agents this profile has switched nudges on for; brood types a nudge into their terminals when they have mail. Off by default, since a nudge is typed into whatever has the terminal.
 	Nudges map[string]bool `json:"nudges"`
 	Mother *Mother         `json:"mother"`
+	// SleepAfterDays is how many days a worktree goes without activity before the sweep puts it to sleep; 0 turns the sweep off.
+	SleepAfterDays *int `json:"sleepAfterDays"`
 }
 
 // Mother is the agent that settles the others' disputes, and the hash of the passphrase it proves its role with; the passphrase itself is never written down, and the page is shown neither.
@@ -54,6 +59,10 @@ func (profile Profile) WithDefaults() Profile {
 		}
 	}
 	profile.Nudges = nudges
+	if profile.SleepAfterDays == nil {
+		days := DefaultSleepAfterDays
+		profile.SleepAfterDays = &days
+	}
 	return profile
 }
 
@@ -178,15 +187,15 @@ func (store *Store) Update(change func(config *Config) error) (Config, error) {
 	if err := change(&next); err != nil {
 		return Config{}, err
 	}
-	if err := writeJSON(store.File, next); err != nil {
+	if err := WriteJSON(store.File, next); err != nil {
 		return Config{}, err
 	}
 	store.current = next
 	return next.Clone(), nil
 }
 
-// writeJSON writes a value as indented JSON in one step, so a reader never finds the file half written.
-func writeJSON(file string, value any) error {
+// WriteJSON writes a value as indented JSON in one step, so a reader never finds the file half written.
+func WriteJSON(file string, value any) error {
 	var body bytes.Buffer
 	encoder := json.NewEncoder(&body)
 	encoder.SetEscapeHTML(false)

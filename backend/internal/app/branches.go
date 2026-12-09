@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
@@ -94,12 +95,18 @@ func (workspace *Workspace) listOf(repo branchedRepo) (BranchList, error) {
 	return BranchList{Branches: branches, Open: openWorktreesOf(workspace.Store.Config(), repo.Project, repo.Name)}, nil
 }
 
+// Branches is a repo's branches with each worktree marked as a candidate for sleep, which only this listing pays for.
 func (workspace *Workspace) Branches(root string) (BranchList, error) {
 	repo, err := workspace.branchedRepo(root)
 	if err != nil {
 		return BranchList{}, err
 	}
-	return workspace.listOf(repo)
+	list, err := workspace.listOf(repo)
+	if err != nil {
+		return BranchList{}, err
+	}
+	list.Branches = workspace.withDormancy(repo.Repo, list.Branches)
+	return list, nil
 }
 
 // CreateBranch cuts a branch off the repo's default branch, whichever of its checkouts the root names, into a worktree of its own, and opens it beside the others.
@@ -108,20 +115,29 @@ func (workspace *Workspace) CreateBranch(root, name string) (BranchList, error) 
 	if err != nil {
 		return BranchList{}, err
 	}
+	defer workspace.lockRepo(repo.key)()
 	if _, err := worktree.Create(repo.Repo, defaultBranchOf(workspace.Store.Config(), repo.Repo), name); err != nil {
 		return BranchList{}, err
 	}
-	return workspace.OpenBranch(root, name)
+	return workspace.openBranch(repo, name)
 }
 
-// OpenBranch shows a branch's worktree in the tree beside the repo's primary checkout, making the worktree first if it has none. The primary checkout's own branch is always shown, as the repo itself.
+// OpenBranch shows a branch's worktree in the tree beside the repo's primary checkout, making the worktree first if it has none, and waking it with its set-aside files if it was asleep. The primary checkout's own branch is always shown, as the repo itself.
 func (workspace *Workspace) OpenBranch(root, name string) (BranchList, error) {
 	repo, err := workspace.branchedRepo(root)
 	if err != nil {
 		return BranchList{}, err
 	}
+	defer workspace.lockRepo(repo.key)()
+	return workspace.openBranch(repo, name)
+}
+
+func (workspace *Workspace) openBranch(repo branchedRepo, name string) (BranchList, error) {
 	branch, err := worktree.Open(repo.Repo, name)
 	if err != nil {
+		return BranchList{}, err
+	}
+	if _, err := worktree.Wake(repo.Repo, branch.Name, checkoutPath(repo.Project, branch), time.Now()); err != nil {
 		return BranchList{}, err
 	}
 	if !branch.Primary {
@@ -144,6 +160,7 @@ func (workspace *Workspace) DeleteWorktree(root, name string) (BranchList, error
 	if err != nil {
 		return BranchList{}, err
 	}
+	defer workspace.lockRepo(repo.key)()
 	found, exists, err := worktree.Find(repo.Repo, name)
 	if err != nil {
 		return BranchList{}, err
@@ -156,9 +173,9 @@ func (workspace *Workspace) DeleteWorktree(root, name string) (BranchList, error
 	return workspace.dropWorktree(repo, name)
 }
 
-func (workspace *Workspace) dropWorktree(repo branchedRepo, name string) (BranchList, error) {
+func (workspace *Workspace) dropWorktree(repo branchedRepo, names ...string) (BranchList, error) {
 	if _, err := workspace.Store.Update(func(next *config.Config) error {
-		next.OpenWorktrees[repo.key] = slices.DeleteFunc(slices.Clone(next.OpenWorktrees[repo.key]), func(open string) bool { return open == name })
+		next.OpenWorktrees[repo.key] = slices.DeleteFunc(slices.Clone(next.OpenWorktrees[repo.key]), func(open string) bool { return slices.Contains(names, open) })
 		if len(next.OpenWorktrees[repo.key]) == 0 {
 			delete(next.OpenWorktrees, repo.key)
 		}

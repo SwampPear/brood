@@ -7,6 +7,7 @@ import { useTreeDrag } from '@/hooks/explorer/useTreeDrag'
 import { PROJECT_ROOT, refKey, sameRef, type CreateKind, type DocPath, type DocRef, type DocRoot, type TreeRoot } from '@/types/Doc'
 import type { Refusal } from '@/types/Refusal'
 import { ancestorsOf, joinPath, parentOf, rebasePath } from '@/utils/Path'
+import type { RootStatus } from '@/utils/TerminalStates'
 import { flatten, folderKeys, type Row } from './Rows'
 import { TreeRow, type TreeCommand } from './TreeRow'
 
@@ -19,6 +20,7 @@ interface ExplorerProps {
   onCreate: (kind: CreateKind, at: DocRef) => void
   onCommand: (command: TreeCommand, ref: DocRef) => void
   onCreateRepo: () => void
+  rootStatuses: Partial<Record<DocRoot, RootStatus>>
   onMove: (root: DocRoot, from: DocPath, to: DocPath) => void
   isTaken: (root: DocRoot, path: DocPath) => boolean
   pendingRename: DocRef | null
@@ -29,7 +31,19 @@ interface ExplorerProps {
 const rebaseKeys = (keys: Set<string>, root: DocRoot, from: DocPath, to: DocPath) =>
   new Set([...keys].map((key) => (key.startsWith(`${root}:`) ? refKey({ root, path: rebasePath(key.slice(root.length + 1), from, to) }) : key)))
 
-export function Explorer({ roots, current, onOpen, onCreate, onCommand, onCreateRepo, onMove, isTaken, pendingRename, onRename }: ExplorerProps) {
+export function Explorer({
+  roots,
+  current,
+  onOpen,
+  onCreate,
+  onCommand,
+  onCreateRepo,
+  rootStatuses,
+  onMove,
+  isTaken,
+  pendingRename,
+  onRename,
+}: ExplorerProps) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   // Held by the row it sits on, so rows coming and going above it do not move it; the index is where it falls back to when its row goes away.
   const [cursor, setCursor] = useState({ key: '', index: 0 })
@@ -156,6 +170,7 @@ export function Explorer({ roots, current, onOpen, onCreate, onCommand, onCreate
                 cursor={index === cursorIndex}
                 renaming={sameRef(ref, pendingRename)}
                 drag={drag}
+                status={row.entry.path === '' ? rootStatuses[row.root] : undefined}
                 onActivate={() => activate(row)}
                 onFocus={() => moveCursor(index)}
                 onCreate={onCreate}

@@ -13,12 +13,13 @@ import (
 	"github.com/SwampPear/brood/backend/internal/mcp"
 )
 
-// shellPlace is where a new shell stands: the project it opened in, its folder, and the token its MCP URL carries.
+// shellPlace is where a new shell stands: the project it opened in and that project's folder, the folder the shell works in, which is a checkout's when it opened in one, and the token its MCP URL carries.
 type shellPlace struct {
-	apiURL  string
-	token   string
-	project string
-	dir     string
+	apiURL     string
+	token      string
+	project    string
+	projectDir string
+	cwd        string
 }
 
 // shellEnv is what a new shell is born with: the brief in each form an agent takes it, and where brood's MCP tools are. An agent among the others gets the brief that names the tools, since its default line connects them; a plain shell or a line the profile wrote gets the one that names the routes. Mother's shell alone is handed the passphrase.
@@ -27,7 +28,7 @@ func shellEnv(workspace *app.Workspace, place shellPlace, part brief.Part, mothe
 	if part != brief.Alone {
 		surface = brief.Agent
 	}
-	state := briefState(workspace, surface, place.apiURL, place.project, place.dir)
+	state := briefState(workspace, surface, place.apiURL, place.project, place.projectDir, place.cwd)
 	state.Part = part
 	said := brief.Write(state)
 	mcpURL := place.apiURL + "/mcp/" + place.token + "/" + url.PathEscape(place.project)
@@ -57,7 +58,7 @@ func partOf(agentID, agentCommand string, mother bool) brief.Part {
 	return brief.Worker
 }
 
-func briefState(workspace *app.Workspace, surface brief.Surface, apiURL, project, dir string) brief.State {
+func briefState(workspace *app.Workspace, surface brief.Surface, apiURL, project, dir, cwd string) brief.State {
 	userHome, _ := os.UserHomeDir()
 	state := brief.State{
 		Surface:    surface,
@@ -66,7 +67,7 @@ func briefState(workspace *app.Workspace, surface brief.Surface, apiURL, project
 		Project:    &brief.Place{Name: project, Path: dir},
 		Skills:     catalog.Skills(dir),
 		Personas:   catalog.Personas(dir),
-		Cwd:        dir,
+		Cwd:        cwd,
 		Tools:      mcp.ToolNames,
 		ToolRoutes: mcp.Allowed,
 	}

@@ -8,6 +8,8 @@ export interface Profile {
   // Only the agents this profile switched nudges on for; they are off by default.
   nudges: Record<string, boolean>
   mother: Mother | null
+  // Days a worktree goes without activity before it is put to sleep; 0 never puts one to sleep on its own.
+  sleepAfterDays: number
 }
 
 // The agent that settles the others' disputes. Locked is the server not holding its passphrase, as after a restart.

@@ -10,21 +10,23 @@ import { ICON_BUTTON, ICON_BUTTON_ANCHOR } from '@/components/core/surface/IconB
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useUnsettledDisputes } from '@/hooks/tabs/useUnsettledDisputes'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import type { TreeRoot } from '@/types/Doc'
+import type { DocRoot, TreeRoot } from '@/types/Doc'
 import type { Tab } from '@/types/Tab'
 import { cx } from '@/utils/Cx'
-import { motherTabOf, nextTerminalId } from '@/utils/Tabs'
+import { motherTabOf, newTerminalTab } from '@/utils/Tabs'
+import { stateOf } from '@/utils/TerminalStates'
 import { BranchMenu } from '../explorer/BranchMenu'
 import { agentLookOf } from '../terminal/AgentLooks'
+import { StatusDot } from '../terminal/StatusDot'
 import { tabKindOf } from './TabKinds'
 
 const TAB =
   'group flex h-row min-w-0 max-w-44 cursor-default items-center gap-[0.35rem] rounded-sm pr-[0.15rem] pl-[0.4rem] text-xs font-semibold text-ink/60 hover:bg-ink/6 hover:text-ink aria-selected:bg-raised aria-selected:text-ink'
 
 // The repo whose branch the strip offers: the active tab's, else the project's first.
-function branchRootOf(roots: TreeRoot[], active: Tab | undefined): TreeRoot | undefined {
+function branchRootOf(roots: TreeRoot[], activeRoot: DocRoot | undefined): TreeRoot | undefined {
   const repos = roots.filter((tree) => tree.branch !== undefined)
-  return repos.find((tree) => active?.kind === 'doc' && tree.root === active.root) ?? repos[0]
+  return repos.find((tree) => tree.root === activeRoot) ?? repos[0]
 }
 
 export function TabStrip() {
@@ -36,19 +38,19 @@ export function TabStrip() {
   const unsettled = useUnsettledDisputes(motherTab !== undefined, workspace.roots)
   if (tabs.scope === null) return <div className="flex-1" />
 
-  const branchRoot = branchRootOf(
-    workspace.roots,
-    tabs.tabs.find((tab) => tab.id === tabs.activeId),
-  )
-  const openTerminal = (agent?: string, mother?: boolean) =>
-    tabs.open((current) => ({ kind: 'terminal', id: nextTerminalId(current), ...(agent && { agent }), ...(mother && { mother }) }))
+  // A new terminal opens where the active tab is, and the branch offered is that root's.
+  const activeRoot = tabs.tabs.find((tab) => tab.id === tabs.activeId)?.root
+  const branchRoot = branchRootOf(workspace.roots, activeRoot)
+  const openTerminal = (agent?: string) => tabs.open((current) => newTerminalTab(current, agent, activeRoot))
   const mother = workspace.profile?.mother ?? null
+  // Mother serves the whole project, so its tab opens in the project's folder wherever the active tab is.
+  const openMotherTab = (agent: string) => tabs.open((current) => ({ ...newTerminalTab(current, agent), mother: true }))
   // A project has one mother: choosing it again goes to the tab it has. A locked mother has no shell behind its tab, since the server lost the passphrase when it stopped, so unlocking opens it afresh.
   const openMother = () => {
     if (!mother) return router.push('/settings?section=mother')
     if (!mother.unlocked) return setUnlocking(true)
     if (motherTab) return tabs.pick(motherTab.id)
-    openTerminal(mother.agent, true)
+    openMotherTab(mother.agent)
   }
   const newTabMenu: MenuSection[] = [
     {
@@ -97,6 +99,9 @@ export function TabStrip() {
               >
                 <Icon name={kind.icon(tab)} size={12} className="shrink-0" />
                 <span className="min-w-0 truncate">{label}</span>
+                {tab.kind === 'terminal' && (
+                  <StatusDot state={stateOf(workspace.terminalStates, tab.id)} label={stateOf(workspace.terminalStates, tab.id)} />
+                )}
                 {tab === motherTab && unsettled > 0 && (
                   <span
                     className="shrink-0 rounded-full bg-opal-violet/20 px-[0.3rem] text-[0.65rem] leading-[1.1rem] text-ink"
@@ -136,7 +141,7 @@ export function TabStrip() {
             const refusal = await workspace.unlockMother(passphrase)
             if (refusal !== null) return refusal
             // Opened before the dead tab closes, so the new one is numbered past it and connects afresh rather than taking over its pane.
-            openTerminal(mother.agent, true)
+            openMotherTab(mother.agent)
             if (motherTab) tabs.close([motherTab])
             return null
           }}

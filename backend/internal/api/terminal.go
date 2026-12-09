@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/coder/websocket"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/brief"
 	"github.com/SwampPear/brood/backend/internal/terminal"
+	"github.com/SwampPear/brood/backend/internal/watch"
 )
 
 type pane struct {
@@ -44,6 +47,20 @@ func (pane *pane) write(message any) {
 		return
 	}
 	pane.socket.Write(pane.ctx, websocket.MessageText, body)
+}
+
+// RFC 6455 caps a close frame's reason at 123 bytes, and a socket closed with a longer one is dropped without its code.
+const closeReasonBytes = 123
+
+func closeReason(message string) string {
+	if len(message) <= closeReasonBytes {
+		return message
+	}
+	cut := closeReasonBytes
+	for cut > 0 && !utf8.RuneStart(message[cut]) {
+		cut--
+	}
+	return message[:cut]
 }
 
 func output(data string) map[string]any {
@@ -103,6 +120,27 @@ func (pane *pane) Close(why terminal.Departure) {
 	go pane.socket.Close(closeFor[why], "")
 }
 
+// PublishTerminalStates puts every change of a shell's state on the events socket.
+func PublishTerminalStates(shells *terminal.Shells, events *watch.Hub) {
+	shells.OnStateChange(func(session string, state terminal.State) {
+		events.Publish(watch.Event{Type: "terminal", Session: session, State: string(state)})
+	})
+}
+
+type terminalState struct {
+	Session string         `json:"session"`
+	State   terminal.State `json:"state"`
+}
+
+func terminalStates(shells *terminal.Shells) []terminalState {
+	states := []terminalState{}
+	for session, state := range shells.States() {
+		states = append(states, terminalState{Session: session, State: state})
+	}
+	slices.SortFunc(states, func(a, b terminalState) int { return strings.Compare(a.Session, b.Session) })
+	return states
+}
+
 type terminalFrame struct {
 	Type string `json:"type"`
 	Data string `json:"data"`
@@ -124,13 +162,20 @@ type newShell struct {
 	card  a2a.Card
 }
 
-// newShellIn is where a new shell starts: in its project's folder.
+// newShellIn is where a new shell starts: in the folder of the root it names in its project, and the project's own folder when it names none.
 func newShellIn(workspace *app.Workspace, request *http.Request) (newShell, error) {
 	query := request.URL.Query()
-	project, agent, mother := query.Get("project"), query.Get("agent"), query.Get("mother") == "1"
-	dir, err := workspace.ProjectDirOf(project)
+	project, agent, root, mother := query.Get("project"), query.Get("agent"), query.Get("root"), query.Get("mother") == "1"
+	if root == "" {
+		root = app.ProjectRoot
+	}
+	projectDir, err := workspace.ProjectDirOf(project)
 	if err != nil {
 		return newShell{}, err
+	}
+	dir, err := workspace.RootDirOf(project, root)
+	if err != nil {
+		return newShell{}, apperr.NotFoundf("%s has no folder to open a shell in.", root)
 	}
 	profile := ""
 	if open := workspace.Store.Config().Profile; open != nil {
@@ -150,12 +195,12 @@ func newShellIn(workspace *app.Workspace, request *http.Request) (newShell, erro
 	if mother && part != brief.Mother {
 		return newShell{}, apperr.Invalidf("Mother needs %s's default line: put it back on its default in Settings.", agent)
 	}
-	card := a2a.Card{Profile: profile, Project: project, Dir: dir}
+	card := a2a.Card{Profile: profile, Project: project, Dir: projectDir}
 	if part != brief.Alone {
 		card.Agent = agent
 	}
 	token := rand.Text()
-	place := shellPlace{apiURL: "http://" + request.Host, token: token, project: project, dir: dir}
+	place := shellPlace{apiURL: "http://" + request.Host, token: token, project: project, projectDir: projectDir, cwd: dir}
 	return newShell{dir: dir, agentCommand: command, env: shellEnv(workspace, place, part, passphrase), token: token, card: card}, nil
 }
 
@@ -176,7 +221,7 @@ func terminalSocket(workspace *app.Workspace, shells *terminal.Shells, broker *a
 		// A shell already running answers whatever became of its project and its agent since; only a new one needs them.
 		opening, err := newShellIn(workspace, request)
 		if err != nil && !shells.Holds(session) {
-			socket.Close(closeRefused, err.Error())
+			socket.Close(closeRefused, closeReason(err.Error()))
 			return
 		}
 		// The shell outlives this request, so its writes cannot use the request's context.

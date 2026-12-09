@@ -14,13 +14,19 @@ import (
 const (
 	ProjectRoot = "project"
 	settle      = 100 * time.Millisecond
-	reconcile   = time.Second
+	// listenerQueue is how many events wait for one listener, and how many are held for a page not yet listening.
+	listenerQueue = 64
+	reconcile     = time.Second
 )
 
-// Event says a root changed and is worth reading again. It carries no paths: the page reads a root whole.
+// Event says a root changed and is worth reading again. It carries no paths: the page reads a root whole. A slept event also names the worktrees a sweep put to sleep and the disk it let go, and a terminal event says a shell's state changed.
 type Event struct {
-	Type string `json:"type"`
-	Root string `json:"root"`
+	Type       string   `json:"type"`
+	Root       string   `json:"root,omitempty"`
+	Branches   []string `json:"branches,omitempty"`
+	FreedBytes int64    `json:"freedBytes,omitempty"`
+	Session    string   `json:"session,omitempty"`
+	State      string   `json:"state,omitempty"`
 }
 
 // Target is what to watch: the project's folder, and each repo's checkout under the root that names it.
@@ -33,6 +39,8 @@ type Hub struct {
 	mutex     sync.Mutex
 	listeners map[chan Event]struct{}
 	follow    func()
+	// held is what was kept for a page that was not there to hear it.
+	held []Event
 }
 
 func NewHub() *Hub {
@@ -40,9 +48,13 @@ func NewHub() *Hub {
 }
 
 func (hub *Hub) Listen() (<-chan Event, func()) {
-	heard := make(chan Event, 64)
+	heard := make(chan Event, listenerQueue)
 	hub.mutex.Lock()
 	hub.listeners[heard] = struct{}{}
+	for _, event := range hub.held {
+		heard <- event
+	}
+	hub.held = nil
 	hub.mutex.Unlock()
 	return heard, func() {
 		hub.mutex.Lock()
@@ -61,7 +73,20 @@ func (hub *Hub) Refresh() {
 	}
 }
 
-// Publish never waits on a listener: one too far behind to take another event has a full queue of reasons to read everything again already.
+// Hold publishes an event the page must not miss, and keeps it for the next page to listen when none is listening now, as at startup.
+func (hub *Hub) Hold(event Event) {
+	hub.mutex.Lock()
+	nobody := len(hub.listeners) == 0
+	if nobody && len(hub.held) < listenerQueue {
+		hub.held = append(hub.held, event)
+	}
+	hub.mutex.Unlock()
+	if !nobody {
+		hub.Publish(event)
+	}
+}
+
+// Publish never waits on a listener: one too far behind to take another event is let go, its channel closed, since an event it missed may be one nothing will say again; it comes back and reads everything.
 func (hub *Hub) Publish(event Event) {
 	hub.mutex.Lock()
 	defer hub.mutex.Unlock()
@@ -69,6 +94,8 @@ func (hub *Hub) Publish(event Event) {
 		select {
 		case listener <- event:
 		default:
+			delete(hub.listeners, listener)
+			close(listener)
 		}
 	}
 }

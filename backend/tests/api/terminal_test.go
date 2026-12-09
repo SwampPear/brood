@@ -58,6 +58,7 @@ func newTerminalServer(t *testing.T) terminalServer {
 	t.Cleanup(shells.Close)
 	events := watch.NewHub()
 	broker := brokerOf(workspace, shells)
+	PublishTerminalStates(shells, events)
 	server := httptest.NewServer(Routes(workspace, shells, events, broker, []string{"http://site.test"}))
 	t.Cleanup(server.Close)
 	return terminalServer{t: t, url: server.URL, projectsDir: resolved(t, t.TempDir()), shells: shells, workspace: workspace, events: events, broker: broker}
@@ -153,6 +154,14 @@ func TestANewShellNeedsAProjectThatIsThere(t *testing.T) {
 	}
 }
 
+func TestARefusalTooLongForACloseFrameStillSaysNotToReconnect(t *testing.T) {
+	server := newTerminalServer(t)
+	socket, _ := server.dial("tab", strings.Repeat("é", 100))
+	if status := closeStatusOf(t, socket); status != 4004 {
+		t.Errorf("closed with %d", status)
+	}
+}
+
 func TestANewShellOpensInItsOwnProjectWhileAnotherIsOpen(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/projects", server.newProject("p"))
@@ -162,6 +171,33 @@ func TestANewShellOpensInItsOwnProjectWhileAnotherIsOpen(t *testing.T) {
 	next()
 	typeInto(t, socket, "pwd\n")
 	readUntil(t, next, filepath.Join(server.projectsDir, "p"))
+}
+
+func TestANewShellOpensInTheWorktreeItsRootNamesAndItsBriefSaysSo(t *testing.T) {
+	withGitIdentity(t, identity)
+	server := newTerminalServer(t)
+	server.do("POST", "/api/projects", server.newProject("p"))
+	server.do("POST", "/api/repos", `{"name":"api","git":"local"}`)
+	server.do("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)
+	worktree := filepath.Join(server.projectsDir, "p", ".brood", "worktrees", "api", "feature")
+
+	socket, next := server.dialURL(server.socketURL("tab", "p") + "&root=repo:api:feature")
+	next()
+	typeInto(t, socket, "pwd; printf '%s\\n' \"$BROOD_BRIEF\" | grep -c 'cwd  *"+worktree+"$'\n")
+	readUntil(t, next, worktree+"\r\n1")
+}
+
+func TestANewShellNeedsARootThatIsThere(t *testing.T) {
+	server := newTerminalServer(t)
+	server.do("POST", "/api/projects", server.newProject("p"))
+
+	socket, _ := server.dialURL(server.socketURL("tab", "p") + "&root=repo:api:nowhere")
+	if status := closeStatusOf(t, socket); status != 4004 {
+		t.Errorf("closed with %d", status)
+	}
+	if server.shells.Count() != 0 {
+		t.Errorf("%d shells were started", server.shells.Count())
+	}
 }
 
 func TestARunningShellIsReachedAfterItsProjectIsRenamed(t *testing.T) {
@@ -317,5 +353,36 @@ func TestAnUnknownAgentOpensNoShell(t *testing.T) {
 	}
 	if server.shells.Count() != 0 {
 		t.Errorf("%d shells were started", server.shells.Count())
+	}
+}
+
+func TestAShellThatRingsIsListedAsWaitingAndTheEventsSocketSaysSo(t *testing.T) {
+	server := newTerminalServer(t)
+	server.do("POST", "/api/projects", server.newProject("p"))
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	events, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(server.url, "http")+"/api/events", &websocket.DialOptions{HTTPHeader: http.Header{"Origin": {"http://site.test"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer events.CloseNow()
+
+	socket, next := server.dial("tab", "p")
+	next()
+	typeInto(t, socket, "sleep 0.5; printf 'ring\\007\\n'\n")
+	for {
+		_, body, err := events.Read(ctx)
+		if err != nil {
+			t.Fatal("the events socket never said the shell is waiting")
+		}
+		if string(body) == `{"type":"terminal","session":"tab","state":"waiting"}` {
+			break
+		}
+	}
+
+	var listed map[string][]map[string]string
+	json.NewDecoder(server.do("GET", "/api/terminals", "").Body).Decode(&listed)
+	if len(listed["terminals"]) != 1 || listed["terminals"][0]["session"] != "tab" || listed["terminals"][0]["state"] != "waiting" {
+		t.Errorf("listed %v", listed)
 	}
 }

@@ -15,6 +15,8 @@ export const sameRef = (a: DocRef | null, b: DocRef | null) => a !== null && b !
 
 export const repoRoot = (name: string): DocRoot => `repo:${name}`
 
+export const worktreeRoot = (name: string, branch: string): DocRoot => `repo:${name}:${branch}`
+
 // A worktree open beside its repo is repo:<name>:<branch>; git takes no colon in a branch's name.
 export const repoOf = (root: DocRoot) => root.slice('repo:'.length).split(':')[0]
 
@@ -63,6 +65,7 @@ export interface TreeRoot {
 export type DocTreeChange =
   | { kind: 'moved'; root: DocRoot; from: DocPath; to: DocPath }
   | { kind: 'removed'; root: DocRoot; path?: DocPath }
+  | { kind: 'roots-removed'; roots: DocRoot[] }
   | { kind: 'repo-renamed'; from: string; to: string }
 
 // The scope is the project the change was made in, which may no longer be open by the time it is reported.

@@ -4,6 +4,7 @@ import '@xterm/xterm/css/xterm.css'
 import { useEffect, useRef, useState } from 'react'
 import { broodApi } from '@/api/BroodApi'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
+import type { DocRoot } from '@/types/Doc'
 import { TERMINAL_ENDED, TERMINAL_TAKEN } from '@/types/Terminal'
 import { isShellExpected, forgetShell, rememberShell } from '@/utils/KnownShells'
 import { SAND, terminalThemeOf, themeOf } from '@/utils/Themes'
@@ -21,6 +22,7 @@ interface TerminalSessionProps {
   name: string
   // Where a new shell opens if this one is gone.
   project: string
+  root?: DocRoot
   // Started in a new shell; a shell already running is left as it is.
   agent?: string
   mother?: boolean
@@ -30,15 +32,15 @@ interface TerminalSessionProps {
 
 const dim = (line: string) => `\r\n\x1b[2m— ${line} —\x1b[0m\r\n`
 
-export function TerminalSession({ name, project, agent, mother, active, onExit }: TerminalSessionProps) {
+export function TerminalSession({ name, project, root, agent, mother, active, onExit }: TerminalSessionProps) {
   const theme = themeOf(useWorkspace().profile?.theme ?? SAND.id)
   const host = useRef<HTMLDivElement>(null)
   const handle = useRef<TerminalHandle | null>(null)
   const [reconnecting, setReconnecting] = useState(false)
   const exited = useRef(onExit)
   exited.current = onExit
-  const opening = useRef({ project, agent, mother, scheme: theme.scheme })
-  opening.current = { project, agent, mother, scheme: theme.scheme }
+  const opening = useRef({ project, root, agent, mother, scheme: theme.scheme })
+  opening.current = { project, root, agent, mother, scheme: theme.scheme }
   const themeNow = useRef(theme)
   themeNow.current = theme
 

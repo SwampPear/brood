@@ -4,11 +4,13 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { Confirm } from '@/components/core/dialog/Confirm'
 import { Failure } from '@/components/core/form/Failure'
+import { Notice } from '@/components/core/form/Notice'
 import { repoSectionId } from '@/components/settings/RepoPanel'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import { repoOf, type DocRef } from '@/types/Doc'
 import { basename } from '@/utils/Path'
+import { rootStatuses } from '@/utils/TerminalStates'
 import { CreateRepoDialog } from './CreateRepoDialog'
 import { Explorer, type TreeCommand } from './Explorer'
 
@@ -38,12 +40,14 @@ export function WorkspaceTree() {
         onCreate={workspace.create}
         onCommand={onCommand}
         onCreateRepo={() => setCreatingRepo(true)}
+        rootStatuses={rootStatuses(tabs.tabs, workspace.terminalStates)}
         onMove={workspace.move}
         isTaken={workspace.isTaken}
         pendingRename={workspace.renaming}
         onRename={workspace.rename}
       />
       <Failure message={workspace.failure} className="px-[0.4rem] text-xs" />
+      <Notice message={workspace.notice} onDismiss={workspace.dismissNotice} className="px-[0.4rem] text-xs" />
       {creatingRepo && <CreateRepoDialog onSubmit={workspace.createRepo} onClose={() => setCreatingRepo(false)} />}
       {pendingDelete && (
         <Confirm

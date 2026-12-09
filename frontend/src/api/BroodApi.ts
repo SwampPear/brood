@@ -1,5 +1,5 @@
 import type { Config } from '@/types/Config'
-import type { BranchList } from '@/types/Branch'
+import type { BranchList, SleepResult } from '@/types/Branch'
 import type { DocPath, DocRoot, TreeRoot } from '@/types/Doc'
 import type { WorkspaceEvent } from '@/types/Event'
 import type { AgentInfo } from '@/types/Agent'
@@ -8,7 +8,7 @@ import type { Profile, ProfileChanges } from '@/types/Profile'
 import type { Project } from '@/types/Project'
 import type { Refusal } from '@/types/Refusal'
 import type { RepoCreate, RepoDetails } from '@/types/Repo'
-import type { TerminalClientMessage, TerminalOpening, TerminalServerMessage, TerminalSize } from '@/types/Terminal'
+import type { TerminalClientMessage, TerminalOpening, TerminalServerMessage, TerminalSize, TerminalStateOf } from '@/types/Terminal'
 import { openReconnectingSocket, type SocketHandlers } from './ReconnectingSocket'
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://127.0.0.1:4242'
@@ -92,6 +92,9 @@ export const broodApi = {
   createBranch: (root: DocRoot, name: string) => request<BranchList>('POST', '/api/branches', { root, name }),
   openBranch: (root: DocRoot, name: string) => request<BranchList>('POST', '/api/branches/open', { root, name }),
   deleteWorktree: (root: DocRoot, name: string) => request<BranchList>('DELETE', `/api/branches?${query({ root, name })}`),
+  sleepWorktree: (root: DocRoot, name: string) => request<SleepResult>('POST', '/api/branches/sleep', { root, name }),
+  sleepDormant: (root: DocRoot) => request<SleepResult>('POST', '/api/branches/sleep-dormant', { root }),
+  discardSetAside: (root: DocRoot, name: string) => request<BranchList>('DELETE', `/api/branches/asleep?${query({ root, name })}`),
 
   createDoc: (root: DocRoot, path: DocPath, kind: 'file' | 'dir') => request<{ ok: true }>('POST', '/api/doc', { root, path, kind }),
   moveDoc: (root: DocRoot, from: DocPath, to: DocPath) => request<{ ok: true }>('POST', '/api/doc/move', { root, from, to }),
@@ -102,12 +105,22 @@ export const broodApi = {
   // The opening and size are asked for on each reconnect, since either may have changed while the socket was away.
   terminal: (session: string, opening: () => TerminalOpening, size: () => TerminalSize, handlers: SocketHandlers<TerminalServerMessage>) =>
     openReconnectingSocket<TerminalClientMessage, TerminalServerMessage>(() => {
-      const { project, agent, mother, scheme } = opening()
+      const { project, root, agent, mother, scheme } = opening()
       const { cols, rows } = size()
-      const params = { session, project, scheme, cols: String(cols), rows: String(rows), ...(agent && { agent }), ...(mother && { mother: '1' }) }
+      const params = {
+        session,
+        project,
+        scheme,
+        cols: String(cols),
+        rows: String(rows),
+        ...(root && { root }),
+        ...(agent && { agent }),
+        ...(mother && { mother: '1' }),
+      }
       return `${BASE_URL.replace(/^http/, 'ws')}/api/terminal?${query(params)}`
     }, handlers),
   events: (handlers: SocketHandlers<WorkspaceEvent>) =>
     openReconnectingSocket<never, WorkspaceEvent>(() => `${BASE_URL.replace(/^http/, 'ws')}/api/events`, handlers),
+  terminalStates: () => request<{ terminals: TerminalStateOf[] }>('GET', '/api/terminals').then((answer) => answer.terminals),
   closeTerminal: (session: string) => request<{ closed: boolean }>('DELETE', `/api/terminal?${query({ session })}`),
 }
