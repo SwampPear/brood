@@ -58,15 +58,18 @@ func checkoutPath(project string, branch worktree.Branch) string {
 	return filepath.Join(project, branch.Folder)
 }
 
-// openWorktreesOf is the worktrees a repo shows, by branch, leaving out any whose checkout has gone, as one removed from a terminal has.
+// openWorktreesOf is the worktrees a repo shows, by branch: every checkout git has of it but the primary, so one an agent made in a terminal shows as well. Those opened here lead, in the order they were opened, and the rest follow in git's order. A plain folder has none.
 func openWorktreesOf(held config.Config, project, name string) []string {
-	open := []string{}
-	for _, branch := range held.OpenWorktrees[config.RepoKey(project, name)] {
-		if _, err := checkoutOf(project, name, branch); err == nil {
-			open = append(open, branch)
-		}
+	checkouts, err := worktree.Checkouts(worktree.Repo{Project: project, Name: name})
+	if err != nil {
+		return []string{}
 	}
-	return open
+	present := []string{}
+	for _, checkout := range checkouts {
+		present = append(present, checkout.Name)
+	}
+	opened := slices.DeleteFunc(append([]string{}, held.OpenWorktrees[config.RepoKey(project, name)]...), func(branch string) bool { return !slices.Contains(present, branch) })
+	return append(opened, slices.DeleteFunc(present, func(branch string) bool { return slices.Contains(opened, branch) })...)
 }
 
 func (workspace *Workspace) branchedRepo(root string) (branchedRepo, error) {

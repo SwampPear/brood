@@ -12,6 +12,9 @@ import {
   parseStoredTabs,
   withScopeRenamed,
   withScopesRemoved,
+  tabsShownIn,
+  withRootSelected,
+  selectedRootOf,
   withTabOpened,
   withTabPicked,
   withTabsClosed,
@@ -87,6 +90,19 @@ describe('tabs', () => {
     expect(parseStoredTabs(JSON.stringify(stored)).tabsByScope.p).toEqual([agentTab, unknownAgent])
   })
 
+  it("keeps a document's tab whether it is in the project's notes, a repo or a worktree, and drops one of no root it knows", () => {
+    const docs: Tab[] = [
+      { kind: 'doc', id: 'doc:1', root: 'project', path: 'note.md' },
+      { kind: 'doc', id: 'doc:2', root: 'repo:api', path: 'a.md' },
+      { kind: 'doc', id: 'doc:3', root: 'repo:api:feature', path: 'a.md' },
+    ]
+    const stored = {
+      tabsByScope: { p: [...docs, { kind: 'doc', id: 'doc:4', root: 'elsewhere', path: 'a.md' }, { kind: 'doc', id: 'doc:5' }] },
+      activeByScope: {},
+    }
+    expect(parseStoredTabs(JSON.stringify(stored)).tabsByScope.p).toEqual(docs)
+  })
+
   it('keeps a mother tab as one and finds it among the rest', () => {
     const motherTab: Tab = { kind: 'terminal', id: 'terminal:4', agent: 'claude', mother: true }
     const stored = {
@@ -146,7 +162,7 @@ describe('tabs', () => {
   })
 
   it("follows a renamed repo in a terminal's root and leaves one with no root alone", () => {
-    const open = { tabsByScope: { p: [newTerminalTab(NO_TABS, undefined, 'repo:api:feature'), terminal('terminal:2')] }, activeByScope: {} }
+    const open = { ...NO_TABS, tabsByScope: { p: [newTerminalTab(NO_TABS, undefined, 'repo:api:feature'), terminal('terminal:2')] } }
     expect(withRepoTabsRenamed(open, 'p', { kind: 'repo-renamed', from: 'api', to: 'core' }).tabsByScope.p).toEqual([
       { kind: 'terminal', id: 'terminal:1', root: 'repo:core:feature' },
       terminal('terminal:2'),
@@ -168,18 +184,54 @@ describe('tabs', () => {
     expect(ids(tabsRemoved(opened, { kind: 'roots-removed', roots: ['repo:api:old', 'repo:api:older'] }))).toEqual(['doc:1', 'doc:2'])
   })
 
-  it('keeps a stored document tab and drops one that names no repo', () => {
-    const doc: Tab = { kind: 'doc', id: 'doc:1', root: 'repo:api', path: 'a.md' }
-    const stored = {
-      tabsByScope: { p: [doc, { kind: 'doc', id: 'doc:2', root: 'project', path: 'b.md' }, { kind: 'doc', id: 'doc:3' }] },
-      activeByScope: {},
-    }
-    expect(parseStoredTabs(JSON.stringify(stored)).tabsByScope.p).toEqual([doc])
-  })
-
   it('drops tabs stored under a profile and project, from before projects belonged to no profile', () => {
     const doc: Tab = { kind: 'doc', id: 'doc:1', root: 'repo:api', path: 'a.md' }
     const stored = { tabsByScope: { p: [doc], 'you/p': [doc] }, activeByScope: { p: 'doc:1', 'you/p': 'doc:1' } }
-    expect(parseStoredTabs(JSON.stringify(stored))).toEqual({ tabsByScope: { p: [doc] }, activeByScope: { p: 'doc:1' } })
+    expect(parseStoredTabs(JSON.stringify(stored))).toEqual({ ...NO_TABS, tabsByScope: { p: [doc] }, activeByScope: { p: 'doc:1' } })
+  })
+
+  describe('scoped to a checkout', () => {
+    const doc = (id: string, root: Tab['root']): Tab => ({ kind: 'doc', id, root: root!, path: 'a.md' })
+    const shell = (id: string, root: Tab['root']): Tab => ({ kind: 'terminal', id, root })
+    const mother: Tab = { kind: 'terminal', id: 'terminal:9', agent: 'claude', mother: true }
+    const opened = [
+      shell('terminal:1', 'repo:api'),
+      doc('doc:1', 'repo:api:feature'),
+      shell('terminal:2', 'repo:api:feature'),
+      mother,
+      doc('doc:2', 'project'),
+    ].reduce((tabs, tab) => withTabOpened(tabs, 'p', tab), NO_TABS)
+
+    it("shows a checkout's own tabs and mother's, and the project's notes as a checkout of their own", () => {
+      expect(ids(tabsShownIn(opened.tabsByScope.p!, 'repo:api:feature'))).toEqual(['doc:1', 'terminal:2', 'terminal:9'])
+      expect(ids(tabsShownIn(opened.tabsByScope.p!, 'project'))).toEqual(['terminal:9', 'doc:2'])
+    })
+
+    it('chooses the checkout of the tab last opened or picked, but not for mother', () => {
+      expect(selectedRootOf(opened, 'p')).toBe('project')
+      expect(selectedRootOf(withTabPicked(opened, 'p', 'terminal:9'), 'p')).toBe('project')
+      expect(selectedRootOf(withTabPicked(opened, 'p', 'terminal:1'), 'p')).toBe('repo:api')
+    })
+
+    it('goes back to the tab last on show in a checkout, else its last tab, else none', () => {
+      const pickedDoc = withTabPicked(opened, 'p', 'doc:1')
+      const back = withRootSelected(withRootSelected(pickedDoc, 'p', 'repo:api'), 'p', 'repo:api:feature')
+      expect(back.activeByScope.p).toBe('doc:1')
+      expect(withRootSelected(opened, 'p', 'repo:api').activeByScope.p).toBe('terminal:1')
+      const empty = withRootSelected(opened, 'p', 'repo:web')
+      expect([selectedRootOf(empty, 'p'), empty.activeByScope.p]).toEqual(['repo:web', null])
+    })
+
+    it('hands the strip to the next tab of the same checkout when the one on show closes', () => {
+      const onFeature = withTabPicked(opened, 'p', 'doc:1')
+      expect(withTabsClosed(onFeature, 'p', ['doc:1']).activeByScope.p).toBe('terminal:2')
+    })
+
+    it('keeps the checkout chosen and the tab on show in each through a reload', () => {
+      const chosen = withTabPicked(opened, 'p', 'terminal:1')
+      expect(parseStoredTabs(JSON.stringify(chosen))).toEqual(chosen)
+      const stray = { ...chosen, rootByScope: { p: 'nowhere' }, activeByRoot: { p: { nowhere: 'doc:1', 'repo:api': 7 } } }
+      expect(parseStoredTabs(JSON.stringify(stray))).toMatchObject({ rootByScope: {}, activeByRoot: { p: {} } })
+    })
   })
 })

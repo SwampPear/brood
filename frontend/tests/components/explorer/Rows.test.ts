@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { flatten, folderKeys } from '@/components/explorer/Rows'
-import { refKey } from '@/types/Doc'
+import { flatten, folderKeys, groupKey, withCheckoutOpened } from '@/components/explorer/Rows'
+import { refKey, type TreeRoot } from '@/types/Doc'
 import { treeOf } from '@/utils/Tree'
 
 const roots = [{ root: 'repo:handbook' as const, label: 'handbook', entries: treeOf(['notes/deep/a.md', 'top.md']) }]
@@ -46,5 +46,63 @@ describe('changes', () => {
   it('gives a file its own change and says when git ignores it', () => {
     expect(rows['top.md']).toMatchObject({ change: undefined, ignored: true })
     expect(rows['notes'].change).toBeUndefined()
+  })
+})
+
+describe('repo groups', () => {
+  const checkouts: TreeRoot[] = [
+    { root: 'project', entries: treeOf(['note.md']) },
+    { root: 'repo:api', label: 'api', branch: 'main', entries: treeOf(['a.md']), changes: { 'a.md': 'modified' } },
+    {
+      root: 'repo:api:feature' as const,
+      label: 'api · feature',
+      branch: 'feature',
+      entries: treeOf(['b.md']),
+      changes: { 'b.md': 'added' },
+    },
+    { root: 'repo:loose', label: 'loose', entries: treeOf(['c.md']) },
+  ]
+
+  it("puts every checkout of a repo under the repo's own row, named for its branch", () => {
+    expect(flatten(checkouts, new Set()).map((row) => [row.entry.name, row.depth, row.group])).toEqual([
+      ['note.md', 0, false],
+      ['api', 0, true],
+      ['loose', 0, false],
+    ])
+    const open = new Set([groupKey('api'), refKey({ root: 'repo:api:feature', path: '' })])
+    expect(flatten(checkouts, open).map((row) => [row.entry.name, row.depth])).toEqual([
+      ['note.md', 0],
+      ['api', 0],
+      ['main', 1],
+      ['feature', 1],
+      ['b.md', 2],
+      ['loose', 0],
+    ])
+  })
+
+  it("counts the changes in every checkout on the repo's row", () => {
+    expect(flatten(checkouts, new Set()).find((row) => row.group)?.changeCount).toBe(2)
+  })
+
+  it('names the group among the folders, so an opened repo stays open', () => {
+    expect(folderKeys(checkouts).has(groupKey('api'))).toBe(true)
+    expect(folderKeys(checkouts).has(groupKey('loose'))).toBe(false)
+  })
+
+  it('opens the chosen checkout under its repo and folds the repo’s other checkouts, keeping their folders', () => {
+    const open = new Set([
+      refKey({ root: 'repo:api', path: '' }),
+      refKey({ root: 'repo:api', path: 'docs' }),
+      refKey({ root: 'repo:loose', path: '' }),
+    ])
+    expect([...withCheckoutOpened(open, checkouts, 'repo:api:feature')].sort()).toEqual(
+      [groupKey('api'), 'repo:api:docs', 'repo:api:feature:', 'repo:loose:'].sort(),
+    )
+  })
+
+  it('leaves the tree as it is for a root that is no repo’s checkout', () => {
+    const open = new Set([refKey({ root: 'repo:api', path: '' })])
+    expect(withCheckoutOpened(open, checkouts, 'project')).toBe(open)
+    expect(withCheckoutOpened(open, checkouts, 'repo:loose')).toBe(open)
   })
 })

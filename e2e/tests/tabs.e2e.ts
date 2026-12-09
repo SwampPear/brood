@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../fixtures/brood.ts'
 
@@ -220,6 +222,17 @@ test('the tab strip, and the tab on show, come back after a reload', async ({ ap
 
   await expect(tabs).toHaveCount(2)
   await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true')
+})
+
+test("a project note's tab comes back after a reload", async ({ app, screen, browser, sandbox }) => {
+  await writeFile(join(sandbox.projectsDir, 'p', 'note.md'), '# note\n')
+  await app.open('/')
+  await screen.getByRole('treeitem', 'note.md').click()
+  await expect(screen.getByRole('tab', 'note')).toHaveCount(1)
+
+  await browser.reload()
+
+  await expect(screen.getByRole('tab', 'note')).toHaveAttribute('aria-selected', 'true')
 })
 
 test('each project keeps its own tabs, and its shells run on while another is open', async ({ app, screen, browser, api, disk }) => {

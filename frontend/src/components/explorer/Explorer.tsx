@@ -4,11 +4,22 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { ContextMenu } from '@/components/core/menu/ContextMenu'
 import type { MenuAction, MenuSection } from '@/components/core/menu/Menu'
 import { useTreeDrag } from '@/hooks/explorer/useTreeDrag'
-import { PROJECT_ROOT, refKey, sameRef, type CreateKind, type DocPath, type DocRef, type DocRoot, type TreeRoot } from '@/types/Doc'
+import {
+  isRepoRoot,
+  PROJECT_ROOT,
+  refKey,
+  repoOf,
+  sameRef,
+  type CreateKind,
+  type DocPath,
+  type DocRef,
+  type DocRoot,
+  type TreeRoot,
+} from '@/types/Doc'
 import type { Refusal } from '@/types/Refusal'
 import { ancestorsOf, joinPath, parentOf, rebasePath } from '@/utils/Path'
 import type { RootStatus } from '@/utils/TerminalStates'
-import { flatten, folderKeys, type Row } from './Rows'
+import { flatten, folderKeys, groupKey, rowKey, withCheckoutOpened, type Row } from './Rows'
 import { TreeRow, type TreeCommand } from './TreeRow'
 
 export type { TreeCommand }
@@ -17,6 +28,10 @@ interface ExplorerProps {
   roots: TreeRoot[]
   current: DocRef | null
   onOpen: (ref: DocRef) => void
+  // Anything chosen in a checkout chooses the checkout, whose tabs the strip then shows.
+  onSelectRoot: (root: DocRoot) => void
+  // The checkout whose tabs the strip shows, opened in the tree wherever it was chosen.
+  chosenRoot: DocRoot
   onCreate: (kind: CreateKind, at: DocRef) => void
   onCommand: (command: TreeCommand, ref: DocRef) => void
   onCreateRepo: () => void
@@ -35,6 +50,8 @@ export function Explorer({
   roots,
   current,
   onOpen,
+  onSelectRoot,
+  chosenRoot,
   onCreate,
   onCommand,
   onCreateRepo,
@@ -50,21 +67,20 @@ export function Explorer({
   const list = useRef<HTMLUListElement>(null)
 
   const rows = flatten(roots, expanded)
-  const keyOf = (row: Row) => refKey({ root: row.root, path: row.entry.path })
-  const found = rows.findIndex((row) => keyOf(row) === cursor.key)
+  const found = rows.findIndex((row) => rowKey(row) === cursor.key)
   const cursorIndex = found === -1 ? Math.min(cursor.index, rows.length - 1) : found
   const cursorRow = rows[cursorIndex]
 
   const moveCursor = (index: number) => {
     const row = rows[index]
-    if (row) setCursor({ key: keyOf(row), index })
+    if (row) setCursor({ key: rowKey(row), index })
   }
 
-  function toggle(ref: DocRef, open: boolean) {
+  function toggle(key: string, open: boolean) {
     setExpanded((previous) => {
       const next = new Set(previous)
-      if (open) next.add(refKey(ref))
-      else next.delete(refKey(ref))
+      if (open) next.add(key)
+      else next.delete(key)
       return next
     })
   }
@@ -80,12 +96,15 @@ export function Explorer({
     return refusal
   }
 
-  const drag = useTreeDrag({ expanded, onExpand: (ref) => toggle(ref, true), onMove: move, isTaken })
+  const drag = useTreeDrag({ expanded, onExpand: (ref) => toggle(refKey(ref), true), onMove: move, isTaken })
 
   function activate(row: Row) {
-    const ref = { root: row.root, path: row.entry.path }
-    if (row.entry.kind !== 'dir') return onOpen(ref)
-    toggle(ref, !expanded.has(refKey(ref)))
+    if (!row.group) {
+      if (row.root !== chosenRoot) chosenHere.current = row.root
+      onSelectRoot(row.root)
+    }
+    if (row.entry.kind !== 'dir') return onOpen({ root: row.root, path: row.entry.path })
+    toggle(rowKey(row), !expanded.has(rowKey(row)))
   }
 
   // A deleted folder's key would otherwise open a later folder made at the same path.
@@ -97,6 +116,19 @@ export function Explorer({
     })
   })
 
+  // A checkout chosen from outside the tree, as from the branch menu, is switched to here; one chosen by a row here is left as the row put it.
+  const chosenHere = useRef<DocRoot | null>(null)
+  const lastChosen = useRef(chosenRoot)
+  useEffect(() => {
+    if (chosenRoot === lastChosen.current) return
+    lastChosen.current = chosenRoot
+    const fromHere = chosenRoot === chosenHere.current
+    chosenHere.current = null
+    if (fromHere) return
+    setExpanded((previous) => withCheckoutOpened(previous, roots, chosenRoot))
+    setCursor((previous) => ({ ...previous, key: refKey({ root: chosenRoot, path: '' }) }))
+  }, [chosenRoot])
+
   // A row cannot be typed into while the folder holding it is shut.
   useEffect(() => {
     if (pendingRename === null) return
@@ -104,6 +136,7 @@ export function Explorer({
       (previous) =>
         new Set([
           ...previous,
+          ...(isRepoRoot(pendingRename.root) ? [groupKey(repoOf(pendingRename.root))] : []),
           refKey({ root: pendingRename.root, path: '' }),
           ...ancestorsOf(pendingRename.path).map((path) => refKey({ root: pendingRename.root, path })),
         ]),
@@ -116,11 +149,12 @@ export function Explorer({
     const keys: Record<string, () => void> = {
       ArrowDown: () => moveCursor(Math.min(cursorIndex + 1, rows.length - 1)),
       ArrowUp: () => moveCursor(Math.max(cursorIndex - 1, 0)),
-      ArrowRight: () => cursorRow.entry.kind === 'dir' && toggle(ref, true),
-      ArrowLeft: () => cursorRow.entry.kind === 'dir' && toggle(ref, false),
+      ArrowRight: () => cursorRow.entry.kind === 'dir' && toggle(rowKey(cursorRow), true),
+      ArrowLeft: () => cursorRow.entry.kind === 'dir' && toggle(rowKey(cursorRow), false),
       Enter: () => activate(cursorRow),
-      n: () => onCreate('note', ref),
-      f: () => onCreate('folder', ref),
+      // A repo's own row holds checkouts, not files.
+      n: () => !cursorRow.group && onCreate('note', ref),
+      f: () => !cursorRow.group && onCreate('folder', ref),
       // A tree's own row has no path to rename or delete.
       r: () => ref.path && onCommand('rename', ref),
       d: () => ref.path && onCommand('delete', ref),
@@ -157,7 +191,8 @@ export function Explorer({
             const ref: DocRef = { root: row.root, path: row.entry.path }
             return (
               <TreeRow
-                key={refKey(ref)}
+                key={rowKey(row)}
+                group={row.group}
                 entry={row.entry}
                 root={row.root}
                 depth={row.depth}
@@ -165,12 +200,12 @@ export function Explorer({
                 holdsChanges={row.holdsChanges}
                 changeCount={row.changeCount}
                 ignored={row.ignored}
-                expanded={expanded.has(refKey(ref))}
-                selected={sameRef(ref, current)}
+                expanded={expanded.has(rowKey(row))}
+                selected={!row.group && sameRef(ref, current)}
                 cursor={index === cursorIndex}
-                renaming={sameRef(ref, pendingRename)}
+                renaming={!row.group && sameRef(ref, pendingRename)}
                 drag={drag}
-                status={row.entry.path === '' ? rootStatuses[row.root] : undefined}
+                status={!row.group && row.entry.path === '' ? rootStatuses[row.root] : undefined}
                 onActivate={() => activate(row)}
                 onFocus={() => moveCursor(index)}
                 onCreate={onCreate}

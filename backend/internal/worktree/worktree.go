@@ -157,6 +157,21 @@ func withSetAsides(repo Repo, branches []Branch) ([]Branch, error) {
 	return branches, nil
 }
 
+// Checkouts is every checkout of the repo but its primary, wherever and however it was made, in git's order, leaving out any git would prune.
+func Checkouts(repo Repo) ([]Branch, error) {
+	checkouts, err := git.Worktrees(repo.primary())
+	if err != nil {
+		return nil, err
+	}
+	branches := []Branch{}
+	for _, checkout := range checkouts {
+		if branch := asBranch(checkout, repo); !branch.Primary && !branch.Prunable {
+			branches = append(branches, branch)
+		}
+	}
+	return branches, nil
+}
+
 // Find is the checkout a name names: the one on that branch, or a detached one by its folder.
 // DefaultBranch is the branch origin's HEAD names, or main when the repo has no origin or origin names none.
 func DefaultBranch(repo Repo) string {

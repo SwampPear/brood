@@ -2,18 +2,21 @@
 
 import { useEffect } from 'react'
 import { usePersistedState } from '@/hooks/core/usePersistedState'
-import type { DocChange, DocRef } from '@/types/Doc'
+import { isRepoRoot, PROJECT_ROOT, type DocChange, type DocRef, type DocRoot } from '@/types/Doc'
 import type { ScopeChange } from '@/types/Project'
 import type { OpenTabs, Tab } from '@/types/Tab'
 import {
   NO_TABS,
+  selectedRootOf,
   tabsRemoved,
+  tabsShownIn,
   parseStoredTabs,
   withDocOpened,
   withDocsMoved,
   withRepoTabsRenamed,
   withScopeRenamed,
   withScopesRemoved,
+  withRootSelected,
   withTabOpened,
   withTabPicked,
   withTabsClosed,
@@ -27,6 +30,8 @@ export function useTabsState(
   scopeChange: ScopeChange | null,
   docChange: DocChange | null,
   onTabsClosed: (closed: Tab[]) => void,
+  // The roots the project has now, empty until they have loaded.
+  knownRoots: DocRoot[],
 ) {
   const [openTabs, setOpenTabs] = usePersistedState<OpenTabs>(TABS_KEY, NO_TABS, parseStoredTabs)
 
@@ -55,11 +60,16 @@ export function useTabsState(
   }, [docChange])
 
   const tabs = scope === null ? [] : (openTabs.tabsByScope[scope] ?? [])
+  const chosen = scope === null ? PROJECT_ROOT : selectedRootOf(openTabs, scope)
+  // A checkout taken away since it was chosen hands the strip to the project's first.
+  const root = knownRoots.length === 0 || knownRoots.includes(chosen) ? chosen : (knownRoots.find(isRepoRoot) ?? PROJECT_ROOT)
 
   return {
     scope,
     tabsByScope: openTabs.tabsByScope,
     tabs,
+    root,
+    shown: tabsShownIn(tabs, root),
     activeId: scope === null ? null : (openTabs.activeByScope[scope] ?? null),
     open(tab: Tab | ((current: OpenTabs) => Tab)) {
       if (scope === null) return
@@ -70,6 +80,9 @@ export function useTabsState(
     },
     pick(id: string) {
       if (scope !== null) setOpenTabs((current) => withTabPicked(current, scope, id))
+    },
+    selectRoot(chosenRoot: DocRoot) {
+      if (scope !== null && chosenRoot !== root) setOpenTabs((current) => withRootSelected(current, scope, chosenRoot))
     },
     close(closing: Tab[]) {
       if (scope === null) return

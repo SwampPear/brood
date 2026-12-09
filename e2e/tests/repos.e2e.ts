@@ -35,6 +35,7 @@ test('a new repository made in the sidebar lands in .repos with one commit', asy
 
   await expect(dialog).toBeHidden()
   await row(screen, 'api').click()
+  await row(screen, 'main').click()
   await expect(row(screen, 'README.md')).toBeVisible()
   expect(await disk.exists('projects/p/.repos/api/.git')).toBe(true)
   expect(git(join(sandbox.projectsDir, 'p', '.repos', 'api'), 'log', '--format=%an %s')).toBe('Tester brood: create repo api')
@@ -69,6 +70,7 @@ test('a remote is cloned into the new repo', async ({ app, screen, sandbox }) =>
   await dialog.getByRole('button', 'Create Repo').click()
 
   await row(screen, 'web').click()
+  await row(screen, 'main').click()
   await expect(row(screen, 'guide.md')).toBeVisible()
 })
 

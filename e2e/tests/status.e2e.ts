@@ -27,6 +27,7 @@ test.beforeEach(async ({ api, sandbox }) => {
 test('editing a committed file marks it M, and committing it in a shell clears the mark', async ({ app, screen }) => {
   await app.open('/')
   await row(screen, 'api').click()
+  await row(screen, 'main').click()
   await expect(row(screen, 'README.md')).toBeVisible()
   await expect(row(screen, 'README.md').getByText('M', { exact: true })).toBeHidden()
 
@@ -42,6 +43,7 @@ test('editing a committed file marks it M, and committing it in a shell clears t
 test('a new file is marked A and the folder holding it gets a dot', async ({ app, screen }) => {
   await app.open('/')
   await row(screen, 'api').click()
+  await row(screen, 'main').click()
 
   await mkdir(join(checkout, 'docs'))
   await writeFile(join(checkout, 'docs', 'guide.md'), '# guide\n')
@@ -56,6 +58,7 @@ test('a folder git ignores is left out and an ignored file is drawn faintly', as
   await writeFile(join(checkout, 'secrets.local'), 'x\n')
   await app.open('/')
   await row(screen, 'api').click()
+  await row(screen, 'main').click()
 
   await expect(row(screen, 'secrets.local')).toBeVisible()
   await expect(row(screen, 'secrets.local')).toHaveAttribute('data-ignored', 'true')

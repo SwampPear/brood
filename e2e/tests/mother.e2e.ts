@@ -26,7 +26,7 @@ async function setUpMother(app: Fixtures['app'], screen: Fixtures['screen'], bro
   await screen.getByRole('button', 'Set Up Mother').click()
   const shown = screen.getByRole('dialog', "Mother's Passphrase")
   await expect(shown).toBeVisible()
-  const passphrase = await browser.evaluate(() => document.querySelector('[aria-label="Passphrase"]')?.textContent ?? '')
+  const passphrase = await browser.evaluate(() => document.querySelector<HTMLInputElement>('[role="dialog"] input[readonly]')?.value ?? '')
   await shown.getByRole('button', 'Done').click()
   return passphrase
 }
@@ -85,6 +85,27 @@ test("a dispute waiting on a ruling shows on mother's tab", async ({ app, screen
     '---\nid: 2026-12-09-who-owns-sync\nstate: open\nraised by: a1\nparties: a1, b2\nabout: notes/sync.md\nruled by:\n---\n\n# Who owns sync\n\n## Position: a1\n\nme\n',
   )
   await expect(screen.getByRole('tab', 'Mother').getByLabel('1 unsettled dispute')).toBeVisible()
+})
+
+test('the passphrase shown once copies with its button', async ({ app, screen, browser }) => {
+  await app.open('/settings?section=mother')
+  await screen.getByRole('button', 'Set Up Mother').click()
+  const shown = screen.getByRole('dialog', "Mother's Passphrase")
+  await browser.evaluate(() => {
+    const copies: string[] = []
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (text: string) => void copies.push(text) },
+    })
+    Object.assign(window, { copies })
+  })
+  await shown.getByRole('button', 'Copy Passphrase').click()
+  await expect(shown.getByRole('button', 'Copied')).toBeVisible()
+  const [copied, passphrase] = await browser.evaluate(() => [
+    (window as unknown as { copies: string[] }).copies[0],
+    document.querySelector<HTMLInputElement>('[role="dialog"] input[readonly]')?.value,
+  ])
+  expect(copied).toBe(passphrase)
+  expect(copied).toMatch(/^([0-9a-f]{4}-){7}[0-9a-f]{4}$/)
 })
 
 test('after a restart mother is locked until its passphrase is given again', async ({ app, screen, browser, backend }) => {

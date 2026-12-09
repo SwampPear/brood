@@ -282,13 +282,13 @@ test('each theme is a row with even padding round its preview', async ({ app, sc
   expect(new Set(padding).size).toBe(1)
 })
 
-test('the settings sidebar lists its sections without group headings', async ({ app, screen, api }) => {
+test('the settings sidebar lists its sections under group headings', async ({ app, screen, api }) => {
   await api.createProfile()
   await api.createProject('handbook')
   await app.open('/settings')
   const sidebar = screen.getByRole('navigation', 'Settings')
   await expect(sidebar.getByRole('tab', 'General')).toBeVisible()
-  await expect(sidebar.getByRole('heading')).toHaveCount(0)
+  await expect(sidebar.getByRole('heading')).toHaveText(['General', 'Workflow', 'Organization'])
 })
 
 test('General settings name the profile field the way they name the theme', async ({ app, screen, api, browser }) => {
@@ -355,8 +355,8 @@ test('renaming a repo in its settings moves its folder and its worktrees, and th
   expect(gitIn(join(sandbox.projectsDir, 'handbook', '.brood', 'worktrees', 'service', 'feature'), 'branch', '--show-current')).toBe('feature')
 
   await app.open('/')
-  await expect(screen.getByRole('treeitem', 'service', { exact: true })).toBeVisible()
-  await expect(screen.getByRole('treeitem', 'service · feature')).toBeVisible()
+  await screen.getByRole('treeitem', 'service', { exact: true }).click()
+  await expect(screen.getByRole('treeitem', 'feature', { exact: true })).toBeVisible()
 })
 
 test('deleting a repo from its settings asks for its name, then takes its folder', async ({ app, screen, api, disk }) => {

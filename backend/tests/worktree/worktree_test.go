@@ -160,6 +160,21 @@ func TestAWorktreeMadeElsewhereIsListedButNotRemoved(t *testing.T) {
 	}
 }
 
+func TestCheckoutsAreEveryWorktreeButThePrimaryWhereverItWasMadeAndNoneGitWouldPrune(t *testing.T) {
+	repo := repoWithRemote(t)
+	Create(repo, "main", "feature")
+	Create(repo, "main", "gone")
+	os.RemoveAll(worktreeOf(repo, "gone"))
+	gitIn(t, local(repo), "worktree", "add", "-b", "far", filepath.Join(filepath.Dir(repo.Project), "elsewhere"))
+	checkouts, err := Checkouts(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names(checkouts); !slices.Equal(slices.Sorted(slices.Values(got)), []string{"far", "feature"}) {
+		t.Errorf("got %v", got)
+	}
+}
+
 func TestACheckoutDeletedByHandIsPrunedAndCanBeOpenedAgain(t *testing.T) {
 	repo := repoWithRemote(t)
 	Create(repo, "main", "feature")

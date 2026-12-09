@@ -79,6 +79,23 @@ func TestOpeningABranchShowsItsWorktreeOnceAndThePrimaryIsAlwaysShown(t *testing
 	}
 }
 
+func TestAWorktreeMadeInATerminalShowsWhereverItWasMadeAfterThoseOpenedHere(t *testing.T) {
+	c, local, worktrees := handbookWithRepo(t)
+	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)
+	gitIn(t, local, "worktree", "add", "-b", "by-agent", filepath.Join(worktrees, "by-agent"))
+	gitIn(t, local, "worktree", "add", "-b", "afar", filepath.Join(t.TempDir(), "afar"))
+
+	if _, open := branchesOf(c, "repo:api"); len(open) != 3 || open[0] != "feature" {
+		t.Errorf("every worktree should show, those opened here first: %v", open)
+	}
+	for _, root := range []string{"repo:api:by-agent", "repo:api:afar"} {
+		if rootNamed(c, root) == nil {
+			t.Errorf("%s should show in the tree", root)
+		}
+	}
+	c.ok("GET", "/api/doc?project=handbook&root=repo:api:afar&path=README.md", "")
+}
+
 func TestClosingAWorktreeTakesItOffDiskAndOutOfTheTree(t *testing.T) {
 	c, local, worktrees := handbookWithRepo(t)
 	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)

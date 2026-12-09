@@ -10,4 +10,8 @@ export type TabKindName = Tab['kind']
 export interface OpenTabs {
   tabsByScope: Record<string, Tab[]>
   activeByScope: Record<string, string | null>
+  // The checkout whose tabs each project's strip shows: the one last chosen.
+  rootByScope: Record<string, DocRoot>
+  // The tab last on show in each checkout of each project, to go back to.
+  activeByRoot: Record<string, Record<string, string>>
 }

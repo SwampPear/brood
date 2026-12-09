@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Modal } from '@/components/core/dialog/Modal'
 import { NamePrompt } from '@/components/core/dialog/NamePrompt'
 import { Button } from '@/components/core/form/Button'
+import { CopyField } from '@/components/core/form/CopyField'
 import { Failure } from '@/components/core/form/Failure'
 import { Select } from '@/components/core/menu/Select'
 import { agentLookOf } from '@/components/terminal/AgentLooks'
@@ -16,7 +17,6 @@ const DEFAULT_MOTHER_AGENT = 'claude'
 
 // Shown once, since brood keeps only its hash.
 function PassphraseShown({ passphrase, onClose }: { passphrase: string; onClose: () => void }) {
-  const [copied, setCopied] = useState(false)
   return (
     <Modal
       title="Mother's Passphrase"
@@ -25,12 +25,7 @@ function PassphraseShown({ passphrase, onClose }: { passphrase: string; onClose:
       onClose={onClose}
       footer={<Button onClick={onClose}>Done</Button>}
     >
-      <div className="flex flex-col items-start gap-3">
-        <code className="font-mono text-sm break-all text-ink select-all" aria-label="Passphrase">
-          {passphrase}
-        </code>
-        <Button onClick={() => void navigator.clipboard.writeText(passphrase).then(() => setCopied(true))}>{copied ? 'Copied' : 'Copy'}</Button>
-      </div>
+      <CopyField label="Passphrase" value={passphrase} mono />
     </Modal>
   )
 }
