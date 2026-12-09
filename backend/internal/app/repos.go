@@ -134,6 +134,7 @@ func (workspace *Workspace) DeleteRepo(name string) error {
 	if err != nil {
 		return err
 	}
+	defer workspace.lockRepo(config.RepoKey(project, name))()
 	_, err = workspace.Store.Update(func(next *config.Config) error {
 		if err := home.DeleteRepo(project, name); err != nil {
 			return err
@@ -210,6 +211,7 @@ func (workspace *Workspace) RenameRepo(from, to string) error {
 	if _, err := home.Checkout(project, from); err != nil {
 		return err
 	}
+	defer workspace.lockRepo(config.RepoKey(project, from))()
 	_, err = workspace.Store.Update(func(next *config.Config) error {
 		if err := worktree.Rename(worktree.Repo{Project: project, Name: from}, to); err != nil {
 			return err

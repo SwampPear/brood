@@ -50,7 +50,8 @@ export function withRepoTabsRenamed(tabs: OpenTabs, scope: string, change: Extra
 }
 
 // A terminal goes only with its whole root, since its shell is in the root's folder and not at any path inside it.
-export function tabsRemoved(open: Tab[], change: Extract<DocTreeChange, { kind: 'removed' }>): Tab[] {
+export function tabsRemoved(open: Tab[], change: Extract<DocTreeChange, { kind: 'removed' | 'roots-removed' }>): Tab[] {
+  if (change.kind === 'roots-removed') return open.filter((tab) => tab.root !== undefined && change.roots.includes(tab.root))
   const { root, path } = change
   return open.filter((tab) => tab.root === root && (path === undefined || (isDocTab(tab) && (tab.path === path || isInsideFolder(tab.path, path)))))
 }

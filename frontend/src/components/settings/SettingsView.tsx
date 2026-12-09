@@ -12,6 +12,7 @@ import { AgentsPanel } from './AgentsPanel'
 import { GeneralPanel } from './GeneralPanel'
 import { ProjectPanel } from './ProjectPanel'
 import { RepoPanel, repoSectionId } from './RepoPanel'
+import { WorktreesPanel } from './WorktreesPanel'
 
 interface Section {
   id: string
@@ -45,6 +46,15 @@ const SECTIONS: Section[] = [
     shown: (workspace) => workspace.profile !== null,
     subject: (workspace) => workspace.profile?.name ?? '',
     panel: () => <AgentsPanel />,
+  },
+  {
+    id: 'worktrees',
+    label: 'Worktrees',
+    icon: 'moon',
+    group: 'Workflow',
+    shown: (workspace) => workspace.profile !== null,
+    subject: (workspace) => workspace.profile?.name ?? '',
+    panel: () => <WorktreesPanel />,
   },
   {
     id: 'project',
