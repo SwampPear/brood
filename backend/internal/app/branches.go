@@ -20,8 +20,14 @@ type BranchList struct {
 type branchedRepo struct {
 	worktree.Repo
 	key string
-	// from is the checkout the root names, which a new branch is cut from.
-	from string
+}
+
+// defaultBranchOf is the branch a repo's settings chose, or else the one origin leads with.
+func defaultBranchOf(held config.Config, repo worktree.Repo) string {
+	if chosen := held.Repos[config.RepoKey(repo.Project, repo.Name)].DefaultBranch; chosen != "" {
+		return chosen
+	}
+	return worktree.DefaultBranch(repo)
 }
 
 func isDir(path string) bool {
@@ -74,11 +80,10 @@ func (workspace *Workspace) branchedRepo(root string) (branchedRepo, error) {
 	if !isDir(filepath.Join(home.PrimaryOf(project, name), ".git")) {
 		return branchedRepo{}, apperr.Invalidf("%s is a plain folder, with no git to branch.", name)
 	}
-	from, err := checkoutOf(project, name, branch)
-	if err != nil {
+	if _, err := checkoutOf(project, name, branch); err != nil {
 		return branchedRepo{}, err
 	}
-	return branchedRepo{Repo: worktree.Repo{Project: project, Name: name}, key: config.RepoKey(project, name), from: from}, nil
+	return branchedRepo{Repo: worktree.Repo{Project: project, Name: name}, key: config.RepoKey(project, name)}, nil
 }
 
 func (workspace *Workspace) listOf(repo branchedRepo) (BranchList, error) {
@@ -97,13 +102,13 @@ func (workspace *Workspace) Branches(root string) (BranchList, error) {
 	return workspace.listOf(repo)
 }
 
-// CreateBranch cuts a branch off the checkout the root names, into a worktree of its own, and opens it beside the others.
+// CreateBranch cuts a branch off the repo's default branch, whichever of its checkouts the root names, into a worktree of its own, and opens it beside the others.
 func (workspace *Workspace) CreateBranch(root, name string) (BranchList, error) {
 	repo, err := workspace.branchedRepo(root)
 	if err != nil {
 		return BranchList{}, err
 	}
-	if _, err := worktree.Create(repo.Repo, repo.from, name); err != nil {
+	if _, err := worktree.Create(repo.Repo, defaultBranchOf(workspace.Store.Config(), repo.Repo), name); err != nil {
 		return BranchList{}, err
 	}
 	return workspace.OpenBranch(root, name)
@@ -133,8 +138,8 @@ func (workspace *Workspace) OpenBranch(root, name string) (BranchList, error) {
 	return workspace.listOf(repo)
 }
 
-// CloseWorktree takes a worktree out of the tree and off disk, keeping its branch. One made outside the project is not brood's to remove, so it is only taken out of the tree.
-func (workspace *Workspace) CloseWorktree(root, name string) (BranchList, error) {
+// DeleteWorktree takes a worktree out of the tree and off disk, keeping its branch. One made outside the project is not brood's to remove, so it is only taken out of the tree.
+func (workspace *Workspace) DeleteWorktree(root, name string) (BranchList, error) {
 	repo, err := workspace.branchedRepo(root)
 	if err != nil {
 		return BranchList{}, err
@@ -147,18 +152,6 @@ func (workspace *Workspace) CloseWorktree(root, name string) (BranchList, error)
 		if _, err := worktree.Remove(repo.Repo, name); err != nil {
 			return BranchList{}, err
 		}
-	}
-	return workspace.dropWorktree(repo, name)
-}
-
-// DeleteWorktree takes a worktree out of the tree and off disk, and deletes its branch with every commit only on it. A worktree made outside the project is not brood's and is refused.
-func (workspace *Workspace) DeleteWorktree(root, name string) (BranchList, error) {
-	repo, err := workspace.branchedRepo(root)
-	if err != nil {
-		return BranchList{}, err
-	}
-	if _, err := worktree.Delete(repo.Repo, name); err != nil {
-		return BranchList{}, err
 	}
 	return workspace.dropWorktree(repo, name)
 }

@@ -10,40 +10,42 @@ async function chooseFromProjectsMenu(screen: Screen, item: string) {
   await screen.getByRole('menuitem', item).tap()
 }
 
-async function recentProjects(screen: Screen): Promise<string[]> {
-  await screen.getByRole('button', 'Projects').tap()
-  await screen.getByRole('menuitem', 'Recent').tap()
-  const items = screen.getByRole('menuitemradio')
-  await expect(items.first()).toBeVisible()
-  const names = (await items.allTextContents()).map((name) => name.trim())
-  await items.first().press('Escape')
+async function openSelectProject(screen: Screen) {
+  await chooseFromProjectsMenu(screen, 'Select Project')
+  await expect(screen.getByRole('menuitem', 'New Project')).toBeVisible()
+}
+
+async function listedProjects(screen: Screen): Promise<string[]> {
+  await openSelectProject(screen)
+  const names = (await screen.getByRole('menuitemradio').allTextContents()).map((name) => name.trim())
+  await screen.getByRole('menuitem', 'New Project').press('Escape')
   await expect(screen.getByRole('menu', 'Projects')).toBeHidden()
   return names
 }
 
-async function createThroughUi(screen: Screen, name: string, location: string) {
-  await chooseFromProjectsMenu(screen, 'New Project')
-  await screen.getByLabel('Name').fill(name)
-  await screen.getByLabel('Location').fill(location)
-  await screen.getByRole('button', 'Create Project').tap()
+async function openNewProject(screen: Screen) {
+  await openSelectProject(screen)
+  await screen.getByRole('menuitem', 'New Project').tap()
 }
 
-test('creating a project makes its folder, opens it and lists it as recent', async ({ app, screen, api, disk, sandbox }) => {
+test('creating a project makes its folder in the profile’s, opens it and lists it', async ({ app, screen, api, disk }) => {
   await api.createProfile()
   await app.open('/')
-  await createThroughUi(screen, 'handbook', sandbox.projectsDir)
+  await openNewProject(screen)
+  await screen.getByLabel('Name').fill('handbook')
+  await screen.getByRole('button', 'Create Project').tap()
   await expect(screen.getByRole('dialog', 'New Project')).toBeHidden()
   await expect(screen.getByText('handbook')).toBeVisible()
-  expect(await disk.exists('projects/handbook')).toBe(true)
-  expect(await disk.exists('projects/handbook/.brood')).toBe(true)
-  expect(await recentProjects(screen)).toEqual(['handbook'])
+  expect(await disk.exists('home/you/handbook/.repos')).toBe(true)
+  expect(await disk.exists('home/you/handbook/.brood')).toBe(true)
+  expect(await listedProjects(screen)).toEqual(['handbook'])
 })
 
-test('creating a project refuses an empty name or location, a taken and a dotted name', async ({ app, screen, api, disk, sandbox }) => {
+test('creating a project refuses an empty name, a taken and a dotted name', async ({ app, screen, api, disk }) => {
   await api.createProfile()
   await api.createProject('handbook')
   await app.open('/')
-  await chooseFromProjectsMenu(screen, 'New Project')
+  await openNewProject(screen)
   const dialog = screen.getByRole('dialog', 'New Project')
   const create = dialog.getByRole('button', 'Create Project')
 
@@ -51,9 +53,6 @@ test('creating a project refuses an empty name or location, a taken and a dotted
   await dialog.getByLabel('Name').fill('   ')
   await expect(create).toBeDisabled()
   await dialog.getByLabel('Name').fill('handbook')
-  await expect(create).toBeDisabled()
-
-  await dialog.getByLabel('Location').fill(sandbox.projectsDir)
   await create.tap()
   await expect(dialog.getByRole('alert')).toHaveText('handbook already exists.')
   await expect(dialog).toBeVisible()
@@ -62,137 +61,102 @@ test('creating a project refuses an empty name or location, a taken and a dotted
   await create.tap()
   await expect(dialog.getByRole('alert')).toHaveText('A project name cannot start with a dot.')
   await expect(dialog).toBeVisible()
-  expect(await disk.list('projects')).toEqual(['handbook'])
+  expect(await disk.list('home/you')).toEqual(['handbook', 'profile.json'])
 })
 
-test('a new project made in a chosen location is made there and opened', async ({ app, screen, api, sandbox, disk }) => {
-  await api.createProfile()
-  const elsewhere = join(sandbox.root, 'elsewhere')
-  await mkdir(elsewhere, { recursive: true })
-  await writeFile(sandbox.chosenFolder, `${elsewhere}\n`)
-  await app.open('/')
-  await chooseFromProjectsMenu(screen, 'New Project')
-  const dialog = screen.getByRole('dialog', 'New Project')
-  await dialog.getByLabel('Name').fill('vault')
-  await dialog.getByRole('button', 'Choose…').tap()
-  await expect(dialog.getByLabel('Location')).toHaveValue(elsewhere)
-  await dialog.getByRole('button', 'Create Project').tap()
-
-  await expect(dialog).toBeHidden()
-  expect(await recentProjects(screen)).toEqual(['vault'])
-  expect(await disk.exists('elsewhere/vault/.brood')).toBe(true)
-})
-
-test('a new project whose location is missing or already holds its name is refused and nothing is made', async ({ app, screen, api, sandbox, disk }) => {
-  await api.createProfile()
-  const elsewhere = join(sandbox.root, 'elsewhere')
-  await mkdir(join(elsewhere, 'vault'), { recursive: true })
-  await writeFile(join(elsewhere, 'vault', 'mine.md'), 'mine')
-  await app.open('/')
-  await chooseFromProjectsMenu(screen, 'New Project')
-  const dialog = screen.getByRole('dialog', 'New Project')
-  await dialog.getByLabel('Name').fill('vault')
-
-  await dialog.getByLabel('Location').fill(join(sandbox.root, 'missing'))
-  await dialog.getByRole('button', 'Create Project').tap()
-  await expect(dialog.getByRole('alert')).toContainText('There is no folder at')
-
-  await dialog.getByLabel('Location').fill(elsewhere)
-  await dialog.getByRole('button', 'Create Project').tap()
-  await expect(dialog.getByRole('alert')).toHaveText('vault already exists.')
-  expect(await disk.list('elsewhere/vault')).toEqual(['mine.md'])
-  expect(await disk.exists('missing')).toBe(false)
-})
-
-test('cancelling the folder dialog from Open Project changes nothing', async ({ app, screen, api, disk }) => {
+test('the profile’s projects are the folders in its own that hold .repos, read from disk', async ({ app, screen, api, sandbox, disk }) => {
   await api.createProfile()
   await api.createProject('handbook')
+  await mkdir(join(sandbox.profileDir('you'), 'vault', '.repos', 'notes'), { recursive: true })
+  await mkdir(join(sandbox.profileDir('you'), 'loose'), { recursive: true })
+  await writeFile(join(sandbox.profileDir('you'), 'loose', 'mine.md'), 'mine')
   await app.open('/')
-  await chooseFromProjectsMenu(screen, 'Open Project')
-  await expect(screen.getByText('handbook')).toBeVisible()
-  expect(await recentProjects(screen)).toEqual(['handbook'])
-  expect(await disk.list('projects')).toEqual(['handbook'])
-})
+  expect(await listedProjects(screen)).toEqual(['handbook', 'vault'])
 
-test('a folder chosen from Open Project opens where it stands, and deleting it removes the folder', async ({ app, screen, api, sandbox, disk }) => {
-  await api.createProfile()
-  await api.createProject('handbook')
-  const vault = join(sandbox.root, 'elsewhere', 'vault')
-  await mkdir(join(vault, 'notes'), { recursive: true })
-  await writeFile(sandbox.chosenFolder, `${vault}/\n`)
-  await app.open('/')
-
-  await chooseFromProjectsMenu(screen, 'Open Project')
+  await openSelectProject(screen)
+  await screen.getByRole('menuitemradio', 'vault').tap()
   await expect(screen.getByRole('treeitem', 'notes')).toBeVisible()
-  expect(await recentProjects(screen)).toEqual(['vault', 'handbook'])
-  expect(await disk.exists('projects/vault')).toBe(false)
-
-  await chooseFromProjectsMenu(screen, 'Open Project')
-  expect(await recentProjects(screen)).toEqual(['vault', 'handbook'])
-
-  await chooseFromProjectsMenu(screen, 'Settings')
-  const panel = screen.getByRole('tabpanel', 'Project')
-  await expect(panel.getByText(vault)).toBeVisible()
-  expect(await disk.exists('elsewhere/vault/.brood')).toBe(true)
-  await panel.getByRole('button', 'Delete Project').tap()
-  const confirm = screen.getByRole('dialog', 'Delete vault?')
-  await confirm.getByLabel('Type vault to confirm').fill('vault')
-  await confirm.getByRole('button', 'Delete Project').tap()
-  await expect(panel.getByLabel('Name')).toHaveValue('handbook')
-  expect(await disk.exists('elsewhere/vault')).toBe(false)
-  expect(await disk.list('projects')).toEqual(['handbook'])
+  expect(await disk.exists('home/you/vault/.brood')).toBe(true)
+  expect(await disk.list('home/you/loose')).toEqual(['mine.md'])
+  expect(await disk.exists('userData/config.json')).toBe(true)
+  expect(await disk.read('userData/config.json')).not.toContain('handbook')
 })
 
-test('an opened folder that went away still lets the app load and can be deleted from its settings', async ({ app, screen, api, sandbox, disk }) => {
+test('a project whose folder went away still lets the app load and can be deleted from its settings', async ({ app, screen, api, sandbox, disk }) => {
   await api.createProfile()
   await api.createProject('handbook')
-  const vault = join(sandbox.root, 'elsewhere', 'vault')
-  await mkdir(vault, { recursive: true })
-  await writeFile(sandbox.chosenFolder, vault)
-  await app.open('/')
-  await chooseFromProjectsMenu(screen, 'Open Project')
-  expect(await recentProjects(screen)).toEqual(['vault', 'handbook'])
-  await rm(vault, { recursive: true })
+  await api.createProject('vault')
+  await rm(join(sandbox.profileDir('you'), 'vault'), { recursive: true })
 
   await app.open('/')
-  await expect(screen.getByText(`vault is no longer at ${vault}.`)).toBeVisible()
+  await expect(screen.getByText('There is no project named vault.')).toBeVisible()
   await chooseFromProjectsMenu(screen, 'Settings')
   await screen.getByRole('tabpanel', 'Project').getByRole('button', 'Delete Project').tap()
   await screen.getByRole('dialog', 'Delete vault?').getByLabel('Type vault to confirm').fill('vault')
   await screen.getByRole('dialog', 'Delete vault?').getByRole('button', 'Delete Project').tap()
   await expect(screen.getByRole('tabpanel', 'Project').getByLabel('Name')).toHaveValue('handbook')
-  expect(await disk.list('projects')).toEqual(['handbook'])
+  expect(await disk.list('home/you')).toEqual(['handbook', 'profile.json'])
 })
 
-test('a project whose folder cannot be read stays in config when deletion fails', async ({ api, backend, sandbox, disk }) => {
+test('a project whose folder cannot be read stays open when deletion fails', async ({ api, backend, sandbox, disk }) => {
+  await api.createProfile()
   await api.createProject('handbook')
-  await chmod(sandbox.projectsDir, 0)
+  await chmod(sandbox.profileDir('you'), 0)
   let response: Response
   try {
-    response = await fetch(`${backend.apiUrl}/api/projects?name=handbook`, { method: 'DELETE' })
+    response = await fetch(`${backend.apiUrl}/api/projects?name=handbook`, {
+      method: 'DELETE',
+    })
   } finally {
-    await chmod(sandbox.projectsDir, 0o755)
+    await chmod(sandbox.profileDir('you'), 0o755)
   }
 
   expect(response.status).toBe(500)
   expect(await api.request<{ project: string }>('GET', '/api/config')).toMatchObject({ project: 'handbook' })
-  expect(await disk.exists('projects/handbook')).toBe(true)
+  expect(await disk.exists('home/you/handbook')).toBe(true)
 })
 
-test('recent projects list the most recent first and reorder on a switch', async ({ app, screen, api }) => {
-  await api.createProfile()
-  for (const name of ['handbook', 'research', 'personal']) await api.createProject(name)
+test('each profile lists and opens its own projects, and switching profile switches project', async ({ app, screen, api, browser, disk }) => {
+  await api.createProfile('work')
+  await api.createProject('handbook')
+  await api.createProfile('you')
+  await api.createProject('diary')
   await app.open('/')
-  expect(await recentProjects(screen)).toEqual(['personal', 'research', 'handbook'])
+  expect(await listedProjects(screen)).toEqual(['diary'])
 
-  await screen.getByRole('button', 'Projects').tap()
-  await screen.getByRole('menuitem', 'Recent').tap()
+  await screen.getByRole('button', 'Profiles').tap()
+  await screen.getByRole('menuitem', 'Select Profile').tap()
+  await screen.getByRole('menuitem', 'work').tap()
+  await expect(screen.getByRole('group', 'Profile').getByText('work')).toBeVisible()
+  expect(await listedProjects(screen)).toEqual(['handbook'])
+  await browser.reload()
+  expect(await listedProjects(screen)).toEqual(['handbook'])
+  expect((await api.request<{ project: string }>('GET', '/api/config')).project).toBe('handbook')
+  expect(await disk.exists('home/work/handbook/.repos')).toBe(true)
+  expect(await disk.exists('home/you/diary/.repos')).toBe(true)
+})
+
+test('Select Project lists the projects by name, marks the open one, and opens the one picked', async ({ app, screen, api }) => {
+  await api.createProfile()
+  for (const name of ['research', 'handbook', 'personal']) await api.createProject(name)
+  await app.open('/')
+  await openSelectProject(screen)
+  await expect(screen.getByRole('menuitemradio', 'personal')).toHaveAttribute('aria-checked', 'true')
+  expect((await screen.getByRole('menuitemradio').allTextContents()).map((name) => name.trim())).toEqual(['handbook', 'personal', 'research'])
+
   await screen.getByRole('menuitemradio', 'handbook').tap()
   await expect(screen.getByText('handbook')).toBeVisible()
-  expect(await recentProjects(screen)).toEqual(['handbook', 'personal', 'research'])
+  expect((await api.request<{ project: string }>('GET', '/api/config')).project).toBe('handbook')
 })
 
-test('renaming a project from its settings keeps its folder, and a taken name changes nothing', async ({ app, screen, api, disk, sandbox, browser }) => {
+test('renaming a project from its settings renames its folder, and a taken name changes nothing', async ({
+  app,
+  screen,
+  api,
+  disk,
+  sandbox,
+  browser,
+}) => {
   await api.createProfile()
   await api.createProject('research')
   await api.createProject('handbook')
@@ -201,27 +165,27 @@ test('renaming a project from its settings keeps its folder, and a taken name ch
   await chooseFromProjectsMenu(screen, 'Settings')
   const settings = screen.getByRole('tabpanel', 'Project')
   await expect(settings.getByLabel('Name')).toHaveValue('handbook')
-  await expect(settings.getByText(join(sandbox.projectsDir, 'handbook'))).toBeVisible()
+  await expect(settings.getByText(join(sandbox.profileDir('you'), 'handbook'))).toBeVisible()
   await settings.getByLabel('Name').fill('notes')
   await settings.getByRole('button', 'Rename').tap()
   await expect(settings.getByRole('button', 'Rename')).toBeDisabled()
-  await expect(settings.getByText(join(sandbox.projectsDir, 'handbook'))).toBeVisible()
-  expect(await disk.list('projects')).toEqual(['handbook', 'research'])
+  await expect(settings.getByText(join(sandbox.profileDir('you'), 'notes'))).toBeVisible()
+  expect(await disk.list('home/you')).toEqual(['notes', 'profile.json', 'research'])
 
   await settings.getByLabel('Name').fill('research')
   await settings.getByRole('button', 'Rename').tap()
   await expect(settings.getByRole('alert')).toHaveText('research already exists.')
-  expect(await disk.list('projects')).toEqual(['handbook', 'research'])
+  expect(await disk.list('home/you')).toEqual(['notes', 'profile.json', 'research'])
 
   await browser.reload()
   await expect(settings.getByLabel('Name')).toHaveValue('notes')
 
   await screen.getByRole('link', 'Back').tap()
   await expect(screen.getByText('notes')).toBeVisible()
-  expect(await recentProjects(screen)).toEqual(['notes', 'research'])
+  expect(await listedProjects(screen)).toEqual(['notes', 'research'])
 })
 
-test('deleting a project from its settings opens the next recent one, and the last leaves no project', async ({ app, screen, api, disk }) => {
+test('deleting a project from its settings opens the next one, and the last leaves no project', async ({ app, screen, api, disk }) => {
   await api.createProfile()
   await api.createProject('handbook')
   await api.createProject('research')
@@ -237,26 +201,14 @@ test('deleting a project from its settings opens the next recent one, and the la
   await confirm.getByLabel('Type research to confirm').fill('research')
   await confirm.getByRole('button', 'Delete Project').tap()
   await expect(screen.getByRole('tabpanel', 'Project').getByLabel('Name')).toHaveValue('handbook')
-  expect(await disk.exists('projects/research')).toBe(false)
-  expect(await disk.exists('projects/research/api')).toBe(false)
-  expect(await disk.list('projects')).toEqual(['handbook'])
+  expect(await disk.exists('home/you/research')).toBe(false)
+  expect(await disk.list('home/you')).toEqual(['handbook', 'profile.json'])
 
   await screen.getByRole('tabpanel', 'Project').getByRole('button', 'Delete Project').tap()
   await screen.getByRole('dialog', 'Delete handbook?').getByLabel('Type handbook to confirm').fill('handbook')
   await screen.getByRole('dialog', 'Delete handbook?').getByRole('button', 'Delete Project').tap()
   await expect(screen.getByRole('tab', 'Project')).toBeHidden()
-  expect(await disk.list('projects')).toEqual([])
+  expect(await disk.list('home/you')).toEqual(['profile.json'])
   await screen.getByRole('link', 'Back').tap()
   await expect(screen.getByText('No project')).toBeVisible()
-})
-
-test('the Choose button in New Project sits level with the Location field', async ({ app, screen, api }) => {
-  await api.createProfile()
-  await app.open('/')
-  await chooseFromProjectsMenu(screen, 'New Project')
-  const dialog = screen.getByRole('dialog', 'New Project')
-  const field = await dialog.getByLabel('Location').boundingBox()
-  const button = await dialog.getByRole('button', 'Choose…').boundingBox()
-  const centre = (box: typeof field) => box!.y + box!.height / 2
-  expect(Math.abs(centre(button) - centre(field))).toBeLessThanOrEqual(0.5)
 })

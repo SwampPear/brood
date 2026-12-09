@@ -4,6 +4,3 @@ export function withoutKey<Value>(record: Record<string, Value>, key: string): R
   const { [key]: _dropped, ...rest } = record
   return rest
 }
-
-export const withKeyRenamed = <Value>(record: Record<string, Value>, from: string, to: string): Record<string, Value> =>
-  from in record ? { ...withoutKey(record, from), [to]: record[from]! } : record

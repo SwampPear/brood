@@ -3,6 +3,7 @@ package config_test
 import (
 	. "github.com/SwampPear/brood/backend/internal/config"
 
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,7 +11,7 @@ import (
 
 func TestAMissingFileIsAFirstRun(t *testing.T) {
 	store, err := Open(filepath.Join(t.TempDir(), "config.json"))
-	if err != nil || store.SetAside != "" || store.Config().Project != nil {
+	if err != nil || store.SetAside != "" || store.Config().Profile != nil || store.Config().OpenProject() != nil {
 		t.Errorf("got %+v, %v", store, err)
 	}
 }
@@ -19,7 +20,7 @@ func TestAMalformedFileIsSetAsideBeforeAnythingWritesOverIt(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "config.json")
 	os.WriteFile(file, []byte("{not json"), 0o600)
 	store, err := Open(file)
-	if err != nil || len(store.Config().RecentProjects) != 0 {
+	if err != nil || store.Config().Profile != nil {
 		t.Fatalf("got %+v, %v", store, err)
 	}
 	if _, err := store.Update(func(*Config) error { return nil }); err != nil {
@@ -34,56 +35,52 @@ func TestAMalformedFileIsSetAsideBeforeAnythingWritesOverIt(t *testing.T) {
 func TestAnUpdateIsReadBackByTheNextRun(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "config.json")
 	store, _ := Open(file)
-	project := "handbook"
+	profile := "you"
 	if _, err := store.Update(func(next *Config) error {
-		next.Project = &project
-		next.RecentProjects = []string{project}
+		next.Profile = &profile
+		next.OpenProjects["you"] = "handbook"
+		next.OpenProjects["work"] = "diary"
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
 	reopened, err := Open(file)
-	if err != nil || *reopened.Config().Project != "handbook" || reopened.Config().RecentProjects[0] != "handbook" {
-		t.Errorf("got %+v, %v", reopened.Config(), err)
+	held := reopened.Config()
+	if err != nil || *held.OpenProject() != "handbook" || held.OpenProjects["work"] != "diary" {
+		t.Errorf("got %+v, %v", held, err)
 	}
 }
 
-func TestAProfileSavedBeforeThemesExistedOpensOnTheDefault(t *testing.T) {
+func TestAProfileSavedBeforeASettingExistedOpensOnItsDefaultAndForgetsAgentsThatAreGone(t *testing.T) {
+	if you := (Profile{Name: "you", Color: "#c084fc"}).WithDefaults(); you.Theme != DefaultTheme || you.Color != "#c084fc" || you.AgentCommands == nil || len(you.AgentCommands) != 0 {
+		t.Errorf("got %#v", you)
+	}
+	work := (Profile{Name: "work", AgentCommands: map[string]string{"muse": "muse", "gone": "x"}}).WithDefaults()
+	if len(work.AgentCommands) != 1 || work.AgentCommands["muse"] != "muse" {
+		t.Errorf("got %#v", work.AgentCommands)
+	}
+}
+
+func TestAConfigFromBeforeProfilesWereFoldersKeepsOnlyWhatIsOpen(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "config.json")
-	os.WriteFile(file, []byte(`{"profile":"you","project":null,"recentProjects":[],"profiles":[{"name":"you","color":"#c084fc"}]}`), 0o600)
+	os.WriteFile(file, []byte(`{"profile":"you","project":"vault","recentProjects":["vault"],"profiles":[{"name":"you","color":"#c084fc","projects":[{"name":"vault","path":"/somewhere/vault"}]}],"openWorktrees":{"/somewhere/vault#api":["feature"]}}`), 0o600)
 	store, err := Open(file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if you := store.Config().Profiles[0]; you.Theme != DefaultTheme || you.Color != "#c084fc" {
-		t.Errorf("got %+v", you)
+	held := store.Config()
+	if *held.Profile != "you" || held.OpenProject() != nil || len(held.OpenWorktrees["/somewhere/vault#api"]) != 1 {
+		t.Errorf("got %+v", held)
 	}
-}
-
-func TestAProfileSavedBeforeAgentsExistedOpensWithNoLinesAndForgetsAgentsThatAreGone(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "config.json")
-	os.WriteFile(file, []byte(`{"profile":"you","project":null,"recentProjects":[],"profiles":[{"name":"you","color":"#c084fc"},{"name":"work","color":"#22d3ee","agentCommands":{"muse":"muse","gone":"x"}}]}`), 0o600)
-	store, err := Open(file)
-	if err != nil {
+	if _, err := store.Update(func(*Config) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	profiles := store.Config().Profiles
-	if profiles[0].AgentCommands == nil || len(profiles[0].AgentCommands) != 0 {
-		t.Errorf("got %#v", profiles[0].AgentCommands)
-	}
-	if len(profiles[1].AgentCommands) != 1 || profiles[1].AgentCommands["muse"] != "muse" {
-		t.Errorf("got %#v", profiles[1].AgentCommands)
-	}
-}
-
-func TestProjectsSavedAsLinkedAreKeptAsProjects(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "config.json")
-	os.WriteFile(file, []byte(`{"profile":null,"project":"vault","recentProjects":["vault"],"profiles":[],"linkedProjects":[{"name":"vault","path":"/somewhere/vault"}]}`), 0o600)
-	store, err := Open(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if projects := store.Config().Projects; len(projects) != 1 || projects[0] != (ProjectFolder{Name: "vault", Path: "/somewhere/vault"}) {
-		t.Errorf("got %+v", projects)
+	body, _ := os.ReadFile(file)
+	var saved map[string]any
+	json.Unmarshal(body, &saved)
+	for _, key := range []string{"project", "recentProjects", "profiles"} {
+		if _, kept := saved[key]; kept {
+			t.Errorf("the saved file should not keep %s: %s", key, body)
+		}
 	}
 }

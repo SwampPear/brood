@@ -16,16 +16,22 @@ func (workspace *Workspace) OpenDocs() (Docs, error) {
 	return Docs{held: workspace.Store.Config(), dir: dir}, err
 }
 
-// DocsOf is one project's roots and their documents, whether or not it is the project open in the app.
+// DocsOf is one of the open profile's projects' roots and their documents, whether or not it is the project open in the app.
 func (workspace *Workspace) DocsOf(project string) (Docs, error) {
 	held := workspace.Store.Config()
 	dir, err := workspace.projectDir(held, project)
 	return Docs{held: held, dir: dir}, err
 }
 
-// RootDirOf is a root's folder in the named project, open or not, read as it stands.
-func (workspace *Workspace) RootDirOf(project, root string) (string, error) {
-	docs, err := workspace.DocsOf(project)
+// DocsIn is one profile's project's roots and their documents, whichever profile and project the app has open.
+func (workspace *Workspace) DocsIn(profile, project string) (Docs, error) {
+	dir, err := workspace.ProjectDirIn(profile, project)
+	return Docs{held: workspace.Store.Config(), dir: dir}, err
+}
+
+// RootDirIn is a root's folder in one profile's project, open or not, read as it stands.
+func (workspace *Workspace) RootDirIn(profile, project, root string) (string, error) {
+	docs, err := workspace.DocsIn(profile, project)
 	if err != nil {
 		return "", err
 	}
@@ -39,14 +45,11 @@ type Docs struct {
 }
 
 func (docs Docs) Tree() ([]RepoTree, error) {
-	trees := []RepoTree{}
-	if home.Layered(docs.dir) {
-		entries, err := tree.Read(docs.dir)
-		if err != nil {
-			return nil, err
-		}
-		trees = append(trees, RepoTree{Root: ProjectRoot, Entries: entries})
+	entries, err := tree.Read(docs.dir)
+	if err != nil {
+		return nil, err
 	}
+	trees := []RepoTree{{Root: ProjectRoot, Entries: entries}}
 	repos, err := home.Repos(docs.dir)
 	if err != nil {
 		return nil, err
@@ -74,7 +77,7 @@ func (docs Docs) withWorktrees(name string, repo RepoTree) ([]RepoTree, error) {
 	if repo.Branch == nil {
 		return []RepoTree{repo}, nil
 	}
-	defaultBranch := worktree.DefaultBranch(worktree.Repo{Project: docs.dir, Name: name})
+	defaultBranch := defaultBranchOf(docs.held, worktree.Repo{Project: docs.dir, Name: name})
 	repo.Label = checkoutLabel(name, *repo.Branch, defaultBranch)
 	trees := []RepoTree{repo}
 	for _, branch := range openWorktreesOf(docs.held, docs.dir, name) {
@@ -104,9 +107,6 @@ func checkoutLabel(name, branch, defaultBranch string) string {
 
 func (docs Docs) rootDir(root string) (string, error) {
 	if root == ProjectRoot {
-		if !home.Layered(docs.dir) {
-			return "", apperr.NotFoundf("This project keeps no notes of its own: its top-level folders are its repos.")
-		}
 		return docs.dir, nil
 	}
 	name, branch, isRepo := parseRepoRoot(root)

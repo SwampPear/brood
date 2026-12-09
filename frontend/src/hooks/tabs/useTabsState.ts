@@ -3,7 +3,7 @@
 import { useEffect } from 'react'
 import { usePersistedState } from '@/hooks/core/usePersistedState'
 import type { DocChange, DocRef } from '@/types/Doc'
-import type { ProjectChange } from '@/types/Project'
+import type { ScopeChange } from '@/types/Project'
 import type { OpenTabs, Tab } from '@/types/Tab'
 import {
   NO_TABS,
@@ -11,41 +11,45 @@ import {
   parseStoredTabs,
   withDocOpened,
   withDocsMoved,
-  withScopeRemoved,
+  withRepoTabsRenamed,
   withScopeRenamed,
+  withScopesRemoved,
   withTabOpened,
   withTabPicked,
   withTabsClosed,
 } from '@/utils/Tabs'
+import { keysWithin, onlyWithin } from '@/utils/Scopes'
 
 const TABS_KEY = 'brood.tabs'
 
 export function useTabsState(
+  profile: string | null,
   scope: string | null,
-  projectChange: ProjectChange | null,
+  scopeChange: ScopeChange | null,
   docChange: DocChange | null,
   onTabsClosed: (closed: Tab[]) => void,
 ) {
   const [openTabs, setOpenTabs] = usePersistedState<OpenTabs>(TABS_KEY, NO_TABS, parseStoredTabs)
 
   useEffect(() => {
-    if (projectChange?.kind === 'renamed') setOpenTabs((current) => withScopeRenamed(current, projectChange.from, projectChange.to))
-    if (projectChange?.kind === 'removed') {
-      onTabsClosed(projectChange.names.flatMap((name) => openTabs.tabsByScope[name] ?? []))
-      setOpenTabs((current) => projectChange.names.reduce(withScopeRemoved, current))
+    if (scopeChange?.kind === 'renamed') setOpenTabs((current) => withScopeRenamed(current, scopeChange.from, scopeChange.to))
+    if (scopeChange?.kind === 'removed') {
+      onTabsClosed(keysWithin(openTabs.tabsByScope, scopeChange.scopes).flatMap((closing) => openTabs.tabsByScope[closing] ?? []))
+      setOpenTabs((current) => withScopesRemoved(current, scopeChange.scopes))
     }
-  }, [projectChange])
+  }, [scopeChange])
 
   useEffect(() => {
     if (docChange === null) return
-    const { project } = docChange
-    if (docChange.kind === 'moved') return setOpenTabs((current) => withDocsMoved(current, project, docChange))
-    const closing = tabsRemoved(openTabs.tabsByScope[project] ?? [], docChange)
+    const changed = docChange.scope
+    if (docChange.kind === 'moved') return setOpenTabs((current) => withDocsMoved(current, changed, docChange))
+    if (docChange.kind === 'repo-renamed') return setOpenTabs((current) => withRepoTabsRenamed(current, changed, docChange))
+    const closing = tabsRemoved(openTabs.tabsByScope[changed] ?? [], docChange)
     onTabsClosed(closing)
     setOpenTabs((current) =>
       withTabsClosed(
         current,
-        project,
+        changed,
         closing.map((tab) => tab.id),
       ),
     )
@@ -55,7 +59,7 @@ export function useTabsState(
 
   return {
     scope,
-    tabsByScope: openTabs.tabsByScope,
+    tabsByScope: onlyWithin(openTabs.tabsByScope, profile),
     tabs,
     activeId: scope === null ? null : (openTabs.activeByScope[scope] ?? null),
     open(tab: Tab | ((current: OpenTabs) => Tab)) {

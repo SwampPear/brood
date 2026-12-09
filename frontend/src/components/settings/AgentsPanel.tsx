@@ -73,9 +73,9 @@ export function AgentsPanel() {
           fieldLabel="Command"
           mono
           allowEmpty
-          initialValue={written(editing.id)}
+          initialValue={written(editing.id) || editing.defaultCommand}
           placeholder={editing.defaultCommand}
-          onSubmit={(command) => write(editing.id, command)}
+          onSubmit={(command) => write(editing.id, command === editing.defaultCommand ? '' : command)}
           onClose={() => setEditing(null)}
         />
       )}

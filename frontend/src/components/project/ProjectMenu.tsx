@@ -8,39 +8,39 @@ import type { ProjectSummary } from '@/types/Project'
 import { cx } from '@/utils/Cx'
 
 interface ProjectMenuProps {
-  recentProjects: ProjectSummary[]
+  projects: ProjectSummary[]
   activeName: string | null
   onSelect: (name: string) => void
-  onOpen: () => void
   onNew: () => void
   onSettings: () => void
 }
 
-export function ProjectMenu({ recentProjects, activeName, onSelect, onOpen, onNew, onSettings }: ProjectMenuProps) {
-  const recent: MenuBranch = {
-    id: 'recent',
-    label: 'Recent',
-    icon: 'clock',
+// The open profile's projects, the folders in its own.
+export function ProjectMenu({ projects, activeName, onSelect, onNew, onSettings }: ProjectMenuProps) {
+  const select: MenuBranch = {
+    id: 'select-project',
+    label: 'Select Project',
+    icon: 'book',
     sections: [
-      {
-        actions: recentProjects.map((project) => ({
-          id: project.name,
-          label: project.name,
-          selected: project.name === activeName,
-          onSelect: () => project.name !== activeName && onSelect(project.name),
-        })),
-      },
+      ...(projects.length > 0
+        ? [
+            {
+              actions: projects.map((project) => ({
+                id: project.name,
+                label: project.name,
+                selected: project.name === activeName,
+                onSelect: () => project.name !== activeName && onSelect(project.name),
+              })),
+            },
+          ]
+        : []),
+      { actions: [{ id: 'new-project', label: 'New Project', icon: 'plus', onSelect: onNew }] },
     ],
   }
 
   const sections: MenuSection[] = [
     {
-      actions: [
-        ...(recentProjects.length > 0 ? [recent] : []),
-        { id: 'open', label: 'Open Project', icon: 'folder-open', onSelect: onOpen },
-        { id: 'new', label: 'New Project', icon: 'plus', onSelect: onNew },
-        ...(activeName === null ? [] : [{ id: 'settings', label: 'Settings', icon: 'settings' as const, onSelect: onSettings }]),
-      ],
+      actions: [select, ...(activeName === null ? [] : [{ id: 'settings', label: 'Settings', icon: 'settings' as const, onSelect: onSettings }])],
     },
   ]
 

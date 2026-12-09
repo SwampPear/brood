@@ -1,18 +1,19 @@
-import { chmod, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../fixtures/brood.ts'
 
 interface SavedProfile {
-  name: string
   color: string
   theme: string
+  agentCommands: Record<string, string>
 }
 
 type Disk = Parameters<Parameters<typeof test>[1]>[0]['disk']
 
 const savedProfile = async (disk: Disk, name = 'you') =>
-  (await disk.readJson<{ profiles: SavedProfile[] }>('userData/config.json')).profiles.find((profile) => profile.name === name)
+  (await disk.exists(`home/${name}/profile.json`)) ? await disk.readJson<SavedProfile>(`home/${name}/profile.json`) : undefined
 
 test('settings open from the profile menu on general and from the project menu on the project, without the sidebar', async ({
   app,
@@ -125,9 +126,8 @@ test('renaming the profile saves the new name and keeps it open, and a taken nam
   await account.getByLabel('Name').fill('ada')
   await account.getByRole('button', 'Save').tap()
   await expect(screen.getByText('ada', { exact: true })).toBeVisible()
-  const config = await disk.readJson<{ profile: string; profiles: SavedProfile[] }>('userData/config.json')
-  expect(config.profile).toBe('ada')
-  expect(config.profiles.map((profile) => profile.name)).toEqual(['work', 'ada'])
+  expect((await disk.readJson<{ profile: string }>('userData/config.json')).profile).toBe('ada')
+  expect(await disk.list('home')).toEqual(['ada', 'work'])
 
   await account.getByLabel('Name').fill('work')
   await account.getByRole('button', 'Save').tap()
@@ -135,8 +135,13 @@ test('renaming the profile saves the new name and keeps it open, and a taken nam
   expect((await disk.readJson<{ profile: string }>('userData/config.json')).profile).toBe('ada')
 })
 
-
-test('deleting the profile removes only the profile and opens the next one', async ({ app, screen, api, disk, browser }) => {
+test('deleting the profile, once its name is typed, removes its folder with its projects and opens the next one on its own projects', async ({
+  app,
+  screen,
+  api,
+  disk,
+  browser,
+}) => {
   await api.createProfile('work')
   await api.createProfile('you')
   await api.createProject('handbook')
@@ -144,22 +149,20 @@ test('deleting the profile removes only the profile and opens the next one', asy
 
   await screen.getByRole('button', 'Delete Profile…').tap()
   const confirm = screen.getByRole('dialog', 'Delete you?')
-  await expect(confirm.getByRole('textbox')).toHaveCount(0)
+  await expect(confirm.getByRole('button', 'Delete Profile')).toBeDisabled()
+  await confirm.getByLabel('Type you to confirm').fill('you')
   await confirm.getByRole('button', 'Delete Profile').tap()
   await expect(browser).toHaveURL('/')
   await expect(screen.getByRole('group', 'Profile').getByText('work')).toBeVisible()
-  expect(await disk.list('projects')).toEqual(['handbook'])
-  const config = await disk.readJson<{ profile: string; project: string; profiles: SavedProfile[] }>('userData/config.json')
-  expect(config.profile).toBe('work')
-  expect(config.project).toBe('handbook')
-  expect(config.profiles.map((profile) => profile.name)).toEqual(['work'])
+  await expect(screen.getByText('No project')).toBeVisible()
+  expect(await disk.list('home')).toEqual(['work'])
+  expect((await disk.readJson<{ profile: string }>('userData/config.json')).profile).toBe('work')
 })
 
 test('a profile saved before themes existed opens on sand with its colour kept', async ({ app, screen, sandbox, backend, disk }) => {
-  await writeFile(
-    join(sandbox.userDataDir, 'config.json'),
-    JSON.stringify({ profile: 'you', project: null, recentProjects: [], profiles: [{ name: 'you', color: '#22d3ee' }] }),
-  )
+  await mkdir(sandbox.profileDir('you'))
+  await writeFile(join(sandbox.profileDir('you'), 'profile.json'), JSON.stringify({ color: '#22d3ee' }))
+  await writeFile(join(sandbox.userDataDir, 'config.json'), JSON.stringify({ profile: 'you' }))
   await backend.restart()
   await app.open('/settings?section=general')
   await expect(screen.getByRole('radio', 'Sand')).toHaveAttribute('aria-checked', 'true')
@@ -168,7 +171,7 @@ test('a profile saved before themes existed opens on sand with its colour kept',
   await screen.getByRole('radio', 'Ink').tap()
   await screen.getByRole('button', 'Save').tap()
   await expect.poll(async () => (await savedProfile(disk))?.theme).toBe('ink')
-  expect(await savedProfile(disk)).toMatchObject({ name: 'you', color: '#22d3ee', theme: 'ink' })
+  expect(await savedProfile(disk)).toMatchObject({ color: '#22d3ee', theme: 'ink' })
 })
 
 test('a delete the disk refuses says why on the settings page and leaves the project open', async ({ app, screen, api, sandbox, disk }) => {
@@ -176,26 +179,20 @@ test('a delete the disk refuses says why on the settings page and leaves the pro
   await api.createProject('handbook')
   await app.open('/settings?section=project')
   // The home is made read-only so the project folder cannot be unlinked from it; it is made writable again so the sandbox can be removed.
-  await chmod(sandbox.projectsDir, 0o555)
+  await chmod(sandbox.profileDir('you'), 0o555)
   try {
     await screen.getByRole('tabpanel', 'Project').getByRole('button', 'Delete Project').tap()
     await screen.getByRole('dialog', 'Delete handbook?').getByLabel('Type handbook to confirm').fill('handbook')
     await screen.getByRole('dialog', 'Delete handbook?').getByRole('button', 'Delete Project').tap()
     await expect(screen.getByRole('tabpanel', 'Project').getByRole('alert')).toContainText('permission denied')
   } finally {
-    await chmod(sandbox.projectsDir, 0o755)
+    await chmod(sandbox.profileDir('you'), 0o755)
   }
-  expect(await disk.exists('projects/handbook')).toBe(true)
+  expect(await disk.exists('home/you/handbook')).toBe(true)
   await expect(screen.getByRole('tabpanel', 'Project').getByLabel('Name')).toHaveValue('handbook')
 })
 
-interface SavedAgentCommands {
-  agentCommands: Record<string, string>
-}
-
-const savedAgentCommands = async (disk: Disk) =>
-  (await disk.readJson<{ profiles: (SavedProfile & SavedAgentCommands)[] }>('userData/config.json')).profiles.find((profile) => profile.name === 'you')
-    ?.agentCommands
+const savedAgentCommands = async (disk: Disk) => (await savedProfile(disk))?.agentCommands
 
 test('each terminal agent is listed with the line it runs, its default until one is written', async ({ app, screen, api }) => {
   await api.createProfile()
@@ -203,7 +200,9 @@ test('each terminal agent is listed with the line it runs, its default until one
   const panel = screen.getByRole('tabpanel', 'Agents')
 
   await expect(panel.getByText('Claude Code')).toBeVisible()
-  await expect(panel.getByText('claude --dangerously-skip-permissions --mcp-config "$BROOD_MCP_CONFIG" --append-system-prompt "$BROOD_BRIEF"')).toBeVisible()
+  await expect(
+    panel.getByText('claude --dangerously-skip-permissions --mcp-config "$BROOD_MCP_CONFIG" --append-system-prompt "$BROOD_BRIEF"'),
+  ).toBeVisible()
   await expect(panel.getByText('Muse Code')).toBeVisible()
   await expect(panel.getByText('muse --yolo -c mcpServers.brood.url="\\"$BROOD_MCP_URL\\"" "$BROOD_BRIEF_MUSE"')).toBeVisible()
   await expect(panel.getByText('Codex')).toBeVisible()
@@ -217,7 +216,9 @@ test("an agent's edit dialog says where its shell holds brood's brief and tools"
 
   await screen.getByRole('tabpanel', 'Agents').getByRole('button', 'Options for Codex').click()
   await screen.getByRole('menuitem', 'Edit Agent').click()
-  await expect(screen.getByText(/holds brood's brief in \$BROOD_BRIEF, and where brood's tools are in \$BROOD_MCP_URL and \$BROOD_MCP_CONFIG/)).toBeVisible()
+  await expect(
+    screen.getByText(/holds brood's brief in \$BROOD_BRIEF, and where brood's tools are in \$BROOD_MCP_URL and \$BROOD_MCP_CONFIG/),
+  ).toBeVisible()
 })
 
 test("an agent's line is edited from its menu, saved on the profile, and reset to the default", async ({ app, screen, api, disk, browser }) => {
@@ -240,8 +241,26 @@ test("an agent's line is edited from its menu, saved on the profile, and reset t
 
   await panel.getByRole('button', 'Options for Claude Code').click()
   await screen.getByRole('menuitem', 'Reset to Default').click()
-  await expect(panel.getByText('claude --dangerously-skip-permissions --mcp-config "$BROOD_MCP_CONFIG" --append-system-prompt "$BROOD_BRIEF"')).toBeVisible()
+  await expect(
+    panel.getByText('claude --dangerously-skip-permissions --mcp-config "$BROOD_MCP_CONFIG" --append-system-prompt "$BROOD_BRIEF"'),
+  ).toBeVisible()
   await expect.poll(async () => (await savedAgentCommands(disk))?.claude).toBeUndefined()
+})
+
+test("an agent's edit dialog opens on the line it runs, and saving the default unchanged writes nothing", async ({ app, screen, api, disk }) => {
+  await api.createProfile()
+  await app.open('/settings?section=agents')
+  const panel = screen.getByRole('tabpanel', 'Agents')
+
+  await panel.getByRole('button', 'Options for Codex').click()
+  await screen.getByRole('menuitem', 'Edit Agent').click()
+  await expect(screen.getByLabel('Command')).toHaveValue(
+    'codex --yolo -c mcp_servers.brood.url="$BROOD_MCP_URL" -c developer_instructions="$BROOD_BRIEF_TOML"',
+  )
+  await screen.getByRole('button', 'Save').click()
+
+  await expect(panel.getByText('Default')).toHaveCount(3)
+  expect((await savedAgentCommands(disk))?.codex).toBeUndefined()
 })
 
 test('Sage is a theme that can be picked and is saved on the profile', async ({ app, screen, api, disk }) => {
@@ -290,4 +309,98 @@ test('General settings name the profile field the way they name the theme', asyn
     }),
   )
   expect(profile).toEqual(theme)
+})
+
+const gitIn = (dir: string, ...args: string[]) =>
+  execFileSync('git', ['-c', 'user.name=Shell', '-c', 'user.email=shell@example.com', ...args], { cwd: dir, encoding: 'utf8' }).trim()
+
+async function openRepoSettings(screen: Parameters<Parameters<typeof test>[1]>[0]['screen'], name: string) {
+  await screen.getByRole('treeitem', name).secondaryTap()
+  await screen.getByRole('menuitem', 'Repo Settings').click()
+}
+
+test('a repo’s settings open from its row and show its origin and default branch, and a plain folder says it has no git', async ({
+  app,
+  screen,
+  api,
+  sandbox,
+}) => {
+  await api.createProfile()
+  await api.createProject('handbook')
+  await api.request('POST', '/api/repos', { name: 'api', git: 'local' })
+  await api.request('POST', '/api/repos', { name: 'docs' })
+  gitIn(join(sandbox.profileDir('you'), 'handbook', '.repos', 'api'), 'remote', 'add', 'origin', 'git@example.com:you/api.git')
+  await app.open('/')
+
+  await openRepoSettings(screen, 'api')
+  const panel = screen.getByRole('tabpanel', 'api')
+  await expect(screen.getByRole('tab', 'api')).toHaveAttribute('aria-selected', 'true')
+  await expect(panel.getByText('git@example.com:you/api.git')).toBeVisible()
+  await expect(panel.getByText('main', { exact: true })).toBeVisible()
+
+  await screen.getByRole('tab', 'docs').click()
+  await expect(screen.getByRole('tabpanel', 'docs').getByText('A plain folder, with no git.')).toBeVisible()
+})
+
+test('renaming a repo in its settings moves its folder and its worktrees, and the sidebar follows', async ({ app, screen, api, sandbox, disk }) => {
+  await api.createProfile()
+  await api.createProject('handbook')
+  await api.request('POST', '/api/repos', { name: 'api', git: 'local' })
+  await api.request('POST', '/api/branches', { root: 'repo:api', name: 'feature' })
+  await app.open('/')
+
+  await openRepoSettings(screen, 'api')
+  const panel = screen.getByRole('tabpanel', 'api')
+  await panel.getByLabel('Name').fill('service')
+  await panel.getByRole('button', 'Rename').click()
+
+  await expect(screen.getByRole('tab', 'service')).toHaveAttribute('aria-selected', 'true')
+  expect(await disk.exists('home/you/handbook/.repos/api')).toBe(false)
+  expect(await disk.exists('home/you/handbook/.repos/service/README.md')).toBe(true)
+  expect(gitIn(join(sandbox.profileDir('you'), 'handbook', '.brood', 'worktrees', 'service', 'feature'), 'branch', '--show-current')).toBe('feature')
+
+  await app.open('/')
+  await expect(screen.getByRole('treeitem', 'service', { exact: true })).toBeVisible()
+  await expect(screen.getByRole('treeitem', 'service · feature')).toBeVisible()
+})
+
+test('deleting a repo from its settings asks for its name, then takes its folder', async ({ app, screen, api, disk }) => {
+  await api.createProfile()
+  await api.createProject('handbook')
+  await api.request('POST', '/api/repos', { name: 'r' })
+  await app.open('/')
+
+  await openRepoSettings(screen, 'r')
+  await screen.getByRole('tabpanel', 'r').getByRole('button', 'Delete Repo').click()
+  const confirm = screen.getByRole('dialog', 'Delete r?')
+  await expect(confirm.getByRole('button', 'Delete Repo')).toBeDisabled()
+  await confirm.getByLabel('Type r to confirm').fill('r')
+  await confirm.getByRole('button', 'Delete Repo').click()
+
+  await expect(screen.getByRole('tab', 'r')).toBeHidden()
+  expect(await disk.exists('home/you/handbook/.repos/r')).toBe(false)
+})
+
+test('the default branch is picked in a repo’s settings, saved, and new branches are cut from it', async ({ app, screen, api, sandbox, disk }) => {
+  await api.createProfile()
+  await api.createProject('handbook')
+  await api.request('POST', '/api/repos', { name: 'api', git: 'local' })
+  const repo = join(sandbox.profileDir('you'), 'handbook', '.repos', 'api')
+  gitIn(repo, 'branch', 'develop')
+  await app.open('/')
+
+  await openRepoSettings(screen, 'api')
+  const panel = screen.getByRole('tabpanel', 'api')
+  await panel.getByRole('button', 'Default Branch').click()
+  await screen.getByRole('menuitemradio', 'develop').click()
+  await expect(panel.getByRole('button', 'Default Branch')).toHaveText('develop')
+  await expect
+    .poll(async () => (await disk.readJson<{ repos: Record<string, { defaultBranch: string }> }>('userData/config.json')).repos)
+    .toEqual({ [`${join(sandbox.profileDir('you'), 'handbook')}#api`]: { defaultBranch: 'develop' } })
+
+  gitIn(repo, 'commit', '--allow-empty', '-m', 'only on main')
+  await api.request('POST', '/api/branches', { root: 'repo:api', name: 'feature' })
+  expect(gitIn(join(sandbox.profileDir('you'), 'handbook', '.brood', 'worktrees', 'api', 'feature'), 'rev-parse', 'HEAD')).toBe(
+    gitIn(repo, 'rev-parse', 'develop'),
+  )
 })

@@ -14,13 +14,14 @@ import (
 )
 
 // shellEnv is what a new shell is born with: the brief in each form an agent takes it, and where brood's MCP tools are. A shell running an agent's default line gets the brief that names the tools, since that line connects them; a plain shell or a line the profile wrote gets the one that names the routes.
-func shellEnv(workspace *app.Workspace, apiURL, mcpToken, project, dir, agentID, agentCommand string) map[string]string {
+// shellEnv is what a new shell is handed. Its tools are addressed to the profile and project it opened in, so a profile opened since never moves them.
+func shellEnv(workspace *app.Workspace, apiURL, mcpToken, profile, project, dir, agentID, agentCommand string) map[string]string {
 	surface := brief.Terminal
 	if agent, known := config.AgentByID(agentID); known && agentCommand == agent.DefaultCommand {
 		surface = brief.Agent
 	}
-	said := brief.Write(briefState(workspace, surface, apiURL, project, dir))
-	mcpURL := apiURL + "/mcp/" + mcpToken + "/" + url.PathEscape(project)
+	said := brief.Write(briefState(workspace, surface, apiURL, profile, project, dir))
+	mcpURL := apiURL + "/mcp/" + mcpToken + "/" + url.PathEscape(profile) + "/" + url.PathEscape(project)
 	mcpConfig, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"brood": map[string]string{"type": "http", "url": mcpURL}}})
 	return map[string]string{
 		"BROOD_BRIEF":      said,
@@ -31,7 +32,7 @@ func shellEnv(workspace *app.Workspace, apiURL, mcpToken, project, dir, agentID,
 	}
 }
 
-func briefState(workspace *app.Workspace, surface brief.Surface, apiURL, project, dir string) brief.State {
+func briefState(workspace *app.Workspace, surface brief.Surface, apiURL, profile, project, dir string) brief.State {
 	userHome, _ := os.UserHomeDir()
 	state := brief.State{
 		Surface:    surface,
@@ -44,12 +45,10 @@ func briefState(workspace *app.Workspace, surface brief.Surface, apiURL, project
 		Tools:      mcp.ToolNames,
 		ToolRoutes: mcp.Allowed,
 	}
-	if profile := workspace.Store.Config().Profile; profile != nil {
-		state.Profile = *profile
-	}
+	state.Profile = profile
 	repos, _ := home.Repos(dir)
 	for _, name := range repos {
-		if checkout, err := workspace.RootDirOf(project, app.RepoRoot(name)); err == nil {
+		if checkout, err := workspace.RootDirIn(profile, project, app.RepoRoot(name)); err == nil {
 			state.Repos = append(state.Repos, brief.Place{Name: name, Path: checkout})
 		}
 	}

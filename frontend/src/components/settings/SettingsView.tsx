@@ -1,15 +1,17 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import type { ComponentType } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { Failure } from '@/components/core/form/Failure'
 import { Icon, type IconName } from '@/components/core/icon/Icon'
 import { ROW } from '@/components/core/surface/Row'
 import { useWorkspace, type Workspace } from '@/hooks/workspace/useWorkspace'
+import { isRepoRoot, repoOf, worktreeBranchOf } from '@/types/Doc'
 import { cx } from '@/utils/Cx'
 import { AgentsPanel } from './AgentsPanel'
 import { GeneralPanel } from './GeneralPanel'
 import { ProjectPanel } from './ProjectPanel'
+import { RepoPanel, repoSectionId } from './RepoPanel'
 
 interface Section {
   id: string
@@ -20,7 +22,7 @@ interface Section {
   shown: (workspace: Workspace) => boolean
   // Remounting a panel when this changes throws away a draft made for the profile or project that is no longer open.
   subject: (workspace: Workspace) => string
-  Panel: ComponentType
+  panel: () => ReactNode
 }
 
 const GROUPS = ['General', 'Workflow', 'Organization'] as const
@@ -33,7 +35,7 @@ const SECTIONS: Section[] = [
     group: 'General',
     shown: (workspace) => workspace.profile !== null,
     subject: (workspace) => workspace.profile?.name ?? '',
-    Panel: GeneralPanel,
+    panel: () => <GeneralPanel />,
   },
   {
     id: 'agents',
@@ -42,7 +44,7 @@ const SECTIONS: Section[] = [
     group: 'Workflow',
     shown: (workspace) => workspace.profile !== null,
     subject: (workspace) => workspace.profile?.name ?? '',
-    Panel: AgentsPanel,
+    panel: () => <AgentsPanel />,
   },
   {
     id: 'project',
@@ -51,9 +53,24 @@ const SECTIONS: Section[] = [
     group: 'Organization',
     shown: (workspace) => workspace.active !== null,
     subject: (workspace) => workspace.active?.name ?? '',
-    Panel: ProjectPanel,
+    panel: () => <ProjectPanel />,
   },
 ]
+
+// One section for each repo of the open project, under the project's.
+const repoSections = (workspace: Workspace): Section[] =>
+  workspace.roots
+    .filter((tree) => isRepoRoot(tree.root) && worktreeBranchOf(tree.root) === undefined)
+    .map((tree) => repoOf(tree.root))
+    .map((name) => ({
+      id: repoSectionId(name),
+      label: name,
+      icon: 'branch',
+      group: 'Organization',
+      shown: () => true,
+      subject: (workspace) => `${workspace.active?.name}#${name}`,
+      panel: () => <RepoPanel name={name} />,
+    }))
 
 // The content holds the middle of the pane and the list of sections hangs in the gutter to its left, so what is being edited sits where the eye is; once the gutter is too narrow for the list, the list takes a column of its own.
 const PAGE =
@@ -64,7 +81,7 @@ const RAIL = 'sticky top-0 col-start-1 row-start-1 flex w-44 flex-col gap-inset 
 export function SettingsView({ section }: { section: string | null }) {
   const workspace = useWorkspace()
   const router = useRouter()
-  const sections = SECTIONS.filter((candidate) => candidate.shown(workspace))
+  const sections = [...SECTIONS, ...repoSections(workspace)].filter((candidate) => candidate.shown(workspace))
   // A section that went away, the project closed from the sidebar, falls back to the first rather than to nothing.
   const current = sections.find((candidate) => candidate.id === section) ?? sections[0]
   if (!current) return null
@@ -100,7 +117,7 @@ export function SettingsView({ section }: { section: string | null }) {
 
       <div id="settings-panel" role="tabpanel" aria-label={current.label} className="col-start-2 row-start-1 flex min-w-0 flex-col gap-5">
         <Failure message={workspace.failure} />
-        <current.Panel key={current.subject(workspace)} />
+        <Fragment key={current.subject(workspace)}>{current.panel()}</Fragment>
       </div>
     </main>
   )

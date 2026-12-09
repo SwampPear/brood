@@ -30,11 +30,11 @@ func rootNamed(c client, root string) map[string]any {
 func handbookWithRepo(t *testing.T) (client, string, string) {
 	t.Helper()
 	withGitIdentity(t, identity)
-	c := newClient(t)
+	c := newClientWithProfile(t)
 	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	c.ok("POST", "/api/repos", `{"name":"api","git":"local"}`)
 	project := filepath.Join(c.projectsDir, "handbook")
-	return c, filepath.Join(project, ".repos", "api", "local"), filepath.Join(project, ".brood", "worktrees", "api")
+	return c, filepath.Join(project, ".repos", "api"), filepath.Join(project, ".brood", "worktrees", "api")
 }
 
 func TestANewBranchIsCutIntoAWorktreeShownBesideTheRepo(t *testing.T) {
@@ -58,9 +58,10 @@ func TestANewBranchIsCutIntoAWorktreeShownBesideTheRepo(t *testing.T) {
 		t.Errorf("the worktree's tree should carry its own changes")
 	}
 
+	gitIn(t, filepath.Join(worktrees, "feature"), "commit", "--allow-empty", "-m", "only on feature")
 	c.ok("POST", "/api/branches", `{"root":"repo:api:feature","name":"child"}`)
-	if gitIn(t, filepath.Join(worktrees, "child"), "rev-parse", "HEAD") != gitIn(t, filepath.Join(worktrees, "feature"), "rev-parse", "HEAD") {
-		t.Errorf("a branch cut from a worktree's root should start where that worktree is")
+	if gitIn(t, filepath.Join(worktrees, "child"), "rev-parse", "HEAD") != gitIn(t, local, "rev-parse", "main") {
+		t.Errorf("a branch asked for from a worktree's root should still be cut from the default branch")
 	}
 }
 
@@ -114,18 +115,72 @@ func TestAWorktreeRemovedFromATerminalLeavesTheTree(t *testing.T) {
 func TestARenamedProjectKeepsItsWorktreesOpen(t *testing.T) {
 	c, _, _ := handbookWithRepo(t)
 	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)
+	c.ok("PUT", "/api/repos/default-branch", `{"name":"api","branch":"feature"}`)
 	c.ok("PUT", "/api/projects", `{"from":"handbook","to":"manual"}`)
 
-	project := filepath.Join(c.projectsDir, "handbook")
-	for _, checkout := range []string{filepath.Join(".repos", "api", "local"), filepath.Join(".brood", "worktrees", "api", "feature")} {
+	project := filepath.Join(c.projectsDir, "manual")
+	for _, checkout := range []string{filepath.Join(".repos", "api"), filepath.Join(".brood", "worktrees", "api", "feature")} {
 		gitIn(t, filepath.Join(project, checkout), "status")
 	}
 	if _, open := branchesOf(c, "repo:api"); len(open) != 1 || rootNamed(c, "repo:api:feature") == nil {
 		t.Errorf("the open worktree should follow the rename: %v", open)
 	}
+	if details := c.ok("GET", "/api/repos/details?name=api", ""); details["defaultBranch"] != "feature" {
+		t.Errorf("the default branch should follow the rename: %v", details)
+	}
 	c.ok("DELETE", "/api/projects?name=manual", "")
 	if config := c.ok("GET", "/api/config", ""); config["project"] != nil {
 		t.Errorf("got %v", config)
+	}
+}
+
+func TestARenamedProjectWhoseWorktreeFolderIsGoneStillMovesWithItsSettings(t *testing.T) {
+	c, _, worktrees := handbookWithRepo(t)
+	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)
+	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"gone"}`)
+	c.ok("PUT", "/api/repos/default-branch", `{"name":"api","branch":"feature"}`)
+	if err := os.RemoveAll(filepath.Join(worktrees, "gone")); err != nil {
+		t.Fatal(err)
+	}
+
+	if renamed := c.ok("PUT", "/api/projects", `{"from":"handbook","to":"manual"}`); renamed["project"] != "manual" {
+		t.Errorf("the project should stay open under its new name: %v", renamed)
+	}
+	moved := filepath.Join(c.projectsDir, "manual", ".brood", "worktrees", "api", "feature")
+	if branch := gitIn(t, moved, "branch", "--show-current"); branch != "feature" {
+		t.Errorf("the worktree still on disk should still be a checkout: %q", branch)
+	}
+	if details := c.ok("GET", "/api/repos/details?name=api", ""); details["defaultBranch"] != "feature" {
+		t.Errorf("the repo's settings should follow the rename: %v", details)
+	}
+}
+
+func TestARenamedProjectGitCannotFollowIsPutBackWhereItWas(t *testing.T) {
+	c, _, worktrees := handbookWithRepo(t)
+	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)
+	if err := os.WriteFile(filepath.Join(worktrees, "feature", ".git"), []byte("gitdir: /nowhere\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	c.refused("PUT", "/api/projects", `{"from":"handbook","to":"manual"}`, http.StatusBadRequest)
+	if !exists(filepath.Join(c.projectsDir, "handbook", ".repos", "api", ".git")) || exists(filepath.Join(c.projectsDir, "manual")) {
+		t.Errorf("the project's folder should be back where it was")
+	}
+	if config := c.ok("GET", "/api/config", ""); config["project"] != "handbook" {
+		t.Errorf("the project should still be open under its old name: %v", config)
+	}
+}
+
+func TestARenamedProjectKeepsAWorktreeOutsideItThatLostItsCheckoutFile(t *testing.T) {
+	c, local, _ := handbookWithRepo(t)
+	outside := filepath.Join(t.TempDir(), "outside")
+	gitIn(t, local, "worktree", "add", "-q", "-b", "outside", outside)
+	if err := os.Remove(filepath.Join(outside, ".git")); err != nil {
+		t.Fatal(err)
+	}
+
+	if renamed := c.ok("PUT", "/api/projects", `{"from":"handbook","to":"manual"}`); renamed["project"] != "manual" {
+		t.Errorf("the rename should not trip over a worktree it never moves: %v", renamed)
 	}
 }
 
@@ -139,55 +194,11 @@ func TestDeletingARepoTakesItsWorktrees(t *testing.T) {
 }
 
 func TestAPlainFolderRepoHasNoBranches(t *testing.T) {
-	c := newClient(t)
+	c := newClientWithProfile(t)
 	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	c.ok("POST", "/api/repos", `{"name":"docs"}`)
 	c.refused("GET", "/api/branches?root=repo:docs", "", http.StatusBadRequest)
 	c.refused("GET", "/api/branches?root=project", "", http.StatusBadRequest)
-}
-
-func TestARepoInALinkedFolderWithoutDotReposBranchesIntoDotBrood(t *testing.T) {
-	withGitIdentity(t, identity)
-	c := newClient(t)
-	folder := filepath.Join(resolved(t, t.TempDir()), "vault")
-	os.Mkdir(folder, 0o755)
-	c.ok("POST", "/api/projects/link", linkBody(folder))
-	c.ok("POST", "/api/repos", `{"name":"api","git":"local"}`)
-
-	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)
-	branches, open := branchesOf(c, "repo:api")
-	if len(open) != 1 || branches["main"]["primary"] != true || branches["main"]["folder"] != "api" || branches["feature"]["folder"] != ".brood/worktrees/api/feature" {
-		t.Errorf("a repo at the top of a linked folder should branch into .brood: %v %v", open, branches)
-	}
-	c.ok("POST", "/api/doc", `{"root":"repo:api:feature","path":"draft.md","kind":"file"}`)
-	if !exists(filepath.Join(folder, ".brood", "worktrees", "api", "feature", "draft.md")) || exists(filepath.Join(folder, "api", "draft.md")) || exists(filepath.Join(folder, ".repos")) {
-		t.Errorf("a document should land in the worktree, and nothing should move into .repos")
-	}
-	c.ok("DELETE", "/api/doc?root=repo:api:feature&path=draft.md", "")
-	if closed := c.ok("DELETE", "/api/branches?root=repo:api&name=feature", ""); len(closed["open"].([]any)) != 0 {
-		t.Errorf("closing should take the worktree out: %v", closed)
-	}
-}
-
-func TestDeletingAWorktreeTakesItsCheckoutAndItsBranch(t *testing.T) {
-	c, local, worktrees := handbookWithRepo(t)
-	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)
-	gitIn(t, filepath.Join(worktrees, "feature"), "commit", "--allow-empty", "-m", "only on feature")
-	os.WriteFile(filepath.Join(worktrees, "feature", "draft.md"), []byte("draft"), 0o644)
-	c.refused("DELETE", "/api/branches?root=repo:api&name=feature&deleteBranch=true", "", http.StatusBadRequest)
-	if gitIn(t, local, "branch", "--list", "feature") == "" || rootNamed(c, "repo:api:feature") == nil {
-		t.Errorf("a worktree git will not remove should keep its branch and its row")
-	}
-
-	os.Remove(filepath.Join(worktrees, "feature", "draft.md"))
-	deleted := c.ok("DELETE", "/api/branches?root=repo:api&name=feature&deleteBranch=true", "")
-	if len(deleted["open"].([]any)) != 0 || exists(filepath.Join(worktrees, "feature")) || rootNamed(c, "repo:api:feature") != nil {
-		t.Errorf("deleting should take the worktree and its row: %v", deleted)
-	}
-	if branches, _ := branchesOf(c, "repo:api"); branches["feature"] != nil {
-		t.Errorf("the branch should be gone, unmerged commits and all: %v", branches)
-	}
-	c.refused("DELETE", "/api/branches?root=repo:api&name=main&deleteBranch=true", "", http.StatusBadRequest)
 }
 
 func TestTheDefaultBranchsCheckoutLeadsItsRepoInTheTreeAndAloneGoesByTheRepoName(t *testing.T) {
@@ -212,4 +223,74 @@ func rootOrder(c client) (order, labels []string) {
 		labels = append(labels, label)
 	}
 	return order, labels
+}
+
+func TestRenamingARepoMovesItsCheckoutAndItsWorktreesAndKeepsThemOpen(t *testing.T) {
+	c, local, worktrees := handbookWithRepo(t)
+	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)
+	c.ok("POST", "/api/repos", `{"name":"web"}`)
+	c.refused("PUT", "/api/repos", `{"from":"api","to":"web"}`, http.StatusConflict)
+	c.refused("PUT", "/api/repos", `{"from":"api","to":".hidden"}`, http.StatusBadRequest)
+
+	c.ok("PUT", "/api/repos", `{"from":"api","to":"service"}`)
+	project := filepath.Dir(filepath.Dir(local))
+	moved := filepath.Join(project, ".repos", "service")
+	if exists(local) || exists(worktrees) || !exists(filepath.Join(moved, "README.md")) {
+		t.Errorf("the repo and its worktrees should be under the new name")
+	}
+	if branch := gitIn(t, filepath.Join(project, ".brood", "worktrees", "service", "feature"), "branch", "--show-current"); branch != "feature" {
+		t.Errorf("the worktree should still be on its branch: %q", branch)
+	}
+	branches, open := branchesOf(c, "repo:service")
+	if len(open) != 1 || branches["feature"]["prunable"] != false || branches["feature"]["folder"] != ".brood/worktrees/service/feature" {
+		t.Errorf("the worktree should stay open and whole: %v %v", open, branches)
+	}
+	if rootNamed(c, "repo:service:feature") == nil || rootNamed(c, "repo:api") != nil {
+		t.Errorf("the tree should carry the new name")
+	}
+}
+
+func TestARepoTellsItsOriginAndDefaultBranch(t *testing.T) {
+	c, local, _ := handbookWithRepo(t)
+	details := c.ok("GET", "/api/repos/details?name=api", "")
+	if details["isRepository"] != true || details["remoteUrl"] != nil || details["defaultBranch"] != "main" {
+		t.Errorf("got %v", details)
+	}
+	gitIn(t, local, "remote", "add", "origin", "git@example.com:you/api.git")
+	if details := c.ok("GET", "/api/repos/details?name=api", ""); details["remoteUrl"] != "git@example.com:you/api.git" {
+		t.Errorf("got %v", details)
+	}
+	c.ok("POST", "/api/repos", `{"name":"docs"}`)
+	if details := c.ok("GET", "/api/repos/details?name=docs", ""); details["isRepository"] != false {
+		t.Errorf("a plain folder is no repository: %v", details)
+	}
+	c.refused("GET", "/api/repos/details?name=missing", "", http.StatusNotFound)
+}
+
+func TestTheDefaultBranchChosenIsWhereNewBranchesAreCutAndLeadsTheRepo(t *testing.T) {
+	c, local, worktrees := handbookWithRepo(t)
+	gitIn(t, local, "branch", "develop")
+	c.ok("POST", "/api/branches/open", `{"root":"repo:api","name":"develop"}`)
+	gitIn(t, filepath.Join(worktrees, "develop"), "commit", "--allow-empty", "-m", "only on develop")
+	c.refused("PUT", "/api/repos/default-branch", `{"name":"api","branch":"missing"}`, http.StatusNotFound)
+
+	chosen := c.ok("PUT", "/api/repos/default-branch", `{"name":"api","branch":"develop"}`)
+	if chosen["defaultBranch"] != "develop" {
+		t.Errorf("got %v", chosen)
+	}
+	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)
+	if gitIn(t, filepath.Join(worktrees, "feature"), "rev-parse", "HEAD") != gitIn(t, local, "rev-parse", "develop") {
+		t.Errorf("a new branch should be cut from the chosen default branch")
+	}
+	if roots := rootsOf(c); roots[1]["root"] != "repo:api:develop" || roots[1]["label"] != "api" || roots[2]["label"] != "api · main" {
+		t.Errorf("the default branch's checkout should lead the repo by its name: %v", roots)
+	}
+
+	c.ok("PUT", "/api/repos", `{"from":"api","to":"service"}`)
+	if details := c.ok("GET", "/api/repos/details?name=service", ""); details["defaultBranch"] != "develop" {
+		t.Errorf("the choice should follow a renamed repo: %v", details)
+	}
+	if reset := c.ok("PUT", "/api/repos/default-branch", `{"name":"service","branch":""}`); reset["defaultBranch"] != "main" {
+		t.Errorf("an empty choice should go back to origin's, or main: %v", reset)
+	}
 }

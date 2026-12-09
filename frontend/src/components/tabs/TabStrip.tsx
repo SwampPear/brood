@@ -20,7 +20,7 @@ const TAB =
 // The repo whose branch the strip offers: the active tab's, else the project's first.
 function branchRootOf(roots: TreeRoot[], active: Tab | undefined): TreeRoot | undefined {
   const repos = roots.filter((tree) => tree.branch !== undefined)
-  return repos.find((tree) => tree.root === active?.root) ?? repos[0]
+  return repos.find((tree) => active?.kind === 'doc' && tree.root === active.root) ?? repos[0]
 }
 
 export function TabStrip() {

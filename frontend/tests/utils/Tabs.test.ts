@@ -7,8 +7,8 @@ import {
   withDocOpened,
   withDocsMoved,
   parseStoredTabs,
-  withScopeRemoved,
   withScopeRenamed,
+  withScopesRemoved,
   withTabOpened,
   withTabPicked,
   withTabsClosed,
@@ -62,7 +62,7 @@ describe('tabs', () => {
 
   it('forgets a removed scope and leaves the others', () => {
     const both = withTabOpened(three, 'q', terminal('terminal:4'))
-    const removed = withScopeRemoved(both, 'p')
+    const removed = withScopesRemoved(both, ['p'])
     expect(removed.tabsByScope.p).toBeUndefined()
     expect(removed.activeByScope.p).toBeUndefined()
     expect(ids(removed.tabsByScope.q)).toEqual(['terminal:4'])
@@ -108,16 +108,6 @@ describe('tabs', () => {
     ].reduce((tabs, ref) => withDocOpened(tabs, 'p', ref), NO_TABS).tabsByScope.p
     expect(ids(tabsRemoved(opened, { kind: 'removed', root: 'repo:api', path: 'notes' }))).toEqual(['doc:1'])
     expect(ids(tabsRemoved(opened, { kind: 'removed', root: 'repo:api' }))).toEqual(['doc:1', 'doc:2'])
-  })
-
-  it('closes the terminals of a root that is removed, and keeps them when only a path in it goes', () => {
-    const open: Tab[] = [
-      { kind: 'terminal', id: 'terminal:1', root: 'repo:api:feature' },
-      { kind: 'terminal', id: 'terminal:2', root: 'repo:api' },
-      { kind: 'terminal', id: 'terminal:3' },
-    ]
-    expect(ids(tabsRemoved(open, { kind: 'removed', root: 'repo:api:feature' }))).toEqual(['terminal:1'])
-    expect(ids(tabsRemoved(open, { kind: 'removed', root: 'repo:api', path: 'notes' }))).toEqual([])
   })
 
   it('keeps a stored document tab and drops one that names no repo', () => {

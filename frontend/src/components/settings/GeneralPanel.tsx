@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { Confirm } from '@/components/core/dialog/Confirm'
+import { DeleteConfirm } from '@/components/core/dialog/DeleteConfirm'
 import { Button } from '@/components/core/form/Button'
 import { ColorField } from '@/components/core/form/ColorField'
 import { Failure } from '@/components/core/form/Failure'
@@ -100,17 +100,17 @@ export function GeneralPanel() {
       </form>
 
       <Group legend="Danger Zone" danger>
-        <Hint>This profile and its settings are deleted.</Hint>
+        <Hint>The profile’s folder is deleted from disk, with its settings and every project in it.</Hint>
         <Button danger onClick={() => setConfirmingDelete(true)}>
           Delete Profile…
         </Button>
       </Group>
 
       {confirmingDelete && (
-        <Confirm
+        <DeleteConfirm
           title={`Delete ${profile.name}?`}
-          description="Remove this profile and its settings."
           confirmLabel="Delete Profile"
+          phraseToType={profile.name}
           onConfirm={async () => {
             if (await workspace.deleteProfile(profile.name)) router.push('/')
           }}

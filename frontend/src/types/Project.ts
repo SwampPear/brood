@@ -6,4 +6,5 @@ export interface Project extends ProjectSummary {
   path: string
 }
 
-export type ProjectChange = { kind: 'renamed'; from: string; to: string } | { kind: 'removed'; names: string[] }
+// Scopes as utils/Scopes spells them: a profile's name, or a project as that profile knows it.
+export type ScopeChange = { kind: 'renamed'; from: string; to: string } | { kind: 'removed'; scopes: string[] }

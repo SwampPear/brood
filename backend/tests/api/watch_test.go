@@ -46,7 +46,7 @@ func TestTheEventsSocketSaysWhenAFileAppearsOnDisk(t *testing.T) {
 		}
 	}()
 	for made := 0; ; made++ {
-		os.WriteFile(filepath.Join(server.projectsDir, "p", ".repos", "r", "local", "made-outside-"+strconv.Itoa(made)+".md"), nil, 0o644)
+		os.WriteFile(filepath.Join(server.projectsDir, "p", ".repos", "r", "made-outside-"+strconv.Itoa(made)+".md"), nil, 0o644)
 		select {
 		case body := <-said:
 			if body != `{"type":"tree","root":"repo:r"}` {

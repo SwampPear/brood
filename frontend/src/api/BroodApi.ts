@@ -6,7 +6,7 @@ import type { AgentInfo } from '@/types/Agent'
 import type { Profile } from '@/types/Profile'
 import type { Project } from '@/types/Project'
 import type { Refusal } from '@/types/Refusal'
-import type { RepoCreate } from '@/types/Repo'
+import type { RepoCreate, RepoDetails } from '@/types/Repo'
 import type { TerminalClientMessage, TerminalOpening, TerminalServerMessage, TerminalSize } from '@/types/Terminal'
 import { openReconnectingSocket, type SocketHandlers } from './ReconnectingSocket'
 
@@ -65,16 +65,16 @@ export const broodApi = {
   deleteProfile: (name: string) => request<Config>('DELETE', `/api/profiles?${query({ name })}`),
 
   projects: () => request<{ projects: Project[] }>('GET', '/api/projects').then((answer) => answer.projects),
-  createProject: (name: string, parent: string) => request<Config>('POST', '/api/projects', { name, parent }),
+  createProject: (name: string) => request<Config>('POST', '/api/projects', { name }),
   openProject: (name: string) => request<Config>('POST', '/api/projects/open', { name }),
-  linkProject: (path: string) => request<Config>('POST', '/api/projects/link', { path }),
-  // Null when the person cancelled the dialog.
-  chooseFolder: () => request<{ path: string | null }>('POST', '/api/folders/choose').then((answer) => answer.path),
   renameProject: (from: string, to: string) => request<Config>('PUT', '/api/projects', { from, to }),
   deleteProject: (name: string) => request<Config>('DELETE', `/api/projects?${query({ name })}`),
 
   tree: () => request<{ roots: TreeRoot[] }>('GET', '/api/tree').then((answer) => answer.roots),
   createRepo: (repo: RepoCreate) => request<TreeRoot>('POST', '/api/repos', repo),
+  renameRepo: (from: string, to: string) => request<{ ok: true }>('PUT', '/api/repos', { from, to }),
+  setDefaultBranch: (name: string, branch: string) => request<RepoDetails>('PUT', '/api/repos/default-branch', { name, branch }),
+  repoDetails: (name: string) => request<RepoDetails>('GET', `/api/repos/details?${query({ name })}`),
   deleteRepo: (name: string) => request<{ ok: true }>('DELETE', `/api/repos?${query({ name })}`),
 
   readDoc: (project: string, root: DocRoot, path: DocPath) =>
@@ -85,8 +85,7 @@ export const broodApi = {
   branches: (root: DocRoot) => request<BranchList>('GET', `/api/branches?${query({ root })}`),
   createBranch: (root: DocRoot, name: string) => request<BranchList>('POST', '/api/branches', { root, name }),
   openBranch: (root: DocRoot, name: string) => request<BranchList>('POST', '/api/branches/open', { root, name }),
-  closeWorktree: (root: DocRoot, name: string) => request<BranchList>('DELETE', `/api/branches?${query({ root, name })}`),
-  deleteWorktree: (root: DocRoot, name: string) => request<BranchList>('DELETE', `/api/branches?${query({ root, name, deleteBranch: 'true' })}`),
+  deleteWorktree: (root: DocRoot, name: string) => request<BranchList>('DELETE', `/api/branches?${query({ root, name })}`),
 
   createDoc: (root: DocRoot, path: DocPath, kind: 'file' | 'dir') => request<{ ok: true }>('POST', '/api/doc', { root, path, kind }),
   moveDoc: (root: DocRoot, from: DocPath, to: DocPath) => request<{ ok: true }>('POST', '/api/doc/move', { root, from, to }),
@@ -97,9 +96,9 @@ export const broodApi = {
   // The opening and size are asked for on each reconnect, since either may have changed while the socket was away.
   terminal: (session: string, opening: () => TerminalOpening, size: () => TerminalSize, handlers: SocketHandlers<TerminalServerMessage>) =>
     openReconnectingSocket<TerminalClientMessage, TerminalServerMessage>(() => {
-      const { project, root, agent, scheme } = opening()
+      const { project, agent, scheme } = opening()
       const { cols, rows } = size()
-      const params = { session, project, scheme, cols: String(cols), rows: String(rows), ...(agent && { agent }), ...(root && { root }) }
+      const params = { session, project, scheme, cols: String(cols), rows: String(rows), ...(agent && { agent }) }
       return `${BASE_URL.replace(/^http/, 'ws')}/api/terminal?${query(params)}`
     }, handlers),
   events: (handlers: SocketHandlers<WorkspaceEvent>) =>

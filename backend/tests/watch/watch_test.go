@@ -29,7 +29,7 @@ func gitIn(t *testing.T, dir string, args ...string) {
 func watching(t *testing.T) fixture {
 	t.Helper()
 	project := t.TempDir()
-	checkout := filepath.Join(project, ".repos", "api", "local")
+	checkout := filepath.Join(project, ".repos", "api")
 	os.MkdirAll(checkout, 0o755)
 	gitIn(t, checkout, "init", "-b", "main")
 	os.WriteFile(filepath.Join(checkout, "README.md"), []byte("# api\n"), 0o644)

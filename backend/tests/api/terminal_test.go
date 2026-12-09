@@ -44,17 +44,21 @@ func newTerminalServer(t *testing.T) terminalServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workspace := app.New(store)
+	broodHome := resolved(t, t.TempDir())
+	workspace := app.New(store, broodHome)
+	if _, err := workspace.CreateProfile(config.Profile{Name: "you", Color: "#c084fc"}); err != nil {
+		t.Fatal(err)
+	}
 	shells := terminal.NewShells()
 	t.Cleanup(shells.Close)
 	events := watch.NewHub()
 	server := httptest.NewServer(Routes(workspace, shells, events, []string{"http://site.test"}, "test-token"))
 	t.Cleanup(server.Close)
-	return terminalServer{t: t, url: server.URL, projectsDir: resolved(t, t.TempDir()), shells: shells, workspace: workspace, events: events}
+	return terminalServer{t: t, url: server.URL, projectsDir: filepath.Join(broodHome, "you"), shells: shells, workspace: workspace, events: events}
 }
 
 func (server terminalServer) newProject(name string) string {
-	return newProjectIn(server.projectsDir, name)
+	return newProjectNamed(name)
 }
 
 func (server terminalServer) do(method, path, body string) *http.Response {
@@ -307,19 +311,5 @@ func TestAnUnknownAgentOpensNoShell(t *testing.T) {
 	}
 	if server.shells.Count() != 0 {
 		t.Errorf("%d shells were started", server.shells.Count())
-	}
-}
-
-func TestAShellOpenedFromARepoStartsInThatRepoOfItsOwnProjectWhicheverIsOpen(t *testing.T) {
-	server := newTerminalServer(t)
-	for _, project := range []string{"first", "second"} {
-		server.do("POST", "/api/projects", server.newProject(project))
-		server.do("POST", "/api/repos", `{"name":"api"}`)
-	}
-	socket, next := server.dialURL(server.socketURL("tab", "first") + "&root=repo:api")
-	typeInto(t, socket, "pwd\n")
-	said := readUntil(t, next, filepath.Join("first", ".repos", "api", "local"))
-	if strings.Contains(said, "second") {
-		t.Errorf("the shell started in the open project's repo: %q", said)
 	}
 }

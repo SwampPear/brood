@@ -27,7 +27,11 @@ test('the empty main pane draws the SVG logo in the color scheme, and follows a 
     browser.evaluate(() => {
       const tile = document.querySelector('main [role="img"]')!
       const mark = tile.querySelector('svg rect')!
-      return { background: getComputedStyle(tile).backgroundColor, mark: getComputedStyle(mark).fill, isSvg: mark.namespaceURI === 'http://www.w3.org/2000/svg' }
+      return {
+        background: getComputedStyle(tile).backgroundColor,
+        mark: getComputedStyle(mark).fill,
+        isSvg: mark.namespaceURI === 'http://www.w3.org/2000/svg',
+      }
     })
   await app.open('/')
   const sand = await logo()

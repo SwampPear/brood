@@ -12,13 +12,9 @@ const ANCHOR =
   'flex h-row min-w-0 max-w-56 shrink cursor-default items-center gap-[0.35rem] rounded-sm border border-ink/10 px-[0.5rem] text-xs font-medium text-ink/60 hover:border-ink/20 hover:bg-raised hover:text-ink data-[state=open]:border-ink/20 data-[state=open]:bg-raised data-[state=open]:text-ink'
 
 function marksOf(branch: Branch): string[] {
-  return [
-    branch.detached && 'detached',
-    branch.locked && 'locked',
-    branch.outside && 'outside',
-    branch.prunable && 'missing',
-    branch.remoteOnly && 'on origin',
-  ].filter((mark): mark is string => Boolean(mark))
+  return [branch.detached && 'detached', branch.locked && 'locked', branch.outside && 'outside', branch.prunable && 'missing'].filter(
+    (mark): mark is string => Boolean(mark),
+  )
 }
 
 const labelOf = (branch: Branch) => [branch.name, ...marksOf(branch)].join(' · ')
@@ -48,7 +44,7 @@ export function BranchMenu({ root, branch }: BranchMenuProps) {
     onSelect: () => void workspace.openBranch(root, one.name),
   })
 
-  const branches = list?.branches ?? []
+  const branches = (list?.branches ?? []).filter((one) => !one.remoteOnly)
   const sections: MenuSection[] =
     list === null
       ? [{ actions: [{ id: 'loading', label: 'Reading Branches', icon: 'branch', disabled: true, onSelect: () => {} }] }]

@@ -9,6 +9,7 @@ import { useTerminals } from '@/hooks/terminal/useTerminals'
 import { cx } from '@/utils/Cx'
 import { isShellExpected } from '@/utils/KnownShells'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
+import { projectOfScope } from '@/utils/Scopes'
 import { panelKindsOf, panelShellOf, type PanelKind } from '@/utils/PanelShells'
 import { agentLookOf } from './AgentLooks'
 import { TerminalSession } from './TerminalSession'
@@ -19,17 +20,17 @@ const lookOf = (kind: PanelKind): { label: string; icon: IconName } => (kind ===
 export function TerminalPanels() {
   const terminals = useTerminals()
   useKeyShortcut('j', terminals.togglePanel)
-  return Object.keys(terminals.panels).map((project) => (
+  return Object.keys(terminals.panels).map((scope) => (
     <TerminalPanel
-      key={terminals.panelShells[project]}
-      project={project}
-      shell={terminals.panelShells[project]}
-      visible={project === terminals.project && terminals.panels[project] === 'open'}
+      key={terminals.panelShells[scope]}
+      scope={scope}
+      shell={terminals.panelShells[scope]}
+      visible={scope === terminals.scope && terminals.panels[scope] === 'open'}
     />
   ))
 }
 
-function TerminalPanel({ project, shell, visible }: { project: string; shell: string; visible: boolean }) {
+function TerminalPanel({ scope, shell, visible }: { scope: string; shell: string; visible: boolean }) {
   const terminals = useTerminals()
   const kinds = panelKindsOf(useWorkspace().agents.map((agent) => agent.id))
   const [kind, setKind] = useState<PanelKind>('shell')
@@ -46,7 +47,7 @@ function TerminalPanel({ project, shell, visible }: { project: string; shell: st
   }, [shell, kinds.join()])
 
   useEffect(() => {
-    if (!live.length) terminals.panelExited(project)
+    if (!live.length) terminals.panelExited(scope)
     else if (!live.includes(kind)) setKind(live[0]!)
   }, [live, kind])
 
@@ -110,7 +111,7 @@ function TerminalPanel({ project, shell, visible }: { project: string; shell: st
           <TerminalSession
             key={candidate}
             name={panelShellOf(shell, candidate)}
-            project={project}
+            project={projectOfScope(scope)}
             agent={candidate === 'shell' ? undefined : candidate}
             active={visible && kind === candidate}
             onExit={() => setLive((current) => current.filter((running) => running !== candidate))}

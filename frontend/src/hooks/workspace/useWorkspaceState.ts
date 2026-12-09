@@ -18,20 +18,19 @@ import {
   type TreeRoot,
 } from '@/types/Doc'
 import type { Profile } from '@/types/Profile'
-import type { Project, ProjectChange } from '@/types/Project'
+import type { Project, ScopeChange } from '@/types/Project'
 import type { Refusal } from '@/types/Refusal'
 import type { RepoCreate } from '@/types/Repo'
 import { messageOf } from '@/utils/Errors'
 import { OPAL_HUES } from '@/utils/Opal'
 import { basename, joinPath, parentOf } from '@/utils/Path'
+import { scopeOf } from '@/utils/Scopes'
 import { folderOf, isNameTaken, untitledIn } from '@/utils/Tree'
-
-const RECENT_LIMIT = 5
 
 // Changes heard from disk inside this window are read once.
 const TREE_RELOAD_MS = 60
 
-const EMPTY_CONFIG: Config = { profile: null, project: null, recentProjects: [] }
+const EMPTY_CONFIG: Config = { profile: null, project: null }
 
 function unusedColor(profiles: Profile[]) {
   const used = new Set(profiles.map((profile) => profile.color))
@@ -49,7 +48,7 @@ export function useWorkspaceState() {
   const [failure, setFailure] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
   // The last project renamed or deleted, for state filed under project names to follow.
-  const [projectChange, setProjectChange] = useState<ProjectChange | null>(null)
+  const [scopeChange, setScopeChange] = useState<ScopeChange | null>(null)
   // The last document moved or deleted, for open tabs to follow.
   const [docChange, setDocChange] = useState<DocChange | null>(null)
 
@@ -73,9 +72,10 @@ export function useWorkspaceState() {
     await Promise.all([broodApi.projects().then(setProjects), loadTree()])
   }
 
+  // A profile has projects of its own, so a change of profile is a change of project list too.
   async function applyProfiles(next: Config) {
     setProfiles(await broodApi.profiles())
-    setConfig(next)
+    await applyConfig(next)
   }
 
   useEffect(() => {
@@ -134,11 +134,17 @@ export function useWorkspaceState() {
       },
     )
 
-  // The project is read as the request goes out, since another may open while it is out.
+  const scope = config.profile !== null && config.project !== null ? scopeOf(config.profile, config.project) : null
+
+  function changeProjectScope(change: (profile: string) => ScopeChange) {
+    if (config.profile !== null) setScopeChange(change(config.profile))
+  }
+
+  // The scope is read as the request goes out, since another project may open while it is out.
   function changeTree(work: Promise<unknown>, change: DocTreeChange) {
-    const project = config.project
+    const changed = scope
     return work.then(async () => {
-      if (project !== null) setDocChange({ ...change, project })
+      if (changed !== null) setDocChange({ ...change, scope: changed })
       await loadTree()
     })
   }
@@ -153,19 +159,33 @@ export function useWorkspaceState() {
     agents,
     profiles,
     profile,
-    switchProfile: (name: string) => run(broodApi.openProfile(name).then(setConfig)),
+    switchProfile: (name: string) => run(broodApi.openProfile(name).then(applyConfig)),
 
     createProfile: (name: string): Promise<Refusal> => refusalOf(broodApi.createProfile({ name, color: unusedColor(profiles) }).then(applyProfiles)),
 
     updateProfile: (changes: Partial<Profile>): Promise<Refusal> =>
-      profile === null ? Promise.resolve('No profile is open.') : refusalOf(broodApi.updateProfile(profile.name, changes).then(applyProfiles)),
+      profile === null
+        ? Promise.resolve('No profile is open.')
+        : refusalOf(
+            broodApi.updateProfile(profile.name, changes).then((next) => {
+              if (changes.name !== undefined && changes.name !== profile.name)
+                setScopeChange({ kind: 'renamed', from: profile.name, to: changes.name })
+              return applyProfiles(next)
+            }),
+          ),
 
-    deleteProfile: (name: string) => run(broodApi.deleteProfile(name).then(applyProfiles)),
+    deleteProfile: (name: string) =>
+      run(
+        broodApi.deleteProfile(name).then((next) => {
+          setScopeChange({ kind: 'removed', scopes: [name] })
+          return applyProfiles(next)
+        }),
+      ),
 
     projects,
-    recentProjects: config.recentProjects.slice(0, RECENT_LIMIT).map((name) => ({ name })),
     active: config.project === null ? null : { name: config.project },
-    projectChange,
+    scope,
+    scopeChange,
     docChange,
     renaming,
     roots,
@@ -204,35 +224,30 @@ export function useWorkspaceState() {
     branches: (root: DocRoot) => broodApi.branches(root),
     createBranch: (root: DocRoot, name: string): Promise<Refusal> => refusalOf(broodApi.createBranch(root, name).then(loadTree)),
     openBranch: (root: DocRoot, name: string) => run(broodApi.openBranch(root, name).then(loadTree)),
-    closeWorktree: (root: DocRoot) =>
-      run(changeTree(broodApi.closeWorktree(repoRoot(repoOf(root)), worktreeBranchOf(root) ?? ''), { kind: 'removed', root })),
     deleteWorktree: (root: DocRoot) =>
       run(changeTree(broodApi.deleteWorktree(repoRoot(repoOf(root)), worktreeBranchOf(root) ?? ''), { kind: 'removed', root })),
 
-    removeRepo: (root: DocRoot) => run(changeTree(broodApi.deleteRepo(repoOf(root)), { kind: 'removed', root })),
+    removeRepo: (name: string) => run(changeTree(broodApi.deleteRepo(name), { kind: 'removed', root: repoRoot(name) })),
+    renameRepo: (from: string, to: string): Promise<Refusal> =>
+      to === from ? Promise.resolve(null) : refusalOf(changeTree(broodApi.renameRepo(from, to), { kind: 'repo-renamed', from, to })),
+    repoDetails: (name: string) => broodApi.repoDetails(name),
+    setDefaultBranch: (name: string, branch: string): Promise<Refusal> => refusalOf(broodApi.setDefaultBranch(name, branch).then(loadTree)),
 
     switchTo: (name: string) => run(broodApi.openProject(name).then(applyConfig)),
-    openFolder: () =>
-      run(
-        broodApi.chooseFolder().then(async (path) => {
-          if (path !== null) await applyConfig(await broodApi.linkProject(path))
-        }),
-      ),
-    chooseFolder: () => broodApi.chooseFolder(),
-    createProject: (name: string, parent: string): Promise<Refusal> => refusalOf(broodApi.createProject(name, parent).then(applyConfig)),
+    createProject: (name: string): Promise<Refusal> => refusalOf(broodApi.createProject(name).then(applyConfig)),
     renameProject: (from: string, to: string): Promise<Refusal> =>
       to === from
         ? Promise.resolve(null)
         : refusalOf(
             broodApi.renameProject(from, to).then((next) => {
-              setProjectChange({ kind: 'renamed', from, to })
+              changeProjectScope((profile) => ({ kind: 'renamed', from: scopeOf(profile, from), to: scopeOf(profile, to) }))
               return applyConfig(next)
             }),
           ),
     removeProject: (name: string) =>
       run(
         broodApi.deleteProject(name).then((next) => {
-          setProjectChange({ kind: 'removed', names: [name] })
+          changeProjectScope((profile) => ({ kind: 'removed', scopes: [scopeOf(profile, name)] }))
           return applyConfig(next)
         }),
       ),

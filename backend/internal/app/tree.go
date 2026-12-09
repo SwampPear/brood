@@ -45,8 +45,7 @@ func repoTree(root, label, dir string) (RepoTree, error) {
 }
 
 func (workspace *Workspace) Tree() ([]RepoTree, error) {
-	held := workspace.Store.Config()
-	if held.Project == nil {
+	if workspace.Store.Config().OpenProject() == nil {
 		return []RepoTree{}, nil
 	}
 	docs, err := workspace.OpenDocs()

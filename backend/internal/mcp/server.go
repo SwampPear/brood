@@ -184,11 +184,11 @@ func NewServer(project string, docs app.Docs, call Call) *sdk.Server {
 // ToolNames are the tools NewServer registers, for the brief to name.
 var ToolNames = []string{"list_tree", "read_doc", "search_docs", "edit_doc", "write_doc", "move_doc", "delete_doc", "api"}
 
-// Handler serves a server per project named in the request's path over streamable HTTP. Stateless, because every tool is one request and one answer, so there is no session to keep.
+// Handler serves a server per profile and project named in the request's path over streamable HTTP. Stateless, because every tool is one request and one answer, so there is no session to keep.
 func Handler(workspace *app.Workspace, call Call) http.Handler {
 	return sdk.NewStreamableHTTPHandler(func(request *http.Request) *sdk.Server {
 		project := request.PathValue("project")
-		docs, err := workspace.DocsOf(project)
+		docs, err := workspace.DocsIn(request.PathValue("profile"), project)
 		if err != nil {
 			return nil
 		}

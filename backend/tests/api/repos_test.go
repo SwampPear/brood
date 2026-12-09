@@ -53,11 +53,11 @@ func rootsOf(c client) []map[string]any {
 }
 
 func TestARepoIsMadeInDotReposAsItsPrimaryCheckout(t *testing.T) {
-	c := newClient(t)
+	c := newClientWithProfile(t)
 	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	c.ok("POST", "/api/repos", `{"name":"api","git":"none"}`)
 
-	checkout := filepath.Join(c.projectsDir, "handbook", ".repos", "api", "local")
+	checkout := filepath.Join(c.projectsDir, "handbook", ".repos", "api")
 	if !exists(filepath.Join(checkout, "README.md")) || exists(filepath.Join(checkout, ".git")) {
 		t.Errorf("a plain repo should be a README in .repos/api/local and no repository")
 	}
@@ -75,7 +75,7 @@ func TestARepoIsMadeInDotReposAsItsPrimaryCheckout(t *testing.T) {
 }
 
 func TestTheProjectKeepsNotesOfItsOwn(t *testing.T) {
-	c := newClient(t)
+	c := newClientWithProfile(t)
 	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	c.ok("POST", "/api/doc", `{"root":"project","path":"plan.md","kind":"file"}`)
 	if !exists(filepath.Join(c.projectsDir, "handbook", "plan.md")) {
@@ -90,11 +90,11 @@ func TestTheProjectKeepsNotesOfItsOwn(t *testing.T) {
 
 func TestALocalRepoStartsOnMainWithOneCommit(t *testing.T) {
 	withGitIdentity(t, identity)
-	c := newClient(t)
+	c := newClientWithProfile(t)
 	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	c.ok("POST", "/api/repos", `{"name":"api","git":"local"}`)
 
-	checkout := filepath.Join(c.projectsDir, "handbook", ".repos", "api", "local")
+	checkout := filepath.Join(c.projectsDir, "handbook", ".repos", "api")
 	if branch := gitIn(t, checkout, "branch", "--show-current"); branch != "main" {
 		t.Errorf("got branch %q", branch)
 	}
@@ -108,7 +108,7 @@ func TestALocalRepoStartsOnMainWithOneCommit(t *testing.T) {
 
 func TestARepoWithGitNeedsAnIdentityAndLeavesNothingWhenRefused(t *testing.T) {
 	withGitIdentity(t, "[user]\n\tname = Ada\n")
-	c := newClient(t)
+	c := newClientWithProfile(t)
 	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	c.refused("POST", "/api/repos", `{"name":"api","git":"local"}`, http.StatusBadRequest)
 	c.refused("POST", "/api/repos", `{"name":"api","git":"sideways"}`, http.StatusBadRequest)
@@ -132,7 +132,7 @@ func TestARemoteIsClonedOrStartedWhenEmpty(t *testing.T) {
 	gitIn(t, seed, "commit", "-m", "guide")
 	gitIn(t, seed, "push", "origin", "HEAD:trunk")
 
-	c := newClient(t)
+	c := newClientWithProfile(t)
 	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	cloned := c.ok("POST", "/api/repos", repoBody(map[string]string{"name": "api", "git": "remote", "remoteUrl": filled, "branch": "trunk"}))
 	if cloned["entries"].([]any)[0].(map[string]any)["name"] != "guide.md" {
@@ -140,7 +140,7 @@ func TestARemoteIsClonedOrStartedWhenEmpty(t *testing.T) {
 	}
 
 	c.ok("POST", "/api/repos", repoBody(map[string]string{"name": "web", "git": "remote", "remoteUrl": empty}))
-	started := filepath.Join(c.projectsDir, "handbook", ".repos", "web", "local")
+	started := filepath.Join(c.projectsDir, "handbook", ".repos", "web")
 	if origin := gitIn(t, started, "remote", "get-url", "origin"); origin != empty {
 		t.Errorf("an empty remote should be the new repository's origin: %q", origin)
 	}
@@ -154,29 +154,25 @@ func TestARemoteIsClonedOrStartedWhenEmpty(t *testing.T) {
 	}
 }
 
-func TestAFolderFromBeforeReposIsReadAsItStands(t *testing.T) {
-	c := newClient(t)
-	folder := filepath.Join(resolved(t, t.TempDir()), "vault")
+func TestAFolderWithoutDotReposIsRefusedAndLeftAsItIs(t *testing.T) {
+	c := newClientWithProfile(t)
+	folder := filepath.Join(c.projectsDir, "vault")
 	os.MkdirAll(filepath.Join(folder, "api"), 0o755)
-	c.ok("POST", "/api/projects/link", linkBody(folder))
-
-	roots := rootsOf(c)
-	if len(roots) != 1 || roots[0]["root"] != "repo:api" {
-		t.Errorf("a project without .repos should have its folders as repos and no notes root: %v", roots)
+	c.refused("POST", "/api/projects/open", `{"name":"vault"}`, http.StatusBadRequest)
+	if exists(filepath.Join(folder, ".brood")) || exists(filepath.Join(folder, ".repos")) {
+		t.Errorf("a refused folder should be left as it is")
 	}
-	c.refused("POST", "/api/doc", `{"root":"project","path":"a.md","kind":"file"}`, http.StatusNotFound)
-	c.ok("POST", "/api/repos", `{"name":"web"}`)
-	if !exists(filepath.Join(folder, "api")) || !exists(filepath.Join(folder, "web", "README.md")) || exists(filepath.Join(folder, ".repos")) {
-		t.Errorf("brood should move nothing in a folder without .repos and make new repos beside the old")
+	if config := c.ok("GET", "/api/config", ""); config["project"] != nil {
+		t.Errorf("a refused folder should not be opened: %v", config)
 	}
 }
 
 func TestAFolderWithDotReposIsReadFromIt(t *testing.T) {
-	c := newClient(t)
-	folder := filepath.Join(resolved(t, t.TempDir()), "vault")
-	os.MkdirAll(filepath.Join(folder, ".repos", "api", "local"), 0o755)
+	c := newClientWithProfile(t)
+	folder := filepath.Join(c.projectsDir, "vault")
+	os.MkdirAll(filepath.Join(folder, ".repos", "api"), 0o755)
 	os.WriteFile(filepath.Join(folder, "plan.md"), []byte("# plan\n"), 0o644)
-	c.ok("POST", "/api/projects/link", linkBody(folder))
+	c.ok("POST", "/api/projects/open", `{"name":"vault"}`)
 
 	roots := rootsOf(c)
 	if len(roots) != 2 || roots[0]["root"] != "project" || roots[1]["root"] != "repo:api" {
@@ -184,12 +180,24 @@ func TestAFolderWithDotReposIsReadFromIt(t *testing.T) {
 	}
 }
 
+func TestOpeningAFolderMovesARepoKeptInLocalUpIntoDotRepos(t *testing.T) {
+	c := newClientWithProfile(t)
+	folder := filepath.Join(c.projectsDir, "vault")
+	os.MkdirAll(filepath.Join(folder, ".repos", "api", "local"), 0o755)
+	os.WriteFile(filepath.Join(folder, ".repos", "api", "local", "README.md"), []byte("# api\n"), 0o644)
+	c.ok("POST", "/api/projects/open", `{"name":"vault"}`)
+
+	if !exists(filepath.Join(folder, ".repos", "api", "README.md")) || exists(filepath.Join(folder, ".repos", "api", "local")) {
+		t.Errorf("the repo's files should be in .repos/api, and local gone")
+	}
+}
+
 func TestARepoTreeCarriesGitsChangesAndLeavesIgnoredFoldersOut(t *testing.T) {
 	withGitIdentity(t, identity)
-	c := newClient(t)
+	c := newClientWithProfile(t)
 	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	c.ok("POST", "/api/repos", `{"name":"api","git":"local"}`)
-	checkout := filepath.Join(c.projectsDir, "handbook", ".repos", "api", "local")
+	checkout := filepath.Join(c.projectsDir, "handbook", ".repos", "api")
 	os.WriteFile(filepath.Join(checkout, ".gitignore"), []byte("node_modules/\n.env\n"), 0o644)
 	os.MkdirAll(filepath.Join(checkout, "node_modules", "left-pad"), 0o755)
 	os.WriteFile(filepath.Join(checkout, ".env"), []byte("TOKEN=x\n"), 0o644)
@@ -221,10 +229,10 @@ func TestARepoTreeCarriesGitsChangesAndLeavesIgnoredFoldersOut(t *testing.T) {
 }
 
 func TestABrokenRepositoryStillShowsItsFiles(t *testing.T) {
-	c := newClient(t)
+	c := newClientWithProfile(t)
 	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	c.ok("POST", "/api/repos", `{"name":"api"}`)
-	os.MkdirAll(filepath.Join(c.projectsDir, "handbook", ".repos", "api", "local", ".git"), 0o755)
+	os.MkdirAll(filepath.Join(c.projectsDir, "handbook", ".repos", "api", ".git"), 0o755)
 	repo := rootsOf(c)[1]
 	if repo["changes"] != nil || len(repo["entries"].([]any)) != 1 {
 		t.Errorf("got %v", repo)
@@ -241,10 +249,10 @@ func TestARemoteIsClonedOnItsOwnDefaultBranchWhenNoneIsGiven(t *testing.T) {
 	gitIn(t, seed, "commit", "--allow-empty", "-m", "start")
 	gitIn(t, seed, "push", "origin", "HEAD:master")
 
-	c := newClient(t)
+	c := newClientWithProfile(t)
 	c.ok("POST", "/api/projects", c.newProject("handbook"))
 	c.ok("POST", "/api/repos", repoBody(map[string]string{"name": "old", "git": "remote", "remoteUrl": remote}))
-	if branch := gitIn(t, filepath.Join(c.projectsDir, "handbook", ".repos", "old", "local"), "branch", "--show-current"); branch != "master" {
+	if branch := gitIn(t, filepath.Join(c.projectsDir, "handbook", ".repos", "old"), "branch", "--show-current"); branch != "master" {
 		t.Errorf("got %q", branch)
 	}
 }
