@@ -117,15 +117,11 @@ type newShell struct {
 	env          map[string]string
 }
 
-// newShellIn is where a new shell starts: in its project's folder, as the open profile knows it.
+// newShellIn is where a new shell starts: in its project's folder.
 func newShellIn(workspace *app.Workspace, request *http.Request, mcpToken string) (newShell, error) {
 	query := request.URL.Query()
 	project, agent := query.Get("project"), query.Get("agent")
-	profile, err := app.OpenProfileOf(workspace.Store.Config())
-	if err != nil {
-		return newShell{}, err
-	}
-	dir, err := workspace.ProjectDirIn(profile, project)
+	dir, err := workspace.ProjectDirOf(project)
 	if err != nil {
 		return newShell{}, err
 	}
@@ -133,7 +129,7 @@ func newShellIn(workspace *app.Workspace, request *http.Request, mcpToken string
 	if err != nil {
 		return newShell{}, err
 	}
-	return newShell{dir: dir, agentCommand: command, env: shellEnv(workspace, "http://"+request.Host, mcpToken, profile, project, dir, agent, command)}, nil
+	return newShell{dir: dir, agentCommand: command, env: shellEnv(workspace, "http://"+request.Host, mcpToken, project, dir, agent, command)}, nil
 }
 
 // terminalSocket attaches a socket to the shell it names. Closing the socket only detaches: ending a shell is said with DELETE /api/terminal.

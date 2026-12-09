@@ -68,7 +68,7 @@ func onlyAgents(workspace *app.Workspace, token string, next http.Handler) http.
 			write(writer, http.StatusNotFound, map[string]string{"error": "There are no tools here."})
 			return
 		}
-		if _, err := workspace.ProjectDirIn(request.PathValue("profile"), request.PathValue("project")); err != nil {
+		if _, err := workspace.ProjectDirOf(request.PathValue("project")); err != nil {
 			writeFailure(writer, err)
 			return
 		}

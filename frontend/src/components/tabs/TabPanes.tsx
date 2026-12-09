@@ -4,7 +4,6 @@ import { useRef, type ReactNode } from 'react'
 import { PANEL } from '@/components/core/surface/Panel'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { cx } from '@/utils/Cx'
-import { projectOfScope } from '@/utils/Scopes'
 import { tabKindOf } from './TabKinds'
 
 export function TabPanes({ children }: { children: ReactNode }) {
@@ -33,7 +32,7 @@ export function TabPanes({ children }: { children: ReactNode }) {
                 role="tabpanel"
                 aria-label={label(tab)}
               >
-                <Pane tab={tab} project={projectOfScope(scope)} active={active} drop={() => tabs.dropped(scope, tab.id)} />
+                <Pane tab={tab} project={scope} active={active} drop={() => tabs.dropped(scope, tab.id)} />
               </div>
             )
           }),

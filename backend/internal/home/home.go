@@ -1,4 +1,4 @@
-// Package home is how brood's folders are laid out: the home holds a folder per profile, <profile>/profile.json, and a profile's folder holds its projects; a project is its own notes and a .repos folder holding each repo's primary checkout, .repos/<repo>; a branch's own checkouts are in .brood/worktrees/<repo>.
+// Package home is how a project folder is laid out: a project is its own notes and a .repos folder holding each repo's primary checkout, .repos/<repo>; a branch's own checkouts are in .brood/worktrees/<repo>.
 package home
 
 import (
@@ -13,20 +13,11 @@ import (
 )
 
 const (
-	ProfileFile     = "profile.json"
 	ReposFolder     = ".repos"
 	ContextFolder   = ".brood"
 	WorktreesFolder = "worktrees"
 	AsleepFolder    = "asleep"
 )
-
-func DefaultDir() (string, error) {
-	user, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(user, ".brood"), nil
-}
 
 func AssertName(what, name string) error {
 	switch {
@@ -58,24 +49,6 @@ func Folders(dir string) ([]string, error) {
 		}
 	}
 	return names, nil
-}
-
-func foldersHolding(parent string, holds func(dir string) bool) ([]string, error) {
-	names, err := Folders(parent)
-	return slices.DeleteFunc(names, func(name string) bool { return !holds(filepath.Join(parent, name)) }), err
-}
-
-// Profiles is the folders of the home that hold a profile.json.
-func Profiles(home string) ([]string, error) {
-	return foldersHolding(home, func(dir string) bool {
-		info, err := os.Stat(filepath.Join(dir, ProfileFile))
-		return err == nil && !info.IsDir()
-	})
-}
-
-// Projects is the folders of a profile that are brood projects.
-func Projects(profile string) ([]string, error) {
-	return foldersHolding(profile, func(dir string) bool { return AssertProject(dir) == nil })
 }
 
 func listed(parent, name string) (bool, error) {

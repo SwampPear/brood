@@ -36,8 +36,8 @@ test('a new repository made in the sidebar lands in .repos with one commit', asy
   await expect(dialog).toBeHidden()
   await row(screen, 'api').click()
   await expect(row(screen, 'README.md')).toBeVisible()
-  expect(await disk.exists('home/tester/p/.repos/api/.git')).toBe(true)
-  expect(git(join(sandbox.profileDir('tester'), 'p', '.repos', 'api'), 'log', '--format=%an %s')).toBe('Tester brood: create repo api')
+  expect(await disk.exists('projects/p/.repos/api/.git')).toBe(true)
+  expect(git(join(sandbox.projectsDir, 'p', '.repos', 'api'), 'log', '--format=%an %s')).toBe('Tester brood: create repo api')
 })
 
 test('a plain folder repo has no repository', async ({ app, screen, disk }) => {
@@ -48,7 +48,7 @@ test('a plain folder repo has no repository', async ({ app, screen, disk }) => {
   await dialog.getByRole('button', 'Create Repo').click()
 
   await expect(row(screen, 'docs')).toBeVisible()
-  expect(await disk.list('home/tester/p/.repos/docs')).toEqual(['README.md'])
+  expect(await disk.list('projects/p/.repos/docs')).toEqual(['README.md'])
 })
 
 test('a remote is cloned into the new repo', async ({ app, screen, sandbox }) => {
@@ -81,7 +81,7 @@ test('a remote that cannot be read is refused in the dialog and leaves nothing b
   await dialog.getByRole('button', 'Create Repo').click()
 
   await expect(dialog.getByRole('alert')).toContainText('git ls-remote failed')
-  expect(await disk.exists('home/tester/p/.repos/web')).toBe(false)
+  expect(await disk.exists('projects/p/.repos/web')).toBe(false)
 })
 
 test('without a git identity a new repository is refused with what to set', async ({ app, screen, sandbox }) => {
@@ -96,7 +96,7 @@ test('without a git identity a new repository is refused with what to set', asyn
 
 test('the project keeps notes of its own above its repos', async ({ app, screen, api, sandbox, disk }) => {
   await api.createRepo('api')
-  await writeFile(join(sandbox.profileDir('tester'), 'p', 'plan.md'), '# plan\n')
+  await writeFile(join(sandbox.projectsDir, 'p', 'plan.md'), '# plan\n')
   await app.open('/')
 
   await expect(row(screen, 'plan.md')).toBeVisible()
@@ -105,18 +105,7 @@ test('the project keeps notes of its own above its repos', async ({ app, screen,
 
   await screen.getByRole('tree').secondaryTap()
   await screen.getByRole('menuitem', 'New Folder').click()
-  await expect.poll(() => disk.exists('home/tester/p/untitled')).toBe(true)
-})
-
-test('a folder without .repos in the profile is not offered as a project, and is left as it is', async ({ app, screen, disk, sandbox }) => {
-  await mkdir(join(sandbox.profileDir('tester'), 'vault', 'api'), { recursive: true })
-  await app.open('/')
-  await screen.getByRole('button', 'Projects').tap()
-  await screen.getByRole('menuitem', 'Select Project').tap()
-
-  await expect(screen.getByRole('menuitemradio', 'p')).toBeVisible()
-  await expect(screen.getByRole('menuitemradio', 'vault')).toBeHidden()
-  expect(await disk.list('home/tester/vault')).toEqual(['api'])
+  await expect.poll(() => disk.exists('projects/p/untitled')).toBe(true)
 })
 
 test('a project whose repos are kept in .repos/<repo>/local is moved into .repos/<repo>, its worktrees into .brood/worktrees, when opened', async ({
@@ -125,7 +114,7 @@ test('a project whose repos are kept in .repos/<repo>/local is moved into .repos
   disk,
   sandbox,
 }) => {
-  const vault = join(sandbox.profileDir('tester'), 'vault')
+  const vault = join(sandbox.projectsDir, 'vault')
   const old = join(vault, '.repos', 'api', 'local')
   await mkdir(old, { recursive: true })
   await writeFile(join(old, 'README.md'), '# api\n')
@@ -133,13 +122,14 @@ test('a project whose repos are kept in .repos/<repo>/local is moved into .repos
   git(old, 'add', 'README.md')
   git(old, '-c', 'user.name=Shell', '-c', 'user.email=shell@example.com', 'commit', '-q', '-m', 'first')
   git(old, 'worktree', 'add', '-q', '-b', 'feature', join(vault, '.repos', 'api', 'feature'))
+  await writeFile(sandbox.chosenFolder, vault)
   await app.open('/')
   await screen.getByRole('button', 'Projects').tap()
   await screen.getByRole('menuitem', 'Select Project').tap()
-  await screen.getByRole('menuitemradio', 'vault').tap()
+  await screen.getByRole('menuitem', 'Open Project').tap()
 
   await expect(row(screen, 'api')).toBeVisible()
-  expect(await disk.list('home/tester/vault/.repos/api')).toEqual(['.git', 'README.md'])
+  expect(await disk.list('projects/vault/.repos/api')).toEqual(['.git', 'README.md'])
   expect(git(join(vault, '.brood', 'worktrees', 'api', 'feature'), 'branch', '--show-current')).toBe('feature')
   expect(git(join(vault, '.repos', 'api'), 'worktree', 'list', '--porcelain')).not.toContain('prunable')
 })

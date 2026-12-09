@@ -39,14 +39,12 @@ func (workspace *Workspace) busyFolders() ([]string, error) {
 // sleepAfterDays is the open profile's, or the default with none open.
 func (workspace *Workspace) sleepAfterDays() int {
 	held := workspace.Store.Config()
-	if held.Profile == nil {
-		return config.DefaultSleepAfterDays
+	for _, profile := range held.Profiles {
+		if held.Profile != nil && profile.Name == *held.Profile {
+			return *profile.WithDefaults().SleepAfterDays
+		}
 	}
-	profile, err := workspace.readProfile(*held.Profile)
-	if err != nil {
-		return config.DefaultSleepAfterDays
-	}
-	return *profile.SleepAfterDays
+	return config.DefaultSleepAfterDays
 }
 
 // withDormancy marks each of a repo's own worktrees with when it was last worked in, whether that is longer ago than the profile lets one stay awake, and why it cannot sleep if it cannot. A worktree git cannot read, or a look at the terminals that fails, blocks only what it touches, and says why.

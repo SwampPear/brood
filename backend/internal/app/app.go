@@ -1,8 +1,10 @@
-// Package app is what one running server holds, the config and the folders of the brood home, and every change that has to keep the two in step.
+// Package app is what one running server holds, the config and the project folders it names, and every change that has to keep the two in step.
 package app
 
 import (
 	"errors"
+	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
@@ -13,8 +15,6 @@ import (
 
 type Workspace struct {
 	Store *config.Store
-	// Home holds a folder per profile, and each profile's folder its projects.
-	Home string
 	// WorkingFolders is every folder a terminal's processes are working in, which a worktree must not be put to sleep under; nil when nothing runs terminals.
 	WorkingFolders func() ([]string, error)
 
@@ -30,17 +30,23 @@ func (workspace *Workspace) lockRepo(key string) func() {
 	return mutex.Unlock
 }
 
-func New(store *config.Store, brood string) *Workspace {
-	return &Workspace{Store: store, Home: home.Real(brood)}
+func New(store *config.Store) *Workspace {
+	return &Workspace{Store: store}
 }
 
-// open makes a project the open profile's open project.
-func open(next *config.Config, project, dir string) error {
+// open makes a project folder the open project, and the most recently opened.
+func open(next *config.Config, dir string) error {
 	if err := prepare(dir); err != nil {
 		return err
 	}
-	next.OpenProjects[*next.Profile] = project
+	next.OpenProject = &dir
+	next.ProjectFolders = append([]string{dir}, slices.DeleteFunc(forgetGoneNamed(next.ProjectFolders, filepath.Base(dir)), func(folder string) bool { return folder == dir })...)
 	return nil
+}
+
+// forgetGoneNamed drops the known folders of that name that are no longer projects, so the name finds only the folder that now holds it.
+func forgetGoneNamed(folders []string, name string) []string {
+	return slices.DeleteFunc(folders, func(folder string) bool { return filepath.Base(folder) == name && home.AssertProject(folder) != nil })
 }
 
 // prepare refuses a folder that is not a brood project, and readies one that is: its context folder made, and repos kept the old way moved into the layout brood keeps now.
@@ -67,9 +73,7 @@ func (workspace *Workspace) PrepareOpenProject() error {
 		return nil
 	}
 	_, closing := workspace.Store.Update(func(next *config.Config) error {
-		if next.Profile != nil {
-			delete(next.OpenProjects, *next.Profile)
-		}
+		next.OpenProject = nil
 		return nil
 	})
 	return errors.Join(err, closing)

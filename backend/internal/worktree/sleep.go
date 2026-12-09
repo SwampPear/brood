@@ -431,3 +431,9 @@ func Discard(repo Repo, name string) error {
 	}
 	return os.RemoveAll(target)
 }
+
+// within answers where path is relative to folder, and whether it is inside it at all.
+func within(folder, path string) (string, bool) {
+	relative, err := filepath.Rel(folder, path)
+	return relative, err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
+}

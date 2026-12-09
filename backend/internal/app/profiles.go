@@ -1,12 +1,8 @@
 package app
 
 import (
-	"encoding/json"
-	"errors"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
@@ -29,78 +25,19 @@ func assertLooks(profile config.Profile) error {
 	return nil
 }
 
-// savedProfile is what profile.json holds: a profile without its name, which is its folder's.
-type savedProfile struct {
-	Color          string            `json:"color"`
-	Theme          string            `json:"theme"`
-	AgentCommands  map[string]string `json:"agentCommands"`
-	SleepAfterDays *int              `json:"sleepAfterDays,omitempty"`
-}
-
-func writeProfile(dir string, profile config.Profile) error {
-	return config.WriteJSON(filepath.Join(dir, home.ProfileFile), savedProfile{Color: profile.Color, Theme: profile.Theme, AgentCommands: profile.AgentCommands, SleepAfterDays: profile.SleepAfterDays})
-}
-
-// profileDir is a profile's folder, refused when the home has no folder of that name holding a profile.json.
-func (workspace *Workspace) profileDir(name string) (string, error) {
-	dir, err := home.Find("profile", workspace.Home, name)
-	if err != nil {
-		return "", err
-	}
-	info, err := os.Stat(filepath.Join(dir, home.ProfileFile))
-	if errors.Is(err, fs.ErrNotExist) || err == nil && info.IsDir() {
-		return "", apperr.NotFoundf("There is no profile named %s.", name)
-	}
-	return dir, err
-}
-
-func (workspace *Workspace) readProfile(name string) (config.Profile, error) {
-	dir, err := workspace.profileDir(name)
-	if err != nil {
-		return config.Profile{}, err
-	}
-	body, err := os.ReadFile(filepath.Join(dir, home.ProfileFile))
-	if err != nil {
-		return config.Profile{}, err
-	}
-	var saved savedProfile
-	if err := json.Unmarshal(body, &saved); err != nil {
-		return config.Profile{}, apperr.Invalidf("%s does not parse: %s", filepath.Join(dir, home.ProfileFile), err)
-	}
-	return config.Profile{Name: name, Color: saved.Color, Theme: saved.Theme, AgentCommands: saved.AgentCommands, SleepAfterDays: saved.SleepAfterDays}.WithDefaults(), nil
-}
-
-// Profiles is every folder of the home holding a profile.json.
-func (workspace *Workspace) Profiles() ([]config.Profile, error) {
-	names, err := home.Profiles(workspace.Home)
-	if err != nil {
-		return nil, err
-	}
-	profiles := []config.Profile{}
-	for _, name := range names {
-		profile, err := workspace.readProfile(name)
-		if err != nil {
-			return nil, err
-		}
-		profiles = append(profiles, profile)
-	}
-	return profiles, nil
-}
-
-// CreateProfile makes a profile's folder in the home, with its profile.json, and opens it.
 func (workspace *Workspace) CreateProfile(profile config.Profile) (config.Config, error) {
 	profile = profile.WithDefaults()
-	if err := assertLooks(profile); err != nil {
-		return config.Config{}, err
-	}
 	return workspace.Store.Update(func(next *config.Config) error {
-		dir, err := home.Create("profile", workspace.Home, profile.Name)
-		if err != nil {
+		if err := home.AssertName("profile", profile.Name); err != nil {
 			return err
 		}
-		if err := writeProfile(dir, profile); err != nil {
-			return joinRemoving(err, dir)
+		if err := assertLooks(profile); err != nil {
+			return err
 		}
+		if next.HasProfile(profile.Name) {
+			return apperr.Takenf("%s already exists.", profile.Name)
+		}
+		next.Profiles = append(next.Profiles, profile)
 		next.Profile = &profile.Name
 		return nil
 	})
@@ -137,13 +74,13 @@ func applyAgentCommands(commands map[string]string, changes map[string]string) e
 	return nil
 }
 
-// UpdateProfile changes a profile's settings, and a new name renames its folder, its projects in it.
 func (workspace *Workspace) UpdateProfile(from string, changes ProfileChanges) (config.Config, error) {
 	return workspace.Store.Update(func(next *config.Config) error {
-		profile, err := workspace.readProfile(from)
-		if err != nil {
-			return err
+		index := slices.IndexFunc(next.Profiles, func(known config.Profile) bool { return known.Name == from })
+		if index < 0 {
+			return apperr.NotFoundf("There is no profile named %s.", from)
 		}
+		profile := next.Profiles[index]
 		apply(&profile.Name, changes.Name)
 		apply(&profile.Color, changes.Color)
 		apply(&profile.Theme, changes.Theme)
@@ -156,69 +93,35 @@ func (workspace *Workspace) UpdateProfile(from string, changes ProfileChanges) (
 			}
 			profile.SleepAfterDays = days
 		}
+		if err := home.AssertName("profile", profile.Name); err != nil {
+			return err
+		}
 		if err := assertLooks(profile); err != nil {
 			return err
 		}
-		dir, err := workspace.profileDir(from)
-		if err != nil {
-			return err
+		if profile.Name != from && next.HasProfile(profile.Name) {
+			return apperr.Takenf("%s already exists.", profile.Name)
 		}
-		if profile.Name != from {
-			if dir, err = workspace.renameProfile(next, dir, from, profile.Name); err != nil {
-				return err
-			}
+		next.Profiles[index] = profile
+		if next.Profile != nil && *next.Profile == from {
+			next.Profile = &profile.Name
 		}
-		return writeProfile(dir, profile)
+		return nil
 	})
 }
 
-func (workspace *Workspace) renameProfile(next *config.Config, dir, from, to string) (string, error) {
-	if err := home.AssertName("profile", to); err != nil {
-		return "", err
-	}
-	target, err := folderFree("profile", workspace.Home, to)
-	if err != nil {
-		return "", err
-	}
-	projects, err := home.Projects(dir)
-	if err != nil {
-		return "", err
-	}
-	if err := moveFolder(next, dir, target, projects); err != nil {
-		return "", err
-	}
-	if open, isOpen := next.OpenProjects[from]; isOpen {
-		delete(next.OpenProjects, from)
-		next.OpenProjects[to] = open
-	}
-	if next.Profile != nil && *next.Profile == from {
-		next.Profile = &to
-	}
-	return target, nil
-}
-
-// DeleteProfile removes a profile's folder, the projects in it with it, and opens the next profile, or none when it was the last.
+// DeleteProfile forgets the profile and opens the next one, or none when it was the last; projects belong to no profile, so they stay.
 func (workspace *Workspace) DeleteProfile(name string) (config.Config, error) {
 	return workspace.Store.Update(func(next *config.Config) error {
-		dir, err := workspace.profileDir(name)
-		if err != nil {
-			return err
+		index := slices.IndexFunc(next.Profiles, func(known config.Profile) bool { return known.Name == name })
+		if index < 0 {
+			return apperr.NotFoundf("There is no profile named %s.", name)
 		}
-		projects, err := home.Projects(dir)
-		if err != nil {
-			return err
-		}
-		for _, project := range projects {
-			moveRepoKeys(next, filepath.Join(dir, project), "")
-		}
-		if err := os.RemoveAll(dir); err != nil {
-			return err
-		}
-		delete(next.OpenProjects, name)
+		next.Profiles = slices.Delete(next.Profiles, index, index+1)
 		if next.Profile != nil && *next.Profile == name {
 			next.Profile = nil
-			if remaining, err := home.Profiles(workspace.Home); err == nil && len(remaining) > 0 {
-				next.Profile = &remaining[0]
+			if len(next.Profiles) > 0 {
+				next.Profile = &next.Profiles[0].Name
 			}
 		}
 		return nil
@@ -227,8 +130,8 @@ func (workspace *Workspace) DeleteProfile(name string) (config.Config, error) {
 
 func (workspace *Workspace) OpenProfile(name string) (config.Config, error) {
 	return workspace.Store.Update(func(next *config.Config) error {
-		if _, err := workspace.profileDir(name); err != nil {
-			return err
+		if !next.HasProfile(name) {
+			return apperr.NotFoundf("There is no profile named %s.", name)
 		}
 		next.Profile = &name
 		return nil
@@ -245,15 +148,12 @@ func (workspace *Workspace) AgentCommand(agentID string) (string, error) {
 		return "", apperr.NotFoundf("There is no agent named %s.", agentID)
 	}
 	held := workspace.Store.Config()
-	if held.Profile == nil {
-		return agent.DefaultCommand, nil
-	}
-	profile, err := workspace.readProfile(*held.Profile)
-	if err != nil {
-		return "", err
-	}
-	if line, written := profile.AgentCommands[agentID]; written {
-		return line, nil
+	for _, profile := range held.Profiles {
+		if held.Profile != nil && profile.Name == *held.Profile {
+			if line, written := profile.AgentCommands[agentID]; written {
+				return line, nil
+			}
+		}
 	}
 	return agent.DefaultCommand, nil
 }

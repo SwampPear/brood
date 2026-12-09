@@ -2,7 +2,7 @@ import { sameRef, withRepoRenamed, type DocRef, type DocTreeChange } from '@/typ
 import type { DocTab, OpenTabs, Tab, TabKindName } from '@/types/Tab'
 import { isInsideFolder, rebasePath } from './Path'
 import { isRecord } from './Records'
-import { withoutScopes, withScopeKeysRenamed } from './Scopes'
+import { isProjectScope, withoutScopes, withScopeKeysRenamed } from './Scopes'
 import { parseStored } from './Stored'
 
 export const NO_TABS: OpenTabs = { tabsByScope: {}, activeByScope: {} }
@@ -98,7 +98,10 @@ export function parseStoredTabs(stored: string | null): OpenTabs {
   const parsed = parseStored(stored)
   if (!isRecord(parsed) || !isRecord(parsed.tabsByScope) || !isRecord(parsed.activeByScope)) return NO_TABS
   const tabsByScope = Object.fromEntries(
-    Object.entries(parsed.tabsByScope).map(([scope, open]) => [scope, Array.isArray(open) ? open.filter(isTab) : []]),
+    Object.entries(parsed.tabsByScope)
+      .filter(([scope]) => isProjectScope(scope))
+      .map(([scope, open]) => [scope, Array.isArray(open) ? open.filter(isTab) : []]),
   )
-  return { tabsByScope, activeByScope: parsed.activeByScope as OpenTabs['activeByScope'] }
+  const activeByScope = Object.fromEntries(Object.entries(parsed.activeByScope).filter(([scope]) => isProjectScope(scope)))
+  return { tabsByScope, activeByScope: activeByScope as OpenTabs['activeByScope'] }
 }

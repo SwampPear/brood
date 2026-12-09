@@ -9,7 +9,6 @@ import { useTerminals } from '@/hooks/terminal/useTerminals'
 import { cx } from '@/utils/Cx'
 import { isShellExpected } from '@/utils/KnownShells'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import { projectOfScope } from '@/utils/Scopes'
 import { panelKindsOf, panelShellOf, type PanelKind } from '@/utils/PanelShells'
 import { agentLookOf } from './AgentLooks'
 import { TerminalSession } from './TerminalSession'
@@ -111,7 +110,7 @@ function TerminalPanel({ scope, shell, visible }: { scope: string; shell: string
           <TerminalSession
             key={candidate}
             name={panelShellOf(shell, candidate)}
-            project={projectOfScope(scope)}
+            project={scope}
             agent={candidate === 'shell' ? undefined : candidate}
             active={visible && kind === candidate}
             onExit={() => setLive((current) => current.filter((running) => running !== candidate))}

@@ -1,4 +1,4 @@
-// Package config is the app's own state, kept in the user data directory: which profile is open and which project each has open. Profiles and their projects are folders in the brood home and are read from there.
+// Package config is the app's own state, kept in the user data directory: its profiles and which is open, the project folders it has opened and which is open, and what each repo's settings set.
 package config
 
 import (
@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 )
 
@@ -17,7 +18,6 @@ const DefaultTheme = "sand"
 // DefaultSleepAfterDays is how long a worktree goes without activity before the sweep puts it to sleep, for a profile that has not chosen.
 const DefaultSleepAfterDays = 14
 
-// Profile is a profile's own settings, kept in profile.json in its folder; its name is the folder's.
 type Profile struct {
 	Name  string `json:"name"`
 	Color string `json:"color"`
@@ -48,9 +48,12 @@ func (profile Profile) WithDefaults() Profile {
 }
 
 type Config struct {
-	Profile *string `json:"profile"`
-	// OpenProjects is the project each profile has open, by the profile's name.
-	OpenProjects map[string]string `json:"openProjects"`
+	Profile  *string   `json:"profile"`
+	Profiles []Profile `json:"profiles"`
+	// OpenProject is the open project's folder; projects belong to no profile, so it stays open when another profile opens.
+	OpenProject *string `json:"openProject"`
+	// ProjectFolders is every project folder brood has opened, most recently opened first.
+	ProjectFolders []string `json:"projectFolders"`
 	// OpenWorktrees is the branches whose worktrees each repo shows beside its primary checkout, keyed <project folder>#<repo>.
 	OpenWorktrees map[string][]string `json:"openWorktrees"`
 	// Repos is what each repo's settings set, keyed as OpenWorktrees is.
@@ -65,25 +68,40 @@ type RepoSettings struct {
 func RepoKey(projectDir, repo string) string { return projectDir + "#" + repo }
 
 func Default() Config {
-	return Config{OpenProjects: map[string]string{}, OpenWorktrees: map[string][]string{}, Repos: map[string]RepoSettings{}}
+	return Config{Profiles: []Profile{}, ProjectFolders: []string{}, OpenWorktrees: map[string][]string{}, Repos: map[string]RepoSettings{}}
 }
 
 func (config Config) Clone() Config {
-	config.OpenProjects = maps.Clone(config.OpenProjects)
+	config.Profiles = slices.Clone(config.Profiles)
+	for index := range config.Profiles {
+		config.Profiles[index].AgentCommands = maps.Clone(config.Profiles[index].AgentCommands)
+	}
+	config.ProjectFolders = slices.Clone(config.ProjectFolders)
 	config.OpenWorktrees = maps.Clone(config.OpenWorktrees)
 	config.Repos = maps.Clone(config.Repos)
 	return config
 }
 
-// OpenProject is the open profile's open project, nil when either is not.
-func (config Config) OpenProject() *string {
-	if config.Profile == nil {
+func (config Config) HasProfile(name string) bool {
+	return slices.ContainsFunc(config.Profiles, func(profile Profile) bool { return profile.Name == name })
+}
+
+// ProjectFolder is the folder of the known project by that name, its folder's own.
+func (config Config) ProjectFolder(name string) (string, bool) {
+	index := slices.IndexFunc(config.ProjectFolders, func(folder string) bool { return filepath.Base(folder) == name })
+	if index < 0 {
+		return "", false
+	}
+	return config.ProjectFolders[index], true
+}
+
+// OpenProjectName is the open project's name, nil when none is open.
+func (config Config) OpenProjectName() *string {
+	if config.OpenProject == nil {
 		return nil
 	}
-	if project, open := config.OpenProjects[*config.Profile]; open {
-		return &project
-	}
-	return nil
+	name := filepath.Base(*config.OpenProject)
+	return &name
 }
 
 type Store struct {
@@ -109,8 +127,17 @@ func Open(file string) (*Store, error) {
 		store.SetAside = file + ".malformed"
 		return store, os.Rename(file, store.SetAside)
 	}
-	if read.OpenProjects == nil {
-		read.OpenProjects = map[string]string{}
+	if read.Profiles == nil {
+		read.Profiles = []Profile{}
+	}
+	for index := range read.Profiles {
+		read.Profiles[index] = read.Profiles[index].WithDefaults()
+	}
+	if read.Profile != nil && !read.HasProfile(*read.Profile) {
+		read.Profile = nil
+	}
+	if read.ProjectFolders == nil {
+		read.ProjectFolders = []string{}
 	}
 	if read.OpenWorktrees == nil {
 		read.OpenWorktrees = map[string][]string{}

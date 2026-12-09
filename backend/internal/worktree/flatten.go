@@ -209,7 +209,7 @@ func worktreeOfRepo(folder, primary string) bool {
 		return false
 	}
 	gitdir, isLink := strings.CutPrefix(strings.TrimSpace(string(body)), "gitdir: ")
-	_, inside := within(home.Real(primary), gitdir)
+	_, inside := Within(home.Real(primary), gitdir)
 	return isLink && inside
 }
 

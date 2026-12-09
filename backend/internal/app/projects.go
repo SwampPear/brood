@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
@@ -17,189 +18,210 @@ type Project struct {
 	Path string `json:"path"`
 }
 
-// openProfileDir is the open profile's folder, which holds its projects.
-// OpenProfileOf is the name of the profile open in held.
-func OpenProfileOf(held config.Config) (string, error) {
-	if held.Profile == nil {
-		return "", apperr.NotFoundf("No profile is open.")
-	}
-	return *held.Profile, nil
-}
-
-func (workspace *Workspace) openProfileDir(held config.Config) (string, error) {
-	profile, err := OpenProfileOf(held)
-	if err != nil {
-		return "", err
-	}
-	return workspace.profileDir(profile)
-}
-
-// Projects is the open profile's projects, the folders in its own that are brood projects; none when no profile is open.
+// Projects is every project folder brood has opened that is still there, by name; projects belong to no profile.
 func (workspace *Workspace) Projects() ([]Project, error) {
-	profile, err := workspace.openProfileDir(workspace.Store.Config())
-	if isNotFound(err) {
-		return []Project{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	names, err := home.Projects(profile)
 	projects := []Project{}
-	for _, name := range names {
-		projects = append(projects, Project{Name: name, Path: filepath.Join(profile, name)})
+	for _, folder := range workspace.Store.Config().ProjectFolders {
+		if home.AssertProject(folder) == nil {
+			projects = append(projects, Project{Name: filepath.Base(folder), Path: folder})
+		}
 	}
-	return projects, err
+	slices.SortFunc(projects, func(one, other Project) int { return strings.Compare(one.Name, other.Name) })
+	return projects, nil
 }
 
-func (workspace *Workspace) projectDir(held config.Config, name string) (string, error) {
-	profile, err := OpenProfileOf(held)
-	if err != nil {
-		return "", err
+func projectDir(held config.Config, name string) (string, error) {
+	dir, isKnown := held.ProjectFolder(name)
+	if !isKnown {
+		return "", apperr.NotFoundf("There is no project named %s.", name)
 	}
-	return workspace.ProjectDirIn(profile, name)
+	return existingProject(name, dir)
 }
 
-// ProjectDirIn is a project's folder as one profile knows it, whichever profile is open.
-func (workspace *Workspace) ProjectDirIn(profile, name string) (string, error) {
-	profileDir, err := workspace.profileDir(profile)
-	if err != nil {
-		return "", err
-	}
-	dir, err := home.Find("project", profileDir, name)
-	if err != nil {
-		return "", err
+func existingProject(name, dir string) (string, error) {
+	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+		return "", apperr.NotFoundf("%s is no longer at %s.", name, dir)
 	}
 	return dir, home.AssertProject(dir)
 }
 
-// CreateProject makes a project's folder in the open profile's, with its .repos, and opens it.
-func (workspace *Workspace) CreateProject(name string) (config.Config, error) {
+// assertNameFree refuses a name brood already knows a project by, unless for the folder itself: a project is named by its folder, and two of one name could not be told apart. A folder known but no longer a project, moved or removed outside the app, holds no name.
+func assertNameFree(held config.Config, name, itself string) error {
+	if known, isKnown := held.ProjectFolder(name); isKnown && known != itself && home.AssertProject(known) == nil {
+		return apperr.Takenf("A project named %s is already at %s.", name, known)
+	}
+	return nil
+}
+
+// CreateProject makes a project's folder in parent, with its .repos, and opens it. A folder already there is refused rather than adopted.
+func (workspace *Workspace) CreateProject(name, parent string) (config.Config, error) {
+	if !filepath.IsAbs(parent) {
+		return config.Config{}, apperr.Invalidf("A project needs a location, written as an absolute path.")
+	}
+	if info, err := os.Stat(parent); err != nil || !info.IsDir() {
+		return config.Config{}, apperr.NotFoundf("There is no folder at %s.", parent)
+	}
 	return workspace.Store.Update(func(next *config.Config) error {
-		profile, err := workspace.openProfileDir(*next)
-		if err != nil {
+		if err := home.AssertName("project", name); err != nil {
 			return err
 		}
-		dir, err := home.Create("project", profile, name)
+		if err := assertNameFree(*next, name, filepath.Join(home.Real(parent), name)); err != nil {
+			return err
+		}
+		dir, err := home.Create("project", home.Real(parent), name)
 		if err != nil {
 			return err
 		}
 		if err := os.Mkdir(filepath.Join(dir, home.ReposFolder), 0o755); err != nil {
-			return joinRemoving(err, dir)
+			return errors.Join(err, os.RemoveAll(dir))
 		}
-		if err := open(next, name, dir); err != nil {
-			return joinRemoving(err, dir)
+		if err := open(next, dir); err != nil {
+			return errors.Join(err, os.RemoveAll(dir))
 		}
 		return nil
 	})
 }
 
-func joinRemoving(err error, dir string) error {
-	os.RemoveAll(dir)
-	return err
-}
-
 func (workspace *Workspace) OpenProject(name string) (config.Config, error) {
 	return workspace.Store.Update(func(next *config.Config) error {
-		dir, err := workspace.projectDir(*next, name)
+		dir, err := projectDir(*next, name)
 		if err != nil {
 			return err
 		}
-		return open(next, name, dir)
+		return open(next, dir)
 	})
 }
 
-// RenameProject renames a project's folder, and tells git where its checkouts went.
+// LinkProject opens a folder holding .repos as a project where it stands, named by the folder. Paths are compared with their links resolved, the way the folder dialog answers. A folder inside a known project, or holding one, is refused, since a project cannot hold another.
+func (workspace *Workspace) LinkProject(path string) (config.Config, error) {
+	if !filepath.IsAbs(path) {
+		return config.Config{}, apperr.Invalidf("%q is not an absolute path.", path)
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return config.Config{}, apperr.NotFoundf("There is no folder at %s.", path)
+	}
+	if err != nil {
+		return config.Config{}, err
+	}
+	if info, err := os.Stat(resolved); err != nil {
+		return config.Config{}, err
+	} else if !info.IsDir() {
+		return config.Config{}, apperr.Invalidf("%s is not a folder.", path)
+	}
+	return workspace.Store.Update(func(next *config.Config) error {
+		for _, known := range next.ProjectFolders {
+			if known == resolved || home.AssertProject(known) != nil {
+				continue
+			}
+			if _, inside := worktree.Within(known, resolved); inside {
+				return apperr.Invalidf("%s is inside the project %s.", path, filepath.Base(known))
+			}
+			if _, holds := worktree.Within(resolved, known); holds {
+				return apperr.Invalidf("%s holds the project %s.", path, filepath.Base(known))
+			}
+		}
+		if err := assertNameFree(*next, filepath.Base(resolved), resolved); err != nil {
+			return err
+		}
+		return open(next, resolved)
+	})
+}
+
+// RenameProject renames a project's folder where it stands, and tells git where its checkouts went.
 func (workspace *Workspace) RenameProject(from, to string) (config.Config, error) {
 	return workspace.Store.Update(func(next *config.Config) error {
 		if from == to {
 			return nil
 		}
-		dir, err := workspace.projectDir(*next, from)
+		dir, err := projectDir(*next, from)
 		if err != nil {
 			return err
 		}
-		target, err := folderFree("project", filepath.Dir(dir), to)
-		if err != nil {
+		if err := home.AssertName("project", to); err != nil {
 			return err
 		}
-		if err := moveFolder(next, dir, target, []string{"."}); err != nil {
+		target := filepath.Join(filepath.Dir(dir), to)
+		if err := assertFolderFree(dir, target); err != nil {
 			return err
 		}
-		if next.OpenProjects[*next.Profile] == from {
-			next.OpenProjects[*next.Profile] = to
+		if err := assertNameFree(*next, to, dir); err != nil {
+			return err
+		}
+		if err := moveFolder(next, dir, target); err != nil {
+			return err
+		}
+		next.ProjectFolders = slices.DeleteFunc(forgetGoneNamed(next.ProjectFolders, to), func(folder string) bool { return folder == target })
+		for index, folder := range next.ProjectFolders {
+			if folder == dir {
+				next.ProjectFolders[index] = target
+			}
+		}
+		if next.OpenProject != nil && (*next.OpenProject == dir || !slices.Contains(next.ProjectFolders, *next.OpenProject)) {
+			next.OpenProject = &target
 		}
 		return nil
 	})
 }
 
-// folderFree is where a folder of that name would go in parent, refused when one is already there.
-func folderFree(what, parent, name string) (string, error) {
-	_, err := home.Find(what, parent, name)
-	if err == nil {
-		return "", apperr.Takenf("%s already exists.", name)
+// assertFolderFree refuses a target a folder already stands at, unless it is the folder itself under another case on a disk that ignores case.
+func assertFolderFree(dir, target string) error {
+	there, err := os.Lstat(target)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
 	}
-	if !isNotFound(err) {
-		return "", err
+	if err != nil {
+		return err
 	}
-	return filepath.Join(parent, name), nil
+	if itself, err := os.Lstat(dir); err == nil && os.SameFile(itself, there) {
+		return nil
+	}
+	return apperr.Takenf("%s already exists.", filepath.Base(target))
 }
 
-// moveFolder moves a folder holding projects, each named by where it is in the folder, "." for the folder itself; what is saved for each repo goes with it, and git is told where each checkout went. When git cannot be told, the folder is put back where it was.
-func moveFolder(next *config.Config, from, to string, projects []string) error {
+// moveFolder moves a project's folder; what is saved for each repo goes with it, and git is told where each checkout went. When git cannot be told, the folder is put back where it was.
+func moveFolder(next *config.Config, from, to string) error {
 	real := home.Real(from)
 	if err := os.Rename(from, to); err != nil {
 		return err
 	}
-	if err := relocate(real, to, projects); err != nil {
-		realTo := home.Real(to)
-		return errors.Join(err, os.Rename(to, from), relocate(realTo, from, projects))
+	if err := worktree.Relocated(real, to); err != nil {
+		return errors.Join(err, os.Rename(to, from), worktree.Relocated(home.Real(to), from))
 	}
-	for _, project := range projects {
-		moveRepoKeys(next, filepath.Join(from, project), filepath.Join(to, project))
-	}
+	moveRepoKeys(next, from, to)
 	return nil
 }
 
-func relocate(from, to string, projects []string) error {
-	for _, project := range projects {
-		if err := worktree.Relocated(filepath.Join(from, project), filepath.Join(to, project)); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// DeleteProject removes a project's folder, or forgets it as the open project when its folder already went away outside the app, which would otherwise leave it open with no way to clear it.
+// DeleteProject removes a project's folder, and forgets a project whose folder already went away outside the app, which would otherwise stay known with no way to clear it.
 func (workspace *Workspace) DeleteProject(name string) (config.Config, error) {
 	return workspace.Store.Update(func(next *config.Config) error {
-		isOpen := next.OpenProject() != nil && *next.OpenProject() == name
-		dir, err := workspace.projectDir(*next, name)
-		switch {
-		case err == nil:
-			moveRepoKeys(next, dir, "")
-			if err := os.RemoveAll(dir); err != nil {
-				return err
+		dir, isKnown := next.ProjectFolder(name)
+		if !isKnown {
+			return apperr.NotFoundf("There is no project named %s.", name)
+		}
+		if _, err := os.Stat(dir); err == nil {
+			if home.AssertProject(dir) == nil {
+				if err := os.RemoveAll(dir); err != nil {
+					return err
+				}
 			}
-		case !isNotFound(err) || !isOpen:
+		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		if isOpen {
+		moveRepoKeys(next, dir, "")
+		next.ProjectFolders = slices.DeleteFunc(next.ProjectFolders, func(folder string) bool { return folder == dir })
+		if next.OpenProject != nil && *next.OpenProject == dir {
 			workspace.openAnother(next)
 		}
 		return nil
 	})
 }
 
-// openAnother opens the open profile's first project that opens, or none.
+// openAnother opens the most recently opened project that opens, or none.
 func (workspace *Workspace) openAnother(next *config.Config) {
-	delete(next.OpenProjects, *next.Profile)
-	profile, err := workspace.openProfileDir(*next)
-	if err != nil {
-		return
-	}
-	names, _ := home.Projects(profile)
-	for _, name := range names {
-		if open(next, name, filepath.Join(profile, name)) == nil {
+	next.OpenProject = nil
+	for _, folder := range slices.Clone(next.ProjectFolders) {
+		if open(next, folder) == nil {
 			return
 		}
 	}
@@ -233,11 +255,15 @@ func renameKey[Saved any](byRepo map[string]Saved, from, to string) {
 	}
 }
 
+// ProjectDirOf is a known project's folder, whether or not it is the open one.
+func (workspace *Workspace) ProjectDirOf(name string) (string, error) {
+	return projectDir(workspace.Store.Config(), name)
+}
+
 func (workspace *Workspace) ProjectDir() (string, error) {
 	held := workspace.Store.Config()
-	open := held.OpenProject()
-	if open == nil {
+	if held.OpenProject == nil {
 		return "", apperr.NotFoundf("No project is open.")
 	}
-	return workspace.projectDir(held, *open)
+	return existingProject(filepath.Base(*held.OpenProject), *held.OpenProject)
 }
