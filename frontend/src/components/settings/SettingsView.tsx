@@ -32,7 +32,7 @@ const GROUPS = ['General', 'Workflow', 'Organization'] as const
 const SECTIONS: Section[] = [
   {
     id: 'general',
-    label: 'General',
+    label: 'Profile',
     icon: 'user',
     group: 'General',
     shown: (workspace) => workspace.profile !== null,

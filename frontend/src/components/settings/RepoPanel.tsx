@@ -54,13 +54,13 @@ export function RepoPanel({ name }: { name: string }) {
     <Panel>
       <RenameForm name={name} placeholder="api" onRename={rename} />
 
-      {details && !details.isRepository && <Hint>A plain folder, with no git.</Hint>}
+      {details && !details.isRepository && <Hint>Not a git repo.</Hint>}
       {details?.isRepository && (
         <>
           <Caption name="Origin">
             <span className={MONO}>{details.remoteUrl ?? 'None'}</span>
           </Caption>
-          <Caption name="Default Branch" hint="New branches are cut from it, and its checkout leads the repo in the sidebar.">
+          <Caption name="Default Branch" hint="New branches start from it.">
             <div className="max-w-80">
               <Select
                 label="Default Branch"
@@ -75,7 +75,7 @@ export function RepoPanel({ name }: { name: string }) {
       )}
 
       <Group legend="Danger Zone" danger>
-        <Hint>The repo is deleted from disk, with every worktree of it.</Hint>
+        <Hint>Deletes the repo and its worktrees from disk.</Hint>
         <Button danger onClick={() => setConfirmingDelete(true)}>
           Delete Repo
         </Button>
@@ -84,7 +84,7 @@ export function RepoPanel({ name }: { name: string }) {
       {confirmingDelete && (
         <DeleteConfirm
           title={`Delete ${name}?`}
-          description="The repo and every file in it are removed from the project."
+          description="Deletes the repo and its worktrees from disk."
           confirmLabel="Delete Repo"
           phraseToType={name}
           onConfirm={() => workspace.removeRepo(name)}

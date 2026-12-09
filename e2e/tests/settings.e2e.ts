@@ -28,8 +28,8 @@ test('settings open from the profile menu on general and from the project menu o
 
   await screen.getByRole('button', 'Profiles').tap()
   await screen.getByRole('menuitem', 'Settings').tap()
-  await expect(screen.getByRole('tab', 'General')).toHaveAttribute('aria-selected', 'true')
-  await expect(screen.getByRole('tabpanel', 'General')).toBeVisible()
+  await expect(screen.getByRole('tab', 'Profile')).toHaveAttribute('aria-selected', 'true')
+  await expect(screen.getByRole('tabpanel', 'Profile')).toBeVisible()
   await expect(screen.getByRole('button', 'Projects')).toBeHidden()
 
   await screen.getByRole('link', 'Back').tap()
@@ -45,7 +45,7 @@ test('settings open from the profile menu on general and from the project menu o
 test('with no project open there is no project section', async ({ app, screen, api }) => {
   await api.createProfile()
   await app.open('/settings?section=project')
-  await expect(screen.getByRole('tab', 'General')).toHaveAttribute('aria-selected', 'true')
+  await expect(screen.getByRole('tab', 'Profile')).toHaveAttribute('aria-selected', 'true')
   await expect(screen.getByRole('tab', 'Project')).toBeHidden()
 })
 
@@ -120,7 +120,7 @@ test('renaming the profile saves the new name and keeps it open, and a taken nam
   await api.createProfile('work')
   await api.createProfile('you')
   await app.open('/settings')
-  const account = screen.getByRole('tabpanel', 'General')
+  const account = screen.getByRole('tabpanel', 'Profile')
   await expect(account.getByLabel('Name')).toHaveValue('you')
   await expect(account.getByRole('button', 'Save')).toBeDisabled()
 
@@ -205,14 +205,14 @@ test('each terminal agent is listed with the line it runs, its default until one
   await expect(panel.getByText('Default')).toHaveCount(3)
 })
 
-test("an agent's edit dialog says where its shell holds brood's brief and tools", async ({ app, screen, api }) => {
+test("an agent's edit dialog names the variables its shell holds brood's brief and tools in", async ({ app, screen, api }) => {
   await api.createProfile()
   await app.open('/settings?section=agents')
 
   await screen.getByRole('tabpanel', 'Agents').getByRole('button', 'Options for Codex').click()
   await screen.getByRole('menuitem', 'Edit Agent').click()
   await expect(
-    screen.getByText(/holds brood's brief in \$BROOD_BRIEF, and where brood's tools are in \$BROOD_MCP_URL and \$BROOD_MCP_CONFIG/),
+    screen.getByText(/Available: \$BROOD_BRIEF, \$BROOD_MCP_URL, \$BROOD_MCP_CONFIG\./),
   ).toBeVisible()
 })
 
@@ -287,23 +287,23 @@ test('the settings sidebar lists its sections under group headings', async ({ ap
   await api.createProject('handbook')
   await app.open('/settings')
   const sidebar = screen.getByRole('navigation', 'Settings')
-  await expect(sidebar.getByRole('tab', 'General')).toBeVisible()
+  await expect(sidebar.getByRole('tab', 'Profile')).toBeVisible()
   await expect(sidebar.getByRole('heading')).toHaveText(['General', 'Workflow', 'Organization'])
 })
 
-test('General settings name the profile field the way they name the theme', async ({ app, screen, api, browser }) => {
+test('Profile settings caption the name field the way they caption the theme', async ({ app, screen, api, browser }) => {
   await api.createProfile()
   await app.open('/settings?section=general')
-  await expect(screen.getByRole('tabpanel', 'General').getByLabel('Name')).toHaveValue('you')
-  const [profile, theme] = await browser.evaluate(() =>
-    ['Profile', 'Theme'].map((name) => {
+  await expect(screen.getByRole('tabpanel', 'Profile').getByLabel('Name')).toHaveValue('you')
+  const [name, theme] = await browser.evaluate(() =>
+    ['Name', 'Theme'].map((name) => {
       const panel = document.getElementById('settings-panel')!
       const caption = [...panel.querySelectorAll('div')].find((element) => element.firstChild?.textContent === name)!
       const { fontSize, fontWeight, color } = getComputedStyle(caption)
       return { className: caption.className, fontSize, fontWeight, color }
     }),
   )
-  expect(profile).toEqual(theme)
+  expect(name).toEqual(theme)
 })
 
 const gitIn = (dir: string, ...args: string[]) =>
@@ -334,7 +334,7 @@ test('a repo’s settings open from its row and show its origin and default bran
   await expect(panel.getByText('main', { exact: true })).toBeVisible()
 
   await screen.getByRole('tab', 'docs').click()
-  await expect(screen.getByRole('tabpanel', 'docs').getByText('A plain folder, with no git.')).toBeVisible()
+  await expect(screen.getByRole('tabpanel', 'docs').getByText('Not a git repo.')).toBeVisible()
 })
 
 test('renaming a repo in its settings moves its folder and its worktrees, and the sidebar follows', async ({ app, screen, api, sandbox, disk }) => {
