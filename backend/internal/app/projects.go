@@ -157,7 +157,7 @@ func (workspace *Workspace) RenameProject(from, to string) (config.Config, error
 				next.ProjectFolders[index] = target
 			}
 		}
-		if next.OpenProject != nil && *next.OpenProject == dir {
+		if next.OpenProject != nil && (*next.OpenProject == dir || !slices.Contains(next.ProjectFolders, *next.OpenProject)) {
 			next.OpenProject = &target
 		}
 		return nil

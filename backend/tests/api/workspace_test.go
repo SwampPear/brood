@@ -666,3 +666,27 @@ func TestDeletingAProjectWhoseFolderIsNoLongerAProjectLeavesTheFolder(t *testing
 		t.Errorf("got %v", names)
 	}
 }
+
+func TestRenamingOntoTheOpenProjectWhoseFolderIsGoneOpensTheRenamedOneAndDeletingItSparesNoOther(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/projects", c.newProject("b"))
+	c.ok("POST", "/api/projects", c.newProject("c"))
+	gone := filepath.Join(resolved(t, t.TempDir()), "a")
+	os.MkdirAll(filepath.Join(gone, ".repos"), 0o755)
+	c.ok("POST", "/api/projects/link", linkBody(gone))
+	os.RemoveAll(gone)
+
+	renamed := filepath.Join(c.projectsDir, "a")
+	c.ok("PUT", "/api/projects", `{"from":"b","to":"a"}`)
+	if listed := c.ok("GET", "/api/projects", ""); len(listed["projects"].([]any)) != 2 {
+		t.Errorf("got %v", listed)
+	}
+	c.ok("POST", "/api/doc", `{"root":"project","path":"notes.md","kind":"file"}`)
+	if !exists(filepath.Join(renamed, "notes.md")) {
+		t.Fatal("the renamed folder should be the open project, not the gone one")
+	}
+	c.ok("DELETE", "/api/projects?name=a", "")
+	if exists(renamed) || !exists(filepath.Join(c.projectsDir, "c")) {
+		t.Error("deleting a should remove only the folder that holds the name a")
+	}
+}
