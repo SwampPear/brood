@@ -31,13 +31,14 @@ func assertLooks(profile config.Profile) error {
 
 // savedProfile is what profile.json holds: a profile without its name, which is its folder's.
 type savedProfile struct {
-	Color         string            `json:"color"`
-	Theme         string            `json:"theme"`
-	AgentCommands map[string]string `json:"agentCommands"`
+	Color          string            `json:"color"`
+	Theme          string            `json:"theme"`
+	AgentCommands  map[string]string `json:"agentCommands"`
+	SleepAfterDays *int              `json:"sleepAfterDays,omitempty"`
 }
 
 func writeProfile(dir string, profile config.Profile) error {
-	return config.WriteJSON(filepath.Join(dir, home.ProfileFile), savedProfile{Color: profile.Color, Theme: profile.Theme, AgentCommands: profile.AgentCommands})
+	return config.WriteJSON(filepath.Join(dir, home.ProfileFile), savedProfile{Color: profile.Color, Theme: profile.Theme, AgentCommands: profile.AgentCommands, SleepAfterDays: profile.SleepAfterDays})
 }
 
 // profileDir is a profile's folder, refused when the home has no folder of that name holding a profile.json.
@@ -66,7 +67,7 @@ func (workspace *Workspace) readProfile(name string) (config.Profile, error) {
 	if err := json.Unmarshal(body, &saved); err != nil {
 		return config.Profile{}, apperr.Invalidf("%s does not parse: %s", filepath.Join(dir, home.ProfileFile), err)
 	}
-	return config.Profile{Name: name, Color: saved.Color, Theme: saved.Theme, AgentCommands: saved.AgentCommands}.WithDefaults(), nil
+	return config.Profile{Name: name, Color: saved.Color, Theme: saved.Theme, AgentCommands: saved.AgentCommands, SleepAfterDays: saved.SleepAfterDays}.WithDefaults(), nil
 }
 
 // Profiles is every folder of the home holding a profile.json.
@@ -110,8 +111,11 @@ type ProfileChanges struct {
 	Color *string `json:"color"`
 	Theme *string `json:"theme"`
 	// An empty line puts that agent back on its default.
-	AgentCommands map[string]string `json:"agentCommands"`
+	AgentCommands  map[string]string `json:"agentCommands"`
+	SleepAfterDays *int              `json:"sleepAfterDays"`
 }
+
+const mostSleepAfterDays = 365
 
 func apply(field *string, change *string) {
 	if change != nil {
@@ -145,6 +149,12 @@ func (workspace *Workspace) UpdateProfile(from string, changes ProfileChanges) (
 		apply(&profile.Theme, changes.Theme)
 		if err := applyAgentCommands(profile.AgentCommands, changes.AgentCommands); err != nil {
 			return err
+		}
+		if days := changes.SleepAfterDays; days != nil {
+			if *days < 0 || *days > mostSleepAfterDays {
+				return apperr.Invalidf("Worktrees sleep after 0 to %d days, and %d is not in that.", mostSleepAfterDays, *days)
+			}
+			profile.SleepAfterDays = days
 		}
 		if err := assertLooks(profile); err != nil {
 			return err

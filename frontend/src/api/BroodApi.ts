@@ -1,5 +1,5 @@
 import type { Config } from '@/types/Config'
-import type { BranchList } from '@/types/Branch'
+import type { BranchList, SleepResult } from '@/types/Branch'
 import type { DocPath, DocRoot, TreeRoot } from '@/types/Doc'
 import type { WorkspaceEvent } from '@/types/Event'
 import type { AgentInfo } from '@/types/Agent'
@@ -86,6 +86,9 @@ export const broodApi = {
   createBranch: (root: DocRoot, name: string) => request<BranchList>('POST', '/api/branches', { root, name }),
   openBranch: (root: DocRoot, name: string) => request<BranchList>('POST', '/api/branches/open', { root, name }),
   deleteWorktree: (root: DocRoot, name: string) => request<BranchList>('DELETE', `/api/branches?${query({ root, name })}`),
+  sleepWorktree: (root: DocRoot, name: string) => request<SleepResult>('POST', '/api/branches/sleep', { root, name }),
+  sleepDormant: (root: DocRoot) => request<SleepResult>('POST', '/api/branches/sleep-dormant', { root }),
+  discardSetAside: (root: DocRoot, name: string) => request<BranchList>('DELETE', `/api/branches/asleep?${query({ root, name })}`),
 
   createDoc: (root: DocRoot, path: DocPath, kind: 'file' | 'dir') => request<{ ok: true }>('POST', '/api/doc', { root, path, kind }),
   moveDoc: (root: DocRoot, from: DocPath, to: DocPath) => request<{ ok: true }>('POST', '/api/doc/move', { root, from, to }),

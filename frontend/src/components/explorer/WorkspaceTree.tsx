@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { Confirm } from '@/components/core/dialog/Confirm'
 import { Failure } from '@/components/core/form/Failure'
+import { Notice } from '@/components/core/form/Notice'
 import { repoSectionId } from '@/components/settings/RepoPanel'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
@@ -44,6 +45,7 @@ export function WorkspaceTree() {
         onRename={workspace.rename}
       />
       <Failure message={workspace.failure} className="px-[0.4rem] text-xs" />
+      <Notice message={workspace.notice} onDismiss={workspace.dismissNotice} className="px-[0.4rem] text-xs" />
       {creatingRepo && <CreateRepoDialog onSubmit={workspace.createRepo} onClose={() => setCreatingRepo(false)} />}
       {pendingDelete && (
         <Confirm

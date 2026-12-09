@@ -5,6 +5,7 @@ import (
 
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -295,4 +296,35 @@ func TestADarkShellIsToldItsGroundIsDark(t *testing.T) {
 	id, _, _ := shells.Attach(watcher, Request{Dir: dir, Dark: true})
 	shells.Write(id, "echo \"[$COLORFGBG]\"\n")
 	waitFor(t, watcher, "[15;0]")
+}
+
+func TestWorkingFoldersFollowAShellAndWhatItStartsWhereverTheyGo(t *testing.T) {
+	shells, dir := newShells(t)
+	dir, _ = filepath.EvalSymlinks(dir)
+	shells.Attach(&recorder{}, Request{Dir: dir})
+	away := filepath.Join(dir, "away")
+	os.Mkdir(away, 0o755)
+	child := filepath.Join(dir, "child")
+	os.Mkdir(child, 0o755)
+	id, _, _ := shells.Attach(&recorder{}, Request{Dir: dir})
+	shells.Write(id, "cd "+away+" && (cd "+child+" && sleep 5)\n")
+	for range 400 {
+		folders, err := shells.WorkingFolders()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.Contains(folders, dir) && slices.Contains(folders, away) && slices.Contains(folders, child) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	folders, err := shells.WorkingFolders()
+	t.Errorf("the shells and the program one started should all be found: %v %v", folders, err)
+}
+
+func TestNoShellsWorkInNoFolders(t *testing.T) {
+	shells, _ := newShells(t)
+	if folders, err := shells.WorkingFolders(); folders != nil || err != nil {
+		t.Errorf("with no shells there is nothing to look up: %v %v", folders, err)
+	}
 }

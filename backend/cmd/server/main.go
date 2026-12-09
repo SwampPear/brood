@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/SwampPear/brood/backend/internal/api"
 	"github.com/SwampPear/brood/backend/internal/app"
@@ -20,6 +21,8 @@ import (
 	"github.com/SwampPear/brood/backend/internal/terminal"
 	"github.com/SwampPear/brood/backend/internal/watch"
 )
+
+const sweepEvery = 6 * time.Hour
 
 var defaultWebOrigins = []string{"http://localhost:3000", "http://127.0.0.1:3000"}
 
@@ -87,6 +90,7 @@ func run() error {
 	}
 	shells := terminal.NewShells()
 	defer shells.Close()
+	workspace.WorkingFolders = shells.WorkingFolders
 	events := watch.NewHub()
 	watcher := watch.Start(events, func() watch.Target {
 		project, checkouts := workspace.Watched()
@@ -98,10 +102,19 @@ func run() error {
 		return err
 	}
 	fmt.Printf("brood backend on %s — settings in %s\n", server.URL, userData.Dir)
+	// The sweep starts only once this server holds its port: a second brood, which cannot, has none of the first one's terminals to see and must not put worktrees to sleep under them.
+	stopSweeping := workspace.StartSweeping(sweepEvery, func(root string, result app.SleepResult) {
+		events.Hold(watch.Event{Type: "slept", Root: root, Branches: result.Slept, FreedBytes: result.FreedBytes})
+	}, func(err error) {
+		fmt.Fprintf(os.Stderr, "brood: putting dormant worktrees to sleep: %s\n", err)
+	})
+	defer stopSweeping()
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	<-stop
+	// A second signal ends the process at once, rather than waiting on a sweep that is stuck.
+	signal.Stop(stop)
 	return server.Close(context.Background())
 }
 

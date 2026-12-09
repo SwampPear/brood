@@ -14,6 +14,9 @@ import (
 
 const DefaultTheme = "sand"
 
+// DefaultSleepAfterDays is how long a worktree goes without activity before the sweep puts it to sleep, for a profile that has not chosen.
+const DefaultSleepAfterDays = 14
+
 // Profile is a profile's own settings, kept in profile.json in its folder; its name is the folder's.
 type Profile struct {
 	Name  string `json:"name"`
@@ -21,6 +24,8 @@ type Profile struct {
 	Theme string `json:"theme"`
 	// AgentCommands holds only the lines this profile has written; an agent missing from it runs its default.
 	AgentCommands map[string]string `json:"agentCommands"`
+	// SleepAfterDays is how many days a worktree goes without activity before the sweep puts it to sleep; 0 turns the sweep off.
+	SleepAfterDays *int `json:"sleepAfterDays"`
 }
 
 // WithDefaults fills in what a profile saved before a setting existed, or made without naming it, leaves out.
@@ -35,6 +40,10 @@ func (profile Profile) WithDefaults() Profile {
 		}
 	}
 	profile.AgentCommands = commands
+	if profile.SleepAfterDays == nil {
+		days := DefaultSleepAfterDays
+		profile.SleepAfterDays = &days
+	}
 	return profile
 }
 

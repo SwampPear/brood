@@ -24,6 +24,7 @@ type client struct {
 	home string
 	// projectsDir is the folder of the profile newClientWithProfile opens, which its projects are made in.
 	projectsDir string
+	workspace   *app.Workspace
 }
 
 func newClient(t *testing.T) client {
@@ -33,7 +34,8 @@ func newClient(t *testing.T) client {
 		t.Fatal(err)
 	}
 	broodHome := resolved(t, t.TempDir())
-	return client{t: t, handler: Routes(app.New(store, broodHome), terminal.NewShells(), watch.NewHub(), []string{"http://site.test"}, "test-token"), home: broodHome, projectsDir: filepath.Join(broodHome, "you")}
+	workspace := app.New(store, broodHome)
+	return client{t: t, handler: Routes(workspace, terminal.NewShells(), watch.NewHub(), []string{"http://site.test"}, "test-token"), home: broodHome, projectsDir: filepath.Join(broodHome, "you"), workspace: workspace}
 }
 
 // newClientWithProfile is a client with the profile you open, which every project is made in.

@@ -110,6 +110,15 @@ describe('tabs', () => {
     expect(ids(tabsRemoved(opened, { kind: 'removed', root: 'repo:api' }))).toEqual(['doc:1', 'doc:2'])
   })
 
+  it('closes the tabs of every worktree put to sleep at once', () => {
+    const opened = [
+      { root: 'repo:api:old' as const, path: 'a.md' },
+      { root: 'repo:api:older' as const, path: 'b.md' },
+      { root: 'repo:api' as const, path: 'c.md' },
+    ].reduce((tabs, ref) => withDocOpened(tabs, 'p', ref), NO_TABS).tabsByScope.p
+    expect(ids(tabsRemoved(opened, { kind: 'roots-removed', roots: ['repo:api:old', 'repo:api:older'] }))).toEqual(['doc:1', 'doc:2'])
+  })
+
   it('keeps a stored document tab and drops one that names no repo', () => {
     const doc: Tab = { kind: 'doc', id: 'doc:1', root: 'repo:api', path: 'a.md' }
     const stored = {

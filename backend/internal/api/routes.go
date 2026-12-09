@@ -62,6 +62,10 @@ type branchNamed struct {
 	Name string `json:"name"`
 }
 
+type rooted struct {
+	Root string `json:"root"`
+}
+
 type docMove struct {
 	Root string `json:"root"`
 	From string `json:"from"`
@@ -164,6 +168,12 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 	mux.HandleFunc("DELETE /api/branches", answer(func(request *http.Request) (app.BranchList, error) {
 		query := request.URL.Query()
 		return workspace.DeleteWorktree(query.Get("root"), query.Get("name"))
+	}))
+	mux.HandleFunc("POST /api/branches/sleep", withBody(func(body branchNamed) (app.SleepResult, error) { return workspace.SleepWorktree(body.Root, body.Name) }))
+	mux.HandleFunc("POST /api/branches/sleep-dormant", withBody(func(body rooted) (app.SleepResult, error) { return workspace.SleepDormant(body.Root) }))
+	mux.HandleFunc("DELETE /api/branches/asleep", answer(func(request *http.Request) (app.BranchList, error) {
+		query := request.URL.Query()
+		return workspace.DiscardSetAside(query.Get("root"), query.Get("name"))
 	}))
 
 	mux.HandleFunc("GET /api/agents", answer(func(*http.Request) (map[string][]config.Agent, error) {
