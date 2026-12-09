@@ -6,12 +6,16 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/coder/websocket"
 
 	"github.com/SwampPear/brood/backend/internal/app"
+	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/terminal"
+	"github.com/SwampPear/brood/backend/internal/watch"
 )
 
 type pane struct {
@@ -40,6 +44,20 @@ func (pane *pane) write(message any) {
 		return
 	}
 	pane.socket.Write(pane.ctx, websocket.MessageText, body)
+}
+
+// RFC 6455 caps a close frame's reason at 123 bytes, and a socket closed with a longer one is dropped without its code.
+const closeReasonBytes = 123
+
+func closeReason(message string) string {
+	if len(message) <= closeReasonBytes {
+		return message
+	}
+	cut := closeReasonBytes
+	for cut > 0 && !utf8.RuneStart(message[cut]) {
+		cut--
+	}
+	return message[:cut]
 }
 
 func output(data string) map[string]any {
@@ -99,6 +117,27 @@ func (pane *pane) Close(why terminal.Departure) {
 	go pane.socket.Close(closeFor[why], "")
 }
 
+// PublishTerminalStates puts every change of a shell's state on the events socket.
+func PublishTerminalStates(shells *terminal.Shells, events *watch.Hub) {
+	shells.OnStateChange(func(session string, state terminal.State) {
+		events.Publish(watch.Event{Type: "terminal", Session: session, State: string(state)})
+	})
+}
+
+type terminalState struct {
+	Session string         `json:"session"`
+	State   terminal.State `json:"state"`
+}
+
+func terminalStates(shells *terminal.Shells) []terminalState {
+	states := []terminalState{}
+	for session, state := range shells.States() {
+		states = append(states, terminalState{Session: session, State: state})
+	}
+	slices.SortFunc(states, func(a, b terminalState) int { return strings.Compare(a.Session, b.Session) })
+	return states
+}
+
 type terminalFrame struct {
 	Type string `json:"type"`
 	Data string `json:"data"`
@@ -117,23 +156,30 @@ type newShell struct {
 	env          map[string]string
 }
 
-// newShellIn is where a new shell starts: in its project's folder, as the open profile knows it.
+// newShellIn is where a new shell starts: in the folder of the root it names in its project, as the open profile knows it, and the project's own folder when it names none.
 func newShellIn(workspace *app.Workspace, request *http.Request, mcpToken string) (newShell, error) {
 	query := request.URL.Query()
-	project, agent := query.Get("project"), query.Get("agent")
+	project, agent, root := query.Get("project"), query.Get("agent"), query.Get("root")
+	if root == "" {
+		root = app.ProjectRoot
+	}
 	profile, err := app.OpenProfileOf(workspace.Store.Config())
 	if err != nil {
 		return newShell{}, err
 	}
-	dir, err := workspace.ProjectDirIn(profile, project)
+	projectDir, err := workspace.ProjectDirIn(profile, project)
 	if err != nil {
 		return newShell{}, err
+	}
+	dir, err := workspace.RootDirIn(profile, project, root)
+	if err != nil {
+		return newShell{}, apperr.NotFoundf("%s has no folder to open a shell in.", root)
 	}
 	command, err := workspace.AgentCommand(agent)
 	if err != nil {
 		return newShell{}, err
 	}
-	return newShell{dir: dir, agentCommand: command, env: shellEnv(workspace, "http://"+request.Host, mcpToken, profile, project, dir, agent, command)}, nil
+	return newShell{dir: dir, agentCommand: command, env: shellEnv(workspace, "http://"+request.Host, mcpToken, profile, project, projectDir, dir, agent, command)}, nil
 }
 
 // terminalSocket attaches a socket to the shell it names. Closing the socket only detaches: ending a shell is said with DELETE /api/terminal.
@@ -153,7 +199,7 @@ func terminalSocket(workspace *app.Workspace, shells *terminal.Shells, webOrigin
 		// A shell already running answers whatever became of its project and its agent since; only a new one needs them.
 		opening, err := newShellIn(workspace, request, mcpToken)
 		if err != nil && !shells.Holds(session) {
-			socket.Close(closeRefused, err.Error())
+			socket.Close(closeRefused, closeReason(err.Error()))
 			return
 		}
 		// The shell outlives this request, so its writes cannot use the request's context.

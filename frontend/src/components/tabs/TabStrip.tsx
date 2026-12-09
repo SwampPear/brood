@@ -6,21 +6,23 @@ import { Icon } from '@/components/core/icon/Icon'
 import { ICON_BUTTON, ICON_BUTTON_ANCHOR } from '@/components/core/surface/IconButton'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import type { TreeRoot } from '@/types/Doc'
+import type { DocRoot, TreeRoot } from '@/types/Doc'
 import type { Tab } from '@/types/Tab'
 import { cx } from '@/utils/Cx'
-import { nextTerminalId } from '@/utils/Tabs'
+import { newTerminalTab } from '@/utils/Tabs'
+import { stateOf } from '@/utils/TerminalStates'
 import { BranchMenu } from '../explorer/BranchMenu'
 import { agentLookOf } from '../terminal/AgentLooks'
+import { StatusDot } from '../terminal/StatusDot'
 import { tabKindOf } from './TabKinds'
 
 const TAB =
   'group flex h-row min-w-0 max-w-44 cursor-default items-center gap-[0.35rem] rounded-sm pr-[0.15rem] pl-[0.4rem] text-xs font-semibold text-ink/60 hover:bg-ink/6 hover:text-ink aria-selected:bg-raised aria-selected:text-ink'
 
 // The repo whose branch the strip offers: the active tab's, else the project's first.
-function branchRootOf(roots: TreeRoot[], active: Tab | undefined): TreeRoot | undefined {
+function branchRootOf(roots: TreeRoot[], activeRoot: DocRoot | undefined): TreeRoot | undefined {
   const repos = roots.filter((tree) => tree.branch !== undefined)
-  return repos.find((tree) => active?.kind === 'doc' && tree.root === active.root) ?? repos[0]
+  return repos.find((tree) => tree.root === activeRoot) ?? repos[0]
 }
 
 export function TabStrip() {
@@ -28,11 +30,10 @@ export function TabStrip() {
   const workspace = useWorkspace()
   if (tabs.scope === null) return <div className="flex-1" />
 
-  const branchRoot = branchRootOf(
-    workspace.roots,
-    tabs.tabs.find((tab) => tab.id === tabs.activeId),
-  )
-  const openTerminal = (agent?: string) => tabs.open((current) => ({ kind: 'terminal', id: nextTerminalId(current), ...(agent && { agent }) }))
+  // A new terminal opens where the active tab is, and the branch offered is that root's.
+  const activeRoot = tabs.tabs.find((tab) => tab.id === tabs.activeId)?.root
+  const branchRoot = branchRootOf(workspace.roots, activeRoot)
+  const openTerminal = (agent?: string) => tabs.open((current) => newTerminalTab(current, agent, activeRoot))
   const newTabMenu: MenuSection[] = [
     {
       actions: [
@@ -79,6 +80,9 @@ export function TabStrip() {
               >
                 <Icon name={kind.icon(tab)} size={12} className="shrink-0" />
                 <span className="min-w-0 truncate">{label}</span>
+                {tab.kind === 'terminal' && (
+                  <StatusDot state={stateOf(workspace.terminalStates, tab.id)} label={stateOf(workspace.terminalStates, tab.id)} />
+                )}
                 <button
                   type="button"
                   className={cx(ICON_BUTTON, 'ml-1 size-4 opacity-0 group-hover:opacity-100 group-aria-selected:opacity-100')}

@@ -17,10 +17,12 @@ const (
 	reconcile   = time.Second
 )
 
-// Event says a root changed and is worth reading again. It carries no paths: the page reads a root whole.
+// Event says a root changed and is worth reading again, carrying no paths since the page reads a root whole; or, of type terminal, that a shell's state changed.
 type Event struct {
-	Type string `json:"type"`
-	Root string `json:"root"`
+	Type    string `json:"type"`
+	Root    string `json:"root,omitempty"`
+	Session string `json:"session,omitempty"`
+	State   string `json:"state,omitempty"`
 }
 
 // Target is what to watch: the project's folder, and each repo's checkout under the root that names it.
@@ -61,7 +63,7 @@ func (hub *Hub) Refresh() {
 	}
 }
 
-// Publish never waits on a listener: one too far behind to take another event has a full queue of reasons to read everything again already.
+// Publish never waits on a listener: one too far behind to take another event is let go, its channel closed, since an event it missed may be one nothing will say again; it comes back and reads everything.
 func (hub *Hub) Publish(event Event) {
 	hub.mutex.Lock()
 	defer hub.mutex.Unlock()
@@ -69,6 +71,8 @@ func (hub *Hub) Publish(event Event) {
 		select {
 		case listener <- event:
 		default:
+			delete(hub.listeners, listener)
+			close(listener)
 		}
 	}
 }

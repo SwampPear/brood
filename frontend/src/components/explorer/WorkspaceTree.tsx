@@ -9,6 +9,7 @@ import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import { repoOf, type DocRef } from '@/types/Doc'
 import { basename } from '@/utils/Path'
+import { rootStatuses } from '@/utils/TerminalStates'
 import { CreateRepoDialog } from './CreateRepoDialog'
 import { Explorer, type TreeCommand } from './Explorer'
 
@@ -38,6 +39,7 @@ export function WorkspaceTree() {
         onCreate={workspace.create}
         onCommand={onCommand}
         onCreateRepo={() => setCreatingRepo(true)}
+        rootStatuses={rootStatuses(tabs.tabs, workspace.terminalStates)}
         onMove={workspace.move}
         isTaken={workspace.isTaken}
         pendingRename={workspace.renaming}
