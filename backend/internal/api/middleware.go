@@ -1,11 +1,11 @@
 package api
 
 import (
-	"crypto/subtle"
 	"net"
 	"net/http"
 	"slices"
 
+	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/watch"
 )
@@ -57,14 +57,15 @@ func allowOrigins(webOrigins []string, next http.Handler) http.Handler {
 	})
 }
 
-// onlyAgents lets in the agents brood launched: they carry the token, and no browser page does, since a page always sends an Origin and an agent never does.
-func onlyAgents(workspace *app.Workspace, token string, next http.Handler) http.Handler {
+// onlyAgents lets in the shells brood launched, each by the token it was born with and only onto its own profile and project; no browser page gets in, since a page always sends an Origin and an agent never does.
+func onlyAgents(workspace *app.Workspace, broker *a2a.Broker, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.Header.Get("Origin") != "" {
 			write(writer, http.StatusForbidden, map[string]string{"error": "A page cannot reach brood's tools."})
 			return
 		}
-		if token == "" || subtle.ConstantTimeCompare([]byte(request.PathValue("token")), []byte(token)) != 1 {
+		card, known := broker.Card(request.PathValue("token"))
+		if !known || card.Profile != request.PathValue("profile") || card.Project != request.PathValue("project") {
 			write(writer, http.StatusNotFound, map[string]string{"error": "There are no tools here."})
 			return
 		}

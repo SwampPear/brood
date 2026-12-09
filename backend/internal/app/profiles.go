@@ -34,10 +34,22 @@ type savedProfile struct {
 	Color         string            `json:"color"`
 	Theme         string            `json:"theme"`
 	AgentCommands map[string]string `json:"agentCommands"`
+	Nudges        map[string]bool   `json:"nudges,omitempty"`
+	Mother        *savedMother      `json:"mother,omitempty"`
+}
+
+type savedMother struct {
+	Agent          string `json:"agent"`
+	PassphraseHash string `json:"passphraseHash"`
+	PassphraseSalt string `json:"passphraseSalt"`
 }
 
 func writeProfile(dir string, profile config.Profile) error {
-	return config.WriteJSON(filepath.Join(dir, home.ProfileFile), savedProfile{Color: profile.Color, Theme: profile.Theme, AgentCommands: profile.AgentCommands})
+	saved := savedProfile{Color: profile.Color, Theme: profile.Theme, AgentCommands: profile.AgentCommands, Nudges: profile.Nudges}
+	if mother := profile.Mother; mother != nil {
+		saved.Mother = &savedMother{Agent: mother.Agent, PassphraseHash: mother.PassphraseHash, PassphraseSalt: mother.PassphraseSalt}
+	}
+	return config.WriteJSON(filepath.Join(dir, home.ProfileFile), saved)
 }
 
 // profileDir is a profile's folder, refused when the home has no folder of that name holding a profile.json.
@@ -66,7 +78,12 @@ func (workspace *Workspace) readProfile(name string) (config.Profile, error) {
 	if err := json.Unmarshal(body, &saved); err != nil {
 		return config.Profile{}, apperr.Invalidf("%s does not parse: %s", filepath.Join(dir, home.ProfileFile), err)
 	}
-	return config.Profile{Name: name, Color: saved.Color, Theme: saved.Theme, AgentCommands: saved.AgentCommands}.WithDefaults(), nil
+	profile := config.Profile{Name: name, Color: saved.Color, Theme: saved.Theme, AgentCommands: saved.AgentCommands, Nudges: saved.Nudges}
+	if mother := saved.Mother; mother != nil {
+		_, unlocked := workspace.passphrases.held(name)
+		profile.Mother = &config.Mother{Agent: mother.Agent, PassphraseHash: mother.PassphraseHash, PassphraseSalt: mother.PassphraseSalt, Unlocked: unlocked}
+	}
+	return profile.WithDefaults(), nil
 }
 
 // Profiles is every folder of the home holding a profile.json.
@@ -111,6 +128,8 @@ type ProfileChanges struct {
 	Theme *string `json:"theme"`
 	// An empty line puts that agent back on its default.
 	AgentCommands map[string]string `json:"agentCommands"`
+	Nudges        map[string]bool   `json:"nudges"`
+	Mother        *MotherChanges    `json:"mother"`
 }
 
 func apply(field *string, change *string) {
@@ -135,7 +154,9 @@ func applyAgentCommands(commands map[string]string, changes map[string]string) e
 
 // UpdateProfile changes a profile's settings, and a new name renames its folder, its projects in it.
 func (workspace *Workspace) UpdateProfile(from string, changes ProfileChanges) (config.Config, error) {
-	return workspace.Store.Update(func(next *config.Config) error {
+	given := ""
+	name := from
+	updated, err := workspace.Store.Update(func(next *config.Config) error {
 		profile, err := workspace.readProfile(from)
 		if err != nil {
 			return err
@@ -144,6 +165,12 @@ func (workspace *Workspace) UpdateProfile(from string, changes ProfileChanges) (
 		apply(&profile.Color, changes.Color)
 		apply(&profile.Theme, changes.Theme)
 		if err := applyAgentCommands(profile.AgentCommands, changes.AgentCommands); err != nil {
+			return err
+		}
+		if err := applyNudges(profile.Nudges, changes.Nudges); err != nil {
+			return err
+		}
+		if given, err = applyMother(&profile, changes.Mother); err != nil {
 			return err
 		}
 		if err := assertLooks(profile); err != nil {
@@ -158,8 +185,17 @@ func (workspace *Workspace) UpdateProfile(from string, changes ProfileChanges) (
 				return err
 			}
 		}
+		name = profile.Name
 		return writeProfile(dir, profile)
 	})
+	if err != nil {
+		return updated, err
+	}
+	workspace.passphrases.rename(from, name)
+	if given != "" {
+		workspace.passphrases.hold(name, given)
+	}
+	return updated, nil
 }
 
 func (workspace *Workspace) renameProfile(next *config.Config, dir, from, to string) (string, error) {
@@ -204,6 +240,7 @@ func (workspace *Workspace) DeleteProfile(name string) (config.Config, error) {
 		if err := os.RemoveAll(dir); err != nil {
 			return err
 		}
+		workspace.passphrases.forget(name)
 		delete(next.OpenProjects, name)
 		if next.Profile != nil && *next.Profile == name {
 			next.Profile = nil

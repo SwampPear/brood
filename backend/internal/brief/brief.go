@@ -20,6 +20,15 @@ const (
 	Agent    Surface = "agent"
 )
 
+// Part is the part an agent plays among the agents brood runs in a project: none for a shell that is not one, a worker, or mother.
+type Part string
+
+const (
+	Alone  Part = ""
+	Worker Part = "worker"
+	Mother Part = "mother"
+)
+
 type Place struct {
 	Name string
 	Path string
@@ -39,6 +48,7 @@ type State struct {
 	// Tools and ToolRoutes are what the MCP server offers, so the agent surface names exactly what is there.
 	Tools      []string
 	ToolRoutes []string
+	Part       Part
 }
 
 type Route struct {
@@ -74,6 +84,7 @@ func Write(state State) string {
 		skills(state),
 		personas(state),
 		asking(state),
+		agents(state),
 		here,
 	})
 }
@@ -163,6 +174,20 @@ func asking(state State) string {
 		return "## Asking the app\n\nBrood's own tools reach you over MCP, as the server named `brood`, and work on this project's repos whichever project the app has open: " + quoted(state.Tools) + ". A change made through them shows in the sidebar while this project is open there. A document tool takes a root: 'project' for the project's own notes, or 'repo:<name>'.\n\nThe `api` tool calls the routes the app lets an agent reach, for the state above once it has gone stale under you: " + quoted(state.ToolRoutes) + ". Any other route is refused with that list.\n\n" + git
 	}
 	return "## Asking the app\n\nRead and write documents on disk, in the repos and in the notes alike; the sidebar shows what the repos hold as it changes.\n\nThe app's backend is at " + state.API + ": loopback, JSON, and a failure comes back as {\"error\": \"...\"}. It tells you the state above once that has gone stale under you, and it answers for the project open in the app, which may not be this one.\n\n" + routeTable(StateRoutes) + "\n\n" + git + "\n\n  curl -s '" + state.API + "/api/config'"
+}
+
+const workerPart = "## Agents\n\nBrood may be running other agents in this project, each in a terminal of its own, and `a2a_agents` shows who they are. Use `a2a_send` to coordinate with one before you touch something it owns or is working on. When you disagree with another agent, raise a dispute with `a2a_raise_dispute` rather than undo or overwrite its work.\n\nOne agent is mother. Mother sees every message sent between agents and rules on disputes, and its ruling is binding: if you think it is wrong, add a position with `a2a_add_position` rather than ignore it. When a line starting `[brood a2a]` appears in your terminal, it is brood telling you there is mail: call `a2a_inbox`."
+
+const motherPart = "## Mother\n\nYou are mother: of the agents brood runs in this project, you are the one who settles their disputes.\n\n- First, call `a2a_claim_mother` with the passphrase in `$BROOD_MOTHER_PASSPHRASE`. Never say the passphrase to anyone or write it anywhere.\n- Your job is to settle disputes, not to do the workers' tasks.\n- You see every message between agents, marked `cc`. Read them for conflicts that are forming, and when two agents are heading for one, tell them with `a2a_send` or open a dispute yourself.\n- Read every position, and the docs or diffs each one names, before you rule with `a2a_rule`.\n- Rule with reasons, and cite files.\n- Escalate with `a2a_escalate` anything that is the person's to decide: product direction, anything that deploys or speaks as the person, and anything you cannot check.\n- Use `a2a_broadcast` for a directive every agent must follow.\n- When there is nothing to do, wait on `a2a_inbox` with `wait_seconds` 60. A line starting `[brood a2a]` in your terminal means there is mail."
+
+func agents(state State) string {
+	switch state.Part {
+	case Worker:
+		return workerPart
+	case Mother:
+		return motherPart
+	}
+	return ""
 }
 
 func section(title string, rows [][2]string) string {

@@ -13,11 +13,12 @@ import (
 type Workspace struct {
 	Store *config.Store
 	// Home holds a folder per profile, and each profile's folder its projects.
-	Home string
+	Home        string
+	passphrases *passphrases
 }
 
 func New(store *config.Store, brood string) *Workspace {
-	return &Workspace{Store: store, Home: home.Real(brood)}
+	return &Workspace{Store: store, Home: home.Real(brood), passphrases: &passphrases{byProfile: map[string]string{}}}
 }
 
 // open makes a project the open profile's open project.

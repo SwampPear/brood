@@ -64,6 +64,21 @@ func TestAnAgentIsToldItsTools(t *testing.T) {
 	golden(t, "agent", Write(state))
 }
 
+func TestAWorkerIsToldOfTheOtherAgents(t *testing.T) {
+	state := project()
+	state.Surface, state.Part = Agent, Worker
+	golden(t, "worker", Write(state))
+}
+
+func TestMotherIsToldItsPartInPlaceOfAWorkers(t *testing.T) {
+	state := project()
+	state.Surface, state.Part = Agent, Mother
+	said := Write(state)
+	if !strings.Contains(said, "## Mother\n\nYou are mother") || !strings.Contains(said, "$BROOD_MOTHER_PASSPHRASE") || strings.Contains(said, "## Agents") {
+		t.Errorf("got:\n%s", said)
+	}
+}
+
 func TestTheCwdIsMarkedWhereverItIs(t *testing.T) {
 	state := project()
 	state.Cwd = "/Users/me/.brood/notes/site"

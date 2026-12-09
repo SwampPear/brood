@@ -23,21 +23,22 @@ interface TerminalSessionProps {
   project: string
   // Started in a new shell; a shell already running is left as it is.
   agent?: string
+  mother?: boolean
   active: boolean
   onExit: () => void
 }
 
 const dim = (line: string) => `\r\n\x1b[2m— ${line} —\x1b[0m\r\n`
 
-export function TerminalSession({ name, project, agent, active, onExit }: TerminalSessionProps) {
+export function TerminalSession({ name, project, agent, mother, active, onExit }: TerminalSessionProps) {
   const theme = themeOf(useWorkspace().profile?.theme ?? SAND.id)
   const host = useRef<HTMLDivElement>(null)
   const handle = useRef<TerminalHandle | null>(null)
   const [reconnecting, setReconnecting] = useState(false)
   const exited = useRef(onExit)
   exited.current = onExit
-  const opening = useRef({ project, agent, scheme: theme.scheme })
-  opening.current = { project, agent, scheme: theme.scheme }
+  const opening = useRef({ project, agent, mother, scheme: theme.scheme })
+  opening.current = { project, agent, mother, scheme: theme.scheme }
   const themeNow = useRef(theme)
   themeNow.current = theme
 

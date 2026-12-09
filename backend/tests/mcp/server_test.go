@@ -14,6 +14,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/api"
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/config"
@@ -28,6 +29,7 @@ type tools struct {
 	workspace   *app.Workspace
 	repo        string
 	session     *sdk.ClientSession
+	broker      *a2a.Broker
 }
 
 func newTools(t *testing.T) tools {
@@ -50,16 +52,34 @@ func newTools(t *testing.T) tools {
 	}
 	shells := terminal.NewShells()
 	t.Cleanup(shells.Close)
-	server := httptest.NewServer(api.Routes(workspace, shells, watch.NewHub(), []string{"http://site.test"}, "test-token"))
+	broker := a2a.NewBroker(a2a.Hooks{Alive: func(string) bool { return true }, CheckPassphrase: workspace.CheckMotherPassphrase, NudgesOn: workspace.NudgesOn, Nudge: func(string, string) {}})
+	broker.File("test-token", a2a.Card{ID: "plain", Profile: "you", Project: "p", Dir: filepath.Join(projectsDir, "p")})
+	server := httptest.NewServer(api.Routes(workspace, shells, watch.NewHub(), broker, []string{"http://site.test"}))
 	t.Cleanup(server.Close)
 
+	held := tools{t: t, url: server.URL, projectsDir: projectsDir, workspace: workspace, repo: filepath.Join(projectsDir, "p", ".repos", "r"), broker: broker}
+	held.session = held.connect("/mcp/test-token/you/p")
+	return held
+}
+
+func (tools tools) connect(path string) *sdk.ClientSession {
+	tools.t.Helper()
 	client := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "1"}, nil)
-	session, err := client.Connect(context.Background(), &sdk.StreamableClientTransport{Endpoint: server.URL + "/mcp/test-token/you/p", MaxRetries: -1}, nil)
+	session, err := client.Connect(context.Background(), &sdk.StreamableClientTransport{Endpoint: tools.url + path, MaxRetries: -1}, nil)
 	if err != nil {
-		t.Fatal(err)
+		tools.t.Fatal(err)
 	}
-	t.Cleanup(func() { session.Close() })
-	return tools{t: t, url: server.URL, projectsDir: projectsDir, workspace: workspace, repo: filepath.Join(projectsDir, "p", ".repos", "r"), session: session}
+	tools.t.Cleanup(func() { session.Close() })
+	return session
+}
+
+// as is these tools as another shell, one filed under token.
+func (tools tools) as(token string, card a2a.Card) tools {
+	tools.t.Helper()
+	card.Profile, card.Project, card.Dir = "you", "p", filepath.Join(tools.projectsDir, "p")
+	tools.broker.File(token, card)
+	tools.session = tools.connect("/mcp/" + token + "/you/p")
+	return tools
 }
 
 func (tools tools) call(name string, arguments map[string]any) (string, bool) {

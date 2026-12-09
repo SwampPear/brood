@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 
+	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
@@ -62,6 +63,10 @@ type branchNamed struct {
 	Name string `json:"name"`
 }
 
+type passphraseGiven struct {
+	Passphrase string `json:"passphrase"`
+}
+
 type docMove struct {
 	Root string `json:"root"`
 	From string `json:"from"`
@@ -70,8 +75,8 @@ type docMove struct {
 
 func asView(held config.Config, err error) (configView, error) { return viewOf(held), err }
 
-// Routes serves the app, and its MCP tools under /mcp/<mcpToken>/<profile>/<project> for the agents brood launches, whose shells are handed the token, their profile and their project.
-func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub, webOrigins []string, mcpToken string) http.Handler {
+// Routes serves the app, and its MCP tools under /mcp/<token>/<profile>/<project> for the shells brood launches, each handed a token of its own, its profile and its project.
+func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub, broker *a2a.Broker, webOrigins []string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", answer(func(*http.Request) (done, error) { return done{Ok: true}, nil }))
 
@@ -169,7 +174,25 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 	mux.HandleFunc("GET /api/agents", answer(func(*http.Request) (map[string][]config.Agent, error) {
 		return map[string][]config.Agent{"agents": config.Agents}, nil
 	}))
-	mux.HandleFunc("GET /api/terminal", terminalSocket(workspace, shells, webOrigins, mcpToken))
+	mux.HandleFunc("POST /api/mother/unlock", withBody(func(body passphraseGiven) (done, error) {
+		return done{Ok: true}, workspace.UnlockMother(body.Passphrase)
+	}))
+	mux.HandleFunc("GET /api/a2a/agents", answer(func(*http.Request) (map[string][]a2a.Card, error) {
+		dir, err := workspace.ProjectDir()
+		if err != nil {
+			return nil, err
+		}
+		return map[string][]a2a.Card{"agents": broker.Agents(dir)}, nil
+	}))
+	mux.HandleFunc("GET /api/a2a/disputes", answer(func(*http.Request) (map[string][]a2a.Dispute, error) {
+		dir, err := workspace.ProjectDir()
+		if err != nil {
+			return nil, err
+		}
+		disputes, err := a2a.Disputes(dir)
+		return map[string][]a2a.Dispute{"disputes": disputes}, err
+	}))
+	mux.HandleFunc("GET /api/terminal", terminalSocket(workspace, shells, broker, webOrigins))
 	mux.HandleFunc("GET /api/events", eventsSocket(events, webOrigins))
 	mux.HandleFunc("DELETE /api/terminal", answer(func(request *http.Request) (map[string]bool, error) {
 		session := request.URL.Query().Get("session")
@@ -178,6 +201,6 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		}
 		return map[string]bool{"closed": shells.Finish(session)}, nil
 	}))
-	mux.Handle("/mcp/{token}/{profile}/{project}", onlyAgents(workspace, mcpToken, mcp.Handler(workspace, inProcess(mux))))
+	mux.Handle("/mcp/{token}/{profile}/{project}", onlyAgents(workspace, broker, mcp.Handler(workspace, broker, inProcess(mux))))
 	return onlyLoopback(allowOrigins(webOrigins, refreshingWatches(events, mux)))
 }

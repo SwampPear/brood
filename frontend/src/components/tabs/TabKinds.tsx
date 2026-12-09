@@ -22,13 +22,14 @@ type TabKinds = { [Kind in TabKindName]: TabKind<Extract<Tab, { kind: Kind }>> }
 
 const TAB_KINDS: TabKinds = {
   terminal: {
-    label: (tab) => (tab.agent ? agentLookOf(tab.agent).label : 'Terminal'),
-    icon: (tab) => (tab.agent ? agentLookOf(tab.agent).icon : 'terminal'),
+    label: (tab) => (tab.mother ? 'Mother' : tab.agent ? agentLookOf(tab.agent).label : 'Terminal'),
+    icon: (tab) => (tab.mother ? 'crown' : tab.agent ? agentLookOf(tab.agent).icon : 'terminal'),
     Pane: ({ tab, project, active, drop }) => (
       <TerminalSession
         name={tab.id}
         project={project}
         agent={tab.agent}
+        mother={tab.mother}
         active={active}
         onExit={() => {
           forgetShell(tab.id)

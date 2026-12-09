@@ -296,3 +296,46 @@ func TestADarkShellIsToldItsGroundIsDark(t *testing.T) {
 	shells.Write(id, "echo \"[$COLORFGBG]\"\n")
 	waitFor(t, watcher, "[15;0]")
 }
+
+func TestANudgeIsTypedAfterTheAgentsLineAndRuns(t *testing.T) {
+	shells, dir := newShells(t)
+	watcher := &recorder{}
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir, AgentCommand: "echo launched-$((40+2))"})
+	shells.Nudge(id, "echo nudged-$((2+3))")
+	said := waitFor(t, watcher, "nudged-5")
+	if launched := strings.Index(said, "launched-42"); launched < 0 || launched > strings.Index(said, "nudged-5") {
+		t.Errorf("the nudge went before the agent's line: %q", said)
+	}
+}
+
+func TestANewerNudgeReplacesOneStillWaiting(t *testing.T) {
+	shells, dir := newShells(t)
+	watcher := &recorder{}
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir})
+	shells.Nudge(id, "echo first-$((0+1))")
+	shells.Nudge(id, "echo second-$((1+1))")
+	said := waitFor(t, watcher, "second-2")
+	time.Sleep(300 * time.Millisecond)
+	if strings.Contains(said+watcher.said(), "first-1") {
+		t.Errorf("the replaced nudge ran: %q", watcher.said())
+	}
+}
+
+func TestANudgeWaitsForThePersonToStopTyping(t *testing.T) {
+	shells, dir := newShells(t)
+	watcher := &recorder{}
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir})
+	time.Sleep(300 * time.Millisecond)
+	typed := time.Now()
+	shells.Write(id, "echo typed-$((3+3))\n")
+	shells.Nudge(id, "echo nudged-$((2+3))")
+	waitFor(t, watcher, "typed-6")
+	time.Sleep(time.Second)
+	if strings.Contains(watcher.said(), "nudged-5") {
+		t.Fatal("the nudge went while the person was typing")
+	}
+	waitFor(t, watcher, "nudged-5")
+	if waited := time.Since(typed); waited < 4500*time.Millisecond {
+		t.Errorf("the nudge went %v after the person typed", waited)
+	}
+}

@@ -3,7 +3,8 @@ import type { BranchList } from '@/types/Branch'
 import type { DocPath, DocRoot, TreeRoot } from '@/types/Doc'
 import type { WorkspaceEvent } from '@/types/Event'
 import type { AgentInfo } from '@/types/Agent'
-import type { Profile } from '@/types/Profile'
+import type { Dispute } from '@/types/A2A'
+import type { Profile, ProfileChanges } from '@/types/Profile'
 import type { Project } from '@/types/Project'
 import type { Refusal } from '@/types/Refusal'
 import type { RepoCreate, RepoDetails } from '@/types/Repo'
@@ -60,7 +61,9 @@ export const broodApi = {
 
   profiles: () => request<{ profiles: Profile[] }>('GET', '/api/profiles').then((answer) => answer.profiles),
   createProfile: (profile: Pick<Profile, 'name' | 'color'>) => request<Config>('POST', '/api/profiles', profile),
-  updateProfile: (from: string, changes: Partial<Profile>) => request<Config>('PUT', '/api/profiles', { from, ...changes }),
+  updateProfile: (from: string, changes: ProfileChanges) => request<Config>('PUT', '/api/profiles', { from, ...changes }),
+  unlockMother: (passphrase: string) => request<{ ok: true }>('POST', '/api/mother/unlock', { passphrase }),
+  disputes: () => request<{ disputes: Dispute[] }>('GET', '/api/a2a/disputes').then((answer) => answer.disputes),
   openProfile: (name: string) => request<Config>('POST', '/api/profiles/open', { name }),
   deleteProfile: (name: string) => request<Config>('DELETE', `/api/profiles?${query({ name })}`),
 
@@ -96,9 +99,9 @@ export const broodApi = {
   // The opening and size are asked for on each reconnect, since either may have changed while the socket was away.
   terminal: (session: string, opening: () => TerminalOpening, size: () => TerminalSize, handlers: SocketHandlers<TerminalServerMessage>) =>
     openReconnectingSocket<TerminalClientMessage, TerminalServerMessage>(() => {
-      const { project, agent, scheme } = opening()
+      const { project, agent, mother, scheme } = opening()
       const { cols, rows } = size()
-      const params = { session, project, scheme, cols: String(cols), rows: String(rows), ...(agent && { agent }) }
+      const params = { session, project, scheme, cols: String(cols), rows: String(rows), ...(agent && { agent }), ...(mother && { mother: '1' }) }
       return `${BASE_URL.replace(/^http/, 'ws')}/api/terminal?${query(params)}`
     }, handlers),
   events: (handlers: SocketHandlers<WorkspaceEvent>) =>

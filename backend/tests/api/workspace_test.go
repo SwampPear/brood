@@ -33,7 +33,8 @@ func newClient(t *testing.T) client {
 		t.Fatal(err)
 	}
 	broodHome := resolved(t, t.TempDir())
-	return client{t: t, handler: Routes(app.New(store, broodHome), terminal.NewShells(), watch.NewHub(), []string{"http://site.test"}, "test-token"), home: broodHome, projectsDir: filepath.Join(broodHome, "you")}
+	workspace, shells := app.New(store, broodHome), terminal.NewShells()
+	return client{t: t, handler: Routes(workspace, shells, watch.NewHub(), brokerOf(workspace, shells), []string{"http://site.test"}), home: broodHome, projectsDir: filepath.Join(broodHome, "you")}
 }
 
 // newClientWithProfile is a client with the profile you open, which every project is made in.

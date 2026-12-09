@@ -3,7 +3,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
 	"fmt"
 	"os"
 	"os/signal"
@@ -12,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/api"
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/config"
@@ -93,7 +93,9 @@ func run() error {
 		return watch.Target{Project: project, Checkouts: checkouts}
 	})
 	defer watcher.Close()
-	server, err := api.Start(api.Options{Port: chosen, WebOrigins: webOrigins(), Workspace: workspace, Shells: shells, MCPToken: rand.Text(), Events: events})
+	broker := a2a.NewBroker(a2a.Hooks{Alive: shells.Holds, CheckPassphrase: workspace.CheckMotherPassphrase, NudgesOn: workspace.NudgesOn, Nudge: shells.Nudge})
+	go settleRulingsOnChange(events, broker)
+	server, err := api.Start(api.Options{Port: chosen, WebOrigins: webOrigins(), Workspace: workspace, Shells: shells, Broker: broker, Events: events})
 	if err != nil {
 		return err
 	}
@@ -103,6 +105,16 @@ func run() error {
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	<-stop
 	return server.Close(context.Background())
+}
+
+// settleRulingsOnChange has the broker look for a ruling the person wrote into an escalated dispute whenever the project's notes change on disk.
+func settleRulingsOnChange(events *watch.Hub, broker *a2a.Broker) {
+	heard, _ := events.Listen()
+	for event := range heard {
+		if event.Root == watch.ProjectRoot {
+			broker.SettlePersonsRulings()
+		}
+	}
 }
 
 func main() {

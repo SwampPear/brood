@@ -39,6 +39,12 @@ const promptSettles = 250 * time.Millisecond
 
 const scrollback = 256 * 1024
 
+// A nudge waits this long after the person's last keystroke, so it does not land in the middle of what they are typing.
+const typingPause = 5 * time.Second
+
+// The return goes this long after a nudge's text: sent together, a TUI can take the two as one paste and keep the return as a newline.
+const enterAfter = 100 * time.Millisecond
+
 // A server started from inside a Claude Code session hands these down, and a claude run in the shell would then think it is a nested child.
 var inheritedSession = []string{
 	"CLAUDECODE",
@@ -102,9 +108,11 @@ type shell struct {
 	backlog    []byte
 	watcher    Watcher
 	detachedAt time.Time
-	// The agent's command until it is typed, and the wait for the shell's output to settle before typing it.
+	// The agent's command until it is typed, then any nudge waiting, and the wait for the shell's output to settle before typing either.
 	agentCommand string
+	nudge        string
 	settling     *time.Timer
+	lastInput    time.Time
 }
 
 type Shells struct {
@@ -168,8 +176,23 @@ func (shells *Shells) Attach(watcher Watcher, request Request) (id string, resum
 
 func (shells *Shells) Write(id, data string) {
 	if one := shells.shell(id); one != nil {
+		one.mutex.Lock()
+		one.lastInput = shells.now()
+		one.mutex.Unlock()
 		one.pty.WriteString(data)
 	}
+}
+
+// Nudge types a line into a shell, then a return, once its output has settled and the person has stopped typing; a newer line replaces one still waiting.
+func (shells *Shells) Nudge(id, line string) {
+	one := shells.shell(id)
+	if one == nil {
+		return
+	}
+	one.mutex.Lock()
+	defer one.mutex.Unlock()
+	one.nudge = line
+	one.settleThenType(shells.now)
 }
 
 // Resize ignores a zero dimension, which a pty rejects and a hidden terminal reports.
@@ -275,19 +298,32 @@ func (shells *Shells) spawn(request Request, id string) *shell {
 	return one
 }
 
-// settleThenType restarts the wait on every output, so the command is typed once, after the last burst. Called with the shell's mutex held.
-func (one *shell) settleThenType() {
+// settleThenType restarts the wait on every output, so what waits is typed once, after the last burst: the agent's command first, and a nudge only once the agent is running. Called with the shell's mutex held.
+func (one *shell) settleThenType(now func() time.Time) {
 	if one.settling != nil {
 		one.settling.Reset(promptSettles)
 		return
 	}
 	one.settling = time.AfterFunc(promptSettles, func() {
 		one.mutex.Lock()
-		command := one.agentCommand
-		one.agentCommand = ""
-		one.mutex.Unlock()
-		if command != "" {
+		if one.agentCommand != "" {
+			command := one.agentCommand
+			one.agentCommand = ""
+			one.mutex.Unlock()
 			one.pty.WriteString(command + "\r")
+			return
+		}
+		if typing := one.lastInput.Add(typingPause).Sub(now()); one.nudge != "" && typing > 0 {
+			one.settling.Reset(typing)
+			one.mutex.Unlock()
+			return
+		}
+		line := one.nudge
+		one.nudge = ""
+		one.mutex.Unlock()
+		if line != "" {
+			one.pty.WriteString(line)
+			time.AfterFunc(enterAfter, func() { one.pty.WriteString("\r") })
 		}
 	})
 }
@@ -306,8 +342,8 @@ func (shells *Shells) pump(one *shell) {
 				one.mutex.Lock()
 				one.backlog = tail(append(one.backlog, whole...))
 				watcher := one.watcher
-				if one.agentCommand != "" {
-					one.settleThenType()
+				if one.agentCommand != "" || one.nudge != "" {
+					one.settleThenType(shells.now)
 				}
 				one.mutex.Unlock()
 				if watcher != nil {
@@ -357,6 +393,7 @@ func (shells *Shells) kill(id string, why Departure) bool {
 	watcher := one.watcher
 	one.watcher = nil
 	one.agentCommand = ""
+	one.nudge = ""
 	one.mutex.Unlock()
 
 	if one.cmd.Process != nil {

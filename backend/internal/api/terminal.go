@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -10,7 +11,10 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/app"
+	"github.com/SwampPear/brood/backend/internal/apperr"
+	"github.com/SwampPear/brood/backend/internal/brief"
 	"github.com/SwampPear/brood/backend/internal/terminal"
 )
 
@@ -115,12 +119,15 @@ type newShell struct {
 	dir          string
 	agentCommand string
 	env          map[string]string
+	// token is the one the shell's MCP URL carries, and card what it files under once the shell is made.
+	token string
+	card  a2a.Card
 }
 
-// newShellIn is where a new shell starts: in its project's folder, as the open profile knows it.
-func newShellIn(workspace *app.Workspace, request *http.Request, mcpToken string) (newShell, error) {
+// newShellIn is where a new shell starts: in its project's folder, as the open profile knows it. Mother runs as the agent the profile chose for it, and only while the server holds its passphrase.
+func newShellIn(workspace *app.Workspace, request *http.Request) (newShell, error) {
 	query := request.URL.Query()
-	project, agent := query.Get("project"), query.Get("agent")
+	project, agent, mother := query.Get("project"), query.Get("agent"), query.Get("mother") == "1"
 	profile, err := app.OpenProfileOf(workspace.Store.Config())
 	if err != nil {
 		return newShell{}, err
@@ -129,15 +136,31 @@ func newShellIn(workspace *app.Workspace, request *http.Request, mcpToken string
 	if err != nil {
 		return newShell{}, err
 	}
+	passphrase := ""
+	if mother {
+		if agent, passphrase, err = workspace.MotherOf(profile); err != nil {
+			return newShell{}, err
+		}
+	}
 	command, err := workspace.AgentCommand(agent)
 	if err != nil {
 		return newShell{}, err
 	}
-	return newShell{dir: dir, agentCommand: command, env: shellEnv(workspace, "http://"+request.Host, mcpToken, profile, project, dir, agent, command)}, nil
+	part := partOf(agent, command, mother)
+	if mother && part != brief.Mother {
+		return newShell{}, apperr.Invalidf("Mother needs %s's default line: put it back on its default in Settings.", agent)
+	}
+	card := a2a.Card{Profile: profile, Project: project, Dir: dir}
+	if part != brief.Alone {
+		card.Agent = agent
+	}
+	token := rand.Text()
+	place := shellPlace{apiURL: "http://" + request.Host, token: token, profile: profile, project: project, dir: dir}
+	return newShell{dir: dir, agentCommand: command, env: shellEnv(workspace, place, part, passphrase), token: token, card: card}, nil
 }
 
 // terminalSocket attaches a socket to the shell it names. Closing the socket only detaches: ending a shell is said with DELETE /api/terminal.
-func terminalSocket(workspace *app.Workspace, shells *terminal.Shells, webOrigins []string, mcpToken string) http.HandlerFunc {
+func terminalSocket(workspace *app.Workspace, shells *terminal.Shells, broker *a2a.Broker, webOrigins []string) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
 		// The library also lets in an origin naming the server's own host, and nothing the server answers on is a page to come from.
 		if !slices.Contains(webOrigins, request.Header.Get("Origin")) {
@@ -151,7 +174,7 @@ func terminalSocket(workspace *app.Workspace, shells *terminal.Shells, webOrigin
 		query := request.URL.Query()
 		session := query.Get("session")
 		// A shell already running answers whatever became of its project and its agent since; only a new one needs them.
-		opening, err := newShellIn(workspace, request, mcpToken)
+		opening, err := newShellIn(workspace, request)
 		if err != nil && !shells.Holds(session) {
 			socket.Close(closeRefused, err.Error())
 			return
@@ -170,6 +193,10 @@ func terminalSocket(workspace *app.Workspace, shells *terminal.Shells, webOrigin
 			Env:          opening.env,
 			Dark:         query.Get("scheme") == "dark",
 		})
+		if !resumed {
+			opening.card.ID = id
+			broker.File(opening.token, opening.card)
+		}
 		watcher.send(map[string]any{"type": "ready", "session": id, "resumed": resumed})
 		watcher.resume(missed)
 

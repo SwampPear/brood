@@ -15,6 +15,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/terminal"
@@ -35,6 +36,11 @@ type terminalServer struct {
 	shells      *terminal.Shells
 	workspace   *app.Workspace
 	events      *watch.Hub
+	broker      *a2a.Broker
+}
+
+func brokerOf(workspace *app.Workspace, shells *terminal.Shells) *a2a.Broker {
+	return a2a.NewBroker(a2a.Hooks{Alive: shells.Holds, CheckPassphrase: workspace.CheckMotherPassphrase, NudgesOn: workspace.NudgesOn, Nudge: shells.Nudge})
 }
 
 func newTerminalServer(t *testing.T) terminalServer {
@@ -52,9 +58,10 @@ func newTerminalServer(t *testing.T) terminalServer {
 	shells := terminal.NewShells()
 	t.Cleanup(shells.Close)
 	events := watch.NewHub()
-	server := httptest.NewServer(Routes(workspace, shells, events, []string{"http://site.test"}, "test-token"))
+	broker := brokerOf(workspace, shells)
+	server := httptest.NewServer(Routes(workspace, shells, events, broker, []string{"http://site.test"}))
 	t.Cleanup(server.Close)
-	return terminalServer{t: t, url: server.URL, projectsDir: filepath.Join(broodHome, "you"), shells: shells, workspace: workspace, events: events}
+	return terminalServer{t: t, url: server.URL, projectsDir: filepath.Join(broodHome, "you"), shells: shells, workspace: workspace, events: events, broker: broker}
 }
 
 func (server terminalServer) newProject(name string) string {
