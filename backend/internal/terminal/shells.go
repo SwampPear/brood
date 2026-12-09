@@ -458,8 +458,10 @@ func (one *shell) settleThenType(now func() time.Time) {
 		one.mutex.Unlock()
 		// An agent that has exited leaves the shell's prompt, or whatever the person ran next, holding the terminal, where the line would run as a command.
 		if line != "" && one.agentInFront() && (wanted == nil || wanted()) {
+			// A nudge sets the agent to work as a person's typing does, so it ends a wait on the person as typing does.
 			one.mutex.Lock()
 			one.typedAt = now()
+			one.called = false
 			one.mutex.Unlock()
 			one.pty.WriteString(line)
 			time.AfterFunc(enterAfter, func() { one.pty.WriteString("\r") })

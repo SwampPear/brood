@@ -49,7 +49,7 @@ GET    /api/terminal        ?session=&project=&root=&agent=&mother=&scheme=&cols
 GET    /api/a2a/disputes               {disputes: [{id, path, title, state, raisedBy, parties, about, positions, question?, ruling?, reasoning?, ruledBy?}]}, the open project's, newest first
 DELETE /api/terminal        ?session=       ends the shell, answers {closed}
 GET    /api/events                     a WebSocket sending {type: "tree", root} whenever something under a root changed on disk, whoever changed it; {type: "slept", root, branches, freedBytes} when the sweep put worktrees to sleep, kept for the first page to connect when none is; and {type: "terminal", session, state} whenever a shell's state changes, and "gone" once it has ended
-GET    /api/terminals                  {terminals: [{session, state}]}, every running shell's state: working while it keeps writing, waiting from a bell or an OSC 9 or 777 notification until something is typed into it, else idle
+GET    /api/terminals                  {terminals: [{session, state}]}, every running shell's state: working while it keeps writing, waiting from a bell or an OSC 9 or 777 notification until something is typed into it, by the person or as a nudge, else idle
 *      /mcp/<token>/<project>          brood's MCP tools for one project, over streamable HTTP, for the shell the token was made for
 ```
 

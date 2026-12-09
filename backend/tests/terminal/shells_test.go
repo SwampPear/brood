@@ -557,3 +557,15 @@ func TestAnAgentWhoseLauncherHandsOffToItsOwnBinaryIsNudged(t *testing.T) {
 	shells.Nudge(id, "nudged", nil)
 	waitFor(t, watcher, "nudged\r\nnudged")
 }
+
+func TestANudgeEndsAWaitOnThePersonAsTypingDoes(t *testing.T) {
+	shells, dir := newShells(t)
+	agent := filepath.Join(dir, "agentr")
+	os.WriteFile(agent, []byte("#!/bin/sh\nsleep 0.5; printf 'needs you\\007\\n'\nwhile read line; do echo \"got $line\"; done\n"), 0o755)
+	watcher := &recorder{}
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir, AgentCommand: agent})
+	waitForState(t, shells, id, Waiting)
+	shells.Nudge(id, "nudged", nil)
+	waitFor(t, watcher, "got nudged")
+	waitForState(t, shells, id, Idle)
+}
