@@ -156,22 +156,18 @@ type newShell struct {
 	env          map[string]string
 }
 
-// newShellIn is where a new shell starts: in the folder of the root it names in its project, as the open profile knows it, and the project's own folder when it names none.
+// newShellIn is where a new shell starts: in the folder of the root it names in its project, and the project's own folder when it names none.
 func newShellIn(workspace *app.Workspace, request *http.Request, mcpToken string) (newShell, error) {
 	query := request.URL.Query()
 	project, agent, root := query.Get("project"), query.Get("agent"), query.Get("root")
 	if root == "" {
 		root = app.ProjectRoot
 	}
-	profile, err := app.OpenProfileOf(workspace.Store.Config())
+	projectDir, err := workspace.ProjectDirOf(project)
 	if err != nil {
 		return newShell{}, err
 	}
-	projectDir, err := workspace.ProjectDirIn(profile, project)
-	if err != nil {
-		return newShell{}, err
-	}
-	dir, err := workspace.RootDirIn(profile, project, root)
+	dir, err := workspace.RootDirOf(project, root)
 	if err != nil {
 		return newShell{}, apperr.NotFoundf("%s has no folder to open a shell in.", root)
 	}
@@ -179,7 +175,7 @@ func newShellIn(workspace *app.Workspace, request *http.Request, mcpToken string
 	if err != nil {
 		return newShell{}, err
 	}
-	return newShell{dir: dir, agentCommand: command, env: shellEnv(workspace, "http://"+request.Host, mcpToken, profile, project, projectDir, dir, agent, command)}, nil
+	return newShell{dir: dir, agentCommand: command, env: shellEnv(workspace, "http://"+request.Host, mcpToken, project, projectDir, dir, agent, command)}, nil
 }
 
 // terminalSocket attaches a socket to the shell it names. Closing the socket only detaches: ending a shell is said with DELETE /api/terminal.

@@ -117,11 +117,11 @@ test('each tab runs a shell of its own, and picking a tab shows it', async ({ ap
   await tabs.nth(1).click()
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true')
   await typeInShownTerminal(screen, browser, 'echo "[$MARK]" > second.txt')
-  expect(await waitForFile(disk, 'home/tester/p/second.txt')).toBe('[]\n')
+  expect(await waitForFile(disk, 'projects/p/second.txt')).toBe('[]\n')
 
   await tabs.nth(0).click()
   await typeInShownTerminal(screen, browser, 'echo "[$MARK]" > first.txt')
-  expect(await waitForFile(disk, 'home/tester/p/first.txt')).toBe('[first]\n')
+  expect(await waitForFile(disk, 'projects/p/first.txt')).toBe('[first]\n')
 })
 
 test('Enter on a focused tab shows it', async ({ app, screen }) => {
@@ -237,7 +237,7 @@ test('each project keeps its own tabs, and its shells run on while another is op
   await expect(tabs).toHaveCount(2)
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true')
   await typeInShownTerminal(screen, browser, 'echo "$MARK" > back.txt')
-  expect(await waitForFile(disk, 'home/tester/p/back.txt')).toBe('kept-in-p\n')
+  expect(await waitForFile(disk, 'projects/p/back.txt')).toBe('kept-in-p\n')
 })
 
 test('the last tab’s menu leaves out close to the right but keeps close others', async ({ app, screen }) => {
@@ -275,7 +275,7 @@ test('a renamed project keeps its tabs, attached to the same shells', async ({ a
   await expect(tabs).toHaveCount(2)
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true')
   await typeInShownTerminal(screen, browser, 'echo "$MARK" > after-rename.txt')
-  expect(await waitForFile(disk, 'home/tester/renamed/after-rename.txt')).toBe('kept-through-rename\n')
+  expect(await waitForFile(disk, 'projects/renamed/after-rename.txt')).toBe('kept-through-rename\n')
   await expect(screen.getByText(/shell this was attached to is gone/)).toBeHidden()
 })
 
@@ -291,7 +291,7 @@ test('a renamed project keeps its bottom terminal and shell', async ({ app, scre
   await expect(panel).toBeVisible()
   await panel.click()
   await run(browser, 'echo "$MARK" > panel-after-rename.txt')
-  expect(await waitForFile(disk, 'home/tester/renamed/panel-after-rename.txt')).toBe('panel-through-rename\n')
+  expect(await waitForFile(disk, 'projects/renamed/panel-after-rename.txt')).toBe('panel-through-rename\n')
 })
 
 test('deleting a project closes its tabs and ends their shells', async ({ app, screen, api }) => {
@@ -335,7 +335,7 @@ test('after the backend restarts, a tab’s new shell opens in its own project, 
   await expect(screen.getByText(/shell this was attached to is gone/)).toBeVisible()
   await typeInShownTerminal(screen, browser, 'pwd > where.txt')
 
-  expect(await waitForFile(disk, 'home/tester/p/where.txt')).toMatch(/\/p\n$/)
+  expect(await waitForFile(disk, 'projects/p/where.txt')).toMatch(/\/p\n$/)
 })
 
 test('the settings page shows no tab strip, and a terminal tab is still there after going back', async ({ app, screen }) => {

@@ -26,7 +26,6 @@ import type { TerminalState } from '@/types/Terminal'
 import { messageOf } from '@/utils/Errors'
 import { OPAL_HUES } from '@/utils/Opal'
 import { basename, joinPath, parentOf } from '@/utils/Path'
-import { scopeOf } from '@/utils/Scopes'
 import { withTerminalChange } from '@/utils/TerminalStates'
 import { folderOf, isNameTaken, untitledIn } from '@/utils/Tree'
 
@@ -78,7 +77,6 @@ export function useWorkspaceState() {
     await Promise.all([broodApi.projects().then(setProjects), loadTree()])
   }
 
-  // A profile has projects of its own, so a change of profile is a change of project list too.
   async function applyProfiles(next: Config) {
     setProfiles(await broodApi.profiles())
     await applyConfig(next)
@@ -159,11 +157,7 @@ export function useWorkspaceState() {
       },
     )
 
-  const scope = config.profile !== null && config.project !== null ? scopeOf(config.profile, config.project) : null
-
-  function changeProjectScope(change: (profile: string) => ScopeChange) {
-    if (config.profile !== null) setScopeChange(change(config.profile))
-  }
+  const scope = config.project
 
   // The scope is read as the request goes out, since another project may open while it is out.
   function changeTree(work: Promise<unknown>, change: DocTreeChange) {
@@ -190,23 +184,9 @@ export function useWorkspaceState() {
     createProfile: (name: string): Promise<Refusal> => refusalOf(broodApi.createProfile({ name, color: unusedColor(profiles) }).then(applyProfiles)),
 
     updateProfile: (changes: Partial<Profile>): Promise<Refusal> =>
-      profile === null
-        ? Promise.resolve('No profile is open.')
-        : refusalOf(
-            broodApi.updateProfile(profile.name, changes).then((next) => {
-              if (changes.name !== undefined && changes.name !== profile.name)
-                setScopeChange({ kind: 'renamed', from: profile.name, to: changes.name })
-              return applyProfiles(next)
-            }),
-          ),
+      profile === null ? Promise.resolve('No profile is open.') : refusalOf(broodApi.updateProfile(profile.name, changes).then(applyProfiles)),
 
-    deleteProfile: (name: string) =>
-      run(
-        broodApi.deleteProfile(name).then((next) => {
-          setScopeChange({ kind: 'removed', scopes: [name] })
-          return applyProfiles(next)
-        }),
-      ),
+    deleteProfile: (name: string) => run(broodApi.deleteProfile(name).then(applyProfiles)),
 
     projects,
     active: config.project === null ? null : { name: config.project },
@@ -260,20 +240,27 @@ export function useWorkspaceState() {
     setDefaultBranch: (name: string, branch: string): Promise<Refusal> => refusalOf(broodApi.setDefaultBranch(name, branch).then(loadTree)),
 
     switchTo: (name: string) => run(broodApi.openProject(name).then(applyConfig)),
-    createProject: (name: string): Promise<Refusal> => refusalOf(broodApi.createProject(name).then(applyConfig)),
+    openFolder: () =>
+      run(
+        broodApi.chooseFolder().then(async (path) => {
+          if (path !== null) await applyConfig(await broodApi.linkProject(path))
+        }),
+      ),
+    chooseFolder: () => broodApi.chooseFolder(),
+    createProject: (name: string, parent: string): Promise<Refusal> => refusalOf(broodApi.createProject(name, parent).then(applyConfig)),
     renameProject: (from: string, to: string): Promise<Refusal> =>
       to === from
         ? Promise.resolve(null)
         : refusalOf(
             broodApi.renameProject(from, to).then((next) => {
-              changeProjectScope((profile) => ({ kind: 'renamed', from: scopeOf(profile, from), to: scopeOf(profile, to) }))
+              setScopeChange({ kind: 'renamed', from, to })
               return applyConfig(next)
             }),
           ),
     removeProject: (name: string) =>
       run(
         broodApi.deleteProject(name).then((next) => {
-          changeProjectScope((profile) => ({ kind: 'removed', scopes: [scopeOf(profile, name)] }))
+          setScopeChange({ kind: 'removed', scopes: [name] })
           return applyConfig(next)
         }),
       ),

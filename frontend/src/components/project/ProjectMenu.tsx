@@ -11,12 +11,13 @@ interface ProjectMenuProps {
   projects: ProjectSummary[]
   activeName: string | null
   onSelect: (name: string) => void
+  onOpen: () => void
   onNew: () => void
   onSettings: () => void
 }
 
-// The open profile's projects, the folders in its own.
-export function ProjectMenu({ projects, activeName, onSelect, onNew, onSettings }: ProjectMenuProps) {
+// Every project folder brood has opened; projects belong to no profile.
+export function ProjectMenu({ projects, activeName, onSelect, onOpen, onNew, onSettings }: ProjectMenuProps) {
   const select: MenuBranch = {
     id: 'select-project',
     label: 'Select Project',
@@ -34,7 +35,12 @@ export function ProjectMenu({ projects, activeName, onSelect, onNew, onSettings 
             },
           ]
         : []),
-      { actions: [{ id: 'new-project', label: 'New Project', icon: 'plus', onSelect: onNew }] },
+      {
+        actions: [
+          { id: 'open-project', label: 'Open Project', icon: 'folder-open', onSelect: onOpen },
+          { id: 'new-project', label: 'New Project', icon: 'plus', onSelect: onNew },
+        ],
+      },
     ],
   }
 

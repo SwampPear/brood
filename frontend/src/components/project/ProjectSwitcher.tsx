@@ -17,10 +17,11 @@ export function ProjectSwitcher() {
         projects={workspace.projects}
         activeName={workspace.active?.name ?? null}
         onSelect={workspace.switchTo}
+        onOpen={workspace.openFolder}
         onNew={() => setNaming(true)}
         onSettings={() => router.push('/settings?section=project')}
       />
-      {naming && <NewProjectDialog onSubmit={workspace.createProject} onClose={() => setNaming(false)} />}
+      {naming && <NewProjectDialog onSubmit={workspace.createProject} onChooseFolder={workspace.chooseFolder} onClose={() => setNaming(false)} />}
     </>
   )
 }

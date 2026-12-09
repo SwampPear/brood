@@ -18,12 +18,11 @@ import {
   withTabPicked,
   withTabsClosed,
 } from '@/utils/Tabs'
-import { keysWithin, onlyWithin } from '@/utils/Scopes'
+import { keysWithin } from '@/utils/Scopes'
 
 const TABS_KEY = 'brood.tabs'
 
 export function useTabsState(
-  profile: string | null,
   scope: string | null,
   scopeChange: ScopeChange | null,
   docChange: DocChange | null,
@@ -59,7 +58,7 @@ export function useTabsState(
 
   return {
     scope,
-    tabsByScope: onlyWithin(openTabs.tabsByScope, profile),
+    tabsByScope: openTabs.tabsByScope,
     tabs,
     activeId: scope === null ? null : (openTabs.activeByScope[scope] ?? null),
     open(tab: Tab | ((current: OpenTabs) => Tab)) {

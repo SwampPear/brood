@@ -7,16 +7,28 @@ import { Failure } from '@/components/core/form/Failure'
 import { NameField } from '@/components/core/form/NameField'
 import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import type { Refusal } from '@/types/Refusal'
+import { messageOf } from '@/utils/Errors'
 
 interface NewProjectDialogProps {
-  onSubmit: (name: string) => Promise<Refusal>
+  onSubmit: (name: string, parent: string) => Promise<Refusal>
+  onChooseFolder: () => Promise<string | null>
   onClose: () => void
 }
 
-export function NewProjectDialog({ onSubmit, onClose }: NewProjectDialogProps) {
+export function NewProjectDialog({ onSubmit, onChooseFolder, onClose }: NewProjectDialogProps) {
   const [name, setName] = useState('')
+  const [parent, setParent] = useState('')
   const form = useRefusableSubmit(onClose)
   const { changing } = form
+
+  const choose = async () => {
+    try {
+      const chosen = await onChooseFolder()
+      if (chosen !== null) changing(setParent)(chosen)
+    } catch (error) {
+      form.refuse(messageOf(error))
+    }
+  }
 
   return (
     <Modal
@@ -24,13 +36,33 @@ export function NewProjectDialog({ onSubmit, onClose }: NewProjectDialogProps) {
       size="small"
       onClose={onClose}
       footer={
-        <Button form="new-project" disabled={!name.trim() || form.busy}>
+        <Button form="new-project" disabled={!name.trim() || !parent.trim() || form.busy}>
           Create Project
         </Button>
       }
     >
-      <form id="new-project" className="flex flex-col gap-3" onSubmit={form.onFormSubmit(() => onSubmit(name.trim()))}>
+      <form id="new-project" className="flex flex-col gap-3" onSubmit={form.onFormSubmit(() => onSubmit(name.trim(), parent.trim()))}>
         <NameField value={name} onChange={changing(setName)} refusal={null} placeholder="handbook" />
+        <div className="flex flex-col gap-[0.3rem] text-ink-faint">
+          <span aria-hidden>Location</span>
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <NameField
+                value={parent}
+                onChange={changing(setParent)}
+                refusal={null}
+                placeholder="/Users/you/Projects"
+                label="Location"
+                labelHidden
+                mono
+                autoFocus={false}
+              />
+            </div>
+            <div className="flex">
+              <Button onClick={() => void choose()}>Choose…</Button>
+            </div>
+          </div>
+        </div>
         <Failure message={form.refusal} />
       </form>
     </Modal>
