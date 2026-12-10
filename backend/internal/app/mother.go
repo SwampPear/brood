@@ -120,9 +120,9 @@ func applyNudges(nudges map[string]bool, changes map[string]bool) error {
 			return apperr.Invalidf("There is no agent named %s.", id)
 		}
 		if on {
-			nudges[id] = true
-		} else {
 			delete(nudges, id)
+		} else {
+			nudges[id] = false
 		}
 	}
 	return nil
@@ -206,7 +206,7 @@ func (workspace *Workspace) MotherOf(profileName string) (agent, passphrase stri
 	return profile.Mother.Agent, passphrase, nil
 }
 
-// NudgesOn is whether brood types a nudge into an agent's terminal when it has mail: only when the profile switched it on, and never for a profile it cannot read.
+// NudgesOn is whether brood types a nudge into an agent's terminal when it has mail: unless the profile switched it off, and never for a profile it cannot read.
 func (workspace *Workspace) NudgesOn(profileName, agentID string) bool {
 	profile, err := workspace.profileNamed(profileName)
 	return err == nil && profile.NudgesOn(agentID)

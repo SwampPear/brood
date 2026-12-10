@@ -65,6 +65,16 @@ func TestAProfileSavedBeforeASettingExistedOpensOnItsDefaultAndForgetsAgentsThat
 	}
 }
 
+func TestEveryAgentIsNudgedUnlessTheProfileSwitchedItOff(t *testing.T) {
+	saved := (Profile{Name: "you", Nudges: map[string]bool{"codex": true, "muse": false, "gone": false}}).WithDefaults()
+	if len(saved.Nudges) != 1 || saved.Nudges["muse"] {
+		t.Errorf("only the agents switched off should be kept: %v", saved.Nudges)
+	}
+	if !saved.NudgesOn("claude") || !saved.NudgesOn("codex") || saved.NudgesOn("muse") {
+		t.Errorf("claude and codex should be nudged and muse not: %v", saved.Nudges)
+	}
+}
+
 func TestAConfigFromBeforeProjectsWereFoldersKeepsItsProfilesAndNoProjects(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "config.json")
 	os.WriteFile(file, []byte(`{"profile":"you","project":"vault","recentProjects":["vault"],"projects":[{"name":"vault","path":"/somewhere/vault"}],"profiles":[{"name":"you","color":"#c084fc"}],"openProjects":{"you":"vault"},"openWorktrees":{"/somewhere/vault#api":["feature"]}}`), 0o600)

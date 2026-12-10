@@ -92,7 +92,7 @@ export function CreateRepoDialog({ onSubmit, onClose }: CreateRepoDialogProps) {
               onChange={changing(setBranch)}
               refusal={null}
               placeholder="main"
-              label="Branch"
+              label="Default Branch"
               mono
               autoFocus={false}
               required={false}

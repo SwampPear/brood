@@ -26,7 +26,7 @@ async function setUpMother(app: Fixtures['app'], screen: Fixtures['screen'], bro
   await screen.getByRole('button', 'Set Up Mother').click()
   const shown = screen.getByRole('dialog', "Mother's Passphrase")
   await expect(shown).toBeVisible()
-  const passphrase = await browser.evaluate(() => document.querySelector('[aria-label="Passphrase"]')?.textContent ?? '')
+  const passphrase = await browser.evaluate(() => document.querySelector<HTMLInputElement>('[role="dialog"] input[readonly]')?.value ?? '')
   await shown.getByRole('button', 'Done').click()
   return passphrase
 }
@@ -51,7 +51,7 @@ test('mother set up in settings keeps only a hash of the passphrase it shows onc
   const mother = (await savedProfile(disk)).mother as SavedMother
   expect(mother.agent).toBe('claude')
   expect(mother.passphraseHash).toMatch(/^[0-9a-f]{64}$/)
-  await expect(screen.getByText('Brood holds the passphrase until it stops, and hands it to mother alone.')).toBeVisible()
+  await expect(screen.getByText('Unlocked.')).toBeVisible()
 })
 
 test('mother opens from the new tab menu once, and choosing it again goes to its tab', async ({ app, screen, browser }) => {
@@ -87,6 +87,27 @@ test("a dispute waiting on a ruling shows on mother's tab", async ({ app, screen
   await expect(screen.getByRole('tab', 'Mother').getByLabel('1 unsettled dispute')).toBeVisible()
 })
 
+test('the passphrase shown once copies with its button', async ({ app, screen, browser }) => {
+  await app.open('/settings?section=mother')
+  await screen.getByRole('button', 'Set Up Mother').click()
+  const shown = screen.getByRole('dialog', "Mother's Passphrase")
+  await browser.evaluate(() => {
+    const copies: string[] = []
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (text: string) => void copies.push(text) },
+    })
+    Object.assign(window, { copies })
+  })
+  await shown.getByRole('button', 'Copy Passphrase').click()
+  await expect(shown.getByRole('button', 'Copied')).toBeVisible()
+  const [copied, passphrase] = await browser.evaluate(() => [
+    (window as unknown as { copies: string[] }).copies[0],
+    document.querySelector<HTMLInputElement>('[role="dialog"] input[readonly]')?.value,
+  ])
+  expect(copied).toBe(passphrase)
+  expect(copied).toMatch(/^([0-9a-f]{4}-){7}[0-9a-f]{4}$/)
+})
+
 test('after a restart mother is locked until its passphrase is given again', async ({ app, screen, browser, backend }) => {
   const passphrase = await setUpMother(app, screen, browser)
   await backend.restart()
@@ -120,16 +141,16 @@ test('a mother tab left open across a restart asks for the passphrase and opens 
   await expect.poll(() => api.request('DELETE', '/api/terminal?session=terminal%3A2')).toEqual({ closed: true })
 })
 
-test("an agent's nudges are off until switched on in settings, which keeps them on the profile", async ({ app, screen, disk }) => {
+test("every agent is nudged until its nudges are switched off in settings, which keeps only that on the profile", async ({ app, screen, disk }) => {
   await app.open('/settings?section=agents')
-  await expect(screen.getByText('Default · Nudges on')).toBeHidden()
-  await screen.getByRole('button', 'Options for Codex').click()
-  await screen.getByRole('menuitem', 'Turn Nudges On').click()
-  await expect(screen.getByText('Default · Nudges on')).toBeVisible()
-  expect((await savedProfile(disk)).nudges).toEqual({ codex: true })
-
+  await expect(screen.getByText('Default · Nudges off')).toBeHidden()
   await screen.getByRole('button', 'Options for Codex').click()
   await screen.getByRole('menuitem', 'Turn Nudges Off').click()
-  await expect(screen.getByText('Default · Nudges on')).toBeHidden()
+  await expect(screen.getByText('Default · Nudges off')).toBeVisible()
+  expect((await savedProfile(disk)).nudges).toEqual({ codex: false })
+
+  await screen.getByRole('button', 'Options for Codex').click()
+  await screen.getByRole('menuitem', 'Turn Nudges On').click()
+  await expect(screen.getByText('Default · Nudges off')).toBeHidden()
   expect((await savedProfile(disk)).nudges).toEqual({})
 })

@@ -57,7 +57,7 @@ export function GeneralPanel() {
   return (
     <Panel>
       <form className="flex flex-col gap-5" onSubmit={form.onFormSubmit(() => workspace.updateProfile(changes))}>
-        <Caption name="Profile">
+        <Caption name="Name">
           <div className="max-w-80 font-normal">
             <NameField
               value={draft.name}
@@ -70,7 +70,11 @@ export function GeneralPanel() {
           </div>
         </Caption>
 
-        <Caption name="Theme" hint="Edit brood's color scheme.">
+        <Caption name="Color">
+          <ColorField label="Color" value={draft.color} colors={OPAL_HUES} onChange={(color) => change({ color })} />
+        </Caption>
+
+        <Caption name="Theme">
           <div role="radiogroup" aria-label="Theme" className="flex max-w-80 flex-col gap-px">
             {THEMES.map((theme) => (
               <button
@@ -88,10 +92,6 @@ export function GeneralPanel() {
             ))}
           </div>
         </Caption>
-
-        <Caption name="Color" hint="Edit this profile's color.">
-          <ColorField label="Color" value={draft.color} colors={OPAL_HUES} onChange={(color) => change({ color })} />
-        </Caption>
         <Failure message={form.refusal} />
 
         <Button submit disabled={!name || Object.keys(changes).length === 0}>
@@ -100,7 +100,7 @@ export function GeneralPanel() {
       </form>
 
       <Group legend="Danger Zone" danger>
-        <Hint>This profile and its settings are deleted. Projects belong to no profile, so every one stays.</Hint>
+        <Hint>Projects are kept.</Hint>
         <Button danger onClick={() => setConfirmingDelete(true)}>
           Delete Profile…
         </Button>
@@ -109,7 +109,7 @@ export function GeneralPanel() {
       {confirmingDelete && (
         <Confirm
           title={`Delete ${profile.name}?`}
-          description="Remove this profile and its settings."
+          description="Projects are kept."
           confirmLabel="Delete Profile"
           onConfirm={async () => {
             if (await workspace.deleteProfile(profile.name)) router.push('/')

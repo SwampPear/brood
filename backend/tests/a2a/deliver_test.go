@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-const line = "[brood a2a] There is mail for you. Call a2a_inbox."
+const line = "[brood a2a] There is mail for you. Read your inbox."
 
 func (held *agents) nextNudge() (nudged, bool) {
 	select {

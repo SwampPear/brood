@@ -160,6 +160,53 @@ func TestAWorktreeMadeElsewhereIsListedButNotRemoved(t *testing.T) {
 	}
 }
 
+func TestCheckoutsAreEveryWorktreeButThePrimaryWhereverItWasMadeAndNoneGitWouldPrune(t *testing.T) {
+	repo := repoWithRemote(t)
+	Create(repo, "main", "feature")
+	Create(repo, "main", "gone")
+	os.RemoveAll(worktreeOf(repo, "gone"))
+	gitIn(t, local(repo), "worktree", "add", "-b", "far", filepath.Join(filepath.Dir(repo.Project), "elsewhere"))
+	checkouts, err := Checkouts(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names(checkouts); !slices.Equal(slices.Sorted(slices.Values(got)), []string{"far", "feature"}) {
+		t.Errorf("got %v", got)
+	}
+}
+
+func TestALockedCheckoutWhoseFolderIsGoneIsLeftOut(t *testing.T) {
+	repo := repoWithRemote(t)
+	Create(repo, "main", "feature")
+	away := filepath.Join(filepath.Dir(repo.Project), "drive", "away")
+	gitIn(t, local(repo), "worktree", "add", "-b", "away", away)
+	gitIn(t, local(repo), "worktree", "lock", away)
+	os.RemoveAll(filepath.Dir(away))
+	checkouts, err := Checkouts(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names(checkouts); !slices.Equal(got, []string{"feature"}) {
+		t.Errorf("got %v", got)
+	}
+}
+
+func TestADetachedCheckoutInAFolderNamedForACheckedOutBranchIsLeftToTheBranch(t *testing.T) {
+	repo := repoWithRemote(t)
+	Create(repo, "main", "feature")
+	gitIn(t, local(repo), "worktree", "add", "--detach", filepath.Join(filepath.Dir(repo.Project), "feature"))
+	checkouts, err := Checkouts(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names(checkouts); !slices.Equal(got, []string{"feature"}) || checkouts[0].Detached {
+		t.Errorf("got %+v", checkouts)
+	}
+	if found, _, _ := Find(repo, "feature"); found.Detached {
+		t.Errorf("the name should reach the branch's checkout: %+v", found)
+	}
+}
+
 func TestACheckoutDeletedByHandIsPrunedAndCanBeOpenedAgain(t *testing.T) {
 	repo := repoWithRemote(t)
 	Create(repo, "main", "feature")

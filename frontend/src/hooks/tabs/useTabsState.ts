@@ -2,18 +2,22 @@
 
 import { useEffect } from 'react'
 import { usePersistedState } from '@/hooks/core/usePersistedState'
-import type { DocChange, DocRef } from '@/types/Doc'
+import { PROJECT_ROOT, type DocChange, type DocRef, type DocRoot } from '@/types/Doc'
 import type { ScopeChange } from '@/types/Project'
 import type { OpenTabs, Tab } from '@/types/Tab'
 import {
   NO_TABS,
+  selectedRootOf,
   tabsRemoved,
+  tabsShownIn,
   parseStoredTabs,
   withDocOpened,
   withDocsMoved,
   withRepoTabsRenamed,
   withScopeRenamed,
   withScopesRemoved,
+  withRootSelected,
+  rootOnShow,
   withTabOpened,
   withTabPicked,
   withTabsClosed,
@@ -27,6 +31,8 @@ export function useTabsState(
   scopeChange: ScopeChange | null,
   docChange: DocChange | null,
   onTabsClosed: (closed: Tab[]) => void,
+  // The roots the project has now, empty until they have loaded.
+  knownRoots: DocRoot[],
 ) {
   const [openTabs, setOpenTabs] = usePersistedState<OpenTabs>(TABS_KEY, NO_TABS, parseStoredTabs)
 
@@ -45,21 +51,29 @@ export function useTabsState(
     if (docChange.kind === 'repo-renamed') return setOpenTabs((current) => withRepoTabsRenamed(current, changed, docChange))
     const closing = tabsRemoved(openTabs.tabsByScope[changed] ?? [], docChange)
     onTabsClosed(closing)
+    const gone = docChange.kind === 'roots-removed' ? docChange.roots : docChange.path === undefined ? [docChange.root] : []
+    const stillKnown = changed === scope ? knownRoots.filter((root) => !gone.includes(root)) : []
     setOpenTabs((current) =>
       withTabsClosed(
         current,
         changed,
         closing.map((tab) => tab.id),
+        stillKnown,
       ),
     )
   }, [docChange])
 
   const tabs = scope === null ? [] : (openTabs.tabsByScope[scope] ?? [])
+  const chosen = scope === null ? PROJECT_ROOT : selectedRootOf(openTabs, scope)
+  const root = scope === null ? PROJECT_ROOT : rootOnShow(openTabs, scope, knownRoots)
 
   return {
     scope,
     tabsByScope: openTabs.tabsByScope,
     tabs,
+    root,
+    chosen,
+    shown: tabsShownIn(tabs, root, knownRoots),
     activeId: scope === null ? null : (openTabs.activeByScope[scope] ?? null),
     open(tab: Tab | ((current: OpenTabs) => Tab)) {
       if (scope === null) return
@@ -71,14 +85,17 @@ export function useTabsState(
     pick(id: string) {
       if (scope !== null) setOpenTabs((current) => withTabPicked(current, scope, id))
     },
+    selectRoot(chosenRoot: DocRoot) {
+      if (scope !== null && chosenRoot !== chosen) setOpenTabs((current) => withRootSelected(current, scope, chosenRoot))
+    },
     close(closing: Tab[]) {
       if (scope === null) return
       const closingIds = closing.map((tab) => tab.id)
-      setOpenTabs((current) => withTabsClosed(current, scope, closingIds))
+      setOpenTabs((current) => withTabsClosed(current, scope, closingIds, knownRoots))
       onTabsClosed(closing)
     },
     dropped(tabScope: string, id: string) {
-      setOpenTabs((current) => withTabsClosed(current, tabScope, [id]))
+      setOpenTabs((current) => withTabsClosed(current, tabScope, [id], tabScope === scope ? knownRoots : []))
     },
   }
 }

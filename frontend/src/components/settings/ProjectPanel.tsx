@@ -25,7 +25,7 @@ export function ProjectPanel() {
       )}
 
       <Group legend="Danger Zone" danger>
-        <Hint>The project’s folder is deleted from disk, with every repo in it.</Hint>
+        <Hint>Deletes the project folder and every repo in it.</Hint>
         <Button danger onClick={() => setConfirmingDelete(true)}>
           Delete Project
         </Button>

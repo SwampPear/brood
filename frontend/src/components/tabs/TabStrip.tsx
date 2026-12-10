@@ -10,7 +10,7 @@ import { ICON_BUTTON, ICON_BUTTON_ANCHOR } from '@/components/core/surface/IconB
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useUnsettledDisputes } from '@/hooks/tabs/useUnsettledDisputes'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import type { DocRoot, TreeRoot } from '@/types/Doc'
+import { isRepoRoot, type DocRoot, type TreeRoot } from '@/types/Doc'
 import type { Tab } from '@/types/Tab'
 import { cx } from '@/utils/Cx'
 import { motherTabOf, newTerminalTab } from '@/utils/Tabs'
@@ -23,10 +23,10 @@ import { tabKindOf } from './TabKinds'
 const TAB =
   'group flex h-row min-w-0 max-w-44 cursor-default items-center gap-[0.35rem] rounded-sm pr-[0.15rem] pl-[0.4rem] text-xs font-semibold text-ink/60 hover:bg-ink/6 hover:text-ink aria-selected:bg-raised aria-selected:text-ink'
 
-// The repo whose branch the strip offers: the active tab's, else the project's first.
-function branchRootOf(roots: TreeRoot[], activeRoot: DocRoot | undefined): TreeRoot | undefined {
+// The checkout whose branch the strip offers: the one chosen, else the project's first.
+function branchRootOf(roots: TreeRoot[], chosen: DocRoot): TreeRoot | undefined {
   const repos = roots.filter((tree) => tree.branch !== undefined)
-  return repos.find((tree) => tree.root === activeRoot) ?? repos[0]
+  return repos.find((tree) => tree.root === chosen) ?? repos[0]
 }
 
 export function TabStrip() {
@@ -38,10 +38,10 @@ export function TabStrip() {
   const unsettled = useUnsettledDisputes(motherTab !== undefined, workspace.roots)
   if (tabs.scope === null) return <div className="flex-1" />
 
-  // A new terminal opens where the active tab is, and the branch offered is that root's.
-  const activeRoot = tabs.tabs.find((tab) => tab.id === tabs.activeId)?.root
-  const branchRoot = branchRootOf(workspace.roots, activeRoot)
-  const openTerminal = (agent?: string) => tabs.open((current) => newTerminalTab(current, agent, activeRoot))
+  const branchRoot = branchRootOf(workspace.roots, tabs.root)
+  // A terminal belongs to a checkout: the one chosen, else the one whose branch the strip offers. Only a project with no repository has nowhere but its own folder.
+  const terminalRoot = isRepoRoot(tabs.root) ? tabs.root : branchRoot?.root
+  const openTerminal = (agent?: string) => tabs.open((current) => newTerminalTab(current, agent, terminalRoot))
   const mother = workspace.profile?.mother ?? null
   // Mother serves the whole project, so its tab opens in the project's folder wherever the active tab is.
   const openMotherTab = (agent: string) => tabs.open((current) => ({ ...newTerminalTab(current, agent), mother: true }))
@@ -63,8 +63,8 @@ export function TabStrip() {
   ]
 
   const menuFor = (tab: Tab, index: number): MenuSection<MenuAction>[] => {
-    const others = tabs.tabs.filter((other) => other.id !== tab.id)
-    const rightward = tabs.tabs.slice(index + 1)
+    const others = tabs.shown.filter((other) => other.id !== tab.id)
+    const rightward = tabs.shown.slice(index + 1)
     return [
       { actions: [{ id: 'close', label: 'Close', icon: 'close', onSelect: () => tabs.close([tab]) }] },
       {
@@ -74,7 +74,7 @@ export function TabStrip() {
         ]
           .filter(({ closing }) => closing.length > 0)
           .map(({ id, label, closing }): MenuAction => ({ id, label, icon: 'close', onSelect: () => tabs.close(closing) }))
-          .concat({ id: 'close-all', label: 'Close All', icon: 'close', danger: true, onSelect: () => tabs.close(tabs.tabs) }),
+          .concat({ id: 'close-all', label: 'Close All', icon: 'close', danger: true, onSelect: () => tabs.close(tabs.shown) }),
       },
     ]
   }
@@ -82,7 +82,7 @@ export function TabStrip() {
   return (
     <div className="flex min-w-0 flex-1 items-center gap-gutter">
       <div className="flex min-w-0 items-center gap-gutter overflow-x-auto" role="tablist" aria-label="Open tabs">
-        {tabs.tabs.map((tab, index) => {
+        {tabs.shown.map((tab, index) => {
           const kind = tabKindOf(tab)
           const label = kind.label(tab)
           return (

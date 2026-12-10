@@ -48,25 +48,32 @@ func checkoutOf(project, name, branch string) (string, error) {
 	case !exists || found.Prunable:
 		return "", apperr.NotFoundf("%s has no checkout of %s.", name, branch)
 	}
-	return checkoutPath(project, found), nil
+	return worktree.Repo{Project: project, Name: name}.FolderOf(found), nil
 }
 
-func checkoutPath(project string, branch worktree.Branch) string {
-	if branch.Outside {
-		return branch.Folder
+// worktreesOf is the worktrees a repo shows: every checkout git has of it but the primary, so one an agent made in a terminal shows as well. Those opened here lead, in the order they were opened, and the rest follow in git's order. A plain folder has none. One git call answers for every worktree, since the watcher asks about once a second.
+func worktreesOf(held config.Config, project, name string) []worktree.Branch {
+	checkouts, err := worktree.Checkouts(worktree.Repo{Project: project, Name: name})
+	if err != nil {
+		return []worktree.Branch{}
 	}
-	return filepath.Join(project, branch.Folder)
-}
-
-// openWorktreesOf is the worktrees a repo shows, by branch, leaving out any whose checkout has gone, as one removed from a terminal has.
-func openWorktreesOf(held config.Config, project, name string) []string {
-	open := []string{}
-	for _, branch := range held.OpenWorktrees[config.RepoKey(project, name)] {
-		if _, err := checkoutOf(project, name, branch); err == nil {
-			open = append(open, branch)
+	opened := held.OpenWorktrees[config.RepoKey(project, name)]
+	rank := func(checkout worktree.Branch) int {
+		if at := slices.Index(opened, checkout.Name); at >= 0 {
+			return at
 		}
+		return len(opened)
 	}
-	return open
+	slices.SortStableFunc(checkouts, func(a, b worktree.Branch) int { return rank(a) - rank(b) })
+	return checkouts
+}
+
+func openWorktreesOf(held config.Config, project, name string) []string {
+	names := []string{}
+	for _, checkout := range worktreesOf(held, project, name) {
+		names = append(names, checkout.Name)
+	}
+	return names
 }
 
 func (workspace *Workspace) branchedRepo(root string) (branchedRepo, error) {
@@ -137,7 +144,7 @@ func (workspace *Workspace) openBranch(repo branchedRepo, name string) (BranchLi
 	if err != nil {
 		return BranchList{}, err
 	}
-	if _, err := worktree.Wake(repo.Repo, branch.Name, checkoutPath(repo.Project, branch), time.Now()); err != nil {
+	if _, err := worktree.Wake(repo.Repo, branch.Name, repo.FolderOf(branch), time.Now()); err != nil {
 		return BranchList{}, err
 	}
 	if !branch.Primary {
@@ -154,18 +161,18 @@ func (workspace *Workspace) openBranch(repo branchedRepo, name string) (BranchLi
 	return workspace.listOf(repo)
 }
 
-// DeleteWorktree takes a worktree out of the tree and off disk, keeping its branch. One made outside the project is not brood's to remove, so it is only taken out of the tree.
+// DeleteWorktree takes a worktree off disk, keeping its branch. The tree shows every checkout git has, so one made outside the project, which is not brood's to remove, is refused rather than hidden until the next load.
 func (workspace *Workspace) DeleteWorktree(root, name string) (BranchList, error) {
 	repo, err := workspace.branchedRepo(root)
 	if err != nil {
 		return BranchList{}, err
 	}
 	defer workspace.lockRepo(repo.key)()
-	found, exists, err := worktree.Find(repo.Repo, name)
+	_, exists, err := worktree.Find(repo.Repo, name)
 	if err != nil {
 		return BranchList{}, err
 	}
-	if exists && !found.Outside {
+	if exists {
 		if _, err := worktree.Remove(repo.Repo, name); err != nil {
 			return BranchList{}, err
 		}

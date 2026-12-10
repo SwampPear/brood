@@ -24,7 +24,7 @@ type Profile struct {
 	Theme string `json:"theme"`
 	// AgentCommands holds only the lines this profile has written; an agent missing from it runs its default.
 	AgentCommands map[string]string `json:"agentCommands"`
-	// Nudges holds only the agents this profile has switched nudges on for; brood types a nudge into their terminals when they have mail. Off by default, since a nudge is typed into whatever has the terminal.
+	// Nudges holds only the agents this profile has switched nudges off for, each as false; brood types a nudge into every other agent's terminal when it has mail.
 	Nudges map[string]bool `json:"nudges"`
 	Mother *Mother         `json:"mother"`
 	// SleepAfterDays is how many days a worktree goes without activity before the sweep puts it to sleep; 0 turns the sweep off.
@@ -38,7 +38,10 @@ type Mother struct {
 	PassphraseSalt string `json:"passphraseSalt"`
 }
 
-func (profile Profile) NudgesOn(agentID string) bool { return profile.Nudges[agentID] }
+func (profile Profile) NudgesOn(agentID string) bool {
+	on, said := profile.Nudges[agentID]
+	return !said || on
+}
 
 // WithDefaults fills in what a profile saved before a setting existed, or made without naming it, leaves out.
 func (profile Profile) WithDefaults() Profile {
@@ -54,8 +57,8 @@ func (profile Profile) WithDefaults() Profile {
 	profile.AgentCommands = commands
 	nudges := map[string]bool{}
 	for id, on := range profile.Nudges {
-		if _, known := AgentByID(id); known && on {
-			nudges[id] = true
+		if _, known := AgentByID(id); known && !on {
+			nudges[id] = false
 		}
 	}
 	profile.Nudges = nudges
@@ -73,7 +76,7 @@ type Config struct {
 	OpenProject *string `json:"openProject"`
 	// ProjectFolders is every project folder brood has opened, most recently opened first.
 	ProjectFolders []string `json:"projectFolders"`
-	// OpenWorktrees is the branches whose worktrees each repo shows beside its primary checkout, keyed <project folder>#<repo>.
+	// OpenWorktrees is the branches opened in brood for each repo, in the order they were opened, keyed <project folder>#<repo>. The tree shows every checkout git has and only puts these first.
 	OpenWorktrees map[string][]string `json:"openWorktrees"`
 	// Repos is what each repo's settings set, keyed as OpenWorktrees is.
 	Repos map[string]RepoSettings `json:"repos"`

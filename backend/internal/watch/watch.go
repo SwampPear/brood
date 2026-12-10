@@ -109,7 +109,8 @@ type Watcher struct {
 	// following holds one round of follow at a time, the ticker's and Refresh's, so an older answer from targets can never be applied after a newer one. The tree and repo watches are only touched under it.
 	following sync.Mutex
 	tree      func()
-	repos     map[string]*repo
+	// repos is keyed by checkout folder, not root: a worktree's root is named for its branch, and a poll kept across a switch sees the switch back, where a new one started after it would take that as where it began.
+	repos map[string]*repo
 
 	// mutex guards what the watches' own callbacks read and write, kept apart so a round starting watches, which runs git, never holds them up.
 	mutex    sync.Mutex
@@ -155,37 +156,55 @@ func (watcher *Watcher) follow() {
 	watcher.mutex.Lock()
 	watched := watcher.current.Project
 	watcher.mutex.Unlock()
+	// A project left behind stops being watched before the new checkouts are recorded, or a write heard there meanwhile would match none of them and be told as the project's.
+	if next.Project != watched && watcher.tree != nil {
+		watcher.tree()
+		watcher.tree = nil
+	}
+	// The checkouts are recorded before any watch or poll starts on them, so whatever is heard in one from the start is told under its root, not the project's.
+	watcher.mutex.Lock()
+	watcher.current.Checkouts = maps.Clone(next.Checkouts)
+	watcher.mutex.Unlock()
 	if next.Project != watched {
-		if watcher.tree != nil {
-			watcher.tree()
-			watcher.tree = nil
-		}
 		if next.Project != "" {
 			watcher.tree, _ = watchTree(next.Project, watcher.heard, watcher.isIgnored)
 		}
 	}
-	for root, watched := range watcher.repos {
-		if next.Checkouts[root] != watched.checkout || !hasGit(watched.checkout) {
+	held := slices.Collect(maps.Values(next.Checkouts))
+	for checkout, watched := range watcher.repos {
+		if !slices.Contains(held, checkout) || !hasGit(checkout) {
 			watched.close()
-			delete(watcher.repos, root)
+			delete(watcher.repos, checkout)
 		}
 	}
-	for root, checkout := range next.Checkouts {
-		if _, watching := watcher.repos[root]; watching || !hasGit(checkout) {
+	for startedAs, checkout := range next.Checkouts {
+		if _, watching := watcher.repos[checkout]; watching || !hasGit(checkout) {
 			continue
 		}
-		if watched := watchRepo(checkout, func() { watcher.changed(root) }); watched != nil {
-			watcher.repos[root] = watched
+		if watched := watchRepo(checkout, func() { watcher.changed(watcher.rootOf(checkout, startedAs)) }); watched != nil {
+			watcher.repos[checkout] = watched
 		}
 	}
-	current := Target{Project: next.Project, Checkouts: maps.Clone(next.Checkouts)}
 	// A project whose watch would not start is tried again on the next round.
+	project := next.Project
 	if watcher.tree == nil {
-		current.Project = ""
+		project = ""
 	}
 	watcher.mutex.Lock()
-	watcher.current = current
+	watcher.current.Project = project
 	watcher.mutex.Unlock()
+}
+
+// rootOf is the root a checkout is shown as now, which a branch switch renames. A poll closed by a round that no longer holds its checkout can fire once more, and that is told under the root it started under.
+func (watcher *Watcher) rootOf(checkout, startedAs string) string {
+	watcher.mutex.Lock()
+	defer watcher.mutex.Unlock()
+	for root, held := range watcher.current.Checkouts {
+		if held == checkout {
+			return root
+		}
+	}
+	return startedAs
 }
 
 // isIgnored answers whether a path is a folder git ignores or inside one, in the checkouts being watched.

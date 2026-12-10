@@ -5,9 +5,10 @@ import { Confirm } from '@/components/core/dialog/Confirm'
 import { NamePrompt } from '@/components/core/dialog/NamePrompt'
 import { Icon } from '@/components/core/icon/Icon'
 import { Menu, type MenuAction, type MenuSection } from '@/components/core/menu/Menu'
+import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Branch, BranchList } from '@/types/Branch'
-import type { DocRoot } from '@/types/Doc'
+import { repoOf, repoRoot, worktreeRoot, type DocRoot } from '@/types/Doc'
 import { daysSince, idleFor } from '@/utils/Sleep'
 
 const ANCHOR =
@@ -41,6 +42,7 @@ interface BranchMenuProps {
 
 export function BranchMenu({ root, branch }: BranchMenuProps) {
   const workspace = useWorkspace()
+  const tabs = useTabs()
   const [list, setList] = useState<BranchList | null>(null)
   const [creating, setCreating] = useState(false)
   const [discarding, setDiscarding] = useState<Branch | null>(null)
@@ -51,12 +53,16 @@ export function BranchMenu({ root, branch }: BranchMenuProps) {
       .then(setList)
       .catch(() => setList({ branches: [], open: [] }))
 
+  // A branch opened or made here is chosen, so the strip shows its checkout's tabs.
+  const checkoutOf = (one: Pick<Branch, 'name' | 'primary'>) => (one.primary ? repoRoot(repoOf(root)) : worktreeRoot(repoOf(root), one.name))
+  const openAndChoose = (one: Branch) => void workspace.openBranch(root, one.name).then((opened) => opened && tabs.selectRoot(checkoutOf(one)))
+
   const opening = (one: Branch): MenuAction => ({
     id: one.name,
     label: labelOf(one),
     icon: 'branch',
     selected: one.name === branch,
-    onSelect: () => void workspace.openBranch(root, one.name),
+    onSelect: () => openAndChoose(one),
   })
 
   const now = Date.now()
@@ -96,7 +102,7 @@ export function BranchMenu({ root, branch }: BranchMenuProps) {
       (one): MenuAction =>
         one.gone
           ? { id: `asleep:${one.name}`, label: asleepLabelOf(one, now), icon: 'trash', danger: true, onSelect: () => setDiscarding(one) }
-          : { id: `asleep:${one.name}`, label: asleepLabelOf(one, now), icon: 'moon', onSelect: () => void workspace.openBranch(root, one.name) },
+          : { id: `asleep:${one.name}`, label: asleepLabelOf(one, now), icon: 'moon', onSelect: () => openAndChoose(one) },
     ),
   }
   const leftOverSection: MenuSection = {
@@ -142,7 +148,11 @@ export function BranchMenu({ root, branch }: BranchMenuProps) {
           confirmLabel="Create Branch"
           placeholder="feature/login"
           mono
-          onSubmit={(name) => workspace.createBranch(root, name)}
+          onSubmit={async (name) => {
+            const refusal = await workspace.createBranch(root, name)
+            if (refusal === null) tabs.selectRoot(checkoutOf({ name, primary: false }))
+            return refusal
+          }}
           onClose={() => setCreating(false)}
         />
       )}

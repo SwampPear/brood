@@ -98,6 +98,8 @@ type Request struct {
 	Cols         int
 	Rows         int
 	AgentCommand string
+	// AgentProgram is the agent's own program, such as claude, which must hold the terminal for a nudge to go. It is not read from the command, since a line the profile wrote can start with a launcher, a runtime or a shell.
+	AgentProgram string
 	Dark         bool
 	// Env is added to the shell's own environment, over anything it inherits under the same name.
 	Env map[string]string
@@ -133,7 +135,7 @@ type shell struct {
 	nudge        string
 	nudgeWanted  func() bool
 	settling     *time.Timer
-	// agentProgram is the program the agent's command runs, its first word; a nudge goes only while a process running it holds the terminal.
+	// agentProgram is the agent's own program; a nudge goes only while a process running it holds the terminal.
 	agentProgram string
 	// lastInput is when the person last typed, which a nudge waits on; typedAt also counts what brood types.
 	lastInput time.Time
@@ -414,10 +416,7 @@ func (shells *Shells) spawn(request Request, id string) *shell {
 	if rows <= 0 {
 		rows = defaultRows
 	}
-	one := &shell{id: id, cmd: command, agentCommand: request.AgentCommand, state: Idle, lastWriteAt: shells.now()}
-	if words := strings.Fields(request.AgentCommand); len(words) > 0 {
-		one.agentProgram = filepath.Base(words[0])
-	}
+	one := &shell{id: id, cmd: command, agentCommand: request.AgentCommand, agentProgram: request.AgentProgram, state: Idle, lastWriteAt: shells.now()}
 	file, err := pty.StartWithSize(command, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
 	if err != nil {
 		// Filed anyway so the tab asking is answered; the message says why, and it reaps like any other.

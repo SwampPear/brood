@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -222,5 +223,37 @@ func TestAHeldEventWaitsForTheFirstPageToListen(t *testing.T) {
 	case event := <-again:
 		t.Errorf("a held event is told once, and %+v was told again", event)
 	default:
+	}
+}
+
+func TestAChangeAsACheckoutIsRenamedForItsNewBranchIsStillHeard(t *testing.T) {
+	f := watching(t)
+	var mutex sync.Mutex
+	root := "repo:api:feature"
+	hub := NewHub()
+	heard, stop := hub.Listen()
+	t.Cleanup(stop)
+	watcher := Start(hub, func() Target {
+		mutex.Lock()
+		defer mutex.Unlock()
+		return Target{Project: f.project, Checkouts: map[string]string{root: f.checkout}}
+	})
+	t.Cleanup(watcher.Close)
+	time.Sleep(300 * time.Millisecond)
+	drain(heard)
+
+	mutex.Lock()
+	root = "repo:api:aside"
+	mutex.Unlock()
+	gitIn(t, f.checkout, "commit", "--allow-empty", "-m", "switched back")
+	hub.Refresh()
+
+	select {
+	case event := <-heard:
+		if event.Type != "tree" || (event.Root != "repo:api:feature" && event.Root != "repo:api:aside") {
+			t.Fatalf("want a tree event for the checkout, got %v", event)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("a change made as the checkout's root was renamed was never heard")
 	}
 }

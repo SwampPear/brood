@@ -38,9 +38,9 @@ A repo's repository is yours, and git is how you commit in one. Reading is git's
 
 ## Agents
 
-Brood may be running other agents in this project, each in a terminal of its own, and `a2a_agents` shows who they are. Use `a2a_send` to coordinate with one before you touch something it owns or is working on. When you disagree with another agent, raise a dispute with `a2a_raise_dispute` rather than undo or overwrite its work.
+Brood may be running other agents in this project, each in a terminal of its own, and `a2a_agents` shows who they are, each named for the model it runs on. As you start, call `a2a_hello` with the model you run on, so your name holds it too. Use `a2a_send` to coordinate with one before you touch something it owns or is working on. When you disagree with another agent, raise a dispute with `a2a_raise_dispute` rather than undo or overwrite its work.
 
-One agent is mother. Mother sees every message sent between agents and rules on disputes, and its ruling is binding: if you think it is wrong, add a position with `a2a_add_position` rather than ignore it. When a line starting `[brood a2a]` appears in your terminal, it is brood telling you there is mail: call `a2a_inbox`.
+One agent is mother. Mother sees every message sent between agents and rules on disputes, and its ruling is binding: if you think it is wrong, add a position with `a2a_add_position` rather than ignore it. When a line starting `[brood a2a]` appears in your terminal, it is brood telling you there is mail: call `a2a_inbox`. If your nudges are off no line comes, so call `a2a_inbox` as well when you start a task, before you touch shared code, and when you finish a step.
 
 ## Here
 

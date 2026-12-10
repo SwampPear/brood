@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Modal } from '@/components/core/dialog/Modal'
 import { NamePrompt } from '@/components/core/dialog/NamePrompt'
 import { Button } from '@/components/core/form/Button'
+import { CopyField } from '@/components/core/form/CopyField'
 import { Failure } from '@/components/core/form/Failure'
 import { Select } from '@/components/core/menu/Select'
 import { agentLookOf } from '@/components/terminal/AgentLooks'
@@ -16,21 +17,15 @@ const DEFAULT_MOTHER_AGENT = 'claude'
 
 // Shown once, since brood keeps only its hash.
 function PassphraseShown({ passphrase, onClose }: { passphrase: string; onClose: () => void }) {
-  const [copied, setCopied] = useState(false)
   return (
     <Modal
       title="Mother's Passphrase"
-      description="Brood keeps only its hash, so this is the only time it is shown. Keep it somewhere safe: brood asks for it again after it restarts."
+      description="Save it now. It won't be shown again."
       size="small"
       onClose={onClose}
       footer={<Button onClick={onClose}>Done</Button>}
     >
-      <div className="flex flex-col items-start gap-3">
-        <code className="font-mono text-sm break-all text-ink select-all" aria-label="Passphrase">
-          {passphrase}
-        </code>
-        <Button onClick={() => void navigator.clipboard.writeText(passphrase).then(() => setCopied(true))}>{copied ? 'Copied' : 'Copy'}</Button>
-      </div>
+      <CopyField label="Passphrase" value={passphrase} mono />
     </Modal>
   )
 }
@@ -55,10 +50,7 @@ export function MotherPanel() {
 
   return (
     <Panel>
-      <Caption
-        name="Mother"
-        hint="The agent that sees every message between the agents in a project and settles their disputes. Open it from + in the tab strip; a project has one."
-      >
+      <Caption name="Mother" hint="Watches your agents and settles their disputes.">
         {mother ? (
           <div className="max-w-80 font-normal">
             <Select
@@ -69,18 +61,12 @@ export function MotherPanel() {
             />
           </div>
         ) : (
-          <Hint>Mother is not set up. Setting it up makes a passphrase it proves its role with.</Hint>
+          <Hint>Not set up.</Hint>
         )}
       </Caption>
 
       <Group legend="Passphrase">
-        {mother && (
-          <Hint>
-            {mother.unlocked
-              ? 'Brood holds the passphrase until it stops, and hands it to mother alone.'
-              : 'Locked: brood has restarted since it was given the passphrase. Unlock it to open mother.'}
-          </Hint>
-        )}
+        {mother && <Hint>{mother.unlocked ? 'Unlocked.' : 'Locked since brood restarted.'}</Hint>}
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => void generate()} disabled={saving.busy}>
             {mother ? 'Generate a New Passphrase' : 'Set Up Mother'}
@@ -96,7 +82,7 @@ export function MotherPanel() {
         <NamePrompt
           title="Mother's Passphrase"
           confirmLabel="Save"
-          description="At least 12 characters. Brood keeps only its hash, and asks for it again after it restarts."
+          description="At least 12 characters."
           fieldLabel="Passphrase"
           placeholder="a passphrase of your own"
           mono

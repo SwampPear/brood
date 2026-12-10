@@ -74,14 +74,12 @@ func (docs Docs) withWorktrees(name string, repo RepoTree) ([]RepoTree, error) {
 	defaultBranch := defaultBranchOf(docs.held, worktree.Repo{Project: docs.dir, Name: name})
 	repo.Label = checkoutLabel(name, *repo.Branch, defaultBranch)
 	trees := []RepoTree{repo}
-	for _, branch := range openWorktreesOf(docs.held, docs.dir, name) {
-		checkout, err := checkoutOf(docs.dir, name, branch)
-		if err != nil {
-			return nil, err
-		}
+	for _, found := range worktreesOf(docs.held, docs.dir, name) {
+		branch, checkout := found.Name, worktree.Repo{Project: docs.dir, Name: name}.FolderOf(found)
+		// git lists a worktree wherever it was made, and one brood cannot read, as one in a folder macOS keeps private, is left out rather than failing the whole tree.
 		tree, err := repoTree(worktreeRoot(name, branch), checkoutLabel(name, branch, defaultBranch), checkout)
 		if err != nil {
-			return nil, err
+			continue
 		}
 		if branch == defaultBranch {
 			trees = append([]RepoTree{tree}, trees...)

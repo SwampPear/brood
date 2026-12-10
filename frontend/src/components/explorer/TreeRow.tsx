@@ -54,10 +54,19 @@ const commandAction = (
 ): MenuAction => ({ id: command, label, icon, danger, onSelect: () => onCommand(command, ref) })
 
 const worktreeActions = (ref: DocRef, onCommand: RowActions['onCommand']) => [
-  commandAction(ref, onCommand, 'delete-worktree', 'Delete Worktree', 'close', true),
+  commandAction(ref, onCommand, 'delete-worktree', 'Remove Worktree', 'close'),
 ]
 
-function menuFor(ref: DocRef, entry: TreeEntry, isRoot: boolean, { onCreate, onCommand }: RowActions): MenuSection<MenuAction>[] {
+function menuFor(
+  ref: DocRef,
+  entry: TreeEntry,
+  isRoot: boolean,
+  group: boolean,
+  depth: number,
+  { onCreate, onCommand }: RowActions,
+): MenuSection<MenuAction>[] {
+  const settings = commandAction(ref, onCommand, 'repo-settings', 'Repo Settings', 'settings')
+  if (group) return [{ actions: [settings] }]
   const what = entry.kind === 'dir' ? 'Folder' : 'Note'
   const action = (command: TreeCommand, label: string, icon: MenuAction['icon'], danger = false) =>
     commandAction(ref, onCommand, command, label, icon, danger)
@@ -68,17 +77,20 @@ function menuFor(ref: DocRef, entry: TreeEntry, isRoot: boolean, { onCreate, onC
     onSelect: () => onCreate(kind, ref),
   })
   const creating = entry.kind === 'dir' ? [create('file', 'New File Here', 'file'), create('folder', 'New Folder Here', 'plus')] : []
-  // A repo's own row has no name to type; it leads to the repo's settings, and a worktree's row can only take the worktree away.
+  // A root's row has no name to type: a repo standing alone leads to its settings, a worktree's row can only take the worktree away, and a checkout's leaves the settings to its repo's row.
   const acting = isRoot
-    ? worktreeBranchOf(ref.root) === undefined
-      ? [action('repo-settings', 'Repo Settings', 'settings')]
-      : worktreeActions(ref, onCommand)
+    ? worktreeBranchOf(ref.root) !== undefined
+      ? worktreeActions(ref, onCommand)
+      : depth === 0
+        ? [settings]
+        : []
     : [action('rename', `Rename ${what}`, 'file-text'), action('delete', `Delete ${what}`, 'close', true)]
   return [{ actions: [...creating, ...acting] }]
 }
 
 interface TreeRowProps extends RowActions {
   entry: TreeEntry
+  group: boolean
   root: DocRoot
   depth: number
   change?: GitChange
@@ -100,6 +112,7 @@ interface TreeRowProps extends RowActions {
 
 export function TreeRow({
   entry,
+  group,
   root,
   depth,
   change,
@@ -121,9 +134,10 @@ export function TreeRow({
 }: TreeRowProps) {
   const ref: DocRef = { root, path: entry.path }
   const isRoot = entry.path === ''
+  const isCheckout = isRoot && depth > 0
 
   return (
-    <ContextMenu label={entry.name} sections={menuFor(ref, entry, isRoot, { onCreate, onCommand })}>
+    <ContextMenu label={entry.name} sections={menuFor(ref, entry, isRoot, group, depth, { onCreate, onCommand })}>
       <li
         className={TREE_ROW}
         style={{ ...tint(depth), paddingLeft: `calc(0.4rem + ${depth} * ${INDENT})` }}
@@ -147,11 +161,13 @@ export function TreeRow({
           onFocus()
         }}
         onDragStart={(event) => drag.start(event, ref)}
-        onDragOver={(event) => drag.overRow(event, root, entry)}
-        onDrop={(event) => drag.drop(event, { root, path: dropFolder(entry) })}
+        onDragOver={group ? undefined : (event) => drag.overRow(event, root, entry)}
+        onDrop={group ? undefined : (event) => drag.drop(event, { root, path: dropFolder(entry) })}
         onDragEnd={drag.end}
       >
-        {entry.kind === 'dir' ? (
+        {isCheckout ? (
+          <Icon name="branch" size={14} className="shrink-0" />
+        ) : entry.kind === 'dir' ? (
           <Icon name="caret-down" size={14} className={cx('shrink-0', expanded && '[--icon-d:var(--icon-d-active)]')} />
         ) : (
           <Icon name={iconFor(entry.path)} size={14} className="shrink-0" />

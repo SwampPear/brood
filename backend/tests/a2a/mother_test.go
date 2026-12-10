@@ -13,10 +13,10 @@ func TestTheRightPassphraseMakesMotherAndAWrongOneIsRefusedAndReported(t *testin
 
 	_, err := codex.ClaimMother("guess")
 	refused(t, "", err, "That is not mother's passphrase.")
-	if got := inbox(t, mother); !strings.Contains(got, "a1 (codex) tried to claim the mother role with a wrong passphrase.") {
+	if got := inbox(t, mother); !strings.Contains(got, "codex#2 tried to claim the mother role with a wrong passphrase.") {
 		t.Errorf("mother was not told: %q", got)
 	}
-	if got := ok(t)(codex.Whoami()); !strings.Contains(got, "worker") || !strings.Contains(got, "Mother is m0") {
+	if got := ok(t)(codex.Whoami()); !strings.Contains(got, "worker") || !strings.Contains(got, "Mother is claude#1") {
 		t.Errorf("got %q", got)
 	}
 }
@@ -42,10 +42,10 @@ func TestASecondClaimTakesTheRoleAndTellsTheFirstMother(t *testing.T) {
 	if got := ok(t)(second.ClaimMother(passphrase)); got != "You are this project's mother." {
 		t.Errorf("got %q", got)
 	}
-	if got := inbox(t, first); !strings.Contains(got, "m1 (codex) claimed the mother role, so you are no longer mother.") {
+	if got := inbox(t, first); !strings.Contains(got, "codex#2 claimed the mother role, so you are no longer mother.") {
 		t.Errorf("got %q", got)
 	}
-	if got := ok(t)(first.Whoami()); !strings.Contains(got, "worker") || !strings.Contains(got, "Mother is m1") {
+	if got := ok(t)(first.Whoami()); !strings.Contains(got, "worker") || !strings.Contains(got, "Mother is codex#2") {
 		t.Errorf("got %q", got)
 	}
 	_, err := first.Broadcast("still me")
@@ -59,7 +59,7 @@ func TestMothersBroadcastReachesEveryOtherAgent(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 	for _, seat := range []Seat{codex, muse} {
-		if got := inbox(t, seat); !strings.Contains(got, "broadcast] from mother m0:\nnobody touches main") {
+		if got := inbox(t, seat); !strings.Contains(got, "broadcast] from mother claude#1:\nnobody touches main") {
 			t.Errorf("got %q", got)
 		}
 	}

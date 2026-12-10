@@ -82,12 +82,13 @@ test("a worktree put to sleep leaves the disk and the sidebar, keeps its .env, a
   disk,
 }) => {
   await app.open("/");
-  await expect(row(screen, "api · feature")).toBeVisible();
+  await row(screen, "api").click();
+  await expect(row(screen, "feature")).toBeVisible();
 
   await branchMenu(screen);
   await screen.getByRole("menuitem", "feature · active today").click();
 
-  await expect(row(screen, "api · feature")).toBeHidden();
+  await expect(row(screen, "feature")).toBeHidden();
   await expect(
     screen.getByText(/Put 1 worktree of api to sleep \(feature\)/),
   ).toBeVisible();
@@ -109,7 +110,7 @@ test("a worktree put to sleep leaves the disk and the sidebar, keeps its .env, a
   await branchMenu(screen);
   await screen.getByRole("menuitem", "feature · asleep 0d").click();
 
-  await expect(row(screen, "api · feature")).toBeVisible();
+  await expect(row(screen, "feature")).toBeVisible();
   expect(await readFile(join(worktree, ".env"), "utf8")).toBe("TOKEN=kept\n");
   expect(await disk.exists("projects/p/.brood/asleep/api/feature")).toBe(false);
 });
@@ -152,6 +153,38 @@ test("the days before a worktree sleeps are saved on the profile, and 0 turns sl
   ).toBe(0);
 });
 
+test("the days before a worktree sleeps step up and down by one, and stop at 0", async ({
+  app,
+  screen,
+  disk,
+}) => {
+  await app.open("/settings?section=worktrees");
+  const days = screen.getByRole("spinbutton", "Days before a worktree sleeps");
+  await expect(days).toHaveValue("14");
+
+  await screen
+    .getByRole("button", "Increase Days before a worktree sleeps")
+    .click();
+  await expect(days).toHaveValue("15");
+  await days.fill("1");
+  await screen
+    .getByRole("button", "Decrease Days before a worktree sleeps")
+    .click();
+  await expect(days).toHaveValue("0");
+  await expect(
+    screen.getByRole("button", "Decrease Days before a worktree sleeps"),
+  ).toBeDisabled();
+
+  await screen.getByRole("button", "Save").click();
+  await expect(screen.getByRole("button", "Save")).toBeDisabled();
+  const { profiles } = await disk.readJson<{
+    profiles: { name: string; sleepAfterDays: number }[];
+  }>("userData/config.json");
+  expect(
+    profiles.find((profile) => profile.name === "tester")?.sleepAfterDays,
+  ).toBe(0);
+});
+
 test("Sleep Dormant Worktrees puts to sleep a worktree a month untouched", async ({
   app,
   screen,
@@ -159,10 +192,11 @@ test("Sleep Dormant Worktrees puts to sleep a worktree a month untouched", async
 }) => {
   await monthOld(worktree);
   await app.open("/");
+  await row(screen, "api").click();
   await branchMenu(screen);
   await screen.getByRole("menuitem", "Sleep Dormant Worktrees (1)").click();
 
-  await expect(row(screen, "api · feature")).toBeHidden();
+  await expect(row(screen, "feature")).toBeHidden();
   await expect(
     screen.getByText(/Put 1 worktree of api to sleep \(feature\)/),
   ).toBeVisible();
@@ -180,11 +214,12 @@ test("a worktree a month untouched is put to sleep when brood starts, and the pa
   await monthOld(worktree);
   await backend.restart();
   await app.open("/");
+  await row(screen, "api").click();
 
   await expect(
     screen.getByText(/Put 1 worktree of api to sleep \(feature\)/),
   ).toBeVisible();
-  await expect(row(screen, "api · feature")).toBeHidden();
+  await expect(row(screen, "feature")).toBeHidden();
   expect(
     await disk.exists("projects/p/.brood/asleep/api/feature/files/.env"),
   ).toBe(true);

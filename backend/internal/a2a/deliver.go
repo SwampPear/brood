@@ -35,4 +35,4 @@ func (broker *Broker) stillWanted(one *held) bool {
 }
 
 // nudgeLine holds no digit and no y or n alone, since it may land in a menu that takes those as answers.
-const nudgeLine = "[brood a2a] There is mail for you. Call a2a_inbox."
+const nudgeLine = "[brood a2a] There is mail for you. Read your inbox."
