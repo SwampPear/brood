@@ -6,6 +6,7 @@ import type { AgentInfo } from '@/types/Agent'
 import type { SleepResult } from '@/types/Branch'
 import type { Config } from '@/types/Config'
 import {
+  PROJECT_ROOT,
   repoOf,
   repoRoot,
   worktreeBranchOf,
@@ -52,6 +53,8 @@ export function useWorkspaceState() {
   // The project the roots were read for, since they lag a project just opened until its tree arrives.
   const [rootsScope, setRootsScope] = useState<string | null>(null)
   const [agents, setAgents] = useState<AgentInfo[]>([])
+  // Counts what the events socket has heard that may change the project's automations: a run starting or ending, or a file under the project's notes.
+  const [automationsHeard, setAutomationsHeard] = useState(0)
   const [terminalStates, setTerminalStates] = useState<Record<string, TerminalState>>({})
   const [renaming, setRenaming] = useState<DocRef | null>(null)
   // What went wrong that nobody asked to be told about in a field: the server down, or an answer that was not a refusal.
@@ -153,6 +156,8 @@ export function useWorkspaceState() {
           heardDuringReload?.push(event)
           return setTerminalStates((current) => withTerminalChange(current, event.session, event.state))
         }
+        if (event.type === 'automations') return setAutomationsHeard((count) => count + 1)
+        if (event.type === 'tree' && event.root === PROJECT_ROOT) setAutomationsHeard((count) => count + 1)
         if (event.type === 'slept') {
           const repo = repoOf(event.root)
           setNotice(sleptNotice(repo, event.branches, event.freedBytes))
@@ -218,6 +223,7 @@ export function useWorkspaceState() {
     loaded,
     failure,
     agents,
+    automationsHeard,
     terminalStates,
     profiles,
     profile,

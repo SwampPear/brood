@@ -1,0 +1,341 @@
+package automation
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/SwampPear/brood/backend/internal/apperr"
+	"github.com/SwampPear/brood/backend/internal/config"
+	"github.com/SwampPear/brood/backend/internal/terminal"
+)
+
+// runsFile is where a project keeps its runs, beside the worktrees brood keeps for it.
+const runsFile = ".brood/automations/runs.json"
+
+// keptRuns is how many runs a project's log keeps, newest first.
+const keptRuns = 200
+
+// TimeLimit is how long a run goes before brood ends it.
+const TimeLimit = time.Hour
+
+// IdleLimit is how long a run's agent sits idle, once it has worked, before brood takes it to be done and ends the run: an interactive agent waits for more rather than exiting.
+const IdleLimit = 5 * time.Minute
+
+type Outcome string
+
+const (
+	Running  Outcome = "running"
+	Ended    Outcome = "ended"
+	TimedOut Outcome = "timed out"
+	Failed   Outcome = "failed"
+	// Interrupted is a run whose shell went with a server that stopped before it ended.
+	Interrupted Outcome = "interrupted"
+)
+
+type Run struct {
+	Automation string     `json:"automation"`
+	Session    string     `json:"session"`
+	Event      Event      `json:"event"`
+	Agent      string     `json:"agent"`
+	StartedAt  time.Time  `json:"startedAt"`
+	EndedAt    *time.Time `json:"endedAt"`
+	Outcome    Outcome    `json:"outcome"`
+	Error      string     `json:"error,omitempty"`
+}
+
+// Launch opens an automation's agent in a shell of the named project under the session given, handed the automation's instructions and the event that started it.
+type Launch func(project, session string, automation Automation, event Event) error
+
+type Hooks struct {
+	Launch Launch
+	Finish func(session string) bool
+	// Changed is told whenever a project's runs change, for the page to read them again.
+	Changed func()
+	// Now is the clock, time.Now when nil.
+	Now func() time.Time
+	// Failed is told what went wrong where no caller is waiting to be answered, such as logging a run's end.
+	Failed func(err error)
+}
+
+type inFlight struct {
+	projectDir string
+	limit      *time.Timer
+	idle       *time.Timer
+	worked     bool
+	timedOut   bool
+	exitCode   int
+}
+
+type Runner struct {
+	hooks     Hooks
+	timeLimit time.Duration
+	idleLimit time.Duration
+
+	mutex   sync.Mutex
+	running map[string]*inFlight
+	// stopping is a server on its way down, whose shells end with it: their runs are interrupted rather than ended.
+	stopping bool
+}
+
+func NewRunner(hooks Hooks, timeLimit, idleLimit time.Duration) *Runner {
+	if hooks.Now == nil {
+		hooks.Now = time.Now
+	}
+	return &Runner{hooks: hooks, timeLimit: timeLimit, idleLimit: idleLimit, running: map[string]*inFlight{}}
+}
+
+func (runner *Runner) now() time.Time { return runner.hooks.Now() }
+
+func readRuns(projectDir string) ([]Run, error) {
+	body, err := os.ReadFile(filepath.Join(projectDir, runsFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return []Run{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	runs := []Run{}
+	if err := json.Unmarshal(body, &runs); err != nil {
+		return nil, err
+	}
+	return runs, nil
+}
+
+func writeRuns(projectDir string, runs []Run) error {
+	file := filepath.Join(projectDir, runsFile)
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return err
+	}
+	return config.WriteJSON(file, runs[:min(len(runs), keptRuns)])
+}
+
+// Runs is a project's runs, newest first. A run left running by a server that has since stopped is told as interrupted.
+func (runner *Runner) Runs(projectDir string) ([]Run, error) {
+	runner.mutex.Lock()
+	defer runner.mutex.Unlock()
+	return runner.runsOf(projectDir)
+}
+
+func (runner *Runner) runsOf(projectDir string) ([]Run, error) {
+	runs, err := readRuns(projectDir)
+	for index, run := range runs {
+		if run.Outcome == Running && runner.running[run.Session] == nil {
+			runs[index].Outcome = Interrupted
+		}
+	}
+	return runs, err
+}
+
+// updateRun rewrites one run of a project's log. Called with the mutex held.
+func (runner *Runner) updateRun(projectDir, session string, change func(run *Run)) error {
+	runs, err := readRuns(projectDir)
+	if err != nil {
+		return fmt.Errorf("logging run %s: %w", session, err)
+	}
+	index := slices.IndexFunc(runs, func(run Run) bool { return run.Session == session })
+	if index < 0 {
+		return fmt.Errorf("logging run %s: it is no longer in the log", session)
+	}
+	change(&runs[index])
+	if err := writeRuns(projectDir, runs); err != nil {
+		return fmt.Errorf("logging run %s: %w", session, err)
+	}
+	runner.changed()
+	return nil
+}
+
+func (runner *Runner) failed(err error) {
+	if err != nil && runner.hooks.Failed != nil {
+		runner.hooks.Failed(err)
+	}
+}
+
+// Run starts an automation now. The run is logged and followed before its shell starts, so nothing the shell does is missed, and the launch itself, which can be slow, runs without the mutex, so the states of every other shell are not held up. A failed launch is logged as well as answered, so a triggered one that fails shows on the page and waits for its trigger to fire again.
+func (runner *Runner) Run(project, projectDir, name string, event Event) (Run, error) {
+	automation, run, err := runner.begin(projectDir, name, event)
+	if err != nil {
+		return Run{}, err
+	}
+	if err := runner.hooks.Launch(project, run.Session, automation, event); err != nil {
+		runner.mutex.Lock()
+		defer runner.mutex.Unlock()
+		if one := runner.running[run.Session]; one != nil {
+			delete(runner.running, run.Session)
+			one.limit.Stop()
+		}
+		ended := runner.now()
+		run.EndedAt, run.Outcome, run.Error = &ended, Failed, err.Error()
+		return run, errors.Join(err, runner.updateRun(projectDir, run.Session, func(logged *Run) { *logged = run }))
+	}
+	return run, nil
+}
+
+// begin reads the automation under the mutex, so a rename cannot slip between the read and the run it logs.
+func (runner *Runner) begin(projectDir, name string, event Event) (Automation, Run, error) {
+	runner.mutex.Lock()
+	defer runner.mutex.Unlock()
+	automation, err := Read(projectDir, name)
+	if err != nil {
+		return Automation{}, Run{}, err
+	}
+	if automation.Problem != "" {
+		return Automation{}, Run{}, apperr.Invalidf("%s", automation.Problem)
+	}
+	runs, err := runner.runsOf(projectDir)
+	if err != nil {
+		return Automation{}, Run{}, err
+	}
+	if slices.ContainsFunc(runs, func(run Run) bool { return run.Automation == automation.Name && run.Outcome == Running }) {
+		return Automation{}, Run{}, apperr.Takenf("%s is already running.", automation.Name)
+	}
+	session := "automation-" + rand.Text()
+	run := Run{Automation: automation.Name, Session: session, Event: event, Agent: automation.Agent, StartedAt: runner.now(), Outcome: Running}
+	if err := writeRuns(projectDir, append([]Run{run}, runs...)); err != nil {
+		return Automation{}, Run{}, err
+	}
+	runner.running[session] = &inFlight{projectDir: projectDir, limit: time.AfterFunc(runner.timeLimit, func() { runner.end(session, true) })}
+	runner.changed()
+	return automation, run, nil
+}
+
+// Exited is told the code a shell exited with, before it is told the shell is gone.
+func (runner *Runner) Exited(session string, code int) {
+	runner.mutex.Lock()
+	defer runner.mutex.Unlock()
+	if one := runner.running[session]; one != nil {
+		one.exitCode = code
+	}
+}
+
+// Stop is called as the server stops, before it ends the shells, so the runs still going are logged as interrupted.
+func (runner *Runner) Stop() {
+	runner.mutex.Lock()
+	defer runner.mutex.Unlock()
+	runner.stopping = true
+}
+
+// StateChanged follows a run's shell: it ends with its shell, and once its agent has worked and then sat idle past the idle limit. An agent waiting on the person is left for the time limit, so they can answer it.
+func (runner *Runner) StateChanged(session string, state terminal.State) {
+	if state == terminal.Gone {
+		runner.Ended(session)
+		return
+	}
+	runner.mutex.Lock()
+	defer runner.mutex.Unlock()
+	one := runner.running[session]
+	if one == nil {
+		return
+	}
+	if one.idle != nil {
+		one.idle.Stop()
+		one.idle = nil
+	}
+	one.worked = one.worked || state == terminal.Working
+	if state == terminal.Idle && one.worked {
+		one.idle = time.AfterFunc(runner.idleLimit, func() { runner.end(session, false) })
+	}
+}
+
+func (runner *Runner) end(session string, timedOut bool) {
+	runner.mutex.Lock()
+	one := runner.running[session]
+	if one != nil {
+		one.timedOut = timedOut
+	}
+	runner.mutex.Unlock()
+	// Not under the mutex: finishing a shell tells Ended, which takes it.
+	if one != nil && !runner.hooks.Finish(session) {
+		runner.Ended(session)
+	}
+}
+
+// Ended records the end of a run's shell; a session that is no run is passed over. An agent that exits with an error, one that could not start among them, fails its run.
+func (runner *Runner) Ended(session string) {
+	runner.mutex.Lock()
+	defer runner.mutex.Unlock()
+	one := runner.running[session]
+	if one == nil {
+		return
+	}
+	delete(runner.running, session)
+	one.limit.Stop()
+	if one.idle != nil {
+		one.idle.Stop()
+	}
+	ended := runner.now()
+	runner.failed(runner.updateRun(one.projectDir, session, func(run *Run) {
+		run.EndedAt, run.Outcome = &ended, Ended
+		switch {
+		case runner.stopping:
+			run.Outcome = Interrupted
+		case one.timedOut:
+			run.Outcome = TimedOut
+		case one.exitCode != 0:
+			run.Outcome, run.Error = Failed, fmt.Sprintf("The agent exited with status %d.", one.exitCode)
+		}
+	}))
+}
+
+func (runner *Runner) changed() {
+	if runner.hooks.Changed != nil {
+		runner.hooks.Changed()
+	}
+}
+
+// Rename moves an automation's file to a new name and files its past runs under that name, refusing while it runs, since a run in flight is logged under the name it started with.
+func (runner *Runner) Rename(projectDir, from, to string) error {
+	runner.mutex.Lock()
+	defer runner.mutex.Unlock()
+	fromFile, err := fileOf(projectDir, from)
+	if err != nil {
+		return err
+	}
+	toFile, err := fileOf(projectDir, to)
+	if err != nil || from == to {
+		return err
+	}
+	fromInfo, err := os.Stat(fromFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return apperr.NotFoundf("There is no automation named %s.", from)
+	}
+	if err != nil {
+		return err
+	}
+	// On a disk that ignores case, a new name that differs only in case is the same file.
+	if toInfo, err := os.Stat(toFile); err == nil && !os.SameFile(fromInfo, toInfo) {
+		return apperr.Takenf("%s is taken.", to)
+	}
+	runs, err := runner.runsOf(projectDir)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(runs, func(run Run) bool { return run.Automation == from && run.Outcome == Running }) {
+		return apperr.Takenf("%s is running: rename it once its run ends.", from)
+	}
+	logged, err := readRuns(projectDir)
+	if err != nil {
+		return err
+	}
+	for index := range logged {
+		if logged[index].Automation == from {
+			logged[index].Automation = to
+		}
+	}
+	if err := os.Rename(fromFile, toFile); err != nil {
+		return err
+	}
+	// The file goes back to its name if its runs cannot follow it, so the two never disagree.
+	if err := writeRuns(projectDir, logged); err != nil {
+		return errors.Join(err, os.Rename(toFile, fromFile))
+	}
+	runner.changed()
+	return nil
+}

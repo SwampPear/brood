@@ -3,6 +3,7 @@ import type { BranchList, SleepResult } from '@/types/Branch'
 import type { DocPath, DocRoot, TreeRoot } from '@/types/Doc'
 import type { WorkspaceEvent } from '@/types/Event'
 import type { AgentInfo } from '@/types/Agent'
+import type { Automation, AutomationList, AutomationRun } from '@/types/Automation'
 import type { Dispute } from '@/types/A2A'
 import type { Profile, ProfileChanges } from '@/types/Profile'
 import type { Project } from '@/types/Project'
@@ -101,6 +102,13 @@ export const broodApi = {
   deleteDoc: (root: DocRoot, path: DocPath) => request<{ ok: true }>('DELETE', `/api/doc?${query({ root, path })}`),
 
   agents: () => request<{ agents: AgentInfo[] }>('GET', '/api/agents').then((answer) => answer.agents),
+
+  automations: () => request<AutomationList>('GET', '/api/automations'),
+  createAutomation: (automation: Automation) => request<Automation>('POST', '/api/automations', automation),
+  saveAutomation: (automation: Automation) => request<Automation>('PUT', '/api/automations', automation),
+  deleteAutomation: (name: string) => request<{ ok: true }>('DELETE', `/api/automations?${query({ name })}`),
+  renameAutomation: (from: string, to: string) => request<{ ok: true }>('POST', '/api/automations/rename', { from, to }),
+  runAutomation: (name: string) => request<AutomationRun>('POST', '/api/automations/run', { name }),
 
   // The opening and size are asked for on each reconnect, since either may have changed while the socket was away.
   terminal: (session: string, opening: () => TerminalOpening, size: () => TerminalSize, handlers: SocketHandlers<TerminalServerMessage>) =>

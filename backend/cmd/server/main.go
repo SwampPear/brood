@@ -103,6 +103,11 @@ func run() error {
 		fmt.Fprintf(os.Stderr, "brood: putting dormant worktrees to sleep: %s\n", err)
 	})
 	defer stopSweeping()
+	defer server.Automations.Stop()
+	stopWatching := server.Automations.Watch(api.OpenProject(workspace), func(err error) {
+		fmt.Fprintf(os.Stderr, "brood: running automations: %s\n", err)
+	})
+	defer stopWatching()
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)

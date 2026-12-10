@@ -58,6 +58,16 @@ func TestATerminalIsToldTheRoutes(t *testing.T) {
 	golden(t, "terminal", Write(project()))
 }
 
+func TestTheCommandToCutABranchQuotesAProjectPathWithASpaceOrAnApostrophe(t *testing.T) {
+	state := project()
+	state.Project.Path = "/Users/me/it's notes"
+	state.Repos = []Place{{Name: "my app", Path: "/Users/me/it's notes/.repos/my app"}}
+	want := `  git -C '/Users/me/it'\''s notes/.repos/<repo>' worktree add -b <branch> '/Users/me/it'\''s notes/.brood/worktrees/<repo>/<folder>'`
+	if said := Write(state); !strings.Contains(said, "\n"+want+"\n") {
+		t.Errorf("want the line %s in:\n%s", want, said)
+	}
+}
+
 func TestAnAgentIsToldItsTools(t *testing.T) {
 	state := project()
 	state.Surface = Agent
@@ -98,6 +108,15 @@ func TestTheCwdIsMarkedWhereverItIs(t *testing.T) {
 	state.Cwd = "/Users/me/.brood/notes/site"
 	said := Write(state)
 	if !strings.Contains(said, "repo site  ~/.brood/notes/site   ← you are here") || strings.Count(said, "← you are here") != 1 {
+		t.Errorf("got:\n%s", said)
+	}
+}
+
+func TestAnAutomationsRunIsToldNobodyIsWatchingInPlaceOfHowToAnswer(t *testing.T) {
+	state := project()
+	state.Part, state.Unattended = Worker, true
+	said := Write(state)
+	if !strings.Contains(said, "## Unattended") || strings.Contains(said, "## Answering") {
 		t.Errorf("got:\n%s", said)
 	}
 }

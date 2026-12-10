@@ -20,12 +20,15 @@ type shellPlace struct {
 	project    string
 	projectDir string
 	cwd        string
+	// unattended is an automation's run, which nobody watches.
+	unattended bool
 }
 
 // shellEnv is what a new shell is born with: the brief in each form an agent takes it, where brood's MCP tools are, and where the routes to the other agents are. An agent on its default line gets the brief that names the tools, since that line connects them; a plain shell or a line the profile wrote gets the one that names the routes. Mother's shell alone is handed the passphrase.
 func shellEnv(workspace *app.Workspace, place shellPlace, surface brief.Surface, part brief.Part, motherPassphrase string) map[string]string {
 	state := briefState(workspace, surface, place.apiURL, place.project, place.projectDir, place.cwd)
 	state.Part = part
+	state.Unattended = place.unattended
 	said := brief.Write(state)
 	mcpURL := place.apiURL + "/mcp/" + place.token + "/" + url.PathEscape(place.project)
 	mcpConfig, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"brood": map[string]string{"type": "http", "url": mcpURL}}})

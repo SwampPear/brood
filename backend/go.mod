@@ -8,6 +8,7 @@ require (
 	github.com/fsnotify/fsevents v0.2.0
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/modelcontextprotocol/go-sdk v1.9.1
+	gopkg.in/yaml.v3 v3.0.1
 )
 
 require (

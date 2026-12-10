@@ -138,6 +138,16 @@ func TestASecondWatcherTakesTheShellFromTheFirst(t *testing.T) {
 	waitFor(t, second, "to-the-second")
 }
 
+func TestStartAnswersWhyAShellCouldNotStartAndKeepsNothing(t *testing.T) {
+	shells, dir := newShells(t)
+	if err := shells.Start(Request{Session: "s", Dir: filepath.Join(dir, "missing")}); err == nil {
+		t.Fatal("a shell in a folder that is not there started")
+	}
+	if shells.Finish("s") {
+		t.Error("the shell that could not start was kept")
+	}
+}
+
 func TestAskingForAShellThatIsGoneOpensANewOne(t *testing.T) {
 	shells, dir := newShells(t)
 	id, resumed, _ := shells.Attach(&recorder{}, Request{Session: "from-last-time", Dir: dir})

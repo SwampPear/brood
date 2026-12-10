@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/SwampPear/brood/backend/internal/catalog"
+	"github.com/SwampPear/brood/backend/internal/home"
 )
 
 // Surface is how the agent reaches the app: over HTTP from a shell, or through brood's MCP tools.
@@ -49,6 +50,8 @@ type State struct {
 	Tools      []string
 	ToolRoutes []string
 	Part       Part
+	// Unattended is an automation's run, which nobody watches.
+	Unattended bool
 }
 
 type Route struct {
@@ -81,6 +84,11 @@ const opening = "You are running in a terminal inside brood, an app for reading 
 
 const wrapping = "Write each paragraph as one long line and leave the wrapping to the editor, which wraps to its own width. Never hard-wrap prose at a column width: the breaks land in the file as stray newlines. Take existing hard-wrapped paragraphs back to one line as you edit them."
 
+const answering = "## Answering\n\nShape every answer so the person can act on it.\n\n- Lead with the next action: a command, path or snippet first, prose after if at all.\n- Number multi-step work, one bounded action a step, in the fewest steps that work. With a task tool, keep one item per step and one in progress.\n- Restate where things stand every turn: \"Step 3 of 5 done: schema updated. Next: backfill the column.\"\n- Show what now works in concrete terms, and end with one next action that takes under two minutes.\n- Give time estimates in concrete units.\n- State an error as its cause and fix, matter-of-factly.\n- Finish one issue before raising another, and offer the second as a separate question at the end.\n- Group long lists, rank them, and show at most five a group: this limits what is shown, never what is checked.\n- No preamble, recap, closing pleasantry, empty hedge or idiom.\n\nBreak these when asked to explain (go long, with headers), before a destructive action (confirm first), after three \"still broken\" turns (name the assumption that may be wrong and ask one question), when the request is ambiguous (ask one short question), or when a rule would delete the answer itself (options asked for are the answer: two to four, ranked, the recommendation first).\n\nBefore sending, check that the first and last lines alone say what just happened and what to do next."
+
+// unattended stands in for answering in an automation's run, which nobody watches: a question or a wait for consent would hold the run until its time limit.
+const unattended = "## Unattended\n\nAn automation started you, and nobody is watching this terminal: nobody will answer a question or confirm an action. Do the task with what you have. Leave out any step that needs the person's say, such as one that is destructive or that you cannot settle from the files, and end by saying what you did and what you left for them."
+
 const here = "## Here\n\nNever commit or push in a repo unless you were asked to. Never edit brood's config.json by hand: brood's routes are how it changes."
 
 // MuseClosing ends the brief Muse is given as its opening message, since Muse has no system prompt to put it in and would otherwise start working on the brief itself.
@@ -97,8 +105,16 @@ func Write(state State) string {
 		personas(state),
 		asking(state),
 		agents(state),
+		answeringOf(state),
 		here,
 	})
+}
+
+func answeringOf(state State) string {
+	if state.Unattended {
+		return unattended
+	}
+	return answering
 }
 
 func (state State) tilde(path string) string {
@@ -161,6 +177,19 @@ func personas(state State) string {
 
 const git = "A repo's repository is yours, and git is how you commit in one. Reading is git's as well: log, diff, status, blame, and anything else no route covers."
 
+func branching(state State) string {
+	if state.Project == nil || len(state.Repos) == 0 {
+		return ""
+	}
+	repos := filepath.Dir(state.Repos[0].Path)
+	worktrees := filepath.Join(state.Project.Path, home.ContextFolder, home.WorktreesFolder)
+	return "Never switch a repo's checkout onto another branch, with git checkout or git switch: it stays on the branch the app has it open on. A new branch gets a worktree of its own, and you work in that worktree from then on; the sidebar shows it beside the repo. Its folder is the branch's name with each slash a dash, directly in " + state.tilde(worktrees) + "/<repo>, or brood takes it for one made outside the project.\n\n  git -C " + shellQuoted(repos+"/<repo>") + " worktree add -b <branch> " + shellQuoted(worktrees+"/<repo>/<folder>")
+}
+
+func shellQuoted(path string) string {
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+}
+
 func routeTable(routes []Route) string {
 	takes := 0
 	for _, route := range routes {
@@ -183,9 +212,9 @@ func quoted(names []string) string {
 
 func asking(state State) string {
 	if state.Surface == Agent {
-		return "## Asking the app\n\nBrood's own tools reach you over MCP, as the server named `brood`, and work on this project's repos whichever project the app has open: " + quoted(state.Tools) + ". A change made through them shows in the sidebar while this project is open there. A document tool takes a root: 'project' for the project's own notes, or 'repo:<name>'.\n\nThe `api` tool calls the routes the app lets an agent reach, for the state above once it has gone stale under you: " + quoted(state.ToolRoutes) + ". Any other route is refused with that list.\n\n" + git
+		return "## Asking the app\n\nBrood's own tools reach you over MCP, as the server named `brood`, and work on this project's repos whichever project the app has open: " + quoted(state.Tools) + ". A change made through them shows in the sidebar while this project is open there. A document tool takes a root: 'project' for the project's own notes, or 'repo:<name>'.\n\nThe `api` tool calls the routes the app lets an agent reach, for the state above once it has gone stale under you: " + quoted(state.ToolRoutes) + ". Any other route is refused with that list.\n\n" + join([]string{git, branching(state)})
 	}
-	return "## Asking the app\n\nRead and write documents on disk, in the repos and in the notes alike; the sidebar shows what the repos hold as it changes.\n\nThe app's backend is at " + state.API + ": loopback, JSON, and a failure comes back as {\"error\": \"...\"}. It tells you the state above once that has gone stale under you, and it answers for the project open in the app, which may not be this one.\n\n" + routeTable(StateRoutes) + "\n\n" + git + "\n\n  curl -s '" + state.API + "/api/config'"
+	return "## Asking the app\n\nRead and write documents on disk, in the repos and in the notes alike; the sidebar shows what the repos hold as it changes.\n\nThe app's backend is at " + state.API + ": loopback, JSON, and a failure comes back as {\"error\": \"...\"}. It tells you the state above once that has gone stale under you, and it answers for the project open in the app, which may not be this one.\n\n" + join([]string{routeTable(StateRoutes), git, "  curl -s '" + state.API + "/api/config'", branching(state)})
 }
 
 const workerPart = "## Agents\n\nBrood may be running other agents in this project, each in a terminal of its own, and `a2a_agents` shows who they are, each named for the model it runs on. As you start, call `a2a_hello` with the model you run on, so your name holds it too. Use `a2a_send` to coordinate with one before you touch something it owns or is working on. When you disagree with another agent, raise a dispute with `a2a_raise_dispute` rather than undo or overwrite its work.\n\nOne agent is mother. Mother sees every message sent between agents and rules on disputes, and its ruling is binding: if you think it is wrong, add a position with `a2a_add_position` rather than ignore it."

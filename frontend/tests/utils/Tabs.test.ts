@@ -8,6 +8,8 @@ import {
   newTerminalTab,
   withRepoTabsRenamed,
   withDocOpened,
+  withAutomationOpened,
+  withAutomationRenamed,
   withDocsMoved,
   motherTabOf,
   parseStoredTabs,
@@ -123,6 +125,13 @@ describe('tabs', () => {
     const again = withDocOpened(withTabPicked(opened, 'p', 'terminal:1'), 'p', { root: 'repo:api', path: 'a.md' })
     expect(ids(again.tabsByScope.p)).toEqual(['terminal:1', 'terminal:2', 'terminal:3', 'doc:1'])
     expect(again.activeByScope.p).toBe('doc:1')
+  })
+
+  it('follows a renamed automation, keeping its tab and the one on show', () => {
+    const opened = withAutomationOpened(three, 'p', 'Untitled')
+    const renamed = withAutomationRenamed(opened, 'p', 'Untitled', 'triage')
+    expect(renamed.tabsByScope.p?.at(-1)).toEqual({ kind: 'automation', id: 'automation:1', name: 'triage' })
+    expect(renamed.activeByScope.p).toBe('automation:1')
   })
 
   it('follows a document moved, or the folder it is in, and keeps its tab', () => {

@@ -167,7 +167,7 @@ func TestThePassphraseIsKeptOnlyAsAHashAndUnlocksMotherAfterARestart(t *testing.
 		workspace := app.New(store)
 		shells := terminal.NewShells()
 		t.Cleanup(shells.Close)
-		server := httptest.NewServer(Routes(workspace, shells, watch.NewHub(), brokerOf(workspace, shells), []string{"http://site.test"}))
+		server := httptest.NewServer(Routes(workspace, shells, watch.NewHub(), brokerOf(workspace, shells), automationsOf(workspace, shells), []string{"http://site.test"}))
 		t.Cleanup(server.Close)
 		return terminalServer{t: t, url: server.URL, projectsDir: projectsDir, shells: shells, workspace: workspace}
 	}

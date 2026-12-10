@@ -162,10 +162,26 @@ type newShell struct {
 	card  a2a.Card
 }
 
-// newShellIn is where a new shell starts: in the folder of the root it names in its project, and the project's own folder when it names none.
-func newShellIn(workspace *app.Workspace, request *http.Request) (newShell, error) {
+// shellAsk is what a new shell is asked for: an agent, or none for a plain shell, in a root of a project, as mother or with a task to start on.
+type shellAsk struct {
+	project string
+	agent   string
+	root    string
+	mother  bool
+	task    string
+	// event is what started an automation's run, as JSON, handed to its agent in BROOD_EVENT.
+	event  string
+	apiURL string
+}
+
+func askOf(request *http.Request) shellAsk {
 	query := request.URL.Query()
-	project, agent, root, mother := query.Get("project"), query.Get("agent"), query.Get("root"), query.Get("mother") == "1"
+	return shellAsk{project: query.Get("project"), agent: query.Get("agent"), root: query.Get("root"), mother: query.Get("mother") == "1", apiURL: "http://" + request.Host}
+}
+
+// newShellFor is where a new shell starts: in the folder of the root it names in its project, and the project's own folder when it names none.
+func newShellFor(workspace *app.Workspace, ask shellAsk) (newShell, error) {
+	project, agent, root, mother := ask.project, ask.agent, ask.root, ask.mother
 	if root == "" {
 		root = app.ProjectRoot
 	}
@@ -200,8 +216,28 @@ func newShellIn(workspace *app.Workspace, request *http.Request) (newShell, erro
 		card.Agent = agent
 	}
 	token := rand.Text()
-	place := shellPlace{apiURL: "http://" + request.Host, token: token, project: project, projectDir: projectDir, cwd: dir}
-	return newShell{dir: dir, agentCommand: command, env: shellEnv(workspace, place, surfaceOf(agent, command), part, passphrase), token: token, card: card}, nil
+	place := shellPlace{apiURL: ask.apiURL, token: token, project: project, projectDir: projectDir, cwd: dir, unattended: ask.task != ""}
+	env := shellEnv(workspace, place, surfaceOf(agent, command), part, passphrase)
+	if ask.task != "" {
+		command = withTask(command, env, ask.task)
+	}
+	if ask.event != "" {
+		env["BROOD_EVENT"] = ask.event
+	}
+	return newShell{dir: dir, agentCommand: command, env: env, token: token, card: card}, nil
+}
+
+// withTask hands an agent its task as its first message, in BROOD_TASK: where the line names it, else after the brief of a line whose first message is Muse's brief, else put after the line as its prompt, behind -- so a task that starts with a dash is not taken for an option.
+func withTask(command string, env map[string]string, task string) string {
+	env["BROOD_TASK"] = task
+	switch {
+	case strings.Contains(command, "BROOD_TASK"):
+		return command
+	case strings.Contains(command, "BROOD_BRIEF_MUSE"):
+		env["BROOD_BRIEF_MUSE"] += "\n\n" + task
+		return command
+	}
+	return command + ` -- "$BROOD_TASK"`
 }
 
 // terminalSocket attaches a socket to the shell it names. Closing the socket only detaches: ending a shell is said with DELETE /api/terminal.
@@ -219,7 +255,7 @@ func terminalSocket(workspace *app.Workspace, shells *terminal.Shells, broker *a
 		query := request.URL.Query()
 		session := query.Get("session")
 		// A shell already running answers whatever became of its project and its agent since; only a new one needs them.
-		opening, err := newShellIn(workspace, request)
+		opening, err := newShellFor(workspace, askOf(request))
 		if err != nil && !shells.Holds(session) {
 			socket.Close(closeRefused, closeReason(err.Error()))
 			return
