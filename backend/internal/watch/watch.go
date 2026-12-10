@@ -153,8 +153,10 @@ func (watcher *Watcher) follow() {
 	watcher.following.Lock()
 	defer watcher.following.Unlock()
 	next := watcher.targets()
+	// The checkouts are recorded before any watch or poll starts on them, so whatever is heard in one from the start is told under its root, not the project's.
 	watcher.mutex.Lock()
 	watched := watcher.current.Project
+	watcher.current.Checkouts = maps.Clone(next.Checkouts)
 	watcher.mutex.Unlock()
 	if next.Project != watched {
 		if watcher.tree != nil {
@@ -180,17 +182,17 @@ func (watcher *Watcher) follow() {
 			watcher.repos[checkout] = watched
 		}
 	}
-	current := Target{Project: next.Project, Checkouts: maps.Clone(next.Checkouts)}
 	// A project whose watch would not start is tried again on the next round.
+	project := next.Project
 	if watcher.tree == nil {
-		current.Project = ""
+		project = ""
 	}
 	watcher.mutex.Lock()
-	watcher.current = current
+	watcher.current.Project = project
 	watcher.mutex.Unlock()
 }
 
-// rootOf is the root a checkout is shown as now, which a branch switch renames; until a round of follow has recorded it, as while the first round is still starting polls, it is the root its poll started under.
+// rootOf is the root a checkout is shown as now, which a branch switch renames. A poll closed by a round that no longer holds its checkout can fire once more, and that is told under the root it started under.
 func (watcher *Watcher) rootOf(checkout, startedAs string) string {
 	watcher.mutex.Lock()
 	defer watcher.mutex.Unlock()
