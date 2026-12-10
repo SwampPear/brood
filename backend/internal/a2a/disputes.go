@@ -309,7 +309,7 @@ func (seat Seat) RaiseDispute(title, position string, parties, about []string) (
 	if err := writeDispute(one.Dir, dispute); err != nil {
 		return "", err
 	}
-	seat.broker.tell(one.Dir, without(named, one.ID), true, Entry{Kind: Raised, Dispute: dispute.ID, From: one.ID, Text: dispute.Title + "\nparties: " + strings.Join(named, ", ") + "\nfile: " + dispute.Path})
+	seat.broker.tell(one.Dir, without(named, one.ID), true, Entry{Kind: Raised, Dispute: dispute.ID, From: one.ID, FromName: one.Name(), Text: dispute.Title + "\nparties: " + strings.Join(named, ", ") + "\nfile: " + dispute.Path})
 	return "raised " + dispute.ID + ", kept in " + dispute.Path, nil
 }
 
@@ -323,13 +323,14 @@ func (seat Seat) parties(ids []string) (Card, []string, error) {
 	}
 	named := []string{}
 	for _, id := range ids {
-		if id == one.ID || slices.Contains(named, id) {
-			continue
-		}
-		if seat.broker.byID(one.Dir, id) == nil {
+		party := seat.broker.byID(one.Dir, id)
+		if party == nil {
 			return Card{}, nil, apperr.NotFoundf("There is no agent %s in this project; a2a_agents lists who is.", id)
 		}
-		named = append(named, id)
+		if party.ID == one.ID || slices.Contains(named, party.ID) {
+			continue
+		}
+		named = append(named, party.ID)
 	}
 	if len(named) == 0 {
 		return Card{}, nil, apperr.Invalidf("Name at least one other agent the dispute is with.")
@@ -370,7 +371,7 @@ func (seat Seat) AddPosition(id, text string) (string, error) {
 	if err := writeDispute(one.Dir, dispute); err != nil {
 		return "", err
 	}
-	seat.broker.tell(one.Dir, nil, true, Entry{Kind: Position, Dispute: id, From: one.ID, Text: text})
+	seat.broker.tell(one.Dir, nil, true, Entry{Kind: Position, Dispute: id, From: one.ID, FromName: one.Name(), Text: text})
 	return "filed your position on " + id, nil
 }
 
@@ -432,7 +433,7 @@ func (seat Seat) Rule(id, ruling, reasoning string) (string, error) {
 	if err := writeDispute(mother.Dir, dispute); err != nil {
 		return "", err
 	}
-	seat.broker.tell(mother.Dir, dispute.Parties, false, Entry{Kind: Ruling, Dispute: id, From: mother.ID, Text: ruling + "\n\nReasoning: " + reasoning})
+	seat.broker.tell(mother.Dir, dispute.Parties, false, Entry{Kind: Ruling, Dispute: id, From: mother.ID, FromName: mother.Name(), Text: ruling + "\n\nReasoning: " + reasoning})
 	return "ruled on " + id + " and told " + strings.Join(dispute.Parties, ", "), nil
 }
 
@@ -458,7 +459,7 @@ func (seat Seat) Escalate(id, question string) (string, error) {
 	if err := writeDispute(mother.Dir, dispute); err != nil {
 		return "", err
 	}
-	seat.broker.tell(mother.Dir, dispute.Parties, false, Entry{Kind: Escalated, Dispute: id, From: mother.ID, Text: "Mother handed this to the person: " + question})
+	seat.broker.tell(mother.Dir, dispute.Parties, false, Entry{Kind: Escalated, Dispute: id, From: mother.ID, FromName: mother.Name(), Text: "Mother handed this to the person: " + question})
 	return "escalated " + id + "; the person rules in " + dispute.Path, nil
 }
 

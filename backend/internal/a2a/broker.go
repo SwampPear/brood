@@ -30,9 +30,21 @@ type Card struct {
 	Dir     string    `json:"-"`
 	Role    Role      `json:"role"`
 	Since   time.Time `json:"since"`
+	// Model is what the agent said it runs on, and Number is given when the card is filed, so a name stays unique and still reaches the card after the model is said.
+	Model  string `json:"model"`
+	Number int    `json:"number"`
 }
 
 func (card Card) inA2A() bool { return card.Agent != "" }
+
+// Name is how the agents know each other: the model the agent said it runs on, or its agent until it has, and its number.
+func (card Card) Name() string {
+	base := card.Model
+	if base == "" {
+		base = card.Agent
+	}
+	return base + "#" + strconv.Itoa(card.Number)
+}
 
 // Hooks are how the broker reaches the rest of the app.
 type Hooks struct {
@@ -56,14 +68,16 @@ const (
 )
 
 type Entry struct {
-	Kind    Kind
-	ID      string
-	Thread  string
-	From    string
-	To      string
-	Dispute string
-	Text    string
-	At      time.Time
+	Kind   Kind
+	ID     string
+	Thread string
+	From   string
+	// FromName is the sender's name as it was when it sent, shown in place of its card id.
+	FromName string
+	To       string
+	Dispute  string
+	Text     string
+	At       time.Time
 }
 
 const (
@@ -94,6 +108,7 @@ type Broker struct {
 	mutex    sync.Mutex
 	byToken  map[string]*held
 	messages int
+	filed    int
 	disputes sync.Mutex
 }
 
@@ -113,8 +128,10 @@ func (broker *Broker) File(token string, card Card) {
 			broker.forget(old, one)
 		}
 	}
+	broker.filed++
 	card.Role = Worker
 	card.Since = broker.now()
+	card.Number = broker.filed
 	broker.byToken[token] = &held{Card: card, arrived: make(chan struct{})}
 }
 
@@ -179,9 +196,11 @@ func (broker *Broker) motherOf(dir string) *held {
 	return nil
 }
 
+// byID is the card an agent named, by its card id or its name. A name is matched by its number, so one said before the agent named its model still reaches it.
 func (broker *Broker) byID(dir, id string) *held {
+	_, number, named := strings.Cut(id, "#")
 	for _, one := range broker.inProject(dir) {
-		if one.ID == id {
+		if one.ID == id || named && number == strconv.Itoa(one.Number) {
 			return one
 		}
 	}
@@ -232,7 +251,7 @@ func (seat Seat) asMother() (*held, error) {
 }
 
 func describe(card Card) string {
-	return fmt.Sprintf("%s  %s  %s", card.ID, card.Agent, card.Role)
+	return fmt.Sprintf("%s  %s  %s", card.Name(), card.ID, card.Role)
 }
 
 func (seat Seat) Whoami() (string, error) {
@@ -242,14 +261,17 @@ func (seat Seat) Whoami() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	said := "You are " + describe(one.Card) + ", in project " + one.Project + "."
+	said := fmt.Sprintf("You are %s (card %s), a %s, in project %s.", one.Name(), one.ID, one.Role, one.Project)
+	if one.Model == "" {
+		said += "\nSay the model you run on with a2a_hello, so the others see it in your name."
+	}
 	switch mother := seat.broker.motherOf(one.Dir); {
 	case mother == nil:
 		said += "\nThere is no mother in this project right now."
 	case mother == one:
 		said += "\nYou are this project's mother."
 	default:
-		said += "\nMother is " + mother.ID + " (" + mother.Agent + ")."
+		said += "\nMother is " + mother.Name() + "."
 	}
 	return said, nil
 }
@@ -261,7 +283,7 @@ func (seat Seat) Agents() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	lines := []string{"id  agent  role"}
+	lines := []string{"name  id  role"}
 	for _, other := range seat.broker.inProject(one.Dir) {
 		line := describe(other.Card)
 		if other == one {
@@ -275,6 +297,37 @@ func (seat Seat) Agents() (string, error) {
 func (broker *Broker) nextMessage() string {
 	broker.messages++
 	return "m" + strconv.Itoa(broker.messages)
+}
+
+// longestModel keeps a name short enough to read in a list, whatever an agent says.
+const longestModel = 40
+
+// Hello records the model the caller runs on, which goes into its name.
+func (seat Seat) Hello(model string) (string, error) {
+	seat.broker.mutex.Lock()
+	defer seat.broker.mutex.Unlock()
+	one, err := seat.caller()
+	if err != nil {
+		return "", err
+	}
+	said := modelName(model)
+	if said == "" {
+		return "", apperr.Invalidf("Say the model you run on, such as claude-opus-5-5.")
+	}
+	one.Model = said
+	return "You are " + one.Name() + ".", nil
+}
+
+// modelName is a model as a name holds it: lower case, words joined by dashes, and nothing that would split a name or reach its number.
+func modelName(model string) string {
+	words := strings.FieldsFunc(strings.ToLower(model), func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '.' || r == '-' || r == '_')
+	})
+	name := strings.Trim(strings.Join(words, "-"), "-")
+	if len(name) > longestModel {
+		name = strings.TrimRight(name[:longestModel], "-")
+	}
+	return name
 }
 
 // Send hands a message to a card, to mother or to every agent, and a copy to mother when mother is not among them.
@@ -296,7 +349,7 @@ func (seat Seat) Send(to, text, thread string) (string, error) {
 	if thread == "" {
 		thread = id
 	}
-	entry := Entry{Kind: Message, ID: id, Thread: thread, From: from.ID, To: to, Text: text}
+	entry := Entry{Kind: Message, ID: id, Thread: thread, From: from.ID, FromName: from.Name(), To: to, Text: text}
 	for _, recipient := range recipients {
 		seat.broker.deliver(recipient, entry)
 	}
@@ -326,7 +379,7 @@ func (broker *Broker) recipients(from *held, to string) ([]*held, error) {
 	if recipient == nil {
 		ids := []string{}
 		for _, one := range broker.inProject(from.Dir) {
-			ids = append(ids, one.ID)
+			ids = append(ids, one.Name())
 		}
 		return nil, apperr.NotFoundf("There is no agent %s in this project. Send to mother, to all, or to one of: %s", to, strings.Join(ids, ", "))
 	}
@@ -377,15 +430,19 @@ func inboxText(entries []Entry) string {
 
 func (entry Entry) String() string {
 	stamp := entry.At.Format("15:04:05")
+	from := entry.From
+	if entry.FromName != "" {
+		from = entry.FromName
+	}
 	switch entry.Kind {
 	case Message, Cc:
-		return fmt.Sprintf("[%s %s %s, thread %s] from %s to %s:\n%s", stamp, entry.Kind, entry.ID, entry.Thread, entry.From, entry.To, entry.Text)
+		return fmt.Sprintf("[%s %s %s, thread %s] from %s to %s:\n%s", stamp, entry.Kind, entry.ID, entry.Thread, from, entry.To, entry.Text)
 	case Broadcast:
-		return fmt.Sprintf("[%s broadcast] from mother %s:\n%s", stamp, entry.From, entry.Text)
+		return fmt.Sprintf("[%s broadcast] from mother %s:\n%s", stamp, from, entry.Text)
 	case Notice:
 		return fmt.Sprintf("[%s notice] %s", stamp, entry.Text)
 	}
-	return fmt.Sprintf("[%s %s %s] from %s:\n%s", stamp, entry.Kind, entry.Dispute, entry.From, entry.Text)
+	return fmt.Sprintf("[%s %s %s] from %s:\n%s", stamp, entry.Kind, entry.Dispute, from, entry.Text)
 }
 
 // ClaimMother turns the caller into its project's mother when the passphrase is right, taking the role from whoever held it. The passphrase is checked outside the lock, since a check takes long enough to hold up every other agent.
@@ -415,7 +472,7 @@ func (seat Seat) ClaimMother(passphrase string) (string, error) {
 		one.wrongClaim = seat.broker.now()
 		fmt.Fprintf(os.Stderr, "brood: %s (%s) gave a wrong passphrase for mother in %s\n", one.ID, one.Agent, one.Project)
 		if mother != nil && mother != one {
-			seat.broker.deliver(mother, Entry{Kind: Notice, From: one.ID, Text: one.ID + " (" + one.Agent + ") tried to claim the mother role with a wrong passphrase."})
+			seat.broker.deliver(mother, Entry{Kind: Notice, From: one.ID, Text: one.Name() + " tried to claim the mother role with a wrong passphrase."})
 		}
 		return "", apperr.Invalidf("That is not mother's passphrase.")
 	}
@@ -424,7 +481,7 @@ func (seat Seat) ClaimMother(passphrase string) (string, error) {
 	}
 	if mother != nil {
 		mother.Role = Worker
-		seat.broker.deliver(mother, Entry{Kind: Notice, From: one.ID, Text: one.ID + " (" + one.Agent + ") claimed the mother role, so you are no longer mother."})
+		seat.broker.deliver(mother, Entry{Kind: Notice, From: one.ID, Text: one.Name() + " claimed the mother role, so you are no longer mother."})
 	}
 	one.Role = Mother
 	return "You are this project's mother.", nil
@@ -444,7 +501,7 @@ func (seat Seat) Broadcast(text string) (string, error) {
 	sent := 0
 	for _, one := range seat.broker.inProject(mother.Dir) {
 		if one != mother {
-			seat.broker.deliver(one, Entry{Kind: Broadcast, From: mother.ID, To: "all", Text: text})
+			seat.broker.deliver(one, Entry{Kind: Broadcast, From: mother.ID, FromName: mother.Name(), To: "all", Text: text})
 			sent++
 		}
 	}

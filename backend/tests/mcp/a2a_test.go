@@ -22,19 +22,22 @@ func TestTwoAgentsTalkThroughTheToolsAndMotherSeesIt(t *testing.T) {
 
 	mother.refused("a2a_rule", map[string]any{"dispute": "x", "ruling": "y", "reasoning": "z"}, "Only mother can do that")
 	mother.ok("a2a_claim_mother", map[string]any{"passphrase": "correct horse battery staple"})
-	if listed := codex.ok("a2a_agents", nil); !strings.Contains(listed, "m0  claude  mother") || !strings.Contains(listed, "a1  codex  worker  (you)") {
+	if said := codex.ok("a2a_hello", map[string]any{"model": "GPT-5 Codex"}); said != "You are gpt-5-codex#2." {
+		t.Errorf("got %q", said)
+	}
+	if listed := codex.ok("a2a_agents", nil); !strings.Contains(listed, "claude#4  m0  mother") || !strings.Contains(listed, "gpt-5-codex#2  a1  worker  (you)") {
 		t.Errorf("got %q", listed)
 	}
 
-	codex.ok("a2a_send", map[string]any{"to": "b2", "text": "I have notes/sync.md"})
-	if got := muse.ok("a2a_inbox", map[string]any{"wait_seconds": 1}); !strings.Contains(got, "from a1 to b2:\nI have notes/sync.md") {
+	codex.ok("a2a_send", map[string]any{"to": "muse#3", "text": "I have notes/sync.md"})
+	if got := muse.ok("a2a_inbox", map[string]any{"wait_seconds": 1}); !strings.Contains(got, "from gpt-5-codex#2 to muse#3:\nI have notes/sync.md") {
 		t.Errorf("got %q", got)
 	}
 	if got := mother.ok("a2a_inbox", nil); !strings.Contains(got, "cc m1") {
 		t.Errorf("got %q", got)
 	}
 
-	raised := muse.ok("a2a_raise_dispute", map[string]any{"title": "Who has sync", "position": "me", "parties": []string{"a1"}})
+	raised := muse.ok("a2a_raise_dispute", map[string]any{"title": "Who has sync", "position": "me", "parties": []string{"codex#2"}})
 	id := strings.TrimSuffix(strings.Fields(raised)[1], ",")
 	if _, err := os.Stat(filepath.Join(tools.projectsDir, "p", a2a.DisputesFolder, id+".md")); err != nil {
 		t.Errorf("the dispute is not in the project: %v", err)
