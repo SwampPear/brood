@@ -18,8 +18,6 @@ export interface Row {
   change?: GitChange
   // A folder with a change somewhere inside it.
   holdsChanges: boolean
-  // On a tree's own row, how many paths in it changed.
-  changeCount: number
   ignored: boolean
   // A repo's own row, holding a row for each of its checkouts rather than any files.
   group: boolean
@@ -67,8 +65,6 @@ export const groupKey = (repo: string) => `group:${repo}`
 
 export const rowKey = (row: Row) => (row.group ? groupKey(repoOf(row.root)) : refKey({ root: row.root, path: row.entry.path }))
 
-const changeCountOf = (tree: TreeRoot) => Object.keys(tree.changes ?? {}).length
-
 const checkoutLabel = (tree: TreeRoot) => tree.branch || worktreeBranchOf(tree.root) || 'detached'
 
 function treeRows({ root, entries, changes = {}, ignored = [] }: TreeRoot, label: string | undefined, expanded: Set<string>, depth: number): Row[] {
@@ -82,13 +78,11 @@ function treeRows({ root, entries, changes = {}, ignored = [] }: TreeRoot, label
 export function flatten(roots: TreeRoot[], expanded: Set<string>): Row[] {
   return groupsOf(roots).flatMap(({ repo, trees }) => {
     if (repo === undefined) return trees.flatMap((tree) => treeRows(tree, tree.label, expanded, 0))
-    const changeCount = trees.reduce((sum, tree) => sum + changeCountOf(tree), 0)
     const head: Row = {
       entry: rootEntry(repo, []),
       root: repoRoot(repo),
       depth: 0,
-      holdsChanges: changeCount > 0,
-      changeCount,
+      holdsChanges: trees.some((tree) => Object.keys(tree.changes ?? {}).length > 0),
       ignored: false,
       group: true,
     }
@@ -104,7 +98,6 @@ function walk(entries: TreeEntry[], root: DocRoot, expanded: Set<string>, depth:
       depth,
       change: facts.changes[entry.path],
       holdsChanges: entry.kind === 'dir' && facts.holders.has(entry.path),
-      changeCount: entry.path === '' ? Object.keys(facts.changes).length : 0,
       ignored: facts.ignored.has(entry.path),
       group: false,
     }

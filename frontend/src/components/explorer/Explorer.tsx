@@ -202,7 +202,6 @@ export function Explorer({
                 depth={row.depth}
                 change={row.change}
                 holdsChanges={row.holdsChanges}
-                changeCount={row.changeCount}
                 ignored={row.ignored}
                 expanded={expanded.has(rowKey(row))}
                 selected={!row.group && sameRef(ref, current)}

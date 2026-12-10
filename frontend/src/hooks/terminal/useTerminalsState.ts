@@ -17,20 +17,15 @@ import {
   withoutCheckouts,
   type ByCheckout,
 } from '@/utils/PanelShells'
+import { parseStoredPanelSize, TERMINAL_HEIGHT } from '@/utils/PanelSizes'
 import { keysWithin, withoutScopes, withScopeKeysRenamed } from '@/utils/Scopes'
 
-const PANEL_HEIGHT_KEY = 'brood.terminal.height'
 const PANEL_SHELLS_KEY = 'brood.terminal.panels'
-const DEFAULT_PANEL_HEIGHT = 260
-export const MIN_PANEL_HEIGHT = 120
 
 // Hidden keeps the panel's shell attached behind ⌘J; a checkout with no entry has no panel, either never opened or its shell exited.
 type PanelState = 'open' | 'hidden'
 
-function parseStoredHeight(stored: string | null) {
-  const height = Number(stored)
-  return height >= MIN_PANEL_HEIGHT ? height : DEFAULT_PANEL_HEIGHT
-}
+const parseStoredHeight = (stored: string | null) => parseStoredPanelSize(stored, TERMINAL_HEIGHT)
 
 export function useTerminalsState(
   scope: string | null,
@@ -45,7 +40,7 @@ export function useTerminalsState(
   const [panels, setPanels] = useState<ByCheckout<PanelState>>({})
   // Each checkout's panel shell, kept across reloads so ⌘J after one reattaches to the same shell.
   const [panelShells, setPanelShells] = usePersistedState<ByCheckout<string>>(PANEL_SHELLS_KEY, {}, parseStoredPanelShells)
-  const [panelHeight, setPanelHeight] = usePersistedState(PANEL_HEIGHT_KEY, DEFAULT_PANEL_HEIGHT, parseStoredHeight)
+  const [panelHeight, setPanelHeight] = usePersistedState(TERMINAL_HEIGHT.storageKey, TERMINAL_HEIGHT.initial, parseStoredHeight)
 
   function endShellsOf(panel: string) {
     for (const kind of panelKindsOf(agentIds)) {
@@ -100,10 +95,6 @@ export function useTerminalsState(
       endPanels(scope, [PROJECT_ROOT])
   }, [scope, root, rootsAreCurrent, panelShells])
 
-  const resizePanel = useCallback((height: number) => {
-    setPanelHeight(Math.max(MIN_PANEL_HEIGHT, Math.round(height)))
-  }, [])
-
   const togglePanel = useCallback(() => {
     if (scope === null || !rootsAreCurrent) return
     setPanelShells((current) => (current[scope]?.[root] === undefined ? withCheckout(current, scope, root, newPanelShell()) : current))
@@ -117,7 +108,7 @@ export function useTerminalsState(
     panelShells,
     panelOpen: scope !== null && panels[scope]?.[root] === 'open',
     panelHeight,
-    resizePanel,
+    resizePanel: setPanelHeight,
     togglePanel,
     hidePanel() {
       if (scope !== null) setPanels((current) => withCheckout(current, scope, root, 'hidden'))

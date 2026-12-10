@@ -95,7 +95,6 @@ interface TreeRowProps extends RowActions {
   depth: number
   change?: GitChange
   holdsChanges: boolean
-  changeCount: number
   ignored: boolean
   expanded: boolean
   selected: boolean
@@ -117,7 +116,6 @@ export function TreeRow({
   depth,
   change,
   holdsChanges,
-  changeCount,
   ignored,
   expanded,
   selected,
@@ -185,11 +183,6 @@ export function TreeRow({
                 // The row behind would open or shut the worktree on the same press.
                 <span className="flex" onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
                   <OptionsMenu label={entry.name} sections={[{ actions: worktreeActions(ref, onCommand) }]} />
-                </span>
-              )}
-              {isRoot && changeCount > 0 && (
-                <span className={cx(BADGE, 'rounded-sm bg-ink/9 px-[0.3rem] py-[0.1rem] text-ink-faint')} title={`${changeCount} changed`}>
-                  {changeCount}
                 </span>
               )}
               {change ? (
