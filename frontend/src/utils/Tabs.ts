@@ -1,4 +1,14 @@
-import { isRepoRoot, PROJECT_ROOT, sameRef, withRepoRenamed, type DocRef, type DocRoot, type DocTreeChange } from '@/types/Doc'
+import {
+  isRepoRoot,
+  PROJECT_ROOT,
+  repoOf,
+  sameRef,
+  withRepoRenamed,
+  worktreeBranchOf,
+  type DocRef,
+  type DocRoot,
+  type DocTreeChange,
+} from '@/types/Doc'
 import type { DocTab, OpenTabs, Tab, TabKindName } from '@/types/Tab'
 import { isInsideFolder, rebasePath } from './Path'
 import { isRecord } from './Records'
@@ -40,8 +50,8 @@ export function withDocOpened(tabs: OpenTabs, scope: string, ref: DocRef): OpenT
 // A tab of no root is the project's own, as a project note's is.
 export const tabRootOf = (tab: Tab): DocRoot => tab.root ?? PROJECT_ROOT
 
-// Mother serves the whole project, so its tab is on show whichever checkout is.
-const servesEveryRoot = (tab: Tab) => tab.kind === 'terminal' && tab.mother === true
+// Mother serves the whole project, so its tab is on show whichever checkout is, as is a terminal of no checkout: one in a project with no repo, or one saved before terminals had a checkout.
+const servesEveryRoot = (tab: Tab) => tab.kind === 'terminal' && (tab.mother === true || tab.root === undefined)
 
 export const tabsShownIn = (open: Tab[], root: DocRoot) => open.filter((tab) => servesEveryRoot(tab) || tabRootOf(tab) === root)
 
@@ -86,11 +96,36 @@ export function withRepoTabsRenamed(tabs: OpenTabs, scope: string, change: Extra
   const open = tabs.tabsByScope[scope] ?? []
   const renamed = open.map((tab) => (tab.root === undefined ? tab : { ...tab, root: withRepoRenamed(tab.root, change.from, change.to) }))
   const chosen = tabs.rootByScope[scope]
+  const remembered = Object.entries(tabs.activeByRoot[scope] ?? {}).map(([root, id]) => [
+    withRepoRenamed(root as DocRoot, change.from, change.to),
+    id,
+  ])
   return {
     ...tabs,
     tabsByScope: { ...tabs.tabsByScope, [scope]: renamed },
     rootByScope: chosen === undefined ? tabs.rootByScope : { ...tabs.rootByScope, [scope]: withRepoRenamed(chosen, change.from, change.to) },
+    activeByRoot: { ...tabs.activeByRoot, [scope]: Object.fromEntries(remembered) },
   }
+}
+
+// A checkout that left the tree while its repo stayed, as one removed or slept from a terminal does, strands its tabs. A repo gone whole is left alone, since a rename shows in the tree before it reaches the tabs.
+export function tabsStranded(open: Tab[], knownRoots: DocRoot[]): Tab[] {
+  const knownRepos = new Set(knownRoots.filter(isRepoRoot).map(repoOf))
+  return open.filter((tab) => {
+    const root = tab.root
+    return root !== undefined && worktreeBranchOf(root) !== undefined && knownRepos.has(repoOf(root)) && !knownRoots.includes(root)
+  })
+}
+
+// Closing stranded tabs hands a strip whose checkout went to the project's first, with that checkout's tab put back on show.
+export function withStrandedClosed(tabs: OpenTabs, scope: string, stranded: Tab[], knownRoots: DocRoot[]): OpenTabs {
+  const closed = withTabsClosed(
+    tabs,
+    scope,
+    stranded.map((tab) => tab.id),
+  )
+  if (knownRoots.includes(selectedRootOf(closed, scope))) return closed
+  return withRootSelected(closed, scope, knownRoots.find(isRepoRoot) ?? PROJECT_ROOT)
 }
 
 // A terminal goes only with its whole root, since its shell is in the root's folder and not at any path inside it.
@@ -119,10 +154,12 @@ export function withTabsClosed(tabs: OpenTabs, scope: string, closingIds: string
     const remains = (tab: Tab) => rest.includes(tab)
     nextActive = (shown.slice(at + 1).find(remains) ?? shown.slice(0, Math.max(at, 0)).findLast(remains))?.id ?? null
   }
+  const remembered = Object.entries(tabs.activeByRoot[scope] ?? {}).filter(([, id]) => !closingIds.includes(id))
   return {
     ...tabs,
     tabsByScope: { ...tabs.tabsByScope, [scope]: rest },
     activeByScope: { ...tabs.activeByScope, [scope]: nextActive },
+    activeByRoot: { ...tabs.activeByRoot, [scope]: Object.fromEntries(remembered) },
   }
 }
 

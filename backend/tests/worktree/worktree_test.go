@@ -175,6 +175,22 @@ func TestCheckoutsAreEveryWorktreeButThePrimaryWhereverItWasMadeAndNoneGitWouldP
 	}
 }
 
+func TestADetachedCheckoutInAFolderNamedForACheckedOutBranchIsLeftToTheBranch(t *testing.T) {
+	repo := repoWithRemote(t)
+	Create(repo, "main", "feature")
+	gitIn(t, local(repo), "worktree", "add", "--detach", filepath.Join(filepath.Dir(repo.Project), "feature"))
+	checkouts, err := Checkouts(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names(checkouts); !slices.Equal(got, []string{"feature"}) || checkouts[0].Detached {
+		t.Errorf("got %+v", checkouts)
+	}
+	if found, _, _ := Find(repo, "feature"); found.Detached {
+		t.Errorf("the name should reach the branch's checkout: %+v", found)
+	}
+}
+
 func TestACheckoutDeletedByHandIsPrunedAndCanBeOpenedAgain(t *testing.T) {
 	repo := repoWithRemote(t)
 	Create(repo, "main", "feature")

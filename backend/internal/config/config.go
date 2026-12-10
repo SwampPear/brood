@@ -62,7 +62,7 @@ type Config struct {
 	OpenProject *string `json:"openProject"`
 	// ProjectFolders is every project folder brood has opened, most recently opened first.
 	ProjectFolders []string `json:"projectFolders"`
-	// OpenWorktrees is the branches whose worktrees each repo shows beside its primary checkout, keyed <project folder>#<repo>.
+	// OpenWorktrees is the branches opened in brood for each repo, in the order they were opened, keyed <project folder>#<repo>. The tree shows every checkout git has and only puts these first.
 	OpenWorktrees map[string][]string `json:"openWorktrees"`
 	// Repos is what each repo's settings set, keyed as OpenWorktrees is.
 	Repos map[string]RepoSettings `json:"repos"`

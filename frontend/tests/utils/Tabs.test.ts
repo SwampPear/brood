@@ -13,7 +13,9 @@ import {
   withScopeRenamed,
   withScopesRemoved,
   tabsShownIn,
+  tabsStranded,
   withRootSelected,
+  withStrandedClosed,
   selectedRootOf,
   withTabOpened,
   withTabPicked,
@@ -232,6 +234,34 @@ describe('tabs', () => {
       expect(parseStoredTabs(JSON.stringify(chosen))).toEqual(chosen)
       const stray = { ...chosen, rootByScope: { p: 'nowhere' }, activeByRoot: { p: { nowhere: 'doc:1', 'repo:api': 7 } } }
       expect(parseStoredTabs(JSON.stringify(stray))).toMatchObject({ rootByScope: {}, activeByRoot: { p: {} } })
+    })
+
+    it('shows a terminal of no checkout, as one saved before terminals had one, whichever checkout is chosen', () => {
+      const saved = withTabOpened(opened, 'p', terminal('terminal:5'))
+      expect(ids(tabsShownIn(saved.tabsByScope.p!, 'repo:api:feature'))).toContain('terminal:5')
+      expect(selectedRootOf(withTabPicked(withTabPicked(saved, 'p', 'doc:1'), 'p', 'terminal:5'), 'p')).toBe('repo:api:feature')
+    })
+
+    it('strands the tabs of a checkout gone from the tree while its repo stays, and leaves a repo gone whole to its rename', () => {
+      expect(ids(tabsStranded(opened.tabsByScope.p!, ['project', 'repo:api']))).toEqual(['doc:1', 'terminal:2'])
+      expect(tabsStranded(opened.tabsByScope.p!, ['project', 'repo:svc', 'repo:svc:feature'])).toEqual([])
+    })
+
+    it("closes stranded tabs and hands the strip to the project's first checkout and its tab", () => {
+      const onFeature = withTabPicked(withTabPicked(opened, 'p', 'terminal:1'), 'p', 'doc:1')
+      const closed = withStrandedClosed(onFeature, 'p', tabsStranded(onFeature.tabsByScope.p!, ['project', 'repo:api']), ['project', 'repo:api'])
+      expect([ids(closed.tabsByScope.p), selectedRootOf(closed, 'p'), closed.activeByScope.p]).toEqual([
+        ['terminal:1', 'terminal:9', 'doc:2'],
+        'repo:api',
+        'terminal:1',
+      ])
+      expect(closed.activeByRoot.p).toEqual({ 'repo:api': 'terminal:1', project: 'doc:2' })
+    })
+
+    it('renames the tab remembered in each checkout with its repo', () => {
+      const picked = withTabPicked(opened, 'p', 'doc:1')
+      const renamed = withRepoTabsRenamed(picked, 'p', { kind: 'repo-renamed', from: 'api', to: 'svc' })
+      expect(withRootSelected(withRootSelected(renamed, 'p', 'project'), 'p', 'repo:svc:feature').activeByScope.p).toBe('doc:1')
     })
   })
 })

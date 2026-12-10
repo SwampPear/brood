@@ -96,6 +96,17 @@ func TestAWorktreeMadeInATerminalShowsWhereverItWasMadeAfterThoseOpenedHere(t *t
 	c.ok("GET", "/api/doc?project=handbook&root=repo:api:afar&path=README.md", "")
 }
 
+func TestAWorktreeMadeOutsideTheProjectIsNotDeletedAndStaysInTheTree(t *testing.T) {
+	c, local, _ := handbookWithRepo(t)
+	afar := filepath.Join(t.TempDir(), "afar")
+	gitIn(t, local, "worktree", "add", "-b", "afar", afar)
+
+	c.refused("DELETE", "/api/branches?root=repo:api&name=afar", "", http.StatusBadRequest)
+	if !exists(afar) || rootNamed(c, "repo:api:afar") == nil {
+		t.Errorf("a worktree made outside the project should stay on disk and in the tree")
+	}
+}
+
 func TestClosingAWorktreeTakesItOffDiskAndOutOfTheTree(t *testing.T) {
 	c, local, worktrees := handbookWithRepo(t)
 	c.ok("POST", "/api/branches", `{"root":"repo:api","name":"feature"}`)

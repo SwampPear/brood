@@ -268,6 +268,39 @@ test('a worktree with changes not committed is not deleted, and says why', async
   expect(await disk.exists('projects/p/.brood/worktrees/api/feature/draft.md')).toBe(true)
 })
 
+test('a worktree made outside the project is not deleted, says why, and stays in the sidebar', async ({ app, screen, sandbox }) => {
+  const afar = join(sandbox.projectsDir, '..', 'afar')
+  git(repoDir, 'worktree', 'add', '-b', 'afar', afar)
+  await app.open('/')
+  await row(screen, 'api').click()
+  await expect(row(screen, 'afar')).toBeVisible()
+
+  await deleteWorktree(screen, 'afar')
+
+  await expect(screen.getByText('was made outside the project', { exact: false })).toBeVisible()
+  await expect(row(screen, 'afar')).toBeVisible()
+  expect(git(afar, 'branch', '--show-current')).toBe('afar')
+})
+
+test('a worktree removed in a terminal takes its tabs with it, and the strip goes to the repo’s first checkout', async ({ app, screen }) => {
+  await app.open('/')
+  await row(screen, 'api').click()
+  await newBranch(screen, 'feature')
+  await row(screen, 'main').click()
+  await screen.getByRole('treeitem', 'README.md', { exact: true }).first().click()
+  await row(screen, 'feature').click()
+  await screen.getByRole('treeitem', 'README.md', { exact: true }).last().click()
+  await expect(screen.getByRole('tab', 'README')).toHaveCount(1)
+  await expect(screen.getByRole('button', 'Branch feature')).toBeVisible()
+
+  git(repoDir, 'worktree', 'remove', join(worktreesDir, 'feature'))
+
+  await expect(row(screen, 'feature')).toBeHidden()
+  await expect(screen.getByRole('button', 'Branch main')).toBeVisible()
+  await expect(screen.getByRole('tab', 'README')).toHaveCount(1)
+  await expect(screen.getByRole('tab', 'README')).toHaveAttribute('aria-selected', 'true')
+})
+
 test('a worktree row offers Delete Worktree alone, and no repo settings', async ({ app, screen }) => {
   await app.open('/')
   await row(screen, 'api').click()

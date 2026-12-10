@@ -157,18 +157,18 @@ func (workspace *Workspace) openBranch(repo branchedRepo, name string) (BranchLi
 	return workspace.listOf(repo)
 }
 
-// DeleteWorktree takes a worktree out of the tree and off disk, keeping its branch. One made outside the project is not brood's to remove, so it is only taken out of the tree.
+// DeleteWorktree takes a worktree off disk, keeping its branch. The tree shows every checkout git has, so one made outside the project, which is not brood's to remove, is refused rather than hidden until the next load.
 func (workspace *Workspace) DeleteWorktree(root, name string) (BranchList, error) {
 	repo, err := workspace.branchedRepo(root)
 	if err != nil {
 		return BranchList{}, err
 	}
 	defer workspace.lockRepo(repo.key)()
-	found, exists, err := worktree.Find(repo.Repo, name)
+	_, exists, err := worktree.Find(repo.Repo, name)
 	if err != nil {
 		return BranchList{}, err
 	}
-	if exists && !found.Outside {
+	if exists {
 		if _, err := worktree.Remove(repo.Repo, name); err != nil {
 			return BranchList{}, err
 		}
