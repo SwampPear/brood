@@ -12,18 +12,26 @@ import (
 
 const passphrase = "correct horse battery staple"
 
+type nudged struct {
+	id          string
+	line        string
+	stillWanted func() bool
+}
+
 type agents struct {
 	t      *testing.T
 	broker *Broker
 	dir    string
+	nudges chan nudged
 
-	mutex sync.Mutex
-	gone  map[string]bool
+	mutex   sync.Mutex
+	gone    map[string]bool
+	quieted map[string]bool
 }
 
 func newAgents(t *testing.T) *agents {
 	t.Helper()
-	held := &agents{t: t, dir: t.TempDir(), gone: map[string]bool{}}
+	held := &agents{t: t, dir: t.TempDir(), nudges: make(chan nudged, 64), gone: map[string]bool{}, quieted: map[string]bool{}}
 	held.broker = NewBroker(Hooks{
 		Alive: func(id string) bool {
 			held.mutex.Lock()
@@ -31,7 +39,14 @@ func newAgents(t *testing.T) *agents {
 			return !held.gone[id]
 		},
 		CheckPassphrase: func(profile, given string) bool { return profile == "you" && given == passphrase },
+		NudgesOn: func(profile, agent string) bool {
+			held.mutex.Lock()
+			defer held.mutex.Unlock()
+			return !held.quieted[agent]
+		},
+		Nudge: func(id, line string, stillWanted func() bool) { held.nudges <- nudged{id, line, stillWanted} },
 	})
+	held.broker.NudgeEvery(0)
 	return held
 }
 
@@ -86,7 +101,7 @@ func TestAMessageReachesItsAgentOnceAndTheInboxEmpties(t *testing.T) {
 	if sent != "sent m1 in thread m1" {
 		t.Errorf("got %q", sent)
 	}
-	if got := inbox(t, muse); !strings.Contains(got, "message m1, thread m1] from a1 to b2:\nI am taking notes/sync.md") {
+	if got := inbox(t, muse); !strings.Contains(got, "message m1, thread m1] from codex#1 to b2:\nI am taking notes/sync.md") {
 		t.Errorf("got %q", got)
 	}
 	if got := inbox(t, muse); got != "Nothing new." {
@@ -96,7 +111,7 @@ func TestAMessageReachesItsAgentOnceAndTheInboxEmpties(t *testing.T) {
 		t.Errorf("the sender got its own message: %q", got)
 	}
 	ok(t)(muse.Send("a1", "fine", "m1"))
-	if got := inbox(t, codex); !strings.Contains(got, "thread m1] from b2 to a1:\nfine") {
+	if got := inbox(t, codex); !strings.Contains(got, "thread m1] from muse#2 to a1:\nfine") {
 		t.Errorf("the reply left its thread: %q", got)
 	}
 }
@@ -112,7 +127,7 @@ func TestMailToAllReachesEveryOtherAgentAndMailToMotherReachesMother(t *testing.
 		}
 	}
 	ok(t)(muse.Send("mother", "who owns sync?", ""))
-	if got := inbox(t, mother); !strings.Contains(got, "] from b2 to mother:\nwho owns sync?") || strings.Contains(got, "cc") {
+	if got := inbox(t, mother); !strings.Contains(got, "] from muse#2 to mother:\nwho owns sync?") || strings.Contains(got, "cc") {
 		t.Errorf("got %q", got)
 	}
 	if got := inbox(t, codex); got != "Nothing new." {
@@ -125,7 +140,7 @@ func TestMotherSeesMailBetweenTwoWorkersAsACc(t *testing.T) {
 	codex, muse, mother := held.open("a1", "codex"), held.open("b2", "muse"), held.mother("m0")
 
 	ok(t)(codex.Send("b2", "I will rename the module", ""))
-	if got := inbox(t, mother); !strings.Contains(got, "cc m1, thread m1] from a1 to b2:\nI will rename the module") {
+	if got := inbox(t, mother); !strings.Contains(got, "cc m1, thread m1] from codex#1 to b2:\nI will rename the module") {
 		t.Errorf("got %q", got)
 	}
 	if got := inbox(t, muse); !strings.Contains(got, "message m1") {
@@ -138,7 +153,7 @@ func TestSendingToNobodyHereIsRefusedWithWhoIs(t *testing.T) {
 	codex := held.open("a1", "codex")
 	held.open("b2", "muse")
 	_, err := codex.Send("zz", "hi", "")
-	refused(t, "", err, "There is no agent zz in this project. Send to mother, to all, or to one of: a1, b2")
+	refused(t, "", err, "There is no agent zz in this project. Send to mother, to all, or to one of: codex#1, muse#2")
 	_, err = codex.Send("mother", "hi", "")
 	refused(t, "", err, "There is no mother in this project right now.")
 	_, err = codex.Send("b2", "  ", "")
@@ -198,19 +213,67 @@ func TestAnInboxWaitsForMailWhenAsked(t *testing.T) {
 		t.Errorf("got %q after %v", got, time.Since(started))
 	}
 	started = time.Now()
-	if got := ok(t)(muse.Inbox(context.Background(), 200*time.Millisecond)); got != "Nothing new." || time.Since(started) < 200*time.Millisecond {
+	if got := ok(t)(muse.Inbox(context.Background(), 200*time.Millisecond)); !strings.HasPrefix(got, "Nothing new.\n") || time.Since(started) < 200*time.Millisecond {
 		t.Errorf("got %q after %v", got, time.Since(started))
 	}
+}
+
+func TestAWaitThatEndsWithNothingSaysHowTheNextMailWillComeAsTheNudgesNowStand(t *testing.T) {
+	held := newAgents(t)
+	muse := held.open("b2", "muse")
+	if got := ok(t)(muse.Inbox(context.Background(), 0)); got != "Nothing new." {
+		t.Errorf("a read with no wait should say only that: %q", got)
+	}
+	if got := ok(t)(muse.Inbox(context.Background(), 100*time.Millisecond)); !strings.HasSuffix(got, "so you can stop until then. A nudge goes only to claude, codex or muse holding the terminal, so if you run as some other program, wait on your inbox again.") {
+		t.Errorf("got %q", got)
+	}
+	held.mutex.Lock()
+	held.quieted["muse"] = true
+	held.mutex.Unlock()
+	if got := ok(t)(muse.Inbox(context.Background(), 100*time.Millisecond)); !strings.HasSuffix(got, "Your nudges are off, so nothing will tell you when mail comes: wait on your inbox again.") {
+		t.Errorf("a switch made while the agent runs should be told: %q", got)
+	}
+}
+
+func TestANameWhoseModelIsNotTheCardsReachesNobody(t *testing.T) {
+	held := newAgents(t)
+	codex := held.open("a1", "codex")
+	held.open("b2", "muse")
+	_, err := codex.Send("codex#2", "meant for codex", "")
+	refused(t, "", err, "There is no agent codex#2 in this project")
+	_, err = codex.Send("#2", "no name", "")
+	refused(t, "", err, "There is no agent #2 in this project")
+	ok(t)(codex.Send("Muse#2", "a name is matched as hello cleans it", ""))
+}
+
+func TestAnAgentIsNamedForTheModelItSaysAndStillReachedByItsOldName(t *testing.T) {
+	held := newAgents(t)
+	codex, muse := held.open("a1", "codex"), held.open("b2", "muse")
+	if got := ok(t)(codex.Hello("  GPT-5 Codex (high) ")); got != "You are gpt-5-codex-high#1." {
+		t.Errorf("got %q", got)
+	}
+	if listed := ok(t)(muse.Agents()); !strings.Contains(listed, "gpt-5-codex-high#1  a1  worker") || !strings.Contains(listed, "muse#2  b2  worker  (you)") {
+		t.Errorf("got %q", listed)
+	}
+	ok(t)(muse.Send("codex#1", "said before it named its model", ""))
+	if got := inbox(t, codex); !strings.Contains(got, "from muse#2 to codex#1:\nsaid before it named its model") {
+		t.Errorf("got %q", got)
+	}
+	if got := ok(t)(muse.Hello(strings.Repeat("long-", 20))); len(strings.TrimSuffix(strings.TrimPrefix(got, "You are "), "#2.")) > 40 {
+		t.Errorf("a model this long should be cut: %q", got)
+	}
+	_, err := codex.Hello(" #! ")
+	refused(t, "", err, "Say the model you run on")
 }
 
 func TestWhoamiSaysWhoMotherIs(t *testing.T) {
 	held := newAgents(t)
 	codex := held.open("a1", "codex")
-	if got := ok(t)(codex.Whoami()); !strings.Contains(got, "You are a1  codex  worker, in project p.") || !strings.Contains(got, "no mother") {
+	if got := ok(t)(codex.Whoami()); !strings.Contains(got, "You are codex#1 (card a1), a worker, in project p.") || !strings.Contains(got, "no mother") {
 		t.Errorf("got %q", got)
 	}
 	held.mother("m0")
-	if got := ok(t)(codex.Whoami()); !strings.Contains(got, "Mother is m0 (claude).") {
+	if got := ok(t)(codex.Whoami()); !strings.Contains(got, "Mother is claude#2.") {
 		t.Errorf("got %q", got)
 	}
 }

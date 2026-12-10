@@ -66,8 +66,12 @@ type calling struct {
 
 type nothing struct{}
 
+type greeting struct {
+	Model string `json:"model" jsonschema:"the model you run on, such as claude-opus-5-5 or gpt-5-codex"`
+}
+
 type sending struct {
-	To     string `json:"to" jsonschema:"a card id from a2a_agents, mother, or all"`
+	To     string `json:"to" jsonschema:"an agent's name or card id from a2a_agents, mother, or all"`
 	Text   string `json:"text" jsonschema:"the message"`
 	Thread string `json:"thread,omitempty" jsonschema:"the thread this answers, from the message you are answering; unsaid opens a new one"`
 }
@@ -79,7 +83,7 @@ type waiting struct {
 type raising struct {
 	Title    string   `json:"title" jsonschema:"what the dispute is about, in a line"`
 	Position string   `json:"position" jsonschema:"your side of it, and why"`
-	Parties  []string `json:"parties" jsonschema:"the card ids of the agents you disagree with"`
+	Parties  []string `json:"parties" jsonschema:"the names or card ids of the agents you disagree with"`
 	About    []string `json:"about,omitempty" jsonschema:"the doc paths, or repo:branch, the dispute is over"`
 }
 
@@ -237,12 +241,13 @@ func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat) *sdk.Ser
 		return cut(answer), err
 	})
 
-	tool(server, "a2a_whoami", "Your card among the agents brood runs in this project, and who mother is right now.", func(nothing) (string, error) { return seat.Whoami() })
-	tool(server, "a2a_agents", "Every agent brood is running in this project: its card id, which agent it is, and whether it is mother. Use the ids to send to one or name it in a dispute.", func(nothing) (string, error) { return seat.Agents() })
-	tool(server, "a2a_send", "Send a message to another agent by its card id, to mother, or to all. Coordinate this way before touching something another agent owns. Mother sees every message. Answer a message with its thread.", func(input sending) (string, error) {
+	tool(server, "a2a_hello", "Say the model you run on as you start, so the other agents see it in your name.", func(input greeting) (string, error) { return seat.Hello(input.Model) })
+	tool(server, "a2a_whoami", "Your name and card among the agents brood runs in this project, and who mother is right now.", func(nothing) (string, error) { return seat.Whoami() })
+	tool(server, "a2a_agents", "Every agent brood is running in this project: its name, which holds the model it runs on, its card id, and whether it is mother. Use a name or id to send to one or name it in a dispute.", func(nothing) (string, error) { return seat.Agents() })
+	tool(server, "a2a_send", "Send a message to another agent by its name or card id, to mother, or to all. Coordinate this way before touching something another agent owns. Mother sees every message. Answer a message with its thread.", func(input sending) (string, error) {
 		return seat.Send(input.To, input.Text, input.Thread)
 	})
-	waitingTool(server, "a2a_inbox", "Your unread messages, disputes and rulings, oldest first; reading them empties the inbox. Nothing announces new mail, so check it when you start a task, before you touch shared code, and when you finish a step. With wait_seconds, waits that long for something when nothing is unread.", func(ctx context.Context, input waiting) (string, error) {
+	waitingTool(server, "a2a_inbox", "Your unread messages, disputes and rulings, oldest first; reading them empties the inbox. Read it when a line starting [brood a2a] appears in your terminal, and, since no line comes with your nudges off, when you start a task, before you touch shared code and when you finish a step. With wait_seconds, waits that long for something when nothing is unread.", func(ctx context.Context, input waiting) (string, error) {
 		return seat.Inbox(ctx, time.Duration(input.WaitSeconds)*time.Second)
 	})
 	tool(server, "a2a_raise_dispute", "Open a dispute with other agents when you disagree on something one of you is about to do or undo, rather than overwrite their work. Files your position and tells mother and the parties. Mother's ruling is binding.", func(input raising) (string, error) {
@@ -269,7 +274,7 @@ func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat) *sdk.Ser
 // ToolNames are the tools NewServer registers, for the brief to name.
 var ToolNames = []string{
 	"list_tree", "read_doc", "search_docs", "edit_doc", "write_doc", "move_doc", "delete_doc", "api",
-	"a2a_whoami", "a2a_agents", "a2a_send", "a2a_inbox", "a2a_raise_dispute", "a2a_add_position", "a2a_disputes",
+	"a2a_hello", "a2a_whoami", "a2a_agents", "a2a_send", "a2a_inbox", "a2a_raise_dispute", "a2a_add_position", "a2a_disputes",
 	"a2a_claim_mother", "a2a_rule", "a2a_escalate", "a2a_broadcast",
 }
 

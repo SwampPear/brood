@@ -22,12 +22,8 @@ type shellPlace struct {
 	cwd        string
 }
 
-// shellEnv is what a new shell is born with: the brief in each form an agent takes it, and where brood's MCP tools are. An agent among the others gets the brief that names the tools, since its default line connects them; a plain shell or a line the profile wrote gets the one that names the routes. Mother's shell alone is handed the passphrase.
-func shellEnv(workspace *app.Workspace, place shellPlace, part brief.Part, motherPassphrase string) map[string]string {
-	surface := brief.Terminal
-	if part != brief.Alone {
-		surface = brief.Agent
-	}
+// shellEnv is what a new shell is born with: the brief in each form an agent takes it, where brood's MCP tools are, and where the routes to the other agents are. An agent on its default line gets the brief that names the tools, since that line connects them; a plain shell or a line the profile wrote gets the one that names the routes. Mother's shell alone is handed the passphrase.
+func shellEnv(workspace *app.Workspace, place shellPlace, surface brief.Surface, part brief.Part, motherPassphrase string) map[string]string {
 	state := briefState(workspace, surface, place.apiURL, place.project, place.projectDir, place.cwd)
 	state.Part = part
 	said := brief.Write(state)
@@ -39,6 +35,7 @@ func shellEnv(workspace *app.Workspace, place shellPlace, part brief.Part, mothe
 		"BROOD_BRIEF_MUSE": said + "\n\n" + brief.MuseClosing,
 		"BROOD_MCP_URL":    mcpURL,
 		"BROOD_MCP_CONFIG": string(mcpConfig),
+		"BROOD_A2A_URL":    place.apiURL + "/a2a/" + place.token + "/" + url.PathEscape(place.project),
 	}
 	if part == brief.Mother {
 		env["BROOD_MOTHER_PASSPHRASE"] = motherPassphrase
@@ -46,16 +43,26 @@ func shellEnv(workspace *app.Workspace, place shellPlace, part brief.Part, mothe
 	return env
 }
 
-// partOf is the part a new shell plays among the agents: an agent running its default line is one, since that line connects the tools and the brief tells it how to use them.
+// partOf is the part a new shell plays among the agents: any agent is a worker, whatever line it runs, and mother only on its default line, which connects the tools mother's work needs.
 func partOf(agentID, agentCommand string, mother bool) brief.Part {
 	agent, known := config.AgentByID(agentID)
 	switch {
-	case !known || agentCommand != agent.DefaultCommand:
+	case !known:
 		return brief.Alone
-	case mother:
+	case !mother:
+		return brief.Worker
+	case agentCommand == agent.DefaultCommand:
 		return brief.Mother
 	}
-	return brief.Worker
+	return brief.Alone
+}
+
+// surfaceOf is how a new shell reaches brood: by the MCP tools when it runs an agent's default line, which connects them, and by the routes otherwise.
+func surfaceOf(agentID, agentCommand string) brief.Surface {
+	if agent, known := config.AgentByID(agentID); known && agentCommand == agent.DefaultCommand {
+		return brief.Agent
+	}
+	return brief.Terminal
 }
 
 func briefState(workspace *app.Workspace, surface brief.Surface, apiURL, project, dir, cwd string) brief.State {

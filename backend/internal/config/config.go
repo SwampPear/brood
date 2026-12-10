@@ -24,7 +24,9 @@ type Profile struct {
 	Theme string `json:"theme"`
 	// AgentCommands holds only the lines this profile has written; an agent missing from it runs its default.
 	AgentCommands map[string]string `json:"agentCommands"`
-	Mother        *Mother           `json:"mother"`
+	// Nudges holds only the agents this profile has switched nudges off for, each as false; brood types a nudge into every other agent's terminal when it has mail.
+	Nudges map[string]bool `json:"nudges"`
+	Mother *Mother         `json:"mother"`
 	// SleepAfterDays is how many days a worktree goes without activity before the sweep puts it to sleep; 0 turns the sweep off.
 	SleepAfterDays *int `json:"sleepAfterDays"`
 }
@@ -34,6 +36,11 @@ type Mother struct {
 	Agent          string `json:"agent"`
 	PassphraseHash string `json:"passphraseHash"`
 	PassphraseSalt string `json:"passphraseSalt"`
+}
+
+func (profile Profile) NudgesOn(agentID string) bool {
+	on, said := profile.Nudges[agentID]
+	return !said || on
 }
 
 // WithDefaults fills in what a profile saved before a setting existed, or made without naming it, leaves out.
@@ -48,6 +55,13 @@ func (profile Profile) WithDefaults() Profile {
 		}
 	}
 	profile.AgentCommands = commands
+	nudges := map[string]bool{}
+	for id, on := range profile.Nudges {
+		if _, known := AgentByID(id); known && !on {
+			nudges[id] = false
+		}
+	}
+	profile.Nudges = nudges
 	if profile.SleepAfterDays == nil {
 		days := DefaultSleepAfterDays
 		profile.SleepAfterDays = &days
@@ -83,6 +97,7 @@ func (config Config) Clone() Config {
 	config.Profiles = slices.Clone(config.Profiles)
 	for index := range config.Profiles {
 		config.Profiles[index].AgentCommands = maps.Clone(config.Profiles[index].AgentCommands)
+		config.Profiles[index].Nudges = maps.Clone(config.Profiles[index].Nudges)
 		if mother := config.Profiles[index].Mother; mother != nil {
 			copied := *mother
 			config.Profiles[index].Mother = &copied

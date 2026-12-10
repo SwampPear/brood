@@ -201,7 +201,7 @@ func newShellIn(workspace *app.Workspace, request *http.Request) (newShell, erro
 	}
 	token := rand.Text()
 	place := shellPlace{apiURL: "http://" + request.Host, token: token, project: project, projectDir: projectDir, cwd: dir}
-	return newShell{dir: dir, agentCommand: command, env: shellEnv(workspace, place, part, passphrase), token: token, card: card}, nil
+	return newShell{dir: dir, agentCommand: command, env: shellEnv(workspace, place, surfaceOf(agent, command), part, passphrase), token: token, card: card}, nil
 }
 
 // terminalSocket attaches a socket to the shell it names. Closing the socket only detaches: ending a shell is said with DELETE /api/terminal.
@@ -235,6 +235,7 @@ func terminalSocket(workspace *app.Workspace, shells *terminal.Shells, broker *a
 			Cols:         wholeNumber(query.Get("cols")),
 			Rows:         wholeNumber(query.Get("rows")),
 			AgentCommand: opening.agentCommand,
+			AgentProgram: opening.card.Agent,
 			Env:          opening.env,
 			Dark:         query.Get("scheme") == "dark",
 		})

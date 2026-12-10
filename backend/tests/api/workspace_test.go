@@ -539,6 +539,26 @@ func TestAProfileKeepsOnlyTheAgentLinesItWrote(t *testing.T) {
 	c.refused("PUT", "/api/profiles", `{"from":"you","agentCommands":{"nobody":"x"}}`, http.StatusBadRequest)
 }
 
+func TestAProfileKeepsOnlyTheAgentsItSwitchedNudgesOffFor(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
+	nudgesOf := func() map[string]any {
+		return c.ok("GET", "/api/profiles", "")["profiles"].([]any)[0].(map[string]any)["nudges"].(map[string]any)
+	}
+	if kept := nudgesOf(); len(kept) != 0 {
+		t.Errorf("a new profile should nudge every agent: %v", kept)
+	}
+	c.ok("PUT", "/api/profiles", `{"from":"you","nudges":{"codex":false}}`)
+	if kept := nudgesOf(); len(kept) != 1 || kept["codex"] != false {
+		t.Errorf("got %v", kept)
+	}
+	c.ok("PUT", "/api/profiles", `{"from":"you","nudges":{"codex":true}}`)
+	if kept := nudgesOf(); len(kept) != 0 {
+		t.Errorf("switching codex back on should forget it: %v", kept)
+	}
+	c.refused("PUT", "/api/profiles", `{"from":"you","nudges":{"nobody":false}}`, http.StatusBadRequest)
+}
+
 func TestTheAgentsAreListedWithTheirDefaults(t *testing.T) {
 	c := newClient(t)
 	agents := c.ok("GET", "/api/agents", "")["agents"].([]any)

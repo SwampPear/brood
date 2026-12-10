@@ -70,11 +70,25 @@ func TestAWorkerIsToldOfTheOtherAgents(t *testing.T) {
 	golden(t, "worker", Write(state))
 }
 
+func TestAWorkerOnALineOfItsOwnIsToldTheRoutesToTheOtherAgents(t *testing.T) {
+	state := project()
+	state.Surface, state.Part = Terminal, Worker
+	golden(t, "worker-routes", Write(state))
+}
+
 func TestMotherIsToldItsPartInPlaceOfAWorkers(t *testing.T) {
 	state := project()
 	state.Surface, state.Part = Agent, Mother
 	said := Write(state)
 	if !strings.Contains(said, "## Mother\n\nYou are mother") || !strings.Contains(said, "$BROOD_MOTHER_PASSPHRASE") || strings.Contains(said, "## Agents") {
+		t.Errorf("got:\n%s", said)
+	}
+}
+
+func TestMotherIsToldToWaitOnItsInboxAndToStopWhenItSaysNudgesAreOn(t *testing.T) {
+	state := project()
+	state.Surface, state.Part = Agent, Mother
+	if said := Write(state); !strings.Contains(said, "When there is nothing to do, call `a2a_inbox` with `wait_seconds` 45. When nothing came, its answer says whether") {
 		t.Errorf("got:\n%s", said)
 	}
 }

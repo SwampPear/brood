@@ -241,5 +241,6 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		return map[string]bool{"closed": shells.Finish(session)}, nil
 	}))
 	mux.Handle("/mcp/{token}/{project}", onlyAgents(workspace, broker, mcp.Handler(workspace, broker, inProcess(mux))))
+	a2aRoutes(mux, workspace, broker)
 	return onlyLoopback(allowOrigins(webOrigins, refreshingWatches(events, mux)))
 }
