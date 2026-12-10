@@ -213,9 +213,34 @@ func TestAnInboxWaitsForMailWhenAsked(t *testing.T) {
 		t.Errorf("got %q after %v", got, time.Since(started))
 	}
 	started = time.Now()
-	if got := ok(t)(muse.Inbox(context.Background(), 200*time.Millisecond)); got != "Nothing new." || time.Since(started) < 200*time.Millisecond {
+	if got := ok(t)(muse.Inbox(context.Background(), 200*time.Millisecond)); !strings.HasPrefix(got, "Nothing new.\n") || time.Since(started) < 200*time.Millisecond {
 		t.Errorf("got %q after %v", got, time.Since(started))
 	}
+}
+
+func TestAWaitThatEndsWithNothingSaysHowTheNextMailWillComeAsTheNudgesNowStand(t *testing.T) {
+	held := newAgents(t)
+	muse := held.open("b2", "muse")
+	if got := ok(t)(muse.Inbox(context.Background(), 0)); got != "Nothing new." {
+		t.Errorf("a read with no wait should say only that: %q", got)
+	}
+	if got := ok(t)(muse.Inbox(context.Background(), 100*time.Millisecond)); !strings.HasSuffix(got, "Your nudges are on: brood types a line starting [brood a2a] into your terminal when mail comes, so you can stop until then.") {
+		t.Errorf("got %q", got)
+	}
+	held.mutex.Lock()
+	held.quieted["muse"] = true
+	held.mutex.Unlock()
+	if got := ok(t)(muse.Inbox(context.Background(), 100*time.Millisecond)); !strings.HasSuffix(got, "Your nudges are off, so nothing will tell you when mail comes: wait on your inbox again.") {
+		t.Errorf("a switch made while the agent runs should be told: %q", got)
+	}
+}
+
+func TestANameWhoseModelIsNotTheCardsReachesNobody(t *testing.T) {
+	held := newAgents(t)
+	codex := held.open("a1", "codex")
+	held.open("b2", "muse")
+	_, err := codex.Send("codex#2", "meant for codex", "")
+	refused(t, "", err, "There is no agent codex#2 in this project")
 }
 
 func TestAnAgentIsNamedForTheModelItSaysAndStillReachedByItsOldName(t *testing.T) {

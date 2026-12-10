@@ -196,11 +196,11 @@ func (broker *Broker) motherOf(dir string) *held {
 	return nil
 }
 
-// byID is the card an agent named, by its card id or its name. A name is matched by its number, so one said before the agent named its model still reaches it.
+// byID is the card an agent named, by its card id or its name. A name's model may be the agent's own, as it was before the agent said its model, so a name said early still reaches it; any other mismatch reaches nobody.
 func (broker *Broker) byID(dir, id string) *held {
-	_, number, named := strings.Cut(id, "#")
+	base, number, named := strings.Cut(id, "#")
 	for _, one := range broker.inProject(dir) {
-		if one.ID == id || named && number == strconv.Itoa(one.Number) {
+		if one.ID == id || named && number == strconv.Itoa(one.Number) && (base == one.Model || base == one.Agent) {
 			return one
 		}
 	}
@@ -234,7 +234,7 @@ func (seat Seat) caller() (*held, error) {
 		return nil, apperr.NotFoundf("This shell is gone.")
 	}
 	if !one.inA2A() {
-		return nil, apperr.Invalidf("This shell is not one of brood's agents: only a terminal opened as an agent, running its default line, can reach the other agents.")
+		return nil, apperr.Invalidf("This shell is not one of brood's agents: only a terminal opened as an agent can reach the other agents.")
 	}
 	return one, nil
 }
@@ -392,6 +392,7 @@ func (broker *Broker) recipients(from *held, to string) ([]*held, error) {
 // Inbox hands over what is unread and empties it, waiting up to wait for something when there is nothing.
 func (seat Seat) Inbox(ctx context.Context, wait time.Duration) (string, error) {
 	wait = min(max(wait, 0), longestWait)
+	waited := false
 	deadline := time.NewTimer(wait)
 	defer deadline.Stop()
 	for {
@@ -401,20 +402,31 @@ func (seat Seat) Inbox(ctx context.Context, wait time.Duration) (string, error) 
 			seat.broker.mutex.Unlock()
 			return "", err
 		}
-		entries, arrived := one.inbox, one.arrived
+		entries, arrived, card := one.inbox, one.arrived, one.Card
 		one.inbox = nil
 		seat.broker.mutex.Unlock()
 		if len(entries) > 0 || wait == 0 {
 			return inboxText(entries), nil
 		}
+		if waited {
+			return inboxText(nil) + "\n" + seat.broker.untilMail(card), nil
+		}
 		select {
 		case <-arrived:
 		case <-deadline.C:
-			wait = 0
+			waited = true
 		case <-ctx.Done():
 			return "", ctx.Err()
 		}
 	}
+}
+
+// untilMail tells an agent that waited for nothing how its next mail will reach it, asked as it answers, since the person can switch its nudges either way while it runs.
+func (broker *Broker) untilMail(card Card) string {
+	if broker.hooks.NudgesOn(card.Profile, card.Agent) {
+		return "Your nudges are on: brood types a line starting [brood a2a] into your terminal when mail comes, so you can stop until then."
+	}
+	return "Your nudges are off, so nothing will tell you when mail comes: wait on your inbox again."
 }
 
 func inboxText(entries []Entry) string {

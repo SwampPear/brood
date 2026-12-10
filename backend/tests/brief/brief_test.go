@@ -66,13 +66,13 @@ func TestAnAgentIsToldItsTools(t *testing.T) {
 
 func TestAWorkerIsToldOfTheOtherAgents(t *testing.T) {
 	state := project()
-	state.Surface, state.Part, state.Nudged = Agent, Worker, true
+	state.Surface, state.Part = Agent, Worker
 	golden(t, "worker", Write(state))
 }
 
 func TestAWorkerOnALineOfItsOwnIsToldTheRoutesToTheOtherAgents(t *testing.T) {
 	state := project()
-	state.Surface, state.Part, state.Nudged = Terminal, Worker, true
+	state.Surface, state.Part = Terminal, Worker
 	golden(t, "worker-routes", Write(state))
 }
 
@@ -85,18 +85,10 @@ func TestMotherIsToldItsPartInPlaceOfAWorkers(t *testing.T) {
 	}
 }
 
-func TestAnAgentWithNudgesOffIsToldToLookForItsMailAndMotherToWaitOnIt(t *testing.T) {
+func TestMotherIsToldToWaitOnItsInboxAndToStopWhenItSaysNudgesAreOn(t *testing.T) {
 	state := project()
-	state.Surface, state.Part = Agent, Worker
-	if said := Write(state); !strings.Contains(said, "Nothing tells you when mail arrives, so call `a2a_inbox` when you start a task") || strings.Contains(said, "[brood a2a]") {
-		t.Errorf("got:\n%s", said)
-	}
-	state.Part = Mother
-	if said := Write(state); !strings.Contains(said, "wait on `a2a_inbox` with `wait_seconds` 45, and again each time it answers") {
-		t.Errorf("got:\n%s", said)
-	}
-	state.Nudged = true
-	if said := Write(state); !strings.Contains(said, "When there is nothing to do, stop: brood types a line starting `[brood a2a]`") || strings.Contains(said, "wait_seconds") {
+	state.Surface, state.Part = Agent, Mother
+	if said := Write(state); !strings.Contains(said, "When there is nothing to do, call `a2a_inbox` with `wait_seconds` 45. When nothing came, its answer says whether") {
 		t.Errorf("got:\n%s", said)
 	}
 }

@@ -303,7 +303,7 @@ func catAsAgent(t *testing.T) (*Shells, string, *recorder) {
 	t.Helper()
 	shells, dir := newShells(t)
 	watcher := &recorder{}
-	id, _, _ := shells.Attach(watcher, Request{Dir: dir, AgentCommand: "cat"})
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir, AgentCommand: "cat", AgentProgram: "cat"})
 	waitFor(t, watcher, "$ cat\r\n")
 	time.Sleep(300 * time.Millisecond)
 	return shells, id, watcher
@@ -312,7 +312,7 @@ func catAsAgent(t *testing.T) (*Shells, string, *recorder) {
 func TestANudgeIsTypedAfterTheAgentsLineIntoTheAgent(t *testing.T) {
 	shells, dir := newShells(t)
 	watcher := &recorder{}
-	id, _, _ := shells.Attach(watcher, Request{Dir: dir, AgentCommand: "cat"})
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir, AgentCommand: "cat", AgentProgram: "cat"})
 	shells.Nudge(id, "nudged", nil)
 	said := waitFor(t, watcher, "nudged\r\nnudged")
 	if typed := strings.Index(said, "cat"); typed < 0 || typed > strings.Index(said, "nudged") {
@@ -323,12 +323,25 @@ func TestANudgeIsTypedAfterTheAgentsLineIntoTheAgent(t *testing.T) {
 func TestANudgeIsNotTypedAtTheShellsOwnPrompt(t *testing.T) {
 	shells, dir := newShells(t)
 	watcher := &recorder{}
-	id, _, _ := shells.Attach(watcher, Request{Dir: dir, AgentCommand: "echo launched-$((40+2))"})
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir, AgentCommand: "echo launched-$((40+2))", AgentProgram: "echo"})
 	waitFor(t, watcher, "launched-42")
 	shells.Nudge(id, "echo nudged-$((2+3))", nil)
 	time.Sleep(time.Second)
 	if strings.Contains(watcher.said(), "nudged") {
 		t.Errorf("a nudge was typed at the prompt an exited agent left: %q", watcher.said())
+	}
+}
+
+func TestANudgeIsNotTypedIntoAProgramALineStartsThatIsNotTheAgents(t *testing.T) {
+	shells, dir := newShells(t)
+	watcher := &recorder{}
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir, AgentCommand: "cat", AgentProgram: "claude"})
+	waitFor(t, watcher, "$ cat\r\n")
+	time.Sleep(300 * time.Millisecond)
+	shells.Nudge(id, "nudged", nil)
+	time.Sleep(time.Second)
+	if strings.Contains(watcher.said(), "nudged") {
+		t.Errorf("a nudge was typed into a program that is not the agent's: %q", watcher.said())
 	}
 }
 
@@ -362,7 +375,7 @@ func TestANudgeWaitsForThePersonToStopTyping(t *testing.T) {
 func TestANudgeIsNotTypedIntoAProgramRunAfterTheAgentExited(t *testing.T) {
 	shells, dir := newShells(t)
 	watcher := &recorder{}
-	id, _, _ := shells.Attach(watcher, Request{Dir: dir, AgentCommand: "sleep 1"})
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir, AgentCommand: "sleep 1", AgentProgram: "sleep"})
 	time.Sleep(1500 * time.Millisecond)
 	shells.Write(id, "echo other-$((1+1)); tail -f /dev/null\n")
 	waitFor(t, watcher, "other-2")
@@ -553,7 +566,7 @@ func TestAnAgentWhoseLauncherHandsOffToItsOwnBinaryIsNudged(t *testing.T) {
 	os.WriteFile(launcher, []byte("#!/bin/sh\nexec \"$(dirname \"$0\")/agentx-bin-1.0\" \"$@\"\n"), 0o755)
 	os.Symlink("/bin/cat", filepath.Join(dir, "agentx-bin-1.0"))
 	watcher := &recorder{}
-	id, _, _ := shells.Attach(watcher, Request{Dir: dir, AgentCommand: launcher})
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir, AgentCommand: launcher, AgentProgram: "agentx"})
 	shells.Nudge(id, "nudged", nil)
 	waitFor(t, watcher, "nudged\r\nnudged")
 }
@@ -563,7 +576,7 @@ func TestANudgeEndsAWaitOnThePersonAsTypingDoes(t *testing.T) {
 	agent := filepath.Join(dir, "agentr")
 	os.WriteFile(agent, []byte("#!/bin/sh\nsleep 0.5; printf 'needs you\\007\\n'\nwhile read line; do echo \"got $line\"; done\n"), 0o755)
 	watcher := &recorder{}
-	id, _, _ := shells.Attach(watcher, Request{Dir: dir, AgentCommand: agent})
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir, AgentCommand: agent, AgentProgram: "agentr"})
 	waitForState(t, shells, id, Waiting)
 	shells.Nudge(id, "nudged", nil)
 	waitFor(t, watcher, "got nudged")

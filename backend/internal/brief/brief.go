@@ -49,8 +49,6 @@ type State struct {
 	Tools      []string
 	ToolRoutes []string
 	Part       Part
-	// Nudged is whether brood types a line into this agent's terminal when it has mail, so it need not look for mail itself.
-	Nudged bool
 }
 
 type Route struct {
@@ -202,24 +200,18 @@ func agents(state State) string {
 	switch state.Part {
 	case Worker:
 		if state.Surface == Terminal {
-			return workerByRoutesPart + routeTable(A2ARoutes) + "\n\n" + workerByRoutesClosing + " " + mailFor(state, "read your inbox") + "\n\n  curl -s \"$BROOD_A2A_URL/inbox\""
+			return workerByRoutesPart + routeTable(A2ARoutes) + "\n\n" + workerByRoutesClosing + " " + mailFor("read your inbox") + "\n\n  curl -s \"$BROOD_A2A_URL/inbox\""
 		}
-		return workerPart + " " + mailFor(state, "call `a2a_inbox`")
+		return workerPart + " " + mailFor("call `a2a_inbox`")
 	case Mother:
-		if state.Nudged {
-			return motherPart + "\n- When there is nothing to do, stop: brood types a line starting `[brood a2a]` into your terminal when there is mail, so you need not wait on your inbox."
-		}
-		return motherPart + "\n- When there is nothing to do, wait on `a2a_inbox` with `wait_seconds` 45, and again each time it answers, since nothing else tells you mail has come."
+		return motherPart + "\n- When there is nothing to do, call `a2a_inbox` with `wait_seconds` 45. When nothing came, its answer says whether brood will type a line starting `[brood a2a]` into your terminal when mail comes, so you can stop, or whether to wait on it again."
 	}
 	return ""
 }
 
-// mailFor is how a worker learns of its mail: from a nudge when brood types them, and by looking at set moments when it does not.
-func mailFor(state State, look string) string {
-	if state.Nudged {
-		return "When a line starting `[brood a2a]` appears in your terminal, it is brood telling you there is mail: " + look + "."
-	}
-	return "Nothing tells you when mail arrives, so " + look + " when you start a task, before you touch shared code, and when you finish a step."
+// mailFor is how a worker learns of its mail: from a nudge, and by looking at set moments, since the person can switch its nudges off after it starts.
+func mailFor(look string) string {
+	return "When a line starting `[brood a2a]` appears in your terminal, it is brood telling you there is mail: " + look + ". If your nudges are off no line comes, so " + look + " as well when you start a task, before you touch shared code, and when you finish a step."
 }
 
 func section(title string, rows [][2]string) string {

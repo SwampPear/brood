@@ -248,6 +248,21 @@ func (broker *Broker) newDisputeID(projectDir, title string) string {
 	}
 }
 
+// namesOf is each card id by the name its agent goes by, and as the id when its shell has gone. Takes the mutex.
+func (broker *Broker) namesOf(dir string, ids []string) []string {
+	broker.mutex.Lock()
+	defer broker.mutex.Unlock()
+	names := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if one := broker.byID(dir, id); one != nil {
+			names = append(names, one.Name())
+		} else {
+			names = append(names, id)
+		}
+	}
+	return names
+}
+
 // tell delivers an entry to each card named that is still here, and to mother when it is told too and not among them. Takes the mutex.
 func (broker *Broker) tell(dir string, ids []string, toMother bool, entry Entry) {
 	broker.mutex.Lock()
@@ -297,8 +312,10 @@ func (seat Seat) RaiseDispute(title, position string, parties, about []string) (
 	if err != nil {
 		return "", err
 	}
+	id := seat.broker.newDisputeID(one.Dir, title)
 	dispute := Dispute{
-		ID:        seat.broker.newDisputeID(one.Dir, title),
+		ID:        id,
+		Path:      disputePath(id),
 		Title:     strings.TrimSpace(strings.ReplaceAll(title, "\n", " ")),
 		State:     Open,
 		RaisedBy:  one.ID,
@@ -309,7 +326,7 @@ func (seat Seat) RaiseDispute(title, position string, parties, about []string) (
 	if err := writeDispute(one.Dir, dispute); err != nil {
 		return "", err
 	}
-	seat.broker.tell(one.Dir, without(named, one.ID), true, Entry{Kind: Raised, Dispute: dispute.ID, From: one.ID, FromName: one.Name(), Text: dispute.Title + "\nparties: " + strings.Join(named, ", ") + "\nfile: " + dispute.Path})
+	seat.broker.tell(one.Dir, without(named, one.ID), true, Entry{Kind: Raised, Dispute: dispute.ID, From: one.ID, FromName: one.Name(), Text: dispute.Title + "\nparties: " + strings.Join(seat.broker.namesOf(one.Dir, named), ", ") + "\nfile: " + dispute.Path})
 	return "raised " + dispute.ID + ", kept in " + dispute.Path, nil
 }
 
@@ -434,7 +451,7 @@ func (seat Seat) Rule(id, ruling, reasoning string) (string, error) {
 		return "", err
 	}
 	seat.broker.tell(mother.Dir, dispute.Parties, false, Entry{Kind: Ruling, Dispute: id, From: mother.ID, FromName: mother.Name(), Text: ruling + "\n\nReasoning: " + reasoning})
-	return "ruled on " + id + " and told " + strings.Join(dispute.Parties, ", "), nil
+	return "ruled on " + id + " and told " + strings.Join(seat.broker.namesOf(mother.Dir, dispute.Parties), ", "), nil
 }
 
 // Escalate hands an open dispute to the person, who rules on it in its file.

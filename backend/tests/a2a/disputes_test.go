@@ -37,7 +37,7 @@ func TestADisputeIsRaisedArguedAndRuledInItsFile(t *testing.T) {
 	if id != today+"-who-owns-notes-sync-md" {
 		t.Errorf("got id %q", id)
 	}
-	if got := inbox(t, muse); !strings.Contains(got, "dispute "+id+"] from codex#2:\nWho owns notes/sync.md?\nparties: a1, b2") {
+	if got := inbox(t, muse); !strings.Contains(got, "dispute "+id+"] from codex#2:\nWho owns notes/sync.md?\nparties: codex#2, muse#3\nfile: a2a/disputes/"+id+".md") {
 		t.Errorf("the other party was not told: %q", got)
 	}
 	if got := inbox(t, mother); !strings.Contains(got, "dispute "+id+"]") {

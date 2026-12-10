@@ -137,3 +137,57 @@ test("an agent's tools stay on its own project after the app opens another", asy
   expect(await disk.read('projects/p/.repos/r/mine.md')).toBe('for p')
   expect(await disk.exists('projects/q/.repos/r/mine.md')).toBe(false)
 })
+
+async function a2a(url: string, method: string, route: string, body?: unknown, origin?: string) {
+  const response = await fetch(url + route, {
+    method,
+    headers: { 'content-type': 'application/json', ...(origin && { origin }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const answer = (await response.json()) as { said?: string; error?: string }
+  return { status: response.status, said: answer.said ?? answer.error ?? '' }
+}
+
+test('agents on lines of their own reach each other by their routes, named for their models, and a dispute between them lands in the project', async ({
+  app,
+  screen,
+  api,
+  disk,
+}) => {
+  await api.request('PUT', '/api/profiles', {
+    from: 'tester',
+    agentCommands: { claude: `printf '%s' "$BROOD_A2A_URL" > claude-a2a.txt`, codex: `printf '%s' "$BROOD_A2A_URL" > codex-a2a.txt` },
+  })
+  await app.open('/')
+  await screen.getByRole('button', 'New tab').click()
+  await screen.getByRole('menuitem', 'Claude Code').click()
+  const claude = await waitForFile(disk, 'projects/p/claude-a2a.txt')
+  await screen.getByRole('button', 'New tab').click()
+  await screen.getByRole('menuitem', 'Codex').click()
+  const codex = await waitForFile(disk, 'projects/p/codex-a2a.txt')
+
+  expect((await a2a(claude, 'POST', '/hello', { model: 'Claude Opus 5.5' })).said).toMatch(/^You are claude-opus-5\.5#\d+\.$/)
+  const listed = (await a2a(codex, 'GET', '/agents')).said
+  const claudeName = listed.match(/claude-opus-5\.5#\d+/)?.[0] ?? ''
+  const codexName = listed.match(/codex#\d+/)?.[0] ?? ''
+  expect(claudeName).not.toBe('')
+  expect(codexName).not.toBe('')
+
+  expect((await a2a(claude, 'POST', '/send', { to: codexName, text: 'I have notes/sync.md' })).said).toMatch(/^sent m\d+/)
+  expect((await a2a(codex, 'GET', '/inbox')).said).toContain(`from ${claudeName} to ${codexName}:\nI have notes/sync.md`)
+
+  const raised = await a2a(codex, 'POST', '/disputes', { title: 'Who has sync', position: 'I do', parties: [claudeName] })
+  expect(raised.status).toBe(200)
+  const path = raised.said.split('kept in ')[1]
+  expect(await disk.read(`projects/p/${path}`)).toContain('Who has sync')
+  expect((await a2a(claude, 'GET', '/inbox')).said).toContain(`from ${codexName}:\nWho has sync`)
+})
+
+test('the routes to the other agents refuse a page, a wrong token and a plain shell', async ({ app, screen, browser, disk }) => {
+  const plain = await shellSays(app, screen, browser, disk, 'BROOD_A2A_URL')
+  expect((await a2a(plain, 'GET', '/agents', undefined, 'http://evil.test')).status).toBe(403)
+  expect((await a2a(plain.replace(/\/a2a\/[^/]+\//, '/a2a/guessed/'), 'GET', '/agents')).status).toBe(404)
+  const fromAPlainShell = await a2a(plain, 'GET', '/agents')
+  expect(fromAPlainShell.status).toBe(400)
+  expect(fromAPlainShell.said).toContain("not one of brood's agents")
+})
