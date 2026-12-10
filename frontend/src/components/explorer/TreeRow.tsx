@@ -54,7 +54,7 @@ const commandAction = (
 ): MenuAction => ({ id: command, label, icon, danger, onSelect: () => onCommand(command, ref) })
 
 const worktreeActions = (ref: DocRef, onCommand: RowActions['onCommand']) => [
-  commandAction(ref, onCommand, 'delete-worktree', 'Delete Worktree', 'close', true),
+  commandAction(ref, onCommand, 'delete-worktree', 'Remove Worktree', 'close'),
 ]
 
 function menuFor(

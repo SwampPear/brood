@@ -42,7 +42,7 @@ async function newBranch(screen: Screen, name: string, from = 'main') {
 
 async function deleteWorktree(screen: Screen, rowName: string) {
   await screen.getByRole('button', `Options for ${rowName}`).click()
-  await screen.getByRole('menuitem', 'Delete Worktree').click()
+  await screen.getByRole('menuitem', 'Remove Worktree').click()
 }
 
 test('a new branch gets a worktree in the project’s .brood/worktrees, shown under its repo in the sidebar with a branch icon, and chosen', async ({ app, screen, disk, browser }) => {
@@ -374,7 +374,7 @@ test('deleting the worktree on show hands the strip to its repo’s own checkout
   await expect(screen.getByRole('tab', 'README')).toHaveAttribute('aria-selected', 'true')
 })
 
-test('a worktree row offers Delete Worktree alone, and no repo settings', async ({ app, screen }) => {
+test('a worktree row offers Remove Worktree alone, not marked as danger, and no repo settings', async ({ app, screen }) => {
   await app.open('/')
   await row(screen, 'api').click()
   await newBranch(screen, 'feature')
@@ -382,7 +382,8 @@ test('a worktree row offers Delete Worktree alone, and no repo settings', async 
 
   await expect(screen.getByRole('button', 'Options for api')).toBeHidden()
   await row(screen, 'feature').secondaryTap()
-  await expect(screen.getByRole('menuitem', 'Delete Worktree')).toBeVisible()
+  await expect(screen.getByRole('menuitem', 'Remove Worktree')).toBeVisible()
+  await expect(screen.getByRole('menuitem', 'Remove Worktree')).not.toHaveAttribute('data-danger')
   await expect(screen.getByRole('menuitem', 'Close Worktree')).toHaveCount(0)
   await expect(screen.getByRole('menuitem', 'Repo Settings')).toBeHidden()
 })
