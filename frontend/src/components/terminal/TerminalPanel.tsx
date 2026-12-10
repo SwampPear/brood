@@ -1,15 +1,18 @@
 'use client'
 
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Icon, type IconName } from '@/components/core/icon/Icon'
 import { ICON_BUTTON } from '@/components/core/surface/IconButton'
 import { PANEL } from '@/components/core/surface/Panel'
+import { ResizeHandle } from '@/components/core/surface/ResizeHandle'
 import { useKeyShortcut } from '@/hooks/core/useKeyShortcut'
+import { useParentSize } from '@/hooks/core/useParentSize'
 import { useTerminals } from '@/hooks/terminal/useTerminals'
 import { cx } from '@/utils/Cx'
 import { isShellExpected } from '@/utils/KnownShells'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import { panelKindsOf, panelShellOf, type PanelKind } from '@/utils/PanelShells'
+import { clampPanelSize, MAIN_MIN_HEIGHT, panelMaxWithin, TERMINAL_HEIGHT } from '@/utils/PanelSizes'
 import { agentLookOf } from './AgentLooks'
 import { TerminalSession } from './TerminalSession'
 
@@ -55,67 +58,57 @@ function TerminalPanel({ scope, shell, visible }: { scope: string; shell: string
     setKind(picked)
   }
 
-  function startResize(event: PointerEvent<HTMLDivElement>) {
-    const startY = event.clientY
-    const startHeight = terminals.panelHeight
-    const handle = event.currentTarget
-    handle.setPointerCapture(event.pointerId)
-    const move = (moved: globalThis.PointerEvent) => terminals.resizePanel(startHeight + startY - moved.clientY)
-    const stop = () => {
-      handle.removeEventListener('pointermove', move)
-      handle.removeEventListener('pointerup', stop)
-    }
-    handle.addEventListener('pointermove', move)
-    handle.addEventListener('pointerup', stop)
-  }
+  const frame = useRef<HTMLDivElement>(null)
+  const column = useParentSize(frame)
+  const maxHeight = panelMaxWithin(TERMINAL_HEIGHT, column?.height ?? null, MAIN_MIN_HEIGHT)
+  const shownHeight = clampPanelSize(terminals.panelHeight, TERMINAL_HEIGHT.min, maxHeight)
 
   return (
-    <section
-      className={cx(PANEL, 'relative flex shrink-0 flex-col overflow-hidden')}
-      style={{ height: terminals.panelHeight }}
-      hidden={!visible}
-      aria-label="Terminal panel"
-    >
-      <div
-        className="absolute inset-x-0 top-0 z-10 h-1 cursor-row-resize hover:bg-ink/10"
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label="Resize terminal panel"
-        onPointerDown={startResize}
+    <div ref={frame} className="relative flex shrink-0" style={{ height: shownHeight }} hidden={!visible}>
+      <ResizeHandle
+        label="Resize terminal panel"
+        edge="top"
+        size={shownHeight}
+        min={TERMINAL_HEIGHT.min}
+        max={maxHeight}
+        onResize={terminals.resizePanel}
+        onReset={() => terminals.resizePanel(TERMINAL_HEIGHT.initial)}
       />
-      <header className="flex shrink-0 items-center gap-px px-inset pt-inset">
-        {kinds.map((candidate) => {
-          const { label, icon } = lookOf(candidate)
-          return (
-            <button
+      <section className={cx(PANEL, 'flex min-w-0 flex-1 flex-col overflow-hidden')} aria-label="Terminal panel">
+        <header className="flex shrink-0 items-center gap-px px-inset pt-inset">
+          {kinds.map((candidate) => {
+            const { label, icon } = lookOf(candidate)
+            return (
+              <button
+                key={candidate}
+                type="button"
+                className={cx(ICON_BUTTON, 'ml-0! size-row aria-pressed:bg-ink/6 aria-pressed:text-ink')}
+                aria-label={label}
+                title={label}
+                aria-pressed={kind === candidate}
+                onClick={() => pick(candidate)}
+              >
+                <Icon name={icon} size={15} />
+              </button>
+            )
+          })}
+          <button type="button" className={ICON_BUTTON} aria-label="Hide terminal" title="Hide terminal (⌘J)" onClick={terminals.hidePanel}>
+            <Icon name="close" size={12} />
+          </button>
+        </header>
+        {kinds
+          .filter((candidate) => live.includes(candidate) && shown.current.has(candidate))
+          .map((candidate) => (
+            <TerminalSession
               key={candidate}
-              type="button"
-              className={cx(ICON_BUTTON, 'ml-0! size-row aria-pressed:bg-ink/6 aria-pressed:text-ink')}
-              aria-label={label}
-              title={label}
-              aria-pressed={kind === candidate}
-              onClick={() => pick(candidate)}
-            >
-              <Icon name={icon} size={15} />
-            </button>
-          )
-        })}
-        <button type="button" className={ICON_BUTTON} aria-label="Hide terminal" title="Hide terminal (⌘J)" onClick={terminals.hidePanel}>
-          <Icon name="close" size={12} />
-        </button>
-      </header>
-      {kinds
-        .filter((candidate) => live.includes(candidate) && shown.current.has(candidate))
-        .map((candidate) => (
-          <TerminalSession
-            key={candidate}
-            name={panelShellOf(shell, candidate)}
-            project={scope}
-            agent={candidate === 'shell' ? undefined : candidate}
-            active={visible && kind === candidate}
-            onExit={() => setLive((current) => current.filter((running) => running !== candidate))}
-          />
-        ))}
-    </section>
+              name={panelShellOf(shell, candidate)}
+              project={scope}
+              agent={candidate === 'shell' ? undefined : candidate}
+              active={visible && kind === candidate}
+              onExit={() => setLive((current) => current.filter((running) => running !== candidate))}
+            />
+          ))}
+      </section>
+    </div>
   )
 }
