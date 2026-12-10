@@ -63,6 +63,13 @@ func (repo Repo) folderFor(branch string) string {
 
 func (repo Repo) path(folder string) string { return filepath.Join(repo.Project, folder) }
 
+func (repo Repo) folderOf(branch Branch) string {
+	if branch.Outside {
+		return branch.Folder
+	}
+	return repo.path(branch.Folder)
+}
+
 // asBranch takes the primary checkout and any checkout directly in the repo's worktrees folder as the repo's own.
 func asBranch(checkout git.Worktree, repo Repo) Branch {
 	branch := Branch{Name: checkout.Branch, CheckedOut: true, Detached: checkout.Detached, Locked: checkout.Locked, Prunable: checkout.Prunable}
@@ -157,7 +164,7 @@ func withSetAsides(repo Repo, branches []Branch) ([]Branch, error) {
 	return branches, nil
 }
 
-// Checkouts is every checkout of the repo but its primary, wherever and however it was made, in git's order, leaving out any git would prune and any its name does not reach: a detached one whose folder is named for a branch checked out elsewhere, which Find takes to be the branch's.
+// Checkouts is every checkout of the repo but its primary, wherever and however it was made, in git's order, leaving out any git would prune, any whose folder is not there, as a locked one on a drive not mounted, and any its name does not reach: a detached one whose folder is named for a branch checked out elsewhere, which Find takes to be the branch's.
 func Checkouts(repo Repo) ([]Branch, error) {
 	all, err := checkoutsOf(repo)
 	if err != nil {
@@ -165,7 +172,7 @@ func Checkouts(repo Repo) ([]Branch, error) {
 	}
 	branches := []Branch{}
 	for _, branch := range all {
-		if !branch.Primary && !branch.Prunable && named(all, branch.Name).Folder == branch.Folder {
+		if !branch.Primary && !branch.Prunable && isDir(repo.folderOf(branch)) && named(all, branch.Name).Folder == branch.Folder {
 			branches = append(branches, branch)
 		}
 	}

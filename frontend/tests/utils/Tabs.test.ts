@@ -13,9 +13,8 @@ import {
   withScopeRenamed,
   withScopesRemoved,
   tabsShownIn,
-  tabsStranded,
   withRootSelected,
-  withStrandedClosed,
+  withRootsGone,
   selectedRootOf,
   withTabOpened,
   withTabPicked,
@@ -242,20 +241,19 @@ describe('tabs', () => {
       expect(selectedRootOf(withTabPicked(withTabPicked(saved, 'p', 'doc:1'), 'p', 'terminal:5'), 'p')).toBe('repo:api:feature')
     })
 
-    it('strands the tabs of a checkout gone from the tree while its repo stays, and leaves a repo gone whole to its rename', () => {
-      expect(ids(tabsStranded(opened.tabsByScope.p!, ['project', 'repo:api']))).toEqual(['doc:1', 'terminal:2'])
-      expect(tabsStranded(opened.tabsByScope.p!, ['project', 'repo:svc', 'repo:svc:feature'])).toEqual([])
+    it('shows the tabs of a checkout the tree no longer has whichever checkout is chosen, and closes none', () => {
+      const shown = tabsShownIn(opened.tabsByScope.p!, 'repo:api', ['project', 'repo:api'])
+      expect(ids(shown)).toEqual(['terminal:1', 'doc:1', 'terminal:2', 'terminal:9'])
+      expect(ids(tabsShownIn(opened.tabsByScope.p!, 'repo:api', []))).toEqual(['terminal:1', 'terminal:9'])
     })
 
-    it("closes stranded tabs and hands the strip to the project's first checkout and its tab", () => {
+    it("hands the strip to the repo's own checkout and its tab when the checkout on show is deleted", () => {
       const onFeature = withTabPicked(withTabPicked(opened, 'p', 'terminal:1'), 'p', 'doc:1')
-      const closed = withStrandedClosed(onFeature, 'p', tabsStranded(onFeature.tabsByScope.p!, ['project', 'repo:api']), ['project', 'repo:api'])
-      expect([ids(closed.tabsByScope.p), selectedRootOf(closed, 'p'), closed.activeByScope.p]).toEqual([
-        ['terminal:1', 'terminal:9', 'doc:2'],
-        'repo:api',
-        'terminal:1',
-      ])
+      const closed = withRootsGone(withTabsClosed(onFeature, 'p', ['doc:1', 'terminal:2']), 'p', ['repo:api:feature'])
+      expect([selectedRootOf(closed, 'p'), closed.activeByScope.p]).toEqual(['repo:api', 'terminal:1'])
       expect(closed.activeByRoot.p).toEqual({ 'repo:api': 'terminal:1', project: 'doc:2' })
+      expect(selectedRootOf(withRootsGone(onFeature, 'p', ['repo:api:feature', 'repo:api']), 'p')).toBe('project')
+      expect(withRootsGone(onFeature, 'p', ['repo:web'])).toBe(onFeature)
     })
 
     it('renames the tab remembered in each checkout with its repo', () => {

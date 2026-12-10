@@ -295,7 +295,28 @@ test('a worktree made outside the project is not deleted, says why, and stays in
   expect(git(afar, 'branch', '--show-current')).toBe('afar')
 })
 
-test('a worktree removed in a terminal takes its tabs with it, and the strip goes to the repo’s first checkout', async ({ app, screen }) => {
+test('a worktree removed in a terminal leaves its terminal running and its tab in the strip to close', async ({ app, screen }) => {
+  await app.open('/')
+  await row(screen, 'api').click()
+  await newBranch(screen, 'feature')
+  await screen.getByRole('button', 'New tab').click()
+  await screen.getByRole('menuitem', 'Terminal').click()
+  await expect(screen.getByRole('tab', 'Terminal · feature')).toHaveAttribute('aria-selected', 'true')
+
+  git(repoDir, 'worktree', 'remove', join(worktreesDir, 'feature'))
+
+  await expect(row(screen, 'feature')).toBeHidden()
+  await expect(screen.getByRole('button', 'Branch main')).toBeVisible()
+  await expect(screen.getByRole('tab', 'Terminal · feature')).toHaveAttribute('aria-selected', 'true')
+  await row(screen, 'main').click()
+  await expect(screen.getByRole('tab', 'Terminal · feature')).toBeVisible()
+
+  await screen.getByRole('tab', 'Terminal · feature').secondaryTap()
+  await screen.getByRole('menuitem', 'Close').click()
+  await expect(screen.getByRole('tab', 'Terminal · feature')).toHaveCount(0)
+})
+
+test('deleting the worktree on show hands the strip to its repo’s own checkout, with the tab on show there', async ({ app, screen }) => {
   await app.open('/')
   await row(screen, 'api').click()
   await newBranch(screen, 'feature')
@@ -303,10 +324,9 @@ test('a worktree removed in a terminal takes its tabs with it, and the strip goe
   await screen.getByRole('treeitem', 'README.md', { exact: true }).first().click()
   await row(screen, 'feature').click()
   await screen.getByRole('treeitem', 'README.md', { exact: true }).last().click()
-  await expect(screen.getByRole('tab', 'README')).toHaveCount(1)
   await expect(screen.getByRole('button', 'Branch feature')).toBeVisible()
 
-  git(repoDir, 'worktree', 'remove', join(worktreesDir, 'feature'))
+  await deleteWorktree(screen, 'feature')
 
   await expect(row(screen, 'feature')).toBeHidden()
   await expect(screen.getByRole('button', 'Branch main')).toBeVisible()

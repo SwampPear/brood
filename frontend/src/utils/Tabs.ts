@@ -2,6 +2,7 @@ import {
   isRepoRoot,
   PROJECT_ROOT,
   repoOf,
+  repoRoot,
   sameRef,
   withRepoRenamed,
   worktreeBranchOf,
@@ -53,7 +54,9 @@ export const tabRootOf = (tab: Tab): DocRoot => tab.root ?? PROJECT_ROOT
 // Mother serves the whole project, so its tab is on show whichever checkout is, as is a terminal of no checkout: one in a project with no repo, or one saved before terminals had a checkout.
 const servesEveryRoot = (tab: Tab) => tab.kind === 'terminal' && (tab.mother === true || tab.root === undefined)
 
-export const tabsShownIn = (open: Tab[], root: DocRoot) => open.filter((tab) => servesEveryRoot(tab) || tabRootOf(tab) === root)
+// A tab whose checkout the tree no longer shows, as one removed, renamed or detached from a terminal, is on show whichever checkout is, so it can still be reached and closed. Nothing is closed for it: a checkout can leave the tree for a moment, and closing a terminal ends its shell.
+export const tabsShownIn = (open: Tab[], root: DocRoot, knownRoots: DocRoot[] = []) =>
+  open.filter((tab) => servesEveryRoot(tab) || tabRootOf(tab) === root || (knownRoots.length > 0 && !knownRoots.includes(tabRootOf(tab))))
 
 export function selectedRootOf(tabs: OpenTabs, scope: string): DocRoot {
   const active = (tabs.tabsByScope[scope] ?? []).find((tab) => tab.id === tabs.activeByScope[scope])
@@ -108,24 +111,12 @@ export function withRepoTabsRenamed(tabs: OpenTabs, scope: string, change: Extra
   }
 }
 
-// A checkout that left the tree while its repo stayed, as one removed or slept from a terminal does, strands its tabs. A repo gone whole is left alone, since a rename shows in the tree before it reaches the tabs.
-export function tabsStranded(open: Tab[], knownRoots: DocRoot[]): Tab[] {
-  const knownRepos = new Set(knownRoots.filter(isRepoRoot).map(repoOf))
-  return open.filter((tab) => {
-    const root = tab.root
-    return root !== undefined && worktreeBranchOf(root) !== undefined && knownRepos.has(repoOf(root)) && !knownRoots.includes(root)
-  })
-}
-
-// Closing stranded tabs hands a strip whose checkout went to the project's first, with that checkout's tab put back on show.
-export function withStrandedClosed(tabs: OpenTabs, scope: string, stranded: Tab[], knownRoots: DocRoot[]): OpenTabs {
-  const closed = withTabsClosed(
-    tabs,
-    scope,
-    stranded.map((tab) => tab.id),
-  )
-  if (knownRoots.includes(selectedRootOf(closed, scope))) return closed
-  return withRootSelected(closed, scope, knownRoots.find(isRepoRoot) ?? PROJECT_ROOT)
+// A checkout taken away hands the strip to its repo's own checkout, or the project's notes when that went too, with the tab last on show there.
+export function withRootsGone(tabs: OpenTabs, scope: string, gone: DocRoot[]): OpenTabs {
+  const chosen = tabs.rootByScope[scope]
+  if (chosen === undefined || !gone.includes(chosen)) return tabs
+  const primary = repoRoot(repoOf(chosen))
+  return withRootSelected(tabs, scope, worktreeBranchOf(chosen) !== undefined && !gone.includes(primary) ? primary : PROJECT_ROOT)
 }
 
 // A terminal goes only with its whole root, since its shell is in the root's folder and not at any path inside it.

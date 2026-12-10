@@ -10,7 +10,6 @@ import {
   selectedRootOf,
   tabsRemoved,
   tabsShownIn,
-  tabsStranded,
   parseStoredTabs,
   withDocOpened,
   withDocsMoved,
@@ -18,7 +17,7 @@ import {
   withScopeRenamed,
   withScopesRemoved,
   withRootSelected,
-  withStrandedClosed,
+  withRootsGone,
   withTabOpened,
   withTabPicked,
   withTabsClosed,
@@ -52,21 +51,19 @@ export function useTabsState(
     if (docChange.kind === 'repo-renamed') return setOpenTabs((current) => withRepoTabsRenamed(current, changed, docChange))
     const closing = tabsRemoved(openTabs.tabsByScope[changed] ?? [], docChange)
     onTabsClosed(closing)
+    const gone = docChange.kind === 'roots-removed' ? docChange.roots : docChange.path === undefined ? [docChange.root] : []
     setOpenTabs((current) =>
-      withTabsClosed(
-        current,
+      withRootsGone(
+        withTabsClosed(
+          current,
+          changed,
+          closing.map((tab) => tab.id),
+        ),
         changed,
-        closing.map((tab) => tab.id),
+        gone,
       ),
     )
   }, [docChange])
-
-  const stranded = scope === null || knownRoots.length === 0 ? [] : tabsStranded(openTabs.tabsByScope[scope] ?? [], knownRoots)
-  useEffect(() => {
-    if (scope === null || stranded.length === 0) return
-    onTabsClosed(stranded)
-    setOpenTabs((current) => withStrandedClosed(current, scope, stranded, knownRoots))
-  }, [scope, stranded.map((tab) => tab.id).join(' ')])
 
   const tabs = scope === null ? [] : (openTabs.tabsByScope[scope] ?? [])
   const chosen = scope === null ? PROJECT_ROOT : selectedRootOf(openTabs, scope)
@@ -79,7 +76,7 @@ export function useTabsState(
     tabs,
     root,
     chosen,
-    shown: tabsShownIn(tabs, root),
+    shown: tabsShownIn(tabs, root, knownRoots),
     activeId: scope === null ? null : (openTabs.activeByScope[scope] ?? null),
     open(tab: Tab | ((current: OpenTabs) => Tab)) {
       if (scope === null) return

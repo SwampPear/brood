@@ -175,6 +175,22 @@ func TestCheckoutsAreEveryWorktreeButThePrimaryWhereverItWasMadeAndNoneGitWouldP
 	}
 }
 
+func TestALockedCheckoutWhoseFolderIsGoneIsLeftOut(t *testing.T) {
+	repo := repoWithRemote(t)
+	Create(repo, "main", "feature")
+	away := filepath.Join(filepath.Dir(repo.Project), "drive", "away")
+	gitIn(t, local(repo), "worktree", "add", "-b", "away", away)
+	gitIn(t, local(repo), "worktree", "lock", away)
+	os.RemoveAll(filepath.Dir(away))
+	checkouts, err := Checkouts(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names(checkouts); !slices.Equal(got, []string{"feature"}) {
+		t.Errorf("got %v", got)
+	}
+}
+
 func TestADetachedCheckoutInAFolderNamedForACheckedOutBranchIsLeftToTheBranch(t *testing.T) {
 	repo := repoWithRemote(t)
 	Create(repo, "main", "feature")
