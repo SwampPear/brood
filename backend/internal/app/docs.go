@@ -79,9 +79,10 @@ func (docs Docs) withWorktrees(name string, repo RepoTree) ([]RepoTree, error) {
 		if err != nil {
 			return nil, err
 		}
+		// git lists a worktree wherever it was made, and one brood cannot read, as one in a folder macOS keeps private, is left out rather than failing the whole tree.
 		tree, err := repoTree(worktreeRoot(name, branch), checkoutLabel(name, branch, defaultBranch), checkout)
 		if err != nil {
-			return nil, err
+			continue
 		}
 		if branch == defaultBranch {
 			trees = append([]RepoTree{tree}, trees...)

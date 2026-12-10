@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { DocRoot } from '@/types/Doc'
 import type { Tab } from '@/types/Tab'
 import {
   NO_TABS,
@@ -14,7 +15,7 @@ import {
   withScopesRemoved,
   tabsShownIn,
   withRootSelected,
-  withRootsGone,
+  rootOnShow,
   selectedRootOf,
   withTabOpened,
   withTabPicked,
@@ -247,13 +248,36 @@ describe('tabs', () => {
       expect(ids(tabsShownIn(opened.tabsByScope.p!, 'repo:api', []))).toEqual(['terminal:1', 'terminal:9'])
     })
 
-    it("hands the strip to the repo's own checkout and its tab when the checkout on show is deleted", () => {
+    describe('once the checkout on show has gone', () => {
       const onFeature = withTabPicked(withTabPicked(opened, 'p', 'terminal:1'), 'p', 'doc:1')
-      const closed = withRootsGone(withTabsClosed(onFeature, 'p', ['doc:1', 'terminal:2']), 'p', ['repo:api:feature'])
-      expect([selectedRootOf(closed, 'p'), closed.activeByScope.p]).toEqual(['repo:api', 'terminal:1'])
-      expect(closed.activeByRoot.p).toEqual({ 'repo:api': 'terminal:1', project: 'doc:2' })
-      expect(selectedRootOf(withRootsGone(onFeature, 'p', ['repo:api:feature', 'repo:api']), 'p')).toBe('project')
-      expect(withRootsGone(onFeature, 'p', ['repo:web'])).toBe(onFeature)
+      const known: DocRoot[] = ['project', 'repo:api']
+
+      it("shows the repo's own checkout, else the project's first", () => {
+        expect(rootOnShow(onFeature, 'p', known)).toBe('repo:api')
+        expect(rootOnShow(onFeature, 'p', ['project', 'repo:web'])).toBe('repo:web')
+        expect(rootOnShow(onFeature, 'p', [])).toBe('repo:api:feature')
+      })
+
+      it('hands the strip to that checkout and its tab, and keeps it chosen, when its tabs close', () => {
+        const deleted = withTabsClosed(onFeature, 'p', ['doc:1', 'terminal:2'], known)
+        expect([deleted.rootByScope.p, deleted.activeByScope.p]).toEqual(['repo:api', 'terminal:1'])
+        expect(deleted.activeByRoot.p).toEqual({ 'repo:api': 'terminal:1', project: 'doc:2' })
+      })
+
+      it('does the same when only the stray tab on show closes', () => {
+        const closed = withTabsClosed(onFeature, 'p', ['doc:1'], known)
+        expect([closed.rootByScope.p, closed.activeByScope.p]).toEqual(['repo:api', 'terminal:1'])
+      })
+
+      it('puts a tab beside it on show for tabs saved before a checkout was chosen', () => {
+        const saved = withTabsClosed({ ...onFeature, rootByScope: {}, activeByRoot: {} }, 'p', ['doc:1', 'terminal:2'], known)
+        expect([saved.rootByScope.p, saved.activeByScope.p]).toEqual(['repo:api', 'terminal:9'])
+      })
+
+      it('leaves the checkout chosen alone when a stray tab is picked', () => {
+        expect(selectedRootOf(withTabPicked(opened, 'p', 'doc:1', known), 'p')).toBe('project')
+        expect(selectedRootOf(withTabPicked(withTabPicked(opened, 'p', 'terminal:1'), 'p', 'doc:1', known), 'p')).toBe('repo:api')
+      })
     })
 
     it('renames the tab remembered in each checkout with its repo', () => {

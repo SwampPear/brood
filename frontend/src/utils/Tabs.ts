@@ -1,15 +1,4 @@
-import {
-  isRepoRoot,
-  PROJECT_ROOT,
-  repoOf,
-  repoRoot,
-  sameRef,
-  withRepoRenamed,
-  worktreeBranchOf,
-  type DocRef,
-  type DocRoot,
-  type DocTreeChange,
-} from '@/types/Doc'
+import { isRepoRoot, PROJECT_ROOT, repoOf, repoRoot, sameRef, withRepoRenamed, type DocRef, type DocRoot, type DocTreeChange } from '@/types/Doc'
 import type { DocTab, OpenTabs, Tab, TabKindName } from '@/types/Tab'
 import { isInsideFolder, rebasePath } from './Path'
 import { isRecord } from './Records'
@@ -49,25 +38,35 @@ export function withDocOpened(tabs: OpenTabs, scope: string, ref: DocRef): OpenT
 }
 
 // A tab of no root is the project's own, as a project note's is.
-export const tabRootOf = (tab: Tab): DocRoot => tab.root ?? PROJECT_ROOT
+const tabRootOf = (tab: Tab): DocRoot => tab.root ?? PROJECT_ROOT
 
 // Mother serves the whole project, so its tab is on show whichever checkout is, as is a terminal of no checkout: one in a project with no repo, or one saved before terminals had a checkout.
 const servesEveryRoot = (tab: Tab) => tab.kind === 'terminal' && (tab.mother === true || tab.root === undefined)
 
 // A tab whose checkout the tree no longer shows, as one removed, renamed or detached from a terminal, is on show whichever checkout is, so it can still be reached and closed. Nothing is closed for it: a checkout can leave the tree for a moment, and closing a terminal ends its shell.
 export const tabsShownIn = (open: Tab[], root: DocRoot, knownRoots: DocRoot[] = []) =>
-  open.filter((tab) => servesEveryRoot(tab) || tabRootOf(tab) === root || (knownRoots.length > 0 && !knownRoots.includes(tabRootOf(tab))))
+  open.filter((tab) => servesEveryRoot(tab) || tabRootOf(tab) === root || !isKnown(tabRootOf(tab), knownRoots))
 
 export function selectedRootOf(tabs: OpenTabs, scope: string): DocRoot {
   const active = (tabs.tabsByScope[scope] ?? []).find((tab) => tab.id === tabs.activeByScope[scope])
   return tabs.rootByScope[scope] ?? (active && !servesEveryRoot(active) ? tabRootOf(active) : PROJECT_ROOT)
 }
 
-// Putting a tab on show chooses its checkout too, and is remembered for coming back to that checkout.
-function withActive(tabs: OpenTabs, scope: string, id: string | null): OpenTabs {
+const isKnown = (root: DocRoot, knownRoots: DocRoot[]) => knownRoots.length === 0 || knownRoots.includes(root)
+
+// The checkout whose tabs are on show: the one chosen, or, once the tree no longer has it, its repo's own checkout, else the project's first.
+export function rootOnShow(tabs: OpenTabs, scope: string, knownRoots: DocRoot[]): DocRoot {
+  const chosen = selectedRootOf(tabs, scope)
+  if (isKnown(chosen, knownRoots)) return chosen
+  const primary = isRepoRoot(chosen) ? repoRoot(repoOf(chosen)) : PROJECT_ROOT
+  return knownRoots.includes(primary) ? primary : (knownRoots.find(isRepoRoot) ?? PROJECT_ROOT)
+}
+
+// Putting a tab on show chooses its checkout too, and is remembered for coming back to that checkout; a tab whose checkout the tree no longer has chooses none.
+function withActive(tabs: OpenTabs, scope: string, id: string | null, knownRoots: DocRoot[] = []): OpenTabs {
   const tab = (tabs.tabsByScope[scope] ?? []).find((one) => one.id === id)
   const activeByScope = { ...tabs.activeByScope, [scope]: id }
-  if (!tab || servesEveryRoot(tab)) return { ...tabs, activeByScope }
+  if (!tab || servesEveryRoot(tab) || !isKnown(tabRootOf(tab), knownRoots)) return { ...tabs, activeByScope }
   const root = tabRootOf(tab)
   return {
     ...tabs,
@@ -111,14 +110,6 @@ export function withRepoTabsRenamed(tabs: OpenTabs, scope: string, change: Extra
   }
 }
 
-// A checkout taken away hands the strip to its repo's own checkout, or the project's notes when that went too, with the tab last on show there.
-export function withRootsGone(tabs: OpenTabs, scope: string, gone: DocRoot[]): OpenTabs {
-  const chosen = tabs.rootByScope[scope]
-  if (chosen === undefined || !gone.includes(chosen)) return tabs
-  const primary = repoRoot(repoOf(chosen))
-  return withRootSelected(tabs, scope, worktreeBranchOf(chosen) !== undefined && !gone.includes(primary) ? primary : PROJECT_ROOT)
-}
-
 // A terminal goes only with its whole root, since its shell is in the root's folder and not at any path inside it.
 export function tabsRemoved(open: Tab[], change: Extract<DocTreeChange, { kind: 'removed' | 'roots-removed' }>): Tab[] {
   if (change.kind === 'roots-removed') return open.filter((tab) => tab.root !== undefined && change.roots.includes(tab.root))
@@ -132,24 +123,34 @@ export function withTabOpened(tabs: OpenTabs, scope: string, tab: Tab): OpenTabs
   return withActive({ ...tabs, tabsByScope }, scope, tab.id)
 }
 
-export const withTabPicked = (tabs: OpenTabs, scope: string, id: string): OpenTabs => withActive(tabs, scope, id)
+export const withTabPicked = (tabs: OpenTabs, scope: string, id: string, knownRoots: DocRoot[] = []): OpenTabs =>
+  withActive(tabs, scope, id, knownRoots)
 
-export function withTabsClosed(tabs: OpenTabs, scope: string, closingIds: string[]): OpenTabs {
+// The tab on show closing hands the strip to the next tab on show beside it. When its checkout has gone, the strip moves to the checkout on show in its place, with the tab last on show there, and that checkout is kept as the one chosen.
+export function withTabsClosed(tabs: OpenTabs, scope: string, closingIds: string[], knownRoots: DocRoot[] = []): OpenTabs {
   const open = tabs.tabsByScope[scope] ?? []
   const rest = open.filter((tab) => !closingIds.includes(tab.id))
+  const remains = (id: string | undefined) => id !== undefined && rest.some((tab) => tab.id === id)
+  const root = rootOnShow(tabs, scope, knownRoots)
+  const moved = root !== selectedRootOf(tabs, scope)
   const active = tabs.activeByScope[scope] ?? null
   let nextActive = active
   if (active !== null && closingIds.includes(active)) {
-    const shown = tabsShownIn(open, selectedRootOf(tabs, scope))
+    const shown = tabsShownIn(open, root, knownRoots)
     const at = shown.findIndex((tab) => tab.id === active)
-    const remains = (tab: Tab) => rest.includes(tab)
-    nextActive = (shown.slice(at + 1).find(remains) ?? shown.slice(0, Math.max(at, 0)).findLast(remains))?.id ?? null
+    const beside =
+      at < 0
+        ? shown.findLast((tab) => remains(tab.id))
+        : (shown.slice(at + 1).find((tab) => remains(tab.id)) ?? shown.slice(0, at).findLast((tab) => remains(tab.id)))
+    const remembered = tabs.activeByRoot[scope]?.[root]
+    nextActive = (moved && remains(remembered) ? remembered : beside?.id) ?? null
   }
   const remembered = Object.entries(tabs.activeByRoot[scope] ?? {}).filter(([, id]) => !closingIds.includes(id))
   return {
     ...tabs,
     tabsByScope: { ...tabs.tabsByScope, [scope]: rest },
     activeByScope: { ...tabs.activeByScope, [scope]: nextActive },
+    rootByScope: moved ? { ...tabs.rootByScope, [scope]: root } : tabs.rootByScope,
     activeByRoot: { ...tabs.activeByRoot, [scope]: Object.fromEntries(remembered) },
   }
 }

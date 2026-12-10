@@ -96,6 +96,18 @@ func TestAWorktreeMadeInATerminalShowsWhereverItWasMadeAfterThoseOpenedHere(t *t
 	c.ok("GET", "/api/doc?project=handbook&root=repo:api:afar&path=README.md", "")
 }
 
+func TestAWorktreeThatCannotBeReadIsLeftOutAndTheRestOfTheTreeLoads(t *testing.T) {
+	c, local, _ := handbookWithRepo(t)
+	shut := filepath.Join(t.TempDir(), "shut")
+	gitIn(t, local, "worktree", "add", "-b", "shut", shut)
+	os.Chmod(shut, 0o100)
+	t.Cleanup(func() { os.Chmod(shut, 0o755) })
+
+	if rootNamed(c, "repo:api:shut") != nil || rootNamed(c, "repo:api") == nil {
+		t.Errorf("a worktree that cannot be read should be left out, and its repo should still load")
+	}
+}
+
 func TestAWorktreeMadeOutsideTheProjectIsNotDeletedAndStaysInTheTree(t *testing.T) {
 	c, local, _ := handbookWithRepo(t)
 	afar := filepath.Join(t.TempDir(), "afar")

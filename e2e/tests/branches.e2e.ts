@@ -299,6 +299,9 @@ test('a worktree removed in a terminal leaves its terminal running and its tab i
   await app.open('/')
   await row(screen, 'api').click()
   await newBranch(screen, 'feature')
+  await row(screen, 'main').click()
+  await screen.getByRole('treeitem', 'README.md', { exact: true }).first().click()
+  await row(screen, 'feature').click()
   await screen.getByRole('button', 'New tab').click()
   await screen.getByRole('menuitem', 'Terminal').click()
   await expect(screen.getByRole('tab', 'Terminal · feature')).toHaveAttribute('aria-selected', 'true')
@@ -314,6 +317,7 @@ test('a worktree removed in a terminal leaves its terminal running and its tab i
   await screen.getByRole('tab', 'Terminal · feature').secondaryTap()
   await screen.getByRole('menuitem', 'Close').click()
   await expect(screen.getByRole('tab', 'Terminal · feature')).toHaveCount(0)
+  await expect(screen.getByRole('tab', 'README')).toHaveAttribute('aria-selected', 'true')
 })
 
 test('deleting the worktree on show hands the strip to its repo’s own checkout, with the tab on show there', async ({ app, screen }) => {
@@ -323,6 +327,7 @@ test('deleting the worktree on show hands the strip to its repo’s own checkout
   await row(screen, 'main').click()
   await screen.getByRole('treeitem', 'README.md', { exact: true }).first().click()
   await row(screen, 'feature').click()
+  await expect(screen.getByRole('treeitem', 'README.md', { exact: true })).toHaveCount(2)
   await screen.getByRole('treeitem', 'README.md', { exact: true }).last().click()
   await expect(screen.getByRole('button', 'Branch feature')).toBeVisible()
 
