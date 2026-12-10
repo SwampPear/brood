@@ -118,3 +118,67 @@ test("the automations folder lists each automation, which opens in one tab of it
     "true",
   );
 });
+
+test("the Active switch turns an automation on, and saving writes it to its file", async ({
+  app,
+  screen,
+  disk,
+}) => {
+  await app.open("/");
+  await screen.getByRole("button", "Options for Automations").tap();
+  await screen.getByRole("menuitem", "New Automation").tap();
+  await screen
+    .getByRole("dialog", "New Automation")
+    .getByLabel("Name")
+    .fill("triage");
+  await screen.getByRole("button", "Create").tap();
+
+  const panel = screen.getByRole("tabpanel", "triage");
+  await panel.getByLabel("Instructions").fill("Sort the tickets.");
+  const active = panel.getByRole("switch", "Active");
+  await expect(active).toHaveAttribute("aria-checked", "false");
+  await active.tap();
+  await expect(active).toHaveAttribute("aria-checked", "true");
+  await panel.getByRole("button", "Save").tap();
+  await expect
+    .poll(() =>
+      disk
+        .exists("projects/p/automations/triage.md")
+        .then(
+          (there) => there && disk.read("projects/p/automations/triage.md"),
+        ),
+    )
+    .toBe(
+      "---\nactive: true\nagent: claude\nevery: \n---\n\nSort the tickets.\n",
+    );
+});
+
+test("the Agent select at the foot of the instructions picks the agent, and saving writes it to its file", async ({
+  app,
+  screen,
+  sandbox,
+  disk,
+}) => {
+  await mkdir(join(sandbox.projectsDir, "p", "automations"), {
+    recursive: true,
+  });
+  await writeFile(
+    join(sandbox.projectsDir, "p", "automations", "triage.md"),
+    "---\nagent: claude\n---\nSort the tickets.\n",
+  );
+
+  await app.open("/");
+  await screen.getByRole("button", "Automations").tap();
+  await screen.getByRole("option", "triage").tap();
+
+  const panel = screen.getByRole("tabpanel", "triage");
+  await expect(panel.getByLabel("Instructions")).toHaveValue(
+    "Sort the tickets.",
+  );
+  await panel.getByRole("button", "Agent").tap();
+  await screen.getByRole("menuitemradio", "Codex").tap();
+  await panel.getByRole("button", "Save").tap();
+  await expect
+    .poll(() => disk.read("projects/p/automations/triage.md"))
+    .toContain("agent: codex");
+});

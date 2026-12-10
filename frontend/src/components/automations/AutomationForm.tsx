@@ -67,17 +67,20 @@ export function AutomationForm({ automation, saved, runs, onSave, onRun, onDelet
           </div>
         </Caption>
 
-        <TextArea
-          label="Instructions"
-          value={draft.instructions}
-          onChange={(instructions) => change({ instructions })}
-          placeholder="What the agent should do when this runs."
-          footer={
-            <div className="w-48 font-normal">
-              <Select label="Agent" value={draft.agent} options={agentOptions} onChange={(agent) => change({ agent })} />
-            </div>
-          }
-        />
+        <Caption name="Instructions">
+          <TextArea
+            label="Instructions"
+            labelHidden
+            value={draft.instructions}
+            onChange={(instructions) => change({ instructions })}
+            placeholder="What the agent should do when this runs."
+            footer={
+              <div className="w-48 font-normal">
+                <Select label="Agent" value={draft.agent} options={agentOptions} onChange={(agent) => change({ agent })} />
+              </div>
+            }
+          />
+        </Caption>
 
         <Failure message={form.refusal} />
         <div className="flex gap-2">

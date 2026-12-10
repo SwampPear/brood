@@ -32,6 +32,7 @@ export function AutomationsFolder({ project }: { project: string }) {
         <div
           className={cx(ROW, 'group pr-[calc(0.4rem-3px)]')}
           role="button"
+          aria-label="Automations"
           tabIndex={0}
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
