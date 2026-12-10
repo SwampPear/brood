@@ -109,7 +109,8 @@ type Watcher struct {
 	// following holds one round of follow at a time, the ticker's and Refresh's, so an older answer from targets can never be applied after a newer one. The tree and repo watches are only touched under it.
 	following sync.Mutex
 	tree      func()
-	repos     map[string]*repo
+	// repos is keyed by checkout folder, not root: a worktree's root is named for its branch, and a poll kept across a switch sees the switch back, where a new one started after it would take that as where it began.
+	repos map[string]*repo
 
 	// mutex guards what the watches' own callbacks read and write, kept apart so a round starting watches, which runs git, never holds them up.
 	mutex    sync.Mutex
@@ -164,18 +165,19 @@ func (watcher *Watcher) follow() {
 			watcher.tree, _ = watchTree(next.Project, watcher.heard, watcher.isIgnored)
 		}
 	}
-	for root, watched := range watcher.repos {
-		if next.Checkouts[root] != watched.checkout || !hasGit(watched.checkout) {
+	held := slices.Collect(maps.Values(next.Checkouts))
+	for checkout, watched := range watcher.repos {
+		if !slices.Contains(held, checkout) || !hasGit(checkout) {
 			watched.close()
-			delete(watcher.repos, root)
+			delete(watcher.repos, checkout)
 		}
 	}
-	for root, checkout := range next.Checkouts {
-		if _, watching := watcher.repos[root]; watching || !hasGit(checkout) {
+	for _, checkout := range next.Checkouts {
+		if _, watching := watcher.repos[checkout]; watching || !hasGit(checkout) {
 			continue
 		}
-		if watched := watchRepo(checkout, func() { watcher.changed(root) }); watched != nil {
-			watcher.repos[root] = watched
+		if watched := watchRepo(checkout, func() { watcher.changed(watcher.rootOf(checkout)) }); watched != nil {
+			watcher.repos[checkout] = watched
 		}
 	}
 	current := Target{Project: next.Project, Checkouts: maps.Clone(next.Checkouts)}
@@ -186,6 +188,18 @@ func (watcher *Watcher) follow() {
 	watcher.mutex.Lock()
 	watcher.current = current
 	watcher.mutex.Unlock()
+}
+
+// rootOf is the root a checkout is shown as now, which a branch switch renames.
+func (watcher *Watcher) rootOf(checkout string) string {
+	watcher.mutex.Lock()
+	defer watcher.mutex.Unlock()
+	for root, held := range watcher.current.Checkouts {
+		if held == checkout {
+			return root
+		}
+	}
+	return ProjectRoot
 }
 
 // isIgnored answers whether a path is a folder git ignores or inside one, in the checkouts being watched.

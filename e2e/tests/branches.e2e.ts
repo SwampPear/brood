@@ -363,6 +363,40 @@ test('a tab picked while its worktree is on another branch is on show in that wo
   await expect(terminal).toHaveAttribute('aria-selected', 'true')
 })
 
+test('closing a tab beside a stray tab from another repo hands the strip to the next tab of its own checkout', async ({
+  app,
+  screen,
+  api,
+  sandbox,
+}) => {
+  await api.request('POST', '/api/repos', { name: 'web', git: 'local' })
+  const siteDir = join(sandbox.projectsDir, 'p', '.brood', 'worktrees', 'web', 'site')
+  git(join(sandbox.projectsDir, 'p', '.repos', 'web'), 'worktree', 'add', '-b', 'site', siteDir)
+  await writeFile(join(repoDir, 'notes.md'), 'notes\n')
+  await app.open('/')
+  await row(screen, 'api').click()
+  await row(screen, 'main').click()
+  await row(screen, 'README.md').click()
+
+  await row(screen, 'web').click()
+  await row(screen, 'site').click()
+  await screen.getByRole('button', 'New tab').click()
+  await screen.getByRole('menuitem', 'Terminal').click()
+  const stray = screen.getByRole('tab', 'Terminal · site')
+  await expect(stray).toHaveAttribute('aria-selected', 'true')
+  git(siteDir, 'switch', '-c', 'aside')
+  await expect(row(screen, 'aside')).toBeVisible()
+
+  await row(screen, 'notes.md').click()
+  await expect(screen.getByRole('tab', 'notes')).toHaveAttribute('aria-selected', 'true')
+  await screen.getByRole('tab', 'README').click()
+  await screen.getByRole('button', 'Close README').click()
+
+  await expect(screen.getByRole('tab', 'notes')).toHaveAttribute('aria-selected', 'true')
+  await expect(stray).toBeVisible()
+  await expect(stray).toHaveAttribute('aria-selected', 'false')
+})
+
 test('deleting the worktree on show hands the strip to its repo’s own checkout, with the tab on show there', async ({ app, screen }) => {
   await app.open('/')
   await row(screen, 'api').click()
