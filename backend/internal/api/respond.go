@@ -31,6 +31,16 @@ func write(writer http.ResponseWriter, status int, body any) {
 	json.NewEncoder(writer).Encode(body)
 }
 
+// An SVG opened on its own is a document that could run script under this server's origin, so nothing in an image may run or load.
+func writeImage(writer http.ResponseWriter, content []byte, mimeType string) {
+	writer.Header().Set("Content-Type", mimeType)
+	writer.Header().Set("X-Content-Type-Options", "nosniff")
+	writer.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+	writer.Header().Set("Cache-Control", "no-cache")
+	writer.WriteHeader(http.StatusOK)
+	writer.Write(content)
+}
+
 func writeFailure(writer http.ResponseWriter, err error) {
 	var refusal *apperr.Error
 	if errors.As(err, &refusal) {

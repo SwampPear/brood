@@ -107,10 +107,10 @@ test('a file that is not text says so instead of opening', async ({ app, screen,
   await mkdir(join(sandbox.projectsDir, 'p', '.repos', 'r'), {
     recursive: true,
   })
-  await writeFile(join(sandbox.projectsDir, 'p', '.repos', 'r', 'logo.png'), Buffer.from([0x89, 0x50, 0xff, 0xfe]))
-  await openFromTree(app, screen, 'logo.png')
+  await writeFile(join(sandbox.projectsDir, 'p', '.repos', 'r', 'blob.bin'), Buffer.from([0x89, 0x50, 0xff, 0xfe]))
+  await openFromTree(app, screen, 'blob.bin')
 
-  await expect(screen.getByRole('tabpanel', 'logo.png').getByRole('alert')).toHaveText('logo.png is not text.')
+  await expect(screen.getByRole('tabpanel', 'blob.bin').getByRole('alert')).toHaveText('blob.bin is not text.')
 })
 
 test('a note written on disk while it is open shows the new text', async ({ app, screen, sandbox }) => {

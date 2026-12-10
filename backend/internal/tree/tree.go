@@ -292,6 +292,47 @@ func ReadFile(dir, entryPath string) (string, error) {
 	return text, err
 }
 
+// The largest image served for a document to show, such as a picture a notebook's markdown links to.
+const MaxImageBytes = 32 << 20
+
+var imageTypes = map[string]string{
+	".png":  "image/png",
+	".jpg":  "image/jpeg",
+	".jpeg": "image/jpeg",
+	".gif":  "image/gif",
+	".webp": "image/webp",
+	".avif": "image/avif",
+	".bmp":  "image/bmp",
+	".svg":  "image/svg+xml",
+}
+
+// ReadImage gives an image file's bytes and MIME type, taken from its extension.
+func ReadImage(dir, entryPath string) ([]byte, string, error) {
+	if err := checkPath(entryPath); err != nil {
+		return nil, "", err
+	}
+	mimeType, known := imageTypes[strings.ToLower(path.Ext(entryPath))]
+	if !known {
+		return nil, "", apperr.Invalidf("%s is not an image.", path.Base(entryPath))
+	}
+	var content []byte
+	err := within(dir, func(confined *os.Root) error {
+		info, err := confined.Stat(entryPath)
+		if err != nil {
+			return apperr.NotFoundf("%s is not here.", entryPath)
+		}
+		if !info.Mode().IsRegular() {
+			return apperr.Invalidf("%s is not a file.", path.Base(entryPath))
+		}
+		if info.Size() > MaxImageBytes {
+			return apperr.Invalidf("%s is too large to show.", path.Base(entryPath))
+		}
+		content, err = confined.ReadFile(entryPath)
+		return err
+	})
+	return content, mimeType, err
+}
+
 // WriteFile replaces a file's text in one step, through a hidden file beside it that is renamed over it, so a reader never sees it half written and a failed write leaves it as it was. It refuses a file that is gone rather than making it again: a save still in flight when the file was moved or deleted would otherwise bring it back.
 func WriteFile(dir, entryPath, text string) error {
 	if err := checkPath(entryPath); err != nil {

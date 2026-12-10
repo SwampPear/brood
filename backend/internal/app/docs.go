@@ -198,6 +198,14 @@ func (docs Docs) OpenText(root, docPath string) (string, error) {
 	return tree.ReadFile(dir, docPath)
 }
 
+func (docs Docs) OpenImage(root, docPath string) ([]byte, string, error) {
+	dir, err := docs.rootDir(root)
+	if err != nil {
+		return nil, "", err
+	}
+	return tree.ReadImage(dir, docPath)
+}
+
 func (docs Docs) SaveText(root, docPath, text string) error {
 	dir, err := docs.rootDir(root)
 	if err != nil {

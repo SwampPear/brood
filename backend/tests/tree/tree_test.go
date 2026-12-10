@@ -158,3 +158,24 @@ func TestReadWithoutLeavesOutTheFoldersItIsTold(t *testing.T) {
 		t.Errorf("got %s, asked about %v", body, asked)
 	}
 }
+
+func TestImagesAreReadWithTheirTypeAndNothingElseIs(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "images", "folder.png"), 0o755)
+	os.WriteFile(filepath.Join(dir, "images", "plot.PNG"), []byte{0x89, 0x50}, 0o644)
+	os.WriteFile(filepath.Join(dir, "diagram.svg"), []byte("<svg/>"), 0o644)
+	os.WriteFile(filepath.Join(dir, "notes.md"), []byte("# A\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "huge.png"), make([]byte, MaxImageBytes+1), 0o644)
+
+	if content, mimeType, err := ReadImage(dir, "images/plot.PNG"); err != nil || mimeType != "image/png" || string(content) != "\x89\x50" {
+		t.Errorf("got %q %q %v", content, mimeType, err)
+	}
+	if _, mimeType, err := ReadImage(dir, "diagram.svg"); err != nil || mimeType != "image/svg+xml" {
+		t.Errorf("got %q %v", mimeType, err)
+	}
+	for _, path := range []string{"notes.md", "images/folder.png", "gone.png", "../out.png", "huge.png"} {
+		if _, _, err := ReadImage(dir, path); err == nil {
+			t.Errorf("%q was read as an image", path)
+		}
+	}
+}

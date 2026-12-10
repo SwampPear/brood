@@ -3,6 +3,7 @@ package api
 import (
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 
 	"github.com/SwampPear/brood/backend/internal/a2a"
@@ -38,6 +39,15 @@ func onlyLoopback(next http.Handler) http.Handler {
 func isLoopbackIP(hostname string) bool {
 	ip := net.ParseIP(hostname)
 	return ip != nil && ip.IsLoopback()
+}
+
+// An <img> sends no Origin, yet another site's page can still learn from one whether an image exists and how large it is, so it must come from this site or name a brood page as its referrer.
+func fromBroodPage(request *http.Request, webOrigins []string) bool {
+	if request.Header.Get("Sec-Fetch-Site") != "cross-site" {
+		return true
+	}
+	referrer, err := url.Parse(request.Referer())
+	return err == nil && slices.Contains(webOrigins, referrer.Scheme+"://"+referrer.Host)
 }
 
 func allowOrigins(webOrigins []string, next http.Handler) http.Handler {
