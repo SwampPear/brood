@@ -66,6 +66,15 @@ export function withAutomationOpened(tabs: OpenTabs, scope: string, name: string
   return withTabOpened(tabs, scope, open ?? { kind: 'automation', id: nextIdOf(tabs, 'automation'), name })
 }
 
+// A renamed automation's tab follows it, keeping its place and anything drafted in it.
+export const withAutomationRenamed = (tabs: OpenTabs, scope: string, from: string, to: string): OpenTabs => ({
+  ...tabs,
+  tabsByScope: {
+    ...tabs.tabsByScope,
+    [scope]: (tabs.tabsByScope[scope] ?? []).map((tab) => (tab.kind === 'automation' && tab.name === from ? { ...tab, name: to } : tab)),
+  },
+})
+
 // A tab of no root is the project's own, as a project note's is.
 const tabRootOf = (tab: Tab): DocRoot => tab.root ?? PROJECT_ROOT
 

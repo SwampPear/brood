@@ -12,6 +12,7 @@ import {
   tabsShownIn,
   parseStoredTabs,
   withAutomationOpened,
+  withAutomationRenamed,
   withDocOpened,
   withDocsMoved,
   withRepoTabsRenamed,
@@ -84,6 +85,9 @@ export function useTabsState(
     },
     openAutomation(name: string) {
       if (scope !== null) setOpenTabs((current) => withAutomationOpened(current, scope, name))
+    },
+    renameAutomation(from: string, to: string) {
+      if (scope !== null) setOpenTabs((current) => withAutomationRenamed(current, scope, from, to))
     },
     pick(id: string) {
       if (scope !== null) setOpenTabs((current) => withTabPicked(current, scope, id))

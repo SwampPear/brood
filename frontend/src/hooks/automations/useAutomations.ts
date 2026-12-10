@@ -37,6 +37,7 @@ export function useAutomations(project: string, heard: number) {
     failure,
     save: (automation: Automation): Promise<Refusal> => refusalOf(broodApi.saveAutomation(automation).then(load)),
     remove: (name: string): Promise<Refusal> => refusalOf(broodApi.deleteAutomation(name).then(load)),
+    rename: (from: string, to: string): Promise<Refusal> => refusalOf(broodApi.renameAutomation(from, to).then(load)),
     run: (name: string): Promise<Refusal> => refusalOf(broodApi.runAutomation(name).then(load)),
   }
 }

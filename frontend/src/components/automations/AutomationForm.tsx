@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Confirm } from '@/components/core/dialog/Confirm'
 import { Button } from '@/components/core/form/Button'
+import { EditableTitle } from '@/components/core/form/EditableTitle'
 import { Failure } from '@/components/core/form/Failure'
 import { Switch } from '@/components/core/form/Switch'
 import { TextArea } from '@/components/core/form/TextArea'
@@ -21,6 +22,7 @@ interface AutomationFormProps {
   saved: boolean
   runs: AutomationRun[]
   onSave: (automation: Automation) => Promise<Refusal>
+  onRename: (name: string) => Promise<Refusal>
   onRun: (name: string) => Promise<Refusal>
   onDelete: (name: string) => Promise<Refusal>
   onOpenRun: (run: AutomationRun) => void
@@ -30,9 +32,11 @@ const when = (at: string) => new Date(at).toLocaleString()
 
 const causeOf = (event: RunEvent) => (event.kind === 'manual' ? 'Manual' : `Every ${event.subject ?? ''}`)
 
-export function AutomationForm({ automation, saved, runs, onSave, onRun, onDelete, onOpenRun }: AutomationFormProps) {
+export function AutomationForm({ automation, saved, runs, onSave, onRename, onRun, onDelete, onOpenRun }: AutomationFormProps) {
   const workspace = useWorkspace()
-  const [draft, setDraft] = useState(automation)
+  const [drafted, setDraft] = useState(automation)
+  // The name is renamed apart from the draft, at once, so the draft takes whatever it is now.
+  const draft = { ...drafted, name: automation.name }
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const form = useRefusableSubmit()
   const change = form.changing((next: Partial<Automation>) => setDraft((current) => ({ ...current, ...next })))
@@ -46,7 +50,7 @@ export function AutomationForm({ automation, saved, runs, onSave, onRun, onDelet
   return (
     <Panel>
       <form className="flex flex-col gap-5" onSubmit={form.onFormSubmit(() => onSave(draft))}>
-        <h1 className="m-0 text-base font-semibold">{automation.name}</h1>
+        <EditableTitle value={automation.name} label="Automation" onRename={onRename} />
         {automation.problem && <Failure message={automation.problem} />}
 
         <Caption name="Active">

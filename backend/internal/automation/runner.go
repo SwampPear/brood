@@ -279,3 +279,52 @@ func (runner *Runner) changed() {
 		runner.hooks.Changed()
 	}
 }
+
+// Rename moves an automation's file to a new name and files its past runs under that name, refusing while it runs, since a run in flight is logged under the name it started with.
+func (runner *Runner) Rename(projectDir, from, to string) error {
+	runner.mutex.Lock()
+	defer runner.mutex.Unlock()
+	fromFile, err := fileOf(projectDir, from)
+	if err != nil {
+		return err
+	}
+	toFile, err := fileOf(projectDir, to)
+	if err != nil || from == to {
+		return err
+	}
+	fromInfo, err := os.Stat(fromFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return apperr.NotFoundf("There is no automation named %s.", from)
+	}
+	if err != nil {
+		return err
+	}
+	// On a disk that ignores case, a new name that differs only in case is the same file.
+	if toInfo, err := os.Stat(toFile); err == nil && !os.SameFile(fromInfo, toInfo) {
+		return apperr.Takenf("%s is taken.", to)
+	}
+	runs, err := runner.runsOf(projectDir)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(runs, func(run Run) bool { return run.Automation == from && run.Outcome == Running }) {
+		return apperr.Takenf("%s is running: rename it once its run ends.", from)
+	}
+	if err := os.Rename(fromFile, toFile); err != nil {
+		return err
+	}
+	logged, err := readRuns(projectDir)
+	if err != nil {
+		return err
+	}
+	for index := range logged {
+		if logged[index].Automation == from {
+			logged[index].Automation = to
+		}
+	}
+	if err := writeRuns(projectDir, logged); err != nil {
+		return err
+	}
+	runner.changed()
+	return nil
+}

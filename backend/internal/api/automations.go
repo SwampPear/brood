@@ -89,6 +89,13 @@ func automationRoutes(mux *http.ServeMux, workspace *app.Workspace, runner *auto
 		}
 		return done{Ok: true}, automation.Delete(dir, request.URL.Query().Get("name"))
 	}))
+	mux.HandleFunc("POST /api/automations/rename", withBody(func(body renaming) (done, error) {
+		_, dir, err := openProjectOf(workspace)
+		if err != nil {
+			return done{}, err
+		}
+		return done{Ok: true}, runner.Rename(dir, body.From, body.To)
+	}))
 	mux.HandleFunc("POST /api/automations/run", withBody(func(body named) (automation.Run, error) {
 		project, dir, err := openProjectOf(workspace)
 		if err != nil {

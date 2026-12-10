@@ -106,6 +106,7 @@ export const broodApi = {
   automations: () => request<AutomationList>('GET', '/api/automations'),
   saveAutomation: (automation: Automation) => request<Automation>('PUT', '/api/automations', automation),
   deleteAutomation: (name: string) => request<{ ok: true }>('DELETE', `/api/automations?${query({ name })}`),
+  renameAutomation: (from: string, to: string) => request<{ ok: true }>('POST', '/api/automations/rename', { from, to }),
   runAutomation: (name: string) => request<AutomationRun>('POST', '/api/automations/run', { name }),
 
   // The opening and size are asked for on each reconnect, since either may have changed while the socket was away.

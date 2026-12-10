@@ -78,6 +78,54 @@ test("New Automation opens an Untitled automation at once, numbered past a name 
   );
 });
 
+test("an automation's title is a field that renames it: a draft at once, a saved one with its file, and not onto a name taken", async ({
+  app,
+  screen,
+  sandbox,
+  disk,
+}) => {
+  await mkdir(join(sandbox.projectsDir, "p", "automations"), {
+    recursive: true,
+  });
+  await writeFile(
+    join(sandbox.projectsDir, "p", "automations", "taken.md"),
+    "---\nagent: claude\n---\nhi\n",
+  );
+
+  await app.open("/");
+  await screen.getByRole("button", "Options for Automations").tap();
+  await screen.getByRole("menuitem", "New Automation").tap();
+
+  await expect(screen.getByRole("textbox", "Automation name")).toHaveValue(
+    "Untitled",
+  );
+  await screen.getByRole("textbox", "Automation name").fill("triage");
+  await screen.getByRole("textbox", "Automation name").press("Enter");
+  const panel = screen.getByRole("tabpanel", "triage");
+  await expect(panel.getByRole("textbox", "Automation name")).toHaveValue(
+    "triage",
+  );
+  await panel.getByLabel("Instructions").fill("Sort the tickets.");
+  await panel.getByRole("button", "Save").tap();
+  await expect
+    .poll(() => disk.exists("projects/p/automations/triage.md"))
+    .toBe(true);
+
+  await panel.getByRole("textbox", "Automation name").fill("taken");
+  await panel.getByRole("textbox", "Automation name").press("Enter");
+  await expect(panel.getByRole("alert")).toHaveText("taken is taken.");
+  await panel.getByRole("textbox", "Automation name").fill("sorting");
+  await panel.getByRole("textbox", "Automation name").press("Enter");
+  await expect
+    .poll(() => disk.exists("projects/p/automations/sorting.md"))
+    .toBe(true);
+  expect(await disk.exists("projects/p/automations/triage.md")).toBe(false);
+  await expect(screen.getByRole("tab", "sorting")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+});
+
 test("a file written by hand that cannot run says why on the page", async ({
   app,
   screen,

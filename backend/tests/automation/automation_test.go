@@ -321,3 +321,29 @@ func TestATriggerPassesOverAnAutomationThatIsStillRunning(t *testing.T) {
 		t.Errorf("launched %v: two triggers at once, or one over a run still going", fake.launched)
 	}
 }
+
+func TestRenamingMovesTheFileAndItsRunsButNotWhileItRunsNorOntoANameTaken(t *testing.T) {
+	runner, _, project := newRunner(t, time.Hour, time.Hour)
+	session := startOne(t, runner, project)
+	Write(project, Automation{Name: "b", Agent: "claude", Instructions: "hi"})
+	if err := runner.Rename(project, "a", "c"); err == nil {
+		t.Error("renamed an automation while it ran")
+	}
+	runner.Exited(session, 0)
+	runner.Ended(session)
+	if err := runner.Rename(project, "a", "b"); err == nil {
+		t.Error("renamed onto a name taken")
+	}
+	if err := runner.Rename(project, "a", "c"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Read(project, "a"); err == nil {
+		t.Error("the old file is still there")
+	}
+	if read, err := Read(project, "c"); err != nil || read.Instructions != "hi" {
+		t.Errorf("read %+v, %v", read, err)
+	}
+	if run := latestOf(t, runner, project); run.Automation != "c" {
+		t.Errorf("the run is filed under %s", run.Automation)
+	}
+}

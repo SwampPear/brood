@@ -49,6 +49,12 @@ function ProjectAutomation({ project, name, drop }: AutomationViewProps) {
             saved={saved !== undefined}
             runs={automations.runs.filter((run) => run.automation === name)}
             onSave={automations.save}
+            onRename={async (to) => {
+              if (to !== name && automations.automations.some((one) => one.name === to)) return `${to} is taken.`
+              const refusal = saved === undefined ? null : await automations.rename(name, to)
+              if (refusal === null) tabs.renameAutomation(name, to)
+              return refusal
+            }}
             onRun={automations.run}
             onDelete={async () => {
               const refusal = saved === undefined ? null : await automations.remove(name)
