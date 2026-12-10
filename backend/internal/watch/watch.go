@@ -172,11 +172,11 @@ func (watcher *Watcher) follow() {
 			delete(watcher.repos, checkout)
 		}
 	}
-	for _, checkout := range next.Checkouts {
+	for startedAs, checkout := range next.Checkouts {
 		if _, watching := watcher.repos[checkout]; watching || !hasGit(checkout) {
 			continue
 		}
-		if watched := watchRepo(checkout, func() { watcher.changed(watcher.rootOf(checkout)) }); watched != nil {
+		if watched := watchRepo(checkout, func() { watcher.changed(watcher.rootOf(checkout, startedAs)) }); watched != nil {
 			watcher.repos[checkout] = watched
 		}
 	}
@@ -190,8 +190,8 @@ func (watcher *Watcher) follow() {
 	watcher.mutex.Unlock()
 }
 
-// rootOf is the root a checkout is shown as now, which a branch switch renames.
-func (watcher *Watcher) rootOf(checkout string) string {
+// rootOf is the root a checkout is shown as now, which a branch switch renames; until a round of follow has recorded it, as while the first round is still starting polls, it is the root its poll started under.
+func (watcher *Watcher) rootOf(checkout, startedAs string) string {
 	watcher.mutex.Lock()
 	defer watcher.mutex.Unlock()
 	for root, held := range watcher.current.Checkouts {
@@ -199,7 +199,7 @@ func (watcher *Watcher) rootOf(checkout string) string {
 			return root
 		}
 	}
-	return ProjectRoot
+	return startedAs
 }
 
 // isIgnored answers whether a path is a folder git ignores or inside one, in the checkouts being watched.
