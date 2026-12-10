@@ -125,7 +125,7 @@ export function withTabOpened(tabs: OpenTabs, scope: string, tab: Tab): OpenTabs
 
 export const withTabPicked = (tabs: OpenTabs, scope: string, id: string): OpenTabs => withActive(tabs, scope, id)
 
-// The tab on show closing hands the strip to the next tab on show beside it. When its checkout has gone, the strip moves to the checkout on show in its place, with the tab last on show there, and that checkout is kept as the one chosen.
+// The tab on show closing hands the strip to the next tab on show beside it, one of the checkout's own before a stray one. When its checkout has gone, the strip moves to the checkout on show in its place, with the tab last on show there. The checkout chosen is then the tab on show's, as picking it would make it, else the one on show.
 export function withTabsClosed(tabs: OpenTabs, scope: string, closingIds: string[], knownRoots: DocRoot[] = []): OpenTabs {
   const open = tabs.tabsByScope[scope] ?? []
   const rest = open.filter((tab) => !closingIds.includes(tab.id))
@@ -137,19 +137,21 @@ export function withTabsClosed(tabs: OpenTabs, scope: string, closingIds: string
   if (active !== null && closingIds.includes(active)) {
     const shown = tabsShownIn(open, root, knownRoots)
     const at = shown.findIndex((tab) => tab.id === active)
-    const beside =
-      at < 0
-        ? shown.findLast((tab) => remains(tab.id))
-        : (shown.slice(at + 1).find((tab) => remains(tab.id)) ?? shown.slice(0, at).findLast((tab) => remains(tab.id)))
+    const after = at < 0 ? [] : shown.slice(at + 1)
+    const before = at < 0 ? shown : shown.slice(0, at)
+    const own = (tab: Tab) => remains(tab.id) && (servesEveryRoot(tab) || tabRootOf(tab) === root)
+    const stray = (tab: Tab) => remains(tab.id)
+    const beside = after.find(own) ?? before.findLast(own) ?? after.find(stray) ?? before.findLast(stray)
     const remembered = tabs.activeByRoot[scope]?.[root]
     nextActive = (moved && remains(remembered) ? remembered : beside?.id) ?? null
   }
   const remembered = Object.entries(tabs.activeByRoot[scope] ?? {}).filter(([, id]) => !closingIds.includes(id))
+  const onShow = rest.find((tab) => tab.id === nextActive)
   return {
     ...tabs,
     tabsByScope: { ...tabs.tabsByScope, [scope]: rest },
     activeByScope: { ...tabs.activeByScope, [scope]: nextActive },
-    rootByScope: { ...tabs.rootByScope, [scope]: root },
+    rootByScope: { ...tabs.rootByScope, [scope]: onShow && !servesEveryRoot(onShow) ? tabRootOf(onShow) : root },
     activeByRoot: { ...tabs.activeByRoot, [scope]: Object.fromEntries(remembered) },
   }
 }
