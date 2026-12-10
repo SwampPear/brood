@@ -81,6 +81,26 @@ test("a terminal's shell holds the brief: the profile, the project, its repos, s
   expect(brief).not.toContain("Brood's own tools reach you over MCP")
 })
 
+test("a branch cut the way the brief says gets a worktree of its own beside the repo, and the repo's checkout stays on its branch", async ({
+  app,
+  screen,
+  browser,
+  api,
+  disk,
+}) => {
+  const brief = await shellSays(app, screen, browser, disk, 'BROOD_BRIEF')
+  await api.request('POST', '/api/repos', { name: 'api', git: 'local' })
+  const command = brief.split('\n').find((line) => line.startsWith('  git -C '))
+  if (!command) throw new Error('the brief gives no command to cut a branch with')
+
+  await run(browser, command.replaceAll('<repo>', 'api').replaceAll('<branch>', 'feature/login').replaceAll('<folder>', 'feature-login').trim())
+
+  await screen.getByRole('treeitem', 'api', { exact: true }).click()
+  await expect(screen.getByRole('treeitem', 'feature/login', { exact: true })).toBeVisible()
+  expect(await disk.exists('projects/p/.brood/worktrees/api/feature-login/.git')).toBe(true)
+  expect(await disk.read('projects/p/.repos/api/.git/HEAD')).toBe('ref: refs/heads/main\n')
+})
+
 test('an agent whose line the profile wrote is handed the brief in its shell', async ({ app, screen, api, disk }) => {
   await api.request('PUT', '/api/profiles', { from: 'tester', agentCommands: { codex: `printf '%s' "$BROOD_BRIEF_TOML" > toml.txt` } })
   await app.open('/')

@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/SwampPear/brood/backend/internal/catalog"
+	"github.com/SwampPear/brood/backend/internal/home"
 )
 
 // Surface is how the agent reaches the app: over HTTP from a shell, or through brood's MCP tools.
@@ -161,6 +162,19 @@ func personas(state State) string {
 
 const git = "A repo's repository is yours, and git is how you commit in one. Reading is git's as well: log, diff, status, blame, and anything else no route covers."
 
+func branching(state State) string {
+	if state.Project == nil || len(state.Repos) == 0 {
+		return ""
+	}
+	repos := filepath.Dir(state.Repos[0].Path)
+	worktrees := filepath.Join(state.Project.Path, home.ContextFolder, home.WorktreesFolder)
+	return "Never switch a repo's checkout onto another branch, with git checkout or git switch: it stays on the branch the app has it open on. A new branch gets a worktree of its own, and you work in that worktree from then on; the sidebar shows it beside the repo. Its folder is the branch's name with each slash a dash, directly in " + state.tilde(worktrees) + "/<repo>, or brood takes it for one made outside the project.\n\n  git -C " + shellQuoted(repos+"/<repo>") + " worktree add -b <branch> " + shellQuoted(worktrees+"/<repo>/<folder>")
+}
+
+func shellQuoted(path string) string {
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+}
+
 func routeTable(routes []Route) string {
 	takes := 0
 	for _, route := range routes {
@@ -183,9 +197,9 @@ func quoted(names []string) string {
 
 func asking(state State) string {
 	if state.Surface == Agent {
-		return "## Asking the app\n\nBrood's own tools reach you over MCP, as the server named `brood`, and work on this project's repos whichever project the app has open: " + quoted(state.Tools) + ". A change made through them shows in the sidebar while this project is open there. A document tool takes a root: 'project' for the project's own notes, or 'repo:<name>'.\n\nThe `api` tool calls the routes the app lets an agent reach, for the state above once it has gone stale under you: " + quoted(state.ToolRoutes) + ". Any other route is refused with that list.\n\n" + git
+		return "## Asking the app\n\nBrood's own tools reach you over MCP, as the server named `brood`, and work on this project's repos whichever project the app has open: " + quoted(state.Tools) + ". A change made through them shows in the sidebar while this project is open there. A document tool takes a root: 'project' for the project's own notes, or 'repo:<name>'.\n\nThe `api` tool calls the routes the app lets an agent reach, for the state above once it has gone stale under you: " + quoted(state.ToolRoutes) + ". Any other route is refused with that list.\n\n" + join([]string{git, branching(state)})
 	}
-	return "## Asking the app\n\nRead and write documents on disk, in the repos and in the notes alike; the sidebar shows what the repos hold as it changes.\n\nThe app's backend is at " + state.API + ": loopback, JSON, and a failure comes back as {\"error\": \"...\"}. It tells you the state above once that has gone stale under you, and it answers for the project open in the app, which may not be this one.\n\n" + routeTable(StateRoutes) + "\n\n" + git + "\n\n  curl -s '" + state.API + "/api/config'"
+	return "## Asking the app\n\nRead and write documents on disk, in the repos and in the notes alike; the sidebar shows what the repos hold as it changes.\n\nThe app's backend is at " + state.API + ": loopback, JSON, and a failure comes back as {\"error\": \"...\"}. It tells you the state above once that has gone stale under you, and it answers for the project open in the app, which may not be this one.\n\n" + join([]string{routeTable(StateRoutes), git, "  curl -s '" + state.API + "/api/config'", branching(state)})
 }
 
 const workerPart = "## Agents\n\nBrood may be running other agents in this project, each in a terminal of its own, and `a2a_agents` shows who they are, each named for the model it runs on. As you start, call `a2a_hello` with the model you run on, so your name holds it too. Use `a2a_send` to coordinate with one before you touch something it owns or is working on. When you disagree with another agent, raise a dispute with `a2a_raise_dispute` rather than undo or overwrite its work.\n\nOne agent is mother. Mother sees every message sent between agents and rules on disputes, and its ruling is binding: if you think it is wrong, add a position with `a2a_add_position` rather than ignore it."
