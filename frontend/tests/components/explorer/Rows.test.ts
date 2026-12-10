@@ -80,6 +80,15 @@ describe('repo groups', () => {
     ])
   })
 
+  it('names a detached checkout for its folder, and the primary checkout detached', () => {
+    const detached: TreeRoot[] = [
+      { root: 'repo:api', label: 'api', branch: '', entries: [] },
+      { root: 'repo:api:spike', label: 'api · spike', branch: '', entries: [] },
+      { root: 'repo:api:trial', label: 'api · trial', branch: '', entries: [] },
+    ]
+    expect(flatten(detached, new Set([groupKey('api')])).map((row) => row.entry.name)).toEqual(['api', 'detached', 'spike', 'trial'])
+  })
+
   it("counts the changes in every checkout on the repo's row", () => {
     expect(flatten(checkouts, new Set()).find((row) => row.group)?.changeCount).toBe(2)
   })

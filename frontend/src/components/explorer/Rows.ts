@@ -1,4 +1,15 @@
-import { isRepoRoot, refKey, repoOf, repoRoot, type DocPath, type DocRoot, type GitChange, type TreeEntry, type TreeRoot } from '@/types/Doc'
+import {
+  isRepoRoot,
+  refKey,
+  repoOf,
+  repoRoot,
+  worktreeBranchOf,
+  type DocPath,
+  type DocRoot,
+  type GitChange,
+  type TreeEntry,
+  type TreeRoot,
+} from '@/types/Doc'
 
 export interface Row {
   entry: TreeEntry
@@ -58,7 +69,7 @@ export const rowKey = (row: Row) => (row.group ? groupKey(repoOf(row.root)) : re
 
 const changeCountOf = (tree: TreeRoot) => Object.keys(tree.changes ?? {}).length
 
-const checkoutLabel = (tree: TreeRoot) => tree.branch || 'detached'
+const checkoutLabel = (tree: TreeRoot) => tree.branch || worktreeBranchOf(tree.root) || 'detached'
 
 function treeRows({ root, entries, changes = {}, ignored = [] }: TreeRoot, label: string | undefined, expanded: Set<string>, depth: number): Row[] {
   return walk(label === undefined ? entries : [rootEntry(label, entries)], root, expanded, depth, {

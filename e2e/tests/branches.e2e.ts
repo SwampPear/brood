@@ -77,6 +77,19 @@ test('a worktree an agent makes in a terminal shows under its repo without a rel
   await expect(row(screen, 'README.md')).toBeVisible()
 })
 
+test('a detached worktree made in a terminal is named for its folder under its repo', async ({ app, screen }) => {
+  await app.open('/')
+  await row(screen, 'api').click()
+  await expect(row(screen, 'main')).toBeVisible()
+
+  git(repoDir, 'worktree', 'add', '--detach', join(worktreesDir, 'spike'))
+  git(repoDir, 'worktree', 'add', '--detach', join(worktreesDir, 'trial'))
+
+  await expect(row(screen, 'spike')).toBeVisible()
+  await expect(row(screen, 'trial')).toBeVisible()
+  await expect(screen.getByRole('treeitem', 'detached')).toHaveCount(0)
+})
+
 test('a branch with a slash gets a folder with a dash, and keeps its name', async ({ app, screen, disk }) => {
   await app.open('/')
   await row(screen, 'api').click()
