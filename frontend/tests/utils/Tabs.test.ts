@@ -301,6 +301,13 @@ describe('tabs', () => {
         expect(rootOnShow(picked, 'p', back)).toBe('repo:api:feature')
         expect(ids(tabsShownIn(picked.tabsByScope.p!, rootOnShow(picked, 'p', back), back))).toContain('doc:1')
       })
+
+      it("keeps a stray tab's checkout chosen while another tab closes, so it is on show once the checkout is back", () => {
+        const closed = withTabsClosed(withTabPicked(opened, 'p', 'doc:1'), 'p', ['terminal:1'], known)
+        expect([closed.rootByScope.p, closed.activeByScope.p]).toEqual(['repo:api:feature', 'doc:1'])
+        const back: DocRoot[] = [...known, 'repo:api:feature']
+        expect(ids(tabsShownIn(closed.tabsByScope.p!, rootOnShow(closed, 'p', back), back))).toContain('doc:1')
+      })
     })
 
     it('renames the tab remembered in each checkout with its repo', () => {
