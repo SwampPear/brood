@@ -101,7 +101,7 @@ test("a branch cut the way the brief says gets a worktree of its own beside the 
   expect(await disk.read('projects/p/.repos/api/.git/HEAD')).toBe('ref: refs/heads/main\n')
 })
 
-test('an agent whose line the profile wrote is handed the brief in its shell',async ({ app, screen, api, disk }) => {
+test('an agent whose line the profile wrote is handed the brief in its shell', async ({ app, screen, api, disk }) => {
   await api.request('PUT', '/api/profiles', { from: 'tester', agentCommands: { codex: `printf '%s' "$BROOD_BRIEF_TOML" > toml.txt` } })
   await app.open('/')
   await screen.getByRole('button', 'New tab').click()

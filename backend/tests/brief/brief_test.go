@@ -58,6 +58,16 @@ func TestATerminalIsToldTheRoutes(t *testing.T) {
 	golden(t, "terminal", Write(project()))
 }
 
+func TestTheCommandToCutABranchQuotesAProjectPathWithASpaceOrAnApostrophe(t *testing.T) {
+	state := project()
+	state.Project.Path = "/Users/me/it's notes"
+	state.Repos = []Place{{Name: "my app", Path: "/Users/me/it's notes/.repos/my app"}}
+	want := `  git -C '/Users/me/it'\''s notes/.repos/<repo>' worktree add -b <branch> '/Users/me/it'\''s notes/.brood/worktrees/<repo>/<folder>'`
+	if said := Write(state); !strings.Contains(said, "\n"+want+"\n") {
+		t.Errorf("want the line %s in:\n%s", want, said)
+	}
+}
+
 func TestAnAgentIsToldItsTools(t *testing.T) {
 	state := project()
 	state.Surface = Agent

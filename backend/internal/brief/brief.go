@@ -183,7 +183,7 @@ func branching(state State) string {
 	}
 	repos := filepath.Dir(state.Repos[0].Path)
 	worktrees := filepath.Join(state.Project.Path, home.ContextFolder, home.WorktreesFolder)
-	return "Never switch a repo's checkout onto another branch, with git checkout or git switch: it stays on the branch the app has it open on. A new branch gets a worktree of its own, and you work in that worktree from then on; the sidebar shows it beside the repo. Its folder is the branch's name with each slash a dash, directly in " + state.tilde(worktrees) + "/<repo>, or brood takes it for one made outside the project.\n\n  git -C " + shellQuoted(repos) + "/<repo> worktree add -b <branch> " + shellQuoted(worktrees) + "/<repo>/<folder>"
+	return "Never switch a repo's checkout onto another branch, with git checkout or git switch: it stays on the branch the app has it open on. A new branch gets a worktree of its own, and you work in that worktree from then on; the sidebar shows it beside the repo. Its folder is the branch's name with each slash a dash, directly in " + state.tilde(worktrees) + "/<repo>, or brood takes it for one made outside the project.\n\n  git -C " + shellQuoted(repos+"/<repo>") + " worktree add -b <branch> " + shellQuoted(worktrees+"/<repo>/<folder>")
 }
 
 func shellQuoted(path string) string {
