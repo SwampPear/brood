@@ -5,6 +5,8 @@ import { Confirm } from '@/components/core/dialog/Confirm'
 import { Button } from '@/components/core/form/Button'
 import { Failure } from '@/components/core/form/Failure'
 import { NameField } from '@/components/core/form/NameField'
+import { Switch } from '@/components/core/form/Switch'
+import { TextArea } from '@/components/core/form/TextArea'
 import { Select } from '@/components/core/menu/Select'
 import { Caption, Group, Hint, Panel } from '@/components/settings/Layout'
 import { agentLookOf } from '@/components/terminal/AgentLooks'
@@ -45,15 +47,8 @@ export function AutomationForm({ automation, saved, runs, onSave, onRun, onDelet
         <h1 className="m-0 text-base font-semibold">{automation.name}</h1>
         {automation.problem && <Failure message={automation.problem} />}
 
-        <label className="flex items-center gap-2 font-semibold">
-          <input type="checkbox" checked={draft.active} onChange={(event) => change({ active: event.target.checked })} />
-          Active
-        </label>
-
-        <Caption name="Agent">
-          <div className="max-w-80 font-normal">
-            <Select label="Agent" value={draft.agent} options={agentOptions} onChange={(agent) => change({ agent })} />
-          </div>
+        <Caption name="Active">
+          <Switch label="Active" checked={draft.active} onChange={(active) => change({ active })} />
         </Caption>
 
         <Caption name="Every" hint="How long after its last run it runs again while active, such as 30m or 24h. Empty runs it only when you ask.">
@@ -72,15 +67,17 @@ export function AutomationForm({ automation, saved, runs, onSave, onRun, onDelet
           </div>
         </Caption>
 
-        <label className="flex flex-col gap-[0.3rem] font-semibold">
-          Instructions
-          <textarea
-            className="min-h-40 resize-y rounded-sm bg-ink/6 px-[0.4rem] py-[0.3rem] font-normal text-ink outline-none placeholder:text-ink/30 focus:bg-ink/9"
-            value={draft.instructions}
-            onChange={(event) => change({ instructions: event.target.value })}
-            placeholder="What the agent should do when this runs."
-          />
-        </label>
+        <TextArea
+          label="Instructions"
+          value={draft.instructions}
+          onChange={(instructions) => change({ instructions })}
+          placeholder="What the agent should do when this runs."
+          footer={
+            <div className="w-48 font-normal">
+              <Select label="Agent" value={draft.agent} options={agentOptions} onChange={(agent) => change({ agent })} />
+            </div>
+          }
+        />
 
         <Failure message={form.refusal} />
         <div className="flex gap-2">
