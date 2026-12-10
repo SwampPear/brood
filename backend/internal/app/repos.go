@@ -28,7 +28,7 @@ const (
 	cloneTimeout  = 10 * time.Minute
 )
 
-// RepoCreate is a repo to make: a plain folder, a repository of its own, or a clone of a remote. An empty Git is a plain folder. An empty Branch clones the remote's default branch, and starts a new repository on main.
+// RepoCreate is a repo to make: a plain folder, a repository of its own, or a clone of a remote. An empty Git is a plain folder. A Branch given becomes the repo's default branch, unless it names a tag; an empty one clones the remote's default branch, and starts a new repository on main.
 type RepoCreate struct {
 	Name      string  `json:"name"`
 	Git       RepoGit `json:"git"`
@@ -114,7 +114,8 @@ func (workspace *Workspace) CreateRepo(request RepoCreate) (RepoTree, error) {
 	if err != nil {
 		return RepoTree{}, err
 	}
-	if request.Git == GitLocal || request.Git == GitRemote {
+	withGit := request.Git == GitLocal || request.Git == GitRemote
+	if withGit {
 		if err := assertIdentity(project); err != nil {
 			return RepoTree{}, err
 		}
@@ -125,6 +126,15 @@ func (workspace *Workspace) CreateRepo(request RepoCreate) (RepoTree, error) {
 	}
 	if err := fillRepo(project, checkout, request); err != nil {
 		return RepoTree{}, errors.Join(err, home.DeleteRepo(project, request.Name))
+	}
+	// git clone --branch also takes a tag, which leaves a detached checkout and no branch to lead with.
+	if withGit && request.Branch != "" && worktree.HasBranch(worktree.Repo{Project: project, Name: request.Name}, request.Branch) {
+		if _, err := workspace.Store.Update(func(next *config.Config) error {
+			next.Repos[config.RepoKey(project, request.Name)] = config.RepoSettings{DefaultBranch: request.Branch}
+			return nil
+		}); err != nil {
+			return RepoTree{}, errors.Join(err, home.DeleteRepo(project, request.Name))
+		}
 	}
 	return repoTree(RepoRoot(request.Name), request.Name, checkout)
 }

@@ -257,6 +257,40 @@ func TestARemoteIsClonedOnItsOwnDefaultBranchWhenNoneIsGiven(t *testing.T) {
 	}
 }
 
+func TestTheBranchARemoteIsClonedOnBecomesTheRepoDefaultBranch(t *testing.T) {
+	withGitIdentity(t, identity)
+	remotes := t.TempDir()
+	remote := filepath.Join(remotes, "vertice.git")
+	gitIn(t, remotes, "init", "--bare", "-b", "prod", remote)
+	seed := filepath.Join(remotes, "seed")
+	gitIn(t, remotes, "clone", remote, seed)
+	gitIn(t, seed, "commit", "--allow-empty", "-m", "start")
+	gitIn(t, seed, "push", "origin", "HEAD:prod", "HEAD:dev")
+	gitIn(t, seed, "tag", "v1")
+	gitIn(t, seed, "push", "origin", "v1")
+	empty := filepath.Join(remotes, "empty.git")
+	gitIn(t, remotes, "init", "--bare", empty)
+
+	c := newClientWithProfile(t)
+	c.ok("POST", "/api/projects", c.newProject("handbook"))
+	c.ok("POST", "/api/repos", repoBody(map[string]string{"name": "chosen", "git": "remote", "remoteUrl": remote, "branch": "dev"}))
+	if details := c.ok("GET", "/api/repos/details?name=chosen", ""); details["defaultBranch"] != "dev" {
+		t.Errorf("the branch cloned on should be the default: %v", details["defaultBranch"])
+	}
+	c.ok("POST", "/api/repos", repoBody(map[string]string{"name": "unchosen", "git": "remote", "remoteUrl": remote}))
+	if details := c.ok("GET", "/api/repos/details?name=unchosen", ""); details["defaultBranch"] != "prod" {
+		t.Errorf("with no branch given the default should be origin's: %v", details["defaultBranch"])
+	}
+	c.ok("POST", "/api/repos", repoBody(map[string]string{"name": "started", "git": "remote", "remoteUrl": empty, "branch": "dev"}))
+	if details := c.ok("GET", "/api/repos/details?name=started", ""); details["defaultBranch"] != "dev" {
+		t.Errorf("an empty remote started on a branch should take it as the default: %v", details["defaultBranch"])
+	}
+	c.ok("POST", "/api/repos", repoBody(map[string]string{"name": "tagged", "git": "remote", "remoteUrl": remote, "branch": "v1"}))
+	if details := c.ok("GET", "/api/repos/details?name=tagged", ""); details["defaultBranch"] != "prod" {
+		t.Errorf("a tag cloned on should leave the default to origin: %v", details["defaultBranch"])
+	}
+}
+
 func TestReadingTheTreeLeavesGitsIndexAlone(t *testing.T) {
 	c, checkout, _ := handbookWithRepo(t)
 	later := time.Now().Add(time.Hour)

@@ -74,6 +74,31 @@ test('a remote is cloned into the new repo', async ({ app, screen, sandbox }) =>
   await expect(row(screen, 'guide.md')).toBeVisible()
 })
 
+test('the branch a remote is cloned on becomes the repo’s default branch', async ({ app, screen, disk, sandbox }) => {
+  const remote = join(sandbox.root, 'remote.git')
+  const seed = join(sandbox.root, 'seed')
+  git(sandbox.root, 'init', '--bare', '-b', 'prod', remote)
+  git(sandbox.root, 'clone', remote, seed)
+  git(seed, '-c', 'user.name=Seed', '-c', 'user.email=seed@example.com', 'commit', '--allow-empty', '-m', 'start')
+  git(seed, 'push', 'origin', 'HEAD:prod', 'HEAD:dev')
+
+  await app.open('/')
+  const dialog = await openNewRepo(screen)
+  await dialog.getByRole('textbox', 'Name').fill('web')
+  await dialog.getByRole('radio', 'Clone a remote').check()
+  await dialog.getByRole('textbox', 'Remote URL').fill(remote)
+  await dialog.getByRole('textbox', 'Default Branch').fill('dev')
+  await dialog.getByRole('button', 'Create Repo').click()
+
+  await expect(dialog).toBeHidden()
+  await row(screen, 'web').secondaryTap()
+  await screen.getByRole('menuitem', 'Repo Settings').click()
+  await expect(screen.getByRole('tabpanel', 'web').getByRole('button', 'Default Branch')).toHaveText('dev')
+  await expect
+    .poll(async () => (await disk.readJson<{ repos?: Record<string, { defaultBranch: string }> }>('userData/config.json')).repos)
+    .toEqual({ [`${join(sandbox.projectsDir, 'p')}#web`]: { defaultBranch: 'dev' } })
+})
+
 test('a remote that cannot be read is refused in the dialog and leaves nothing behind', async ({ app, screen, disk, sandbox }) => {
   await app.open('/')
   const dialog = await openNewRepo(screen)
