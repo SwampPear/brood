@@ -4,15 +4,15 @@ import { useState } from 'react'
 import { Confirm } from '@/components/core/dialog/Confirm'
 import { Button } from '@/components/core/form/Button'
 import { Failure } from '@/components/core/form/Failure'
-import { NameField } from '@/components/core/form/NameField'
 import { Switch } from '@/components/core/form/Switch'
 import { TextArea } from '@/components/core/form/TextArea'
 import { Select } from '@/components/core/menu/Select'
 import { Caption, Group, Hint, Panel } from '@/components/settings/Layout'
+import { TriggerList } from './TriggerList'
 import { agentLookOf } from '@/components/terminal/AgentLooks'
 import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import type { Automation, AutomationRun } from '@/types/Automation'
+import type { Automation, AutomationRun, RunEvent } from '@/types/Automation'
 import type { Refusal } from '@/types/Refusal'
 
 interface AutomationFormProps {
@@ -27,6 +27,8 @@ interface AutomationFormProps {
 }
 
 const when = (at: string) => new Date(at).toLocaleString()
+
+const causeOf = (event: RunEvent) => (event.kind === 'manual' ? 'Manual' : `Every ${event.subject ?? ''}`)
 
 export function AutomationForm({ automation, saved, runs, onSave, onRun, onDelete, onOpenRun }: AutomationFormProps) {
   const workspace = useWorkspace()
@@ -51,20 +53,8 @@ export function AutomationForm({ automation, saved, runs, onSave, onRun, onDelet
           <Switch label="Active" checked={draft.active} onChange={(active) => change({ active })} />
         </Caption>
 
-        <Caption name="Every" hint="How long after its last run it runs again while active, such as 30m or 24h. Empty runs it only when you ask.">
-          <div className="max-w-40 font-normal">
-            <NameField
-              label="Every"
-              labelHidden
-              value={draft.every}
-              onChange={(every) => change({ every })}
-              refusal={null}
-              placeholder="24h"
-              autoFocus={false}
-              required={false}
-              mono
-            />
-          </div>
+        <Caption name="Triggers">
+          <TriggerList triggers={draft.triggers} onChange={(triggers) => change({ triggers })} />
         </Caption>
 
         <Caption name="Instructions">
@@ -102,7 +92,7 @@ export function AutomationForm({ automation, saved, runs, onSave, onRun, onDelet
           {runs.map((run) => (
             <li key={`${run.session}-${run.startedAt}`} className="flex items-center gap-2 font-normal">
               <span className="text-ink-faint tabular-nums">{when(run.startedAt)}</span>
-              <span>{run.trigger === 'schedule' ? 'Scheduled' : 'Manual'}</span>
+              <span>{causeOf(run.event)}</span>
               <span className="font-semibold">{run.outcome}</span>
               {run.error && <span className="truncate text-danger">{run.error}</span>}
               {run.outcome === 'running' && (

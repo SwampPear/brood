@@ -23,24 +23,11 @@ const runsFile = ".brood/automations/runs.json"
 // keptRuns is how many runs a project's log keeps, newest first.
 const keptRuns = 200
 
-// CheckEvery is how often the schedule looks for automations that are due.
-const CheckEvery = time.Minute
-
-// dueSlack lets a run start on the check nearest its time: a run's start is stamped a moment after the check that started it, so held to its interval exactly, the next would wait a whole further check.
-const dueSlack = CheckEvery / 2
-
 // TimeLimit is how long a run goes before brood ends it.
 const TimeLimit = time.Hour
 
 // IdleLimit is how long a run's agent sits idle, once it has worked, before brood takes it to be done and ends the run: an interactive agent waits for more rather than exiting.
 const IdleLimit = 5 * time.Minute
-
-type Trigger string
-
-const (
-	Manual   Trigger = "manual"
-	Schedule Trigger = "schedule"
-)
 
 type Outcome string
 
@@ -56,7 +43,7 @@ const (
 type Run struct {
 	Automation string     `json:"automation"`
 	Session    string     `json:"session"`
-	Trigger    Trigger    `json:"trigger"`
+	Event      Event      `json:"event"`
 	Agent      string     `json:"agent"`
 	StartedAt  time.Time  `json:"startedAt"`
 	EndedAt    *time.Time `json:"endedAt"`
@@ -64,8 +51,8 @@ type Run struct {
 	Error      string     `json:"error,omitempty"`
 }
 
-// Launch opens an automation's agent in a shell of the named project under the session given, handed the automation's instructions.
-type Launch func(project, session string, automation Automation) error
+// Launch opens an automation's agent in a shell of the named project under the session given, handed the automation's instructions and the event that started it.
+type Launch func(project, session string, automation Automation, event Event) error
 
 type Hooks struct {
 	Launch Launch
@@ -161,8 +148,8 @@ func (runner *Runner) updateRun(projectDir, session string, change func(run *Run
 	}
 }
 
-// Run starts an automation now. The run is logged and followed before its shell starts, so nothing the shell does is missed, and the launch itself, which can be slow, runs without the mutex, so the states of every other shell are not held up. A failed launch is logged as well as answered, so a scheduled one that fails shows on the page and waits its interval before it is tried again.
-func (runner *Runner) Run(project, projectDir, name string, trigger Trigger) (Run, error) {
+// Run starts an automation now. The run is logged and followed before its shell starts, so nothing the shell does is missed, and the launch itself, which can be slow, runs without the mutex, so the states of every other shell are not held up. A failed launch is logged as well as answered, so a triggered one that fails shows on the page and waits for its trigger to fire again.
+func (runner *Runner) Run(project, projectDir, name string, event Event) (Run, error) {
 	automation, err := Read(projectDir, name)
 	if err != nil {
 		return Run{}, err
@@ -170,11 +157,11 @@ func (runner *Runner) Run(project, projectDir, name string, trigger Trigger) (Ru
 	if automation.Problem != "" {
 		return Run{}, apperr.Invalidf("%s", automation.Problem)
 	}
-	run, err := runner.begin(projectDir, automation, trigger)
+	run, err := runner.begin(projectDir, automation, event)
 	if err != nil {
 		return Run{}, err
 	}
-	if err := runner.hooks.Launch(project, run.Session, automation); err != nil {
+	if err := runner.hooks.Launch(project, run.Session, automation, event); err != nil {
 		runner.mutex.Lock()
 		defer runner.mutex.Unlock()
 		if one := runner.running[run.Session]; one != nil {
@@ -189,7 +176,7 @@ func (runner *Runner) Run(project, projectDir, name string, trigger Trigger) (Ru
 	return run, nil
 }
 
-func (runner *Runner) begin(projectDir string, automation Automation, trigger Trigger) (Run, error) {
+func (runner *Runner) begin(projectDir string, automation Automation, event Event) (Run, error) {
 	runner.mutex.Lock()
 	defer runner.mutex.Unlock()
 	runs, err := runner.runsOf(projectDir)
@@ -200,7 +187,7 @@ func (runner *Runner) begin(projectDir string, automation Automation, trigger Tr
 		return Run{}, apperr.Takenf("%s is already running.", automation.Name)
 	}
 	session := "automation-" + rand.Text()
-	run := Run{Automation: automation.Name, Session: session, Trigger: trigger, Agent: automation.Agent, StartedAt: runner.now(), Outcome: Running}
+	run := Run{Automation: automation.Name, Session: session, Event: event, Agent: automation.Agent, StartedAt: runner.now(), Outcome: Running}
 	if err := writeRuns(projectDir, append([]Run{run}, runs...)); err != nil {
 		return Run{}, err
 	}
@@ -290,62 +277,5 @@ func (runner *Runner) Ended(session string) {
 func (runner *Runner) changed() {
 	if runner.hooks.Changed != nil {
 		runner.hooks.Changed()
-	}
-}
-
-// RunDue starts each active automation of a project whose interval has passed since its last run. Runs missed while brood was not running are not made up: one that is overdue runs once.
-func (runner *Runner) RunDue(project, projectDir string) error {
-	automations, err := List(projectDir)
-	if err != nil {
-		return err
-	}
-	runs, err := runner.Runs(projectDir)
-	if err != nil {
-		return err
-	}
-	failures := []error{}
-	for _, automation := range automations {
-		if !runner.isDue(automation, runs) {
-			continue
-		}
-		if _, err := runner.Run(project, projectDir, automation.Name, Schedule); err != nil {
-			failures = append(failures, err)
-		}
-	}
-	return errors.Join(failures...)
-}
-
-func (runner *Runner) isDue(automation Automation, runs []Run) bool {
-	interval, err := Interval(automation.Every)
-	if !automation.Active || automation.Problem != "" || err != nil || interval == 0 {
-		return false
-	}
-	last := slices.IndexFunc(runs, func(run Run) bool { return run.Automation == automation.Name })
-	return last < 0 || (runs[last].Outcome != Running && runner.now().Sub(runs[last].StartedAt) >= interval-dueSlack)
-}
-
-// StartScheduling runs what is due in the open project once each tick, and stops when the answer is called.
-func (runner *Runner) StartScheduling(every time.Duration, openProject func() (name, dir string, open bool), failed func(err error)) (stop func()) {
-	done := make(chan struct{})
-	var ticking sync.WaitGroup
-	ticking.Go(func() {
-		ticker := time.NewTicker(every)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-done:
-				return
-			case <-ticker.C:
-				if name, dir, open := openProject(); open {
-					if err := runner.RunDue(name, dir); err != nil {
-						failed(err)
-					}
-				}
-			}
-		}
-	})
-	return func() {
-		close(done)
-		ticking.Wait()
 	}
 }

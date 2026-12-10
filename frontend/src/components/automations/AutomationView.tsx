@@ -33,7 +33,7 @@ function ProjectAutomation({ project, name, drop }: AutomationViewProps) {
     name,
     active: false,
     agent: workspace.agents[0]?.id ?? 'claude',
-    every: '',
+    triggers: [],
     instructions: '',
   }
 

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 
 	"github.com/SwampPear/brood/backend/internal/a2a"
@@ -13,8 +14,12 @@ import (
 
 // NewAutomations runs automations in shells no page watches, each filed with the broker as any agent is, and tells the events socket whenever a run starts or ends.
 func NewAutomations(workspace *app.Workspace, shells *terminal.Shells, broker *a2a.Broker, events *watch.Hub, apiURL string) *automation.Runner {
-	launch := func(project, session string, chosen automation.Automation) error {
-		opening, err := newShellFor(workspace, shellAsk{project: project, agent: chosen.Agent, root: app.ProjectRoot, task: chosen.Instructions, apiURL: apiURL})
+	launch := func(project, session string, chosen automation.Automation, event automation.Event) error {
+		said, err := json.Marshal(event)
+		if err != nil {
+			return err
+		}
+		opening, err := newShellFor(workspace, shellAsk{project: project, agent: chosen.Agent, root: app.ProjectRoot, task: chosen.Instructions, event: string(said), apiURL: apiURL})
 		if err != nil {
 			return err
 		}
@@ -44,7 +49,7 @@ func openProjectOf(workspace *app.Workspace) (name, dir string, err error) {
 	return *open, dir, err
 }
 
-// OpenProject answers the open project for the schedule, which passes over a moment with none.
+// OpenProject answers the open project for the triggers, which passes over a moment with none.
 func OpenProject(workspace *app.Workspace) func() (string, string, bool) {
 	return func() (string, string, bool) {
 		name, dir, err := openProjectOf(workspace)
@@ -89,6 +94,6 @@ func automationRoutes(mux *http.ServeMux, workspace *app.Workspace, runner *auto
 		if err != nil {
 			return automation.Run{}, err
 		}
-		return runner.Run(project, dir, body.Name, automation.Manual)
+		return runner.Run(project, dir, body.Name, automation.ManualEvent)
 	}))
 }

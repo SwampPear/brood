@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -16,16 +17,16 @@ import (
 
 func TestAnAutomationReadsBackAsItWasWritten(t *testing.T) {
 	project := t.TempDir()
-	written := Automation{Name: "triage", Active: true, Agent: "claude", Every: "24h", Instructions: "Read the tickets.\n\nWrite a summary."}
+	written := Automation{Name: "triage", Active: true, Agent: "claude", Triggers: []Trigger{{Kind: "every", Config: "24h"}, {Kind: "every", Config: "1h"}}, Instructions: "Read the tickets.\n\nWrite a summary."}
 	if _, err := Write(project, written); err != nil {
 		t.Fatal(err)
 	}
 	text, _ := os.ReadFile(filepath.Join(project, "automations", "triage.md"))
-	if !strings.HasPrefix(string(text), "---\nactive: true\nagent: claude\nevery: 24h\n---\n\nRead the tickets.") {
+	if !strings.HasPrefix(string(text), "---\nactive: true\nagent: claude\ntriggers:\n  - every: 24h\n  - every: 1h\n---\n\nRead the tickets.") {
 		t.Errorf("wrote %q", text)
 	}
 	read, err := Read(project, "triage")
-	if err != nil || read != written {
+	if err != nil || !reflect.DeepEqual(read, written) {
 		t.Errorf("read %+v, %v", read, err)
 	}
 }
@@ -36,6 +37,12 @@ func TestAFileWrittenByHandSaysWhyItCannotRun(t *testing.T) {
 		"unknown agent":   "---\nagent: nobody\n---\nhi",
 		"no instructions": "---\nagent: claude\n---\n",
 		"bad interval":    "---\nagent: claude\nevery: 10s\n---\nhi",
+		"short trigger":   "---\nagent: claude\ntriggers:\n  - every: 10s\n---\nhi",
+		"unknown trigger": "---\nagent: claude\ntriggers:\n  - hourly: true\n---\nhi",
+		"two kinds":       "---\nagent: claude\ntriggers:\n  - every: 1h\n    hourly: true\n---\nhi",
+		"retired cron":    "---\nagent: claude\ntriggers:\n  - cron: 0 9 * * *\n---\nhi",
+		"settings":        "---\nagent: claude\ntriggers:\n  - every: {by: 1h}\n---\nhi",
+		"not yaml":        "---\nagent: [claude\n---\nhi",
 	}
 	for name, text := range cases {
 		if Parse(name, text).Problem == "" {
@@ -48,9 +55,22 @@ func TestAFileWrittenByHandSaysWhyItCannotRun(t *testing.T) {
 }
 
 func TestAFileThatStillNamesARootRunsInTheProjectAllTheSame(t *testing.T) {
-	read := Parse("triage", "---\nactive: true\nroot: repo:brood\nagent: claude\nevery: 24h\n---\n\nRead the tickets.\n")
-	if read.Problem != "" || Format(read) != "---\nactive: true\nagent: claude\nevery: 24h\n---\n\nRead the tickets.\n" {
-		t.Errorf("read %+v, which writes back as %q", read, Format(read))
+	read := Parse("triage", "---\nactive: true\nroot: repo:brood\nagent: claude\ntriggers: []\n---\n\nRead the tickets.\n")
+	if text, _ := Format(read); read.Problem != "" || text != "---\nactive: true\nagent: claude\ntriggers: []\n---\n\nRead the tickets.\n" {
+		t.Errorf("read %+v, which writes back as %q", read, text)
+	}
+}
+
+func TestAFileFromBeforeTriggersReadsItsEveryAsAnEveryTriggerAndWritesItAsOne(t *testing.T) {
+	read := Parse("triage", "---\nactive: true\nagent: claude\nevery: 24h\n---\n\nRead the tickets.\n")
+	if read.Problem != "" || !reflect.DeepEqual(read.Triggers, []Trigger{{Kind: "every", Config: "24h"}}) {
+		t.Errorf("read %+v", read)
+	}
+	if text, _ := Format(read); text != "---\nactive: true\nagent: claude\ntriggers:\n  - every: 24h\n---\n\nRead the tickets.\n" {
+		t.Errorf("wrote back %q", text)
+	}
+	if empty := Parse("manual", "---\nagent: claude\nevery: \n---\nhi"); empty.Problem != "" || len(empty.Triggers) != 0 {
+		t.Errorf("an empty every read as %+v", empty)
 	}
 }
 
@@ -62,8 +82,12 @@ func TestWritingRefusesWhatCouldNotRunAndANameWithASlash(t *testing.T) {
 	if _, err := Write(project, Automation{Name: "a/b", Agent: "claude", Instructions: "hi"}); err == nil {
 		t.Error("a name with a slash was written")
 	}
-	if _, err := Write(project, Automation{Name: "a", Agent: "claude", Every: "24h\nactive: true", Instructions: "hi"}); err == nil {
-		t.Error("an every that writes another line of frontmatter was written")
+	if _, err := Write(project, Automation{Name: "a", Agent: "claude", Triggers: []Trigger{{Kind: "every", Config: "10s"}}, Instructions: "hi"}); err == nil {
+		t.Error("a trigger under a minute was written")
+	}
+	agent := "claude\nactive: true"
+	if written, err := Write(project, Automation{Name: "a", Agent: agent, Instructions: "hi"}); err == nil {
+		t.Errorf("an agent that is no agent was written as %+v", written)
 	}
 }
 
@@ -89,7 +113,7 @@ type fakeShells struct {
 	runner   *Runner
 }
 
-func (fake *fakeShells) launch(_, _ string, automation Automation) error {
+func (fake *fakeShells) launch(_, _ string, automation Automation, _ Event) error {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
 	if fake.failWith != nil {
@@ -162,7 +186,7 @@ func waitForOutcome(t *testing.T, runner *Runner, project string, want Outcome) 
 func startOne(t *testing.T, runner *Runner, project string) string {
 	t.Helper()
 	Write(project, Automation{Name: "a", Agent: "claude", Instructions: "hi"})
-	run, err := runner.Run("p", project, "a", Manual)
+	run, err := runner.Run("p", project, "a", ManualEvent)
 	if err != nil || run.Session == "" || run.Outcome != Running {
 		t.Fatalf("run %+v, %v", run, err)
 	}
@@ -172,7 +196,7 @@ func startOne(t *testing.T, runner *Runner, project string) string {
 func TestARunIsLoggedUntilItsShellEnds(t *testing.T) {
 	runner, _, project := newRunner(t, time.Hour, time.Hour)
 	session := startOne(t, runner, project)
-	if _, err := runner.Run("p", project, "a", Manual); err == nil {
+	if _, err := runner.Run("p", project, "a", ManualEvent); err == nil {
 		t.Error("a second run started while the first was running")
 	}
 	runner.Exited(session, 0)
@@ -236,42 +260,64 @@ func TestAFailedLaunchIsLoggedAndAnswered(t *testing.T) {
 	runner, fake, project := newRunner(t, time.Hour, time.Hour)
 	fake.failWith = errors.New("no folder")
 	Write(project, Automation{Name: "a", Agent: "claude", Instructions: "hi"})
-	if _, err := runner.Run("p", project, "a", Manual); err == nil {
+	if _, err := runner.Run("p", project, "a", ManualEvent); err == nil {
 		t.Error("the failure was not answered")
 	}
 	if run := latestOf(t, runner, project); run.Outcome != Failed || run.Error != "no folder" {
 		t.Errorf("logged %+v", run)
 	}
 	fake.failWith = nil
-	if _, err := runner.Run("p", project, "a", Manual); err != nil {
+	if _, err := runner.Run("p", project, "a", ManualEvent); err != nil {
 		t.Errorf("a failed launch still blocks the next: %v", err)
 	}
 }
 
-func TestOnlyActiveScheduledAutomationsRunWhenDue(t *testing.T) {
+func watchOf(t *testing.T, runner *Runner, project string) Watch {
+	t.Helper()
+	return runner.WatchOf(func() (string, string, bool) { return "p", project, true }, func(err error) { t.Error(err) })
+}
+
+func TestOnlyActiveAutomationsWithAnEveryTriggerRunWhenDue(t *testing.T) {
 	runner, fake, project, at := newClockedRunner(t, time.Hour, time.Hour)
-	Write(project, Automation{Name: "due", Active: true, Agent: "claude", Every: "1h", Instructions: "hi"})
-	Write(project, Automation{Name: "inactive", Agent: "claude", Every: "1h", Instructions: "hi"})
+	hourly := []Trigger{{Kind: "every", Config: "1h"}}
+	Write(project, Automation{Name: "due", Active: true, Agent: "claude", Triggers: hourly, Instructions: "hi"})
+	Write(project, Automation{Name: "inactive", Agent: "claude", Triggers: hourly, Instructions: "hi"})
 	Write(project, Automation{Name: "manual", Active: true, Agent: "claude", Instructions: "hi"})
-	if err := runner.RunDue("p", project); err != nil {
-		t.Fatal(err)
+	watch := watchOf(t, runner, project)
+	CheckClock(watch, at.now())
+	run := latestOf(t, runner, project)
+	if run.Event != (Event{Kind: "every", Subject: "1h"}) {
+		t.Errorf("the run was logged as started by %+v", run.Event)
 	}
-	runner.Ended(latestOf(t, runner, project).Session)
+	runner.Ended(run.Session)
 	at.pass(59 * time.Minute)
-	runner.RunDue("p", project)
+	CheckClock(watch, at.now())
 	if len(fake.launched) != 1 || fake.launched[0] != "due" {
 		t.Errorf("launched %v before the hour was up", fake.launched)
 	}
 }
 
-func TestAScheduledRunStartsOnTheCheckNearestItsTime(t *testing.T) {
+func TestAnEveryTriggerStartsOnTheCheckNearestItsTime(t *testing.T) {
 	runner, fake, project, at := newClockedRunner(t, time.Hour, time.Hour)
-	Write(project, Automation{Name: "due", Active: true, Agent: "claude", Every: "1h", Instructions: "hi"})
-	runner.RunDue("p", project)
+	Write(project, Automation{Name: "due", Active: true, Agent: "claude", Triggers: []Trigger{{Kind: "every", Config: "1h"}}, Instructions: "hi"})
+	watch := watchOf(t, runner, project)
+	CheckClock(watch, at.now())
 	runner.Ended(latestOf(t, runner, project).Session)
 	at.pass(time.Hour - time.Second)
-	runner.RunDue("p", project)
+	CheckClock(watch, at.now())
 	if len(fake.launched) != 2 {
 		t.Errorf("launched %v: the second run waited a further check", fake.launched)
+	}
+}
+
+func TestATriggerPassesOverAnAutomationThatIsStillRunning(t *testing.T) {
+	runner, fake, project, at := newClockedRunner(t, time.Hour, time.Hour)
+	Write(project, Automation{Name: "busy", Active: true, Agent: "claude", Triggers: []Trigger{{Kind: "every", Config: "1m"}, {Kind: "every", Config: "2m"}}, Instructions: "hi"})
+	watch := watchOf(t, runner, project)
+	CheckClock(watch, at.now())
+	at.pass(time.Hour)
+	CheckClock(watch, at.now())
+	if len(fake.launched) != 1 {
+		t.Errorf("launched %v: two triggers at once, or one over a run still going", fake.launched)
 	}
 }

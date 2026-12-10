@@ -14,7 +14,9 @@ type listedRuns struct {
 	Runs []struct {
 		Automation string `json:"automation"`
 		Outcome    string `json:"outcome"`
-		Trigger    string `json:"trigger"`
+		Event      struct {
+			Kind string `json:"kind"`
+		} `json:"event"`
 	} `json:"runs"`
 }
 
@@ -30,7 +32,7 @@ func (server terminalServer) runs() listedRuns {
 func TestRunningAnAutomationHandsItsAgentTheInstructionsAndLogsTheRunUntilTheAgentExits(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
-	server.do("PUT", "/api/profiles", `{"from":"you","agentCommands":{"claude":"printf '%s' \"$BROOD_TASK\" > ran.txt"}}`)
+	server.do("PUT", "/api/profiles", `{"from":"you","agentCommands":{"claude":"printf '%s' \"$BROOD_EVENT\" > event.txt; printf '%s' \"$BROOD_TASK\" > ran.txt"}}`)
 	server.do("POST", "/api/projects", server.newProject("p"))
 	if response := server.do("PUT", "/api/automations", `{"name":"triage","agent":"claude","instructions":"Sort the tickets."}`); response.StatusCode != http.StatusOK {
 		t.Fatalf("saving answered %d", response.StatusCode)
@@ -42,6 +44,9 @@ func TestRunningAnAutomationHandsItsAgentTheInstructionsAndLogsTheRunUntilTheAge
 	if said := waitForFile(t, filepath.Join(server.projectsDir, "p", "ran.txt")); said != "Sort the tickets." {
 		t.Errorf("the agent was told %q", said)
 	}
+	if event := waitForFile(t, filepath.Join(server.projectsDir, "p", "event.txt")); event != `{"kind":"manual"}` {
+		t.Errorf("the agent was handed the event %q", event)
+	}
 	deadline := time.Now().Add(10 * time.Second)
 	for server.runs().Runs[0].Outcome != "ended" {
 		if time.Now().After(deadline) {
@@ -49,7 +54,7 @@ func TestRunningAnAutomationHandsItsAgentTheInstructionsAndLogsTheRunUntilTheAge
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	if run := server.runs().Runs[0]; run.Automation != "triage" || run.Trigger != "manual" {
+	if run := server.runs().Runs[0]; run.Automation != "triage" || run.Event.Kind != "manual" {
 		t.Errorf("logged %+v", run)
 	}
 }

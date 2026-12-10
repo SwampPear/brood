@@ -169,7 +169,9 @@ type shellAsk struct {
 	root    string
 	mother  bool
 	task    string
-	apiURL  string
+	// event is what started an automation's run, as JSON, handed to its agent in BROOD_EVENT.
+	event  string
+	apiURL string
 }
 
 func askOf(request *http.Request) shellAsk {
@@ -218,6 +220,9 @@ func newShellFor(workspace *app.Workspace, ask shellAsk) (newShell, error) {
 	env := shellEnv(workspace, place, surfaceOf(agent, command), part, passphrase)
 	if ask.task != "" {
 		command = withTask(command, env, ask.task)
+	}
+	if ask.event != "" {
+		env["BROOD_EVENT"] = ask.event
 	}
 	return newShell{dir: dir, agentCommand: command, env: env, token: token, card: card}, nil
 }

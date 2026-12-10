@@ -1,4 +1,4 @@
-// Package automation is a project's automations, each a markdown file under automations/ whose frontmatter says where an agent runs and how often, and whose body is what the agent is told; and the runs brood has made of them.
+// Package automation is a project's automations, each a markdown file under automations/ whose frontmatter says which agent runs it and what triggers it, and whose body is what the agent is told; and the runs brood has made of them.
 package automation
 
 import (
@@ -10,7 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
@@ -20,90 +21,78 @@ const Dir = "automations"
 
 const fileSuffix = ".md"
 
-// Shortest is the least time between scheduled runs: the schedule is checked once a minute.
-const Shortest = CheckEvery
-
 type Automation struct {
 	Name   string `json:"name"`
 	Active bool   `json:"active"`
 	Agent  string `json:"agent"`
-	// Every is how long after its last run an active automation runs again, as Go writes a duration (30m, 24h); empty runs it only when asked.
-	Every        string `json:"every"`
-	Instructions string `json:"instructions"`
+	// Triggers are the ways an active automation starts on its own, any one of which starts it; none runs it only when asked.
+	Triggers     []Trigger `json:"triggers"`
+	Instructions string    `json:"instructions"`
 	// Problem is why the file cannot run as it stands, and empty when it can.
 	Problem string `json:"problem"`
+}
+
+// header is an automation's frontmatter. Every is how a file from before triggers said its one schedule, read as an every trigger and never written.
+type header struct {
+	Active   bool      `yaml:"active"`
+	Agent    string    `yaml:"agent"`
+	Triggers []Trigger `yaml:"triggers"`
+	Every    string    `yaml:"every,omitempty"`
 }
 
 var frontmatter = regexp.MustCompile(`(?s)\A---\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\z)`)
 
 func Parse(name, text string) Automation {
-	automation := Automation{Name: name}
-	header := frontmatter.FindStringSubmatch(text)
-	if header == nil {
+	automation := Automation{Name: name, Triggers: []Trigger{}}
+	found := frontmatter.FindStringSubmatch(text)
+	if found == nil {
 		automation.Problem = "It has no frontmatter: start it with --- lines naming its agent."
 		automation.Instructions = strings.TrimSpace(text)
 		return automation
 	}
-	automation.Instructions = strings.TrimSpace(text[len(header[0]):])
-	for line := range strings.SplitSeq(header[1], "\n") {
-		key, value, found := strings.Cut(line, ":")
-		if !found {
-			continue
-		}
-		value = strings.TrimSpace(value)
-		switch strings.TrimSpace(key) {
-		case "active":
-			automation.Active = value == "true"
-		case "agent":
-			automation.Agent = value
-		case "every":
-			automation.Every = value
-		}
+	automation.Instructions = strings.TrimSpace(text[len(found[0]):])
+	var read header
+	if err := yaml.Unmarshal([]byte(found[1]), &read); err != nil {
+		automation.Problem = "Its frontmatter does not read: " + err.Error()
+		return automation
+	}
+	automation.Active, automation.Agent = read.Active, read.Agent
+	if read.Triggers != nil {
+		automation.Triggers = read.Triggers
+	} else if read.Every != "" {
+		automation.Triggers = []Trigger{{Kind: EveryKind, Config: read.Every}}
 	}
 	automation.Problem = problemOf(automation)
 	return automation
 }
 
 func problemOf(automation Automation) string {
-	if strings.ContainsAny(automation.Agent+automation.Every, "\r\n") {
-		return "Its agent and every each take one line."
-	}
 	if _, known := config.AgentByID(automation.Agent); !known {
 		return "Its agent " + strconv.Quote(automation.Agent) + " is not one brood runs."
 	}
 	if automation.Instructions == "" {
 		return "It has no instructions."
 	}
-	if _, err := Interval(automation.Every); err != nil {
-		return err.Error()
+	for _, trigger := range automation.Triggers {
+		if err := checkTrigger(trigger); err != nil {
+			return err.Error()
+		}
 	}
 	return ""
 }
 
-// Interval is how long an automation waits between scheduled runs, and 0 for one that runs only when asked.
-func Interval(every string) (time.Duration, error) {
-	if every == "" {
-		return 0, nil
+func Format(automation Automation) (string, error) {
+	var written strings.Builder
+	encoder := yaml.NewEncoder(&written)
+	encoder.SetIndent(2)
+	triggers := automation.Triggers
+	if triggers == nil {
+		triggers = []Trigger{}
 	}
-	interval, err := time.ParseDuration(every)
-	if err != nil || interval < Shortest {
-		return 0, apperr.Invalidf("Every %q is not a duration of a minute or more, such as 30m or 24h.", every)
+	if err := encoder.Encode(header{Active: automation.Active, Agent: automation.Agent, Triggers: triggers}); err != nil {
+		return "", err
 	}
-	return interval, nil
-}
-
-func Format(automation Automation) string {
-	lines := []string{
-		"---",
-		"active: " + strconv.FormatBool(automation.Active),
-		"agent: " + automation.Agent,
-		"every: " + automation.Every,
-		"---",
-		"",
-		strings.TrimSpace(automation.Instructions),
-		"",
-	}
-	return strings.Join(lines, "\n")
+	return "---\n" + written.String() + "---\n\n" + strings.TrimSpace(automation.Instructions) + "\n", nil
 }
 
 func fileOf(projectDir, name string) (string, error) {
@@ -159,13 +148,20 @@ func Write(projectDir string, automation Automation) (Automation, error) {
 		return Automation{}, err
 	}
 	automation.Instructions = strings.TrimSpace(automation.Instructions)
+	if automation.Triggers == nil {
+		automation.Triggers = []Trigger{}
+	}
 	if problem := problemOf(automation); problem != "" {
 		return Automation{}, apperr.Invalidf("%s", problem)
+	}
+	text, err := Format(automation)
+	if err != nil {
+		return Automation{}, err
 	}
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		return Automation{}, err
 	}
-	if err := os.WriteFile(file, []byte(Format(automation)), 0o644); err != nil {
+	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
 		return Automation{}, err
 	}
 	return automation, nil

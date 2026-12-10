@@ -1,12 +1,26 @@
 // The folder under the project's notes that holds its automations.
 export const AUTOMATIONS_FOLDER = 'automations'
 
-// An automation is a markdown file under the project's automations/ folder. Every is a duration as Go writes one, such as 30m or 24h, and empty for one that runs only when asked.
+export type TriggerKind = 'every'
+
+// A trigger starts an active automation on its own: every waits a duration as Go writes one, such as 30m, after its last run.
+export interface Trigger {
+  kind: TriggerKind
+  config: string
+}
+
+// What started a run: a trigger's kind and what about it fired, or manual.
+export interface RunEvent {
+  kind: TriggerKind | 'manual'
+  subject?: string
+}
+
+// An automation is a markdown file under the project's automations/ folder. Any one of its triggers starts it, and with none it runs only when asked.
 export interface Automation {
   name: string
   active: boolean
   agent: string
-  every: string
+  triggers: Trigger[]
   instructions: string
   // Why the file cannot run as it stands, empty when it can.
   problem?: string
@@ -17,7 +31,7 @@ export type RunOutcome = 'running' | 'ended' | 'timed out' | 'failed' | 'interru
 export interface AutomationRun {
   automation: string
   session: string
-  trigger: 'manual' | 'schedule'
+  event: RunEvent
   agent: string
   startedAt: string
   endedAt: string | null

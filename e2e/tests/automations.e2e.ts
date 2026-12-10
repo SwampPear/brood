@@ -29,7 +29,8 @@ test("an automation made on the page is saved as a file, and running it hands it
 
   const panel = screen.getByRole("tabpanel", "triage");
   await panel.getByLabel("Instructions").fill("Sort the tickets.");
-  await panel.getByLabel("Every").fill("24h");
+  await panel.getByRole("button", "Add Trigger").tap();
+  await panel.getByRole("textbox", "Trigger 1").fill("24h");
   await panel.getByRole("button", "Save").tap();
   await expect
     .poll(() =>
@@ -40,7 +41,7 @@ test("an automation made on the page is saved as a file, and running it hands it
         ),
     )
     .toBe(
-      "---\nactive: false\nagent: claude\nevery: 24h\n---\n\nSort the tickets.\n",
+      "---\nactive: false\nagent: claude\ntriggers:\n  - every: 24h\n---\n\nSort the tickets.\n",
     );
 
   await panel.getByRole("button", "Run Now").tap();
@@ -149,7 +150,7 @@ test("the Active switch turns an automation on, and saving writes it to its file
         ),
     )
     .toBe(
-      "---\nactive: true\nagent: claude\nevery: \n---\n\nSort the tickets.\n",
+      "---\nactive: true\nagent: claude\ntriggers: []\n---\n\nSort the tickets.\n",
     );
 });
 
@@ -181,4 +182,40 @@ test("the Agent select at the foot of the instructions picks the agent, and savi
   await expect
     .poll(() => disk.read("projects/p/automations/triage.md"))
     .toContain("agent: codex");
+});
+
+test("triggers added on the page are written to the file, any one of them starting it, and a file from before triggers shows its every as one", async ({
+  app,
+  screen,
+  sandbox,
+  disk,
+}) => {
+  await mkdir(join(sandbox.projectsDir, "p", "automations"), {
+    recursive: true,
+  });
+  await writeFile(
+    join(sandbox.projectsDir, "p", "automations", "triage.md"),
+    "---\nagent: claude\nevery: 30m\n---\nSort the tickets.\n",
+  );
+
+  await app.open("/");
+  await screen.getByRole("button", "Automations").tap();
+  await screen.getByRole("option", "triage").tap();
+
+  const panel = screen.getByRole("tabpanel", "triage");
+  await expect(panel.getByRole("textbox", "Trigger 1")).toHaveValue("30m");
+  await panel.getByRole("button", "Add Trigger").tap();
+  await panel.getByRole("textbox", "Trigger 2").fill("24h");
+  await panel.getByRole("button", "Save").tap();
+  await expect
+    .poll(() => disk.read("projects/p/automations/triage.md"))
+    .toBe(
+      "---\nactive: false\nagent: claude\ntriggers:\n  - every: 30m\n  - every: 24h\n---\n\nSort the tickets.\n",
+    );
+
+  await panel.getByRole("textbox", "Trigger 2").fill("10s");
+  await panel.getByRole("button", "Save").tap();
+  await expect(panel.getByRole("alert")).toContainText(
+    'Every "10s" is not a duration of a minute or more',
+  );
 });
