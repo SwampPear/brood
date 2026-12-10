@@ -38,6 +38,8 @@ func (card Card) inA2A() bool { return card.Agent != "" }
 type Hooks struct {
 	Alive           func(id string) bool
 	CheckPassphrase func(profile, passphrase string) bool
+	NudgesOn        func(profile, agent string) bool
+	Nudge           func(id, line string, stillWanted func() bool)
 }
 
 type Kind string
@@ -74,6 +76,7 @@ type held struct {
 	Card
 	inbox   []Entry
 	arrived chan struct{}
+	nudging nudging
 	// wrongClaim is when this card last gave a wrong passphrase, so it cannot guess at the rate a passphrase check allows.
 	wrongClaim time.Time
 }
@@ -84,6 +87,8 @@ const claimPause = 10 * time.Second
 type Broker struct {
 	hooks Hooks
 	now   func() time.Time
+	// nudgeEvery is how long a card goes between nudges, so a burst of mail becomes one line.
+	nudgeEvery time.Duration
 
 	// mutex guards the cards and their inboxes, and is held only for moments, since every agent's tool call asks it who is calling. disputes keeps two changes to the dispute files from crossing, and is taken before mutex, never inside it.
 	mutex    sync.Mutex
@@ -93,8 +98,11 @@ type Broker struct {
 }
 
 func NewBroker(hooks Hooks) *Broker {
-	return &Broker{hooks: hooks, now: time.Now, byToken: map[string]*held{}}
+	return &Broker{hooks: hooks, now: time.Now, nudgeEvery: 30 * time.Second, byToken: map[string]*held{}}
 }
+
+// NudgeEvery sets how long a card goes between nudges; tests shorten it.
+func (broker *Broker) NudgeEvery(every time.Duration) { broker.nudgeEvery = every }
 
 // File gives a new shell its card, reached by the token in its MCP URL. A tab whose shell had gone opens a new one under the same id, so a card left from the old shell is dropped rather than seen alive again.
 func (broker *Broker) File(token string, card Card) {
@@ -102,7 +110,7 @@ func (broker *Broker) File(token string, card Card) {
 	defer broker.mutex.Unlock()
 	for old, one := range broker.byToken {
 		if one.ID == card.ID {
-			delete(broker.byToken, old)
+			broker.forget(old, one)
 		}
 	}
 	card.Role = Worker
@@ -125,13 +133,21 @@ func (broker *Broker) Card(token string) (Card, bool) {
 func (broker *Broker) live(token string) *held {
 	one := broker.byToken[token]
 	if one != nil && !broker.hooks.Alive(one.ID) {
-		delete(broker.byToken, token)
+		broker.forget(token, one)
 		return nil
 	}
 	return one
 }
 
-// RenameProfile moves the cards of a renamed profile onto its new name, so their mother passphrase is still found.
+// forget drops a card and the nudge it had waiting. Called with the mutex held.
+func (broker *Broker) forget(token string, one *held) {
+	delete(broker.byToken, token)
+	if one.nudging.pending != nil {
+		one.nudging.pending.Stop()
+	}
+}
+
+// RenameProfile moves the cards of a renamed profile onto its new name, so their mother passphrase and nudges are still found.
 func (broker *Broker) RenameProfile(from, to string) {
 	broker.mutex.Lock()
 	defer broker.mutex.Unlock()
@@ -172,7 +188,7 @@ func (broker *Broker) byID(dir, id string) *held {
 	return nil
 }
 
-// deliver puts an entry in a card's inbox and wakes anyone waiting on it. Called with the mutex held.
+// deliver puts an entry in a card's inbox, wakes anyone waiting on it, and has the card nudged. Called with the mutex held.
 func (broker *Broker) deliver(to *held, entry Entry) {
 	entry.At = broker.now()
 	to.inbox = append(to.inbox, entry)
@@ -181,6 +197,7 @@ func (broker *Broker) deliver(to *held, entry Entry) {
 	}
 	close(to.arrived)
 	to.arrived = make(chan struct{})
+	broker.nudge(to)
 }
 
 // Seat is the broker as one card sees it: every tool an agent calls goes through the seat its token names.

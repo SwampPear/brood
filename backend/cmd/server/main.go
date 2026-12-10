@@ -89,7 +89,7 @@ func run() error {
 		return watch.Target{Project: project, Checkouts: checkouts}
 	})
 	defer watcher.Close()
-	broker := a2a.NewBroker(a2a.Hooks{Alive: shells.Holds, CheckPassphrase: workspace.CheckMotherPassphrase})
+	broker := a2a.NewBroker(a2a.Hooks{Alive: shells.Holds, CheckPassphrase: workspace.CheckMotherPassphrase, NudgesOn: workspace.NudgesOn, Nudge: shells.Nudge})
 	go settleRulingsOnChange(events, broker)
 	server, err := api.Start(api.Options{Port: chosen, WebOrigins: webOrigins(), Workspace: workspace, Shells: shells, Broker: broker, Events: events})
 	if err != nil {

@@ -13,6 +13,7 @@ interface SavedMother {
 
 interface SavedProfile {
   name: string
+  nudges: Record<string, boolean>
   mother: SavedMother | null
 }
 
@@ -138,4 +139,18 @@ test('a mother tab left open across a restart asks for the passphrase and opens 
   await expect(screen.getByRole('tab', 'Mother')).toHaveAttribute('aria-selected', 'true')
   await expect(screen.getByText(/Mother is locked/)).toBeHidden()
   await expect.poll(() => api.request('DELETE', '/api/terminal?session=terminal%3A2')).toEqual({ closed: true })
+})
+
+test("every agent is nudged until its nudges are switched off in settings, which keeps only that on the profile", async ({ app, screen, disk }) => {
+  await app.open('/settings?section=agents')
+  await expect(screen.getByText('Default · Nudges off')).toBeHidden()
+  await screen.getByRole('button', 'Options for Codex').click()
+  await screen.getByRole('menuitem', 'Turn Nudges Off').click()
+  await expect(screen.getByText('Default · Nudges off')).toBeVisible()
+  expect((await savedProfile(disk)).nudges).toEqual({ codex: false })
+
+  await screen.getByRole('button', 'Options for Codex').click()
+  await screen.getByRole('menuitem', 'Turn Nudges On').click()
+  await expect(screen.getByText('Default · Nudges off')).toBeHidden()
+  expect((await savedProfile(disk)).nudges).toEqual({})
 })

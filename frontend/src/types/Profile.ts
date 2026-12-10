@@ -5,6 +5,8 @@ export interface Profile {
   theme: string
   // Only the lines this profile wrote; an agent missing here runs its default. Saving an empty line puts it back on the default.
   agentCommands: Record<string, string>
+  // Only the agents this profile switched nudges off for, each as false; every other agent is nudged.
+  nudges: Record<string, boolean>
   mother: Mother | null
   // Days a worktree goes without activity before it is put to sleep; 0 never puts one to sleep on its own.
   sleepAfterDays: number

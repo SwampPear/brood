@@ -21,6 +21,7 @@ export function AgentsPanel() {
   if (!profile) return null
   const written = (id: string) => profile.agentCommands[id] ?? ''
   const write = (id: string, command: string) => workspace.updateProfile({ agentCommands: { [id]: command } })
+  const nudgesOn = (id: string) => profile.nudges[id] !== false
 
   return (
     <Panel>
@@ -34,7 +35,7 @@ export function AgentsPanel() {
                 icon={<Icon name={icon} size={18} />}
                 label={label}
                 hint={written(agent.id) || agent.defaultCommand}
-                meta={written(agent.id) ? undefined : 'Default'}
+                meta={[!written(agent.id) && 'Default', !nudgesOn(agent.id) && 'Nudges off'].filter(Boolean).join(' · ') || undefined}
                 actions={
                   <OptionsMenu
                     label={label}
@@ -52,6 +53,12 @@ export function AgentsPanel() {
                                 },
                               ]
                             : []),
+                          {
+                            id: 'nudges',
+                            label: nudgesOn(agent.id) ? 'Turn Nudges Off' : 'Turn Nudges On',
+                            icon: 'bot' as const,
+                            onSelect: () => void resetting.run(() => workspace.updateProfile({ nudges: { [agent.id]: !nudgesOn(agent.id) } })),
+                          },
                         ],
                       },
                     ]}
