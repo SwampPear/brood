@@ -7,8 +7,10 @@ import { Failure } from '@/components/core/form/Failure'
 import { Notice } from '@/components/core/form/Notice'
 import { repoSectionId } from '@/components/settings/RepoPanel'
 import { useTabs } from '@/hooks/tabs/useTabs'
+import { useTerminals } from '@/hooks/terminal/useTerminals'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import { repoOf, type DocRef } from '@/types/Doc'
+import { panelKindsOf, panelSessionsOf } from '@/utils/PanelShells'
 import { basename } from '@/utils/Path'
 import { rootStatuses } from '@/utils/TerminalStates'
 import { CreateRepoDialog } from './CreateRepoDialog'
@@ -17,6 +19,9 @@ import { Explorer, type TreeCommand } from './Explorer'
 export function WorkspaceTree() {
   const workspace = useWorkspace()
   const tabs = useTabs()
+  const terminals = useTerminals()
+  const panelSessions =
+    workspace.scope === null ? [] : panelSessionsOf(terminals.panelShells, workspace.scope, panelKindsOf(workspace.agents.map((agent) => agent.id)))
   const shownTab = tabs.tabs.find((tab) => tab.id === tabs.activeId)
   const shownDoc = shownTab?.kind === 'doc' ? shownTab : null
   const router = useRouter()
@@ -42,7 +47,7 @@ export function WorkspaceTree() {
         onCreate={workspace.create}
         onCommand={onCommand}
         onCreateRepo={() => setCreatingRepo(true)}
-        rootStatuses={rootStatuses(tabs.tabs, workspace.terminalStates)}
+        rootStatuses={rootStatuses(tabs.tabs, workspace.terminalStates, panelSessions)}
         onMove={workspace.move}
         isTaken={workspace.isTaken}
         pendingRename={workspace.renaming}

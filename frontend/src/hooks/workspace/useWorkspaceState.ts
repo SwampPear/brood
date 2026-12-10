@@ -49,6 +49,8 @@ export function useWorkspaceState() {
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [projects, setProjects] = useState<Project[]>([])
   const [roots, setRoots] = useState<TreeRoot[]>([])
+  // The project the roots were read for, since they lag a project just opened until its tree arrives.
+  const [rootsScope, setRootsScope] = useState<string | null>(null)
   const [agents, setAgents] = useState<AgentInfo[]>([])
   const [terminalStates, setTerminalStates] = useState<Record<string, TerminalState>>({})
   const [renaming, setRenaming] = useState<DocRef | null>(null)
@@ -73,16 +75,20 @@ export function useWorkspaceState() {
   // The project open now, for what the events socket hears, since its handler outlives every render.
   const scopeNow = useRef<string | null>(null)
 
-  const loadTree = async () => {
+  const loadTree = () => loadTreeOf(scopeNow.current)
+
+  const loadTreeOf = async (forScope: string | null) => {
     const read = ++treeReads.current
     const next = await broodApi.tree()
-    if (read === treeReads.current) setRoots(next)
+    if (read !== treeReads.current) return
+    setRoots(next)
+    setRootsScope(forScope)
   }
 
   async function applyConfig(next: Config) {
     if (next.project !== config.project) setRenaming(null)
     setConfig(next)
-    await Promise.all([broodApi.projects().then(setProjects), loadTree()])
+    await Promise.all([broodApi.projects().then(setProjects), loadTreeOf(next.project)])
   }
 
   async function applyProfiles(next: Config) {
@@ -102,6 +108,7 @@ export function useWorkspaceState() {
         setProfiles(loadedProfiles)
         setProjects(loadedProjects)
         setRoots(loadedRoots)
+        setRootsScope(loadedConfig.project)
         setAgents(loadedAgents)
         setLoaded(true)
       })
@@ -119,7 +126,13 @@ export function useWorkspaceState() {
     }
     // Anything may have changed while the socket was away, the open project included.
     const reloadEverything = () =>
-      Promise.all([broodApi.config().then(setConfig), broodApi.projects().then(setProjects), loadTree()]).catch(reportFailure)
+      Promise.all([
+        broodApi.config().then((next) => {
+          setConfig(next)
+          return loadTreeOf(next.project)
+        }),
+        broodApi.projects().then(setProjects),
+      ]).catch(reportFailure)
     // Every state is read again on each connection, since a shell may have changed while the socket was away. Changes heard while the list is on its way are newer than it, so they are laid over it.
     let heardDuringReload: TerminalEvent[] | null = null
     const reloadTerminalStates = () => {
@@ -232,6 +245,7 @@ export function useWorkspaceState() {
     docChange,
     renaming,
     roots,
+    rootsScope,
 
     startRename: setRenaming,
     isTaken: (root: DocRoot, path: DocPath) => isNameTaken(entriesOf(root), path),

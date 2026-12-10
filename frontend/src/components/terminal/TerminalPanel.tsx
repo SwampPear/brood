@@ -9,27 +9,35 @@ import { useTerminals } from '@/hooks/terminal/useTerminals'
 import { cx } from '@/utils/Cx'
 import { isShellExpected } from '@/utils/KnownShells'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import { panelKindsOf, panelShellOf, type PanelKind } from '@/utils/PanelShells'
+import type { DocRoot } from '@/types/Doc'
+import { checkoutsOf, panelKindsOf, panelShellOf, type PanelKind } from '@/utils/PanelShells'
 import { agentLookOf } from './AgentLooks'
 import { TerminalSession } from './TerminalSession'
 
 const lookOf = (kind: PanelKind): { label: string; icon: IconName } => (kind === 'shell' ? { label: 'Shell', icon: 'terminal' } : agentLookOf(kind))
 
-// ⌘J is bound here rather than in the provider, so it works only where the panel can show. Each project's panel stays mounted once opened, so moving between projects leaves its shell attached.
+// ⌘J is bound here rather than in the provider, so it works only where the panel can show. Each checkout's panel stays mounted once opened, so moving between checkouts and projects leaves its shell attached.
 export function TerminalPanels() {
   const terminals = useTerminals()
   useKeyShortcut('j', terminals.togglePanel)
-  return Object.keys(terminals.panels).map((scope) => (
-    <TerminalPanel
-      key={terminals.panelShells[scope]}
-      scope={scope}
-      shell={terminals.panelShells[scope]}
-      visible={scope === terminals.scope && terminals.panels[scope] === 'open'}
-    />
-  ))
+  return Object.keys(terminals.panels).flatMap((scope) =>
+    checkoutsOf(terminals.panels, scope).flatMap(([root, state]) => {
+      const shell = terminals.panelShells[scope]?.[root]
+      if (shell === undefined) return []
+      return [
+        <TerminalPanel
+          key={shell}
+          scope={scope}
+          root={root}
+          shell={shell}
+          visible={scope === terminals.scope && root === terminals.root && state === 'open'}
+        />,
+      ]
+    }),
+  )
 }
 
-function TerminalPanel({ scope, shell, visible }: { scope: string; shell: string; visible: boolean }) {
+function TerminalPanel({ scope, root, shell, visible }: { scope: string; root: DocRoot; shell: string; visible: boolean }) {
   const terminals = useTerminals()
   const kinds = panelKindsOf(useWorkspace().agents.map((agent) => agent.id))
   const [kind, setKind] = useState<PanelKind>('shell')
@@ -46,7 +54,7 @@ function TerminalPanel({ scope, shell, visible }: { scope: string; shell: string
   }, [shell, kinds.join()])
 
   useEffect(() => {
-    if (!live.length) terminals.panelExited(scope)
+    if (!live.length) terminals.panelExited(scope, root)
     else if (!live.includes(kind)) setKind(live[0]!)
   }, [live, kind])
 
@@ -111,6 +119,7 @@ function TerminalPanel({ scope, shell, visible }: { scope: string; shell: string
             key={candidate}
             name={panelShellOf(shell, candidate)}
             project={scope}
+            root={root}
             agent={candidate === 'shell' ? undefined : candidate}
             active={visible && kind === candidate}
             onExit={() => setLive((current) => current.filter((running) => running !== candidate))}

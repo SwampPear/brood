@@ -30,6 +30,8 @@ export const withRepoRenamed = (root: DocRoot, from: string, to: string): DocRoo
 
 export const isRepoRoot = (root: DocRoot) => root.startsWith('repo:')
 
+export const isRoot = (value: unknown): value is DocRoot => typeof value === 'string' && (value === PROJECT_ROOT || isRepoRoot(value as DocRoot))
+
 interface TreeFile {
   kind: 'file'
   path: DocPath
@@ -67,6 +69,14 @@ export type DocTreeChange =
   | { kind: 'removed'; root: DocRoot; path?: DocPath }
   | { kind: 'roots-removed'; roots: DocRoot[] }
   | { kind: 'repo-renamed'; from: string; to: string }
+
+// Whether a change takes a whole root away. A repo removed takes its worktrees with it, since their folders go too.
+export function isRootRemovedBy(change: DocTreeChange, root: DocRoot): boolean {
+  if (change.kind === 'roots-removed') return change.roots.includes(root)
+  if (change.kind !== 'removed' || change.path !== undefined) return false
+  const removedRepo = isRepoRoot(change.root) && worktreeBranchOf(change.root) === undefined
+  return root === change.root || (removedRepo && isRepoRoot(root) && repoOf(root) === repoOf(change.root))
+}
 
 // The scope is the project the change was made in, which may no longer be open by the time it is reported.
 export type DocChange = DocTreeChange & { scope: string }

@@ -10,10 +10,9 @@ import { ICON_BUTTON, ICON_BUTTON_ANCHOR } from '@/components/core/surface/IconB
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useUnsettledDisputes } from '@/hooks/tabs/useUnsettledDisputes'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import { isRepoRoot, type DocRoot, type TreeRoot } from '@/types/Doc'
 import type { Tab } from '@/types/Tab'
 import { cx } from '@/utils/Cx'
-import { motherTabOf, newTerminalTab } from '@/utils/Tabs'
+import { branchRootOf, motherTabOf, newTerminalTab, terminalRootOf } from '@/utils/Tabs'
 import { stateOf } from '@/utils/TerminalStates'
 import { BranchMenu } from '../explorer/BranchMenu'
 import { agentLookOf } from '../terminal/AgentLooks'
@@ -22,12 +21,6 @@ import { tabKindOf } from './TabKinds'
 
 const TAB =
   'group flex h-row min-w-0 max-w-44 cursor-default items-center gap-[0.35rem] rounded-sm pr-[0.15rem] pl-[0.4rem] text-xs font-semibold text-ink/60 hover:bg-ink/6 hover:text-ink aria-selected:bg-raised aria-selected:text-ink'
-
-// The checkout whose branch the strip offers: the one chosen, else the project's first.
-function branchRootOf(roots: TreeRoot[], chosen: DocRoot): TreeRoot | undefined {
-  const repos = roots.filter((tree) => tree.branch !== undefined)
-  return repos.find((tree) => tree.root === chosen) ?? repos[0]
-}
 
 export function TabStrip() {
   const tabs = useTabs()
@@ -39,8 +32,7 @@ export function TabStrip() {
   if (tabs.scope === null) return <div className="flex-1" />
 
   const branchRoot = branchRootOf(workspace.roots, tabs.root)
-  // A terminal belongs to a checkout: the one chosen, else the one whose branch the strip offers. Only a project with no repository has nowhere but its own folder.
-  const terminalRoot = isRepoRoot(tabs.root) ? tabs.root : branchRoot?.root
+  const terminalRoot = terminalRootOf(workspace.roots, tabs.root)
   const openTerminal = (agent?: string) => tabs.open((current) => newTerminalTab(current, agent, terminalRoot))
   const mother = workspace.profile?.mother ?? null
   // Mother serves the whole project, so its tab opens in the project's folder wherever the active tab is.

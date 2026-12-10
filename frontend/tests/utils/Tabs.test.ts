@@ -14,6 +14,7 @@ import {
   withScopeRenamed,
   withScopesRemoved,
   tabsShownIn,
+  terminalRootOf,
   withRootSelected,
   rootOnShow,
   selectedRootOf,
@@ -324,5 +325,16 @@ describe('tabs', () => {
       const renamed = withRepoTabsRenamed(picked, 'p', { kind: 'repo-renamed', from: 'api', to: 'svc' })
       expect(withRootSelected(withRootSelected(renamed, 'p', 'project'), 'p', 'repo:svc:feature').activeByScope.p).toBe('doc:1')
     })
+  })
+
+  it('puts a terminal in the checkout chosen, else the project’s first, and nowhere in a project with no repository', () => {
+    const roots = [
+      { root: 'project' as const, entries: [] },
+      { root: 'repo:api' as const, entries: [], branch: 'main' },
+      { root: 'repo:api:feature' as const, entries: [], branch: 'feature' },
+    ]
+    expect(terminalRootOf(roots, 'repo:api:feature')).toBe('repo:api:feature')
+    expect(terminalRootOf(roots, 'project')).toBe('repo:api')
+    expect(terminalRootOf(roots.slice(0, 1), 'project')).toBeUndefined()
   })
 })
