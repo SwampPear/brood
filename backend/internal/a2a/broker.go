@@ -21,7 +21,7 @@ const (
 	Mother Role = "mother"
 )
 
-// Card is one shell brood opened. Agent is empty for a shell that is not in A2A: a plain shell, or one running a line the profile wrote, which was never told about these tools.
+// Card is one shell brood opened. Agent is empty for a plain shell, which is not in A2A.
 type Card struct {
 	ID      string    `json:"id"`
 	Agent   string    `json:"agent"`

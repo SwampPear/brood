@@ -49,6 +49,8 @@ type State struct {
 	Tools      []string
 	ToolRoutes []string
 	Part       Part
+	// Nudged is whether brood types a line into this agent's terminal when it has mail, so it need not look for mail itself.
+	Nudged bool
 }
 
 type Route struct {
@@ -63,6 +65,18 @@ var StateRoutes = []Route{
 	{"GET", "/api/config", "", "what is open: the profile, the project, the projects opened lately"},
 	{"GET", "/api/projects", "", "every project, and where its folder is"},
 	{"GET", "/api/agents", "", "the agents a terminal opens as, and the line each runs by default"},
+}
+
+// A2ARoutes are the a2a tools as routes, under $BROOD_A2A_URL, for an agent with no MCP tools.
+var A2ARoutes = []Route{
+	{"POST", "/hello", "{model}", "say the model you run on, as you start"},
+	{"GET", "/whoami", "", "your name, and who mother is"},
+	{"GET", "/agents", "", "every agent here, by name and card id"},
+	{"POST", "/send", "{to, text, thread?}", "to a name, a card id, mother or all; answer a message with its thread"},
+	{"GET", "/inbox", "?wait_seconds=", "your unread mail, which reading empties"},
+	{"GET", "/disputes", "?state=", "the project's disputes, yours first"},
+	{"POST", "/disputes", "{title, position, parties, about?}", "open a dispute with the agents you disagree with"},
+	{"POST", "/positions", "{dispute, text}", "file or replace your position on a dispute"},
 }
 
 const opening = "You are running in a terminal inside brood, an app for reading and writing a folder of markdown. The .md files on disk are the source of truth, so edit the files directly rather than reaching for a database or an API. Someone may have the app open beside you, and its sidebar shows the repos' files as they stand on disk."
@@ -176,18 +190,36 @@ func asking(state State) string {
 	return "## Asking the app\n\nRead and write documents on disk, in the repos and in the notes alike; the sidebar shows what the repos hold as it changes.\n\nThe app's backend is at " + state.API + ": loopback, JSON, and a failure comes back as {\"error\": \"...\"}. It tells you the state above once that has gone stale under you, and it answers for the project open in the app, which may not be this one.\n\n" + routeTable(StateRoutes) + "\n\n" + git + "\n\n  curl -s '" + state.API + "/api/config'"
 }
 
-const workerPart = "## Agents\n\nBrood may be running other agents in this project, each in a terminal of its own, and `a2a_agents` shows who they are, each named for the model it runs on. As you start, call `a2a_hello` with the model you run on, so your name holds it too. Use `a2a_send` to coordinate with one before you touch something it owns or is working on. When you disagree with another agent, raise a dispute with `a2a_raise_dispute` rather than undo or overwrite its work.\n\nOne agent is mother. Mother sees every message sent between agents and rules on disputes, and its ruling is binding: if you think it is wrong, add a position with `a2a_add_position` rather than ignore it. When a line starting `[brood a2a]` appears in your terminal, it is brood telling you there is mail: call `a2a_inbox`."
+const workerPart = "## Agents\n\nBrood may be running other agents in this project, each in a terminal of its own, and `a2a_agents` shows who they are, each named for the model it runs on. As you start, call `a2a_hello` with the model you run on, so your name holds it too. Use `a2a_send` to coordinate with one before you touch something it owns or is working on. When you disagree with another agent, raise a dispute with `a2a_raise_dispute` rather than undo or overwrite its work.\n\nOne agent is mother. Mother sees every message sent between agents and rules on disputes, and its ruling is binding: if you think it is wrong, add a position with `a2a_add_position` rather than ignore it."
 
-const motherPart = "## Mother\n\nYou are mother: of the agents brood runs in this project, you are the one who settles their disputes.\n\n- First, call `a2a_claim_mother` with the passphrase in `$BROOD_MOTHER_PASSPHRASE`, and `a2a_hello` with the model you run on. Never say the passphrase to anyone or write it anywhere.\n- Your job is to settle disputes, not to do the workers' tasks.\n- You see every message between agents, marked `cc`. Read them for conflicts that are forming, and when two agents are heading for one, tell them with `a2a_send` or open a dispute yourself.\n- Read every position, and the docs or diffs each one names, before you rule with `a2a_rule`.\n- Rule with reasons, and cite files.\n- Escalate with `a2a_escalate` anything that is the person's to decide: product direction, anything that deploys or speaks as the person, and anything you cannot check.\n- Use `a2a_broadcast` for a directive every agent must follow.\n- When there is nothing to do, wait on `a2a_inbox` with `wait_seconds` 45. A line starting `[brood a2a]` in your terminal means there is mail."
+const motherPart = "## Mother\n\nYou are mother: of the agents brood runs in this project, you are the one who settles their disputes.\n\n- First, call `a2a_claim_mother` with the passphrase in `$BROOD_MOTHER_PASSPHRASE`, and `a2a_hello` with the model you run on. Never say the passphrase to anyone or write it anywhere.\n- Your job is to settle disputes, not to do the workers' tasks.\n- You see every message between agents, marked `cc`. Read them for conflicts that are forming, and when two agents are heading for one, tell them with `a2a_send` or open a dispute yourself.\n- Read every position, and the docs or diffs each one names, before you rule with `a2a_rule`.\n- Rule with reasons, and cite files.\n- Escalate with `a2a_escalate` anything that is the person's to decide: product direction, anything that deploys or speaks as the person, and anything you cannot check.\n- Use `a2a_broadcast` for a directive every agent must follow."
+
+const workerByRoutesPart = "## Agents\n\nBrood may be running other agents in this project, each in a terminal of its own, each named for the model it runs on. You reach them through the routes below, under `$BROOD_A2A_URL`, which answers as you alone: JSON in, and the answer in `said`. As you start, say the model you run on with `/hello`, so your name holds it too. Use `/send` to coordinate with an agent before you touch something it owns or is working on, and when you disagree with one, open a dispute rather than undo or overwrite its work.\n\n"
+
+const workerByRoutesClosing = "One agent is mother. Mother sees every message sent between agents and rules on disputes, and its ruling is binding: if you think it is wrong, file a position rather than ignore it."
 
 func agents(state State) string {
 	switch state.Part {
 	case Worker:
-		return workerPart
+		if state.Surface == Terminal {
+			return workerByRoutesPart + routeTable(A2ARoutes) + "\n\n" + workerByRoutesClosing + " " + mailFor(state, "read your inbox") + "\n\n  curl -s \"$BROOD_A2A_URL/inbox\""
+		}
+		return workerPart + " " + mailFor(state, "call `a2a_inbox`")
 	case Mother:
-		return motherPart
+		if state.Nudged {
+			return motherPart + "\n- When there is nothing to do, stop: brood types a line starting `[brood a2a]` into your terminal when there is mail, so you need not wait on your inbox."
+		}
+		return motherPart + "\n- When there is nothing to do, wait on `a2a_inbox` with `wait_seconds` 45, and again each time it answers, since nothing else tells you mail has come."
 	}
 	return ""
+}
+
+// mailFor is how a worker learns of its mail: from a nudge when brood types them, and by looking at set moments when it does not.
+func mailFor(state State, look string) string {
+	if state.Nudged {
+		return "When a line starting `[brood a2a]` appears in your terminal, it is brood telling you there is mail: " + look + "."
+	}
+	return "Nothing tells you when mail arrives, so " + look + " when you start a task, before you touch shared code, and when you finish a step."
 }
 
 func section(title string, rows [][2]string) string {
