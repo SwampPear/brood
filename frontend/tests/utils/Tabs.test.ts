@@ -302,6 +302,15 @@ describe('tabs', () => {
         expect(ids(tabsShownIn(picked.tabsByScope.p!, rootOnShow(picked, 'p', back), back))).toContain('doc:1')
       })
 
+      it('hands the strip to a tab of the checkout on show before a stray one from another repo', () => {
+        const tabs = [doc('doc:1', 'repo:api'), doc('doc:2', 'repo:web:old'), doc('doc:3', 'repo:api')].reduce(
+          (current, tab) => withTabOpened(current, 'p', tab),
+          NO_TABS,
+        )
+        const closed = withTabsClosed(withTabPicked(tabs, 'p', 'doc:1'), 'p', ['doc:1'], ['project', 'repo:api', 'repo:web'])
+        expect([closed.rootByScope.p, closed.activeByScope.p]).toEqual(['repo:api', 'doc:3'])
+      })
+
       it("keeps a stray tab's checkout chosen while another tab closes, so it is on show once the checkout is back", () => {
         const closed = withTabsClosed(withTabPicked(opened, 'p', 'doc:1'), 'p', ['terminal:1'], known)
         expect([closed.rootByScope.p, closed.activeByScope.p]).toEqual(['repo:api:feature', 'doc:1'])

@@ -334,7 +334,10 @@ test('a worktree removed in a terminal leaves its terminal running and its tab i
   await expect(screen.getByRole('tab', 'README')).toHaveAttribute('aria-selected', 'true')
 })
 
-test('a tab picked while its worktree is on another branch is on show in that worktree once the branch comes back', async ({ app, screen }) => {
+test('a tab picked while its worktree is on another branch is on show in that worktree once the branch comes back, even after another tab closes', async ({
+  app,
+  screen,
+}) => {
   await app.open('/')
   await row(screen, 'api').click()
   await newBranch(screen, 'feature')
@@ -342,11 +345,16 @@ test('a tab picked while its worktree is on another branch is on show in that wo
   await screen.getByRole('menuitem', 'Terminal').click()
   const terminal = screen.getByRole('tab', 'Terminal · feature')
   await row(screen, 'main').click()
+  await screen.getByRole('treeitem', 'README.md', { exact: true }).first().click()
+  await expect(screen.getByRole('tab', 'README')).toHaveAttribute('aria-selected', 'true')
   await expect(terminal).toHaveCount(0)
 
   git(join(worktreesDir, 'feature'), 'switch', '-c', 'aside')
   await expect(row(screen, 'aside')).toBeVisible()
   await terminal.click()
+  await expect(terminal).toHaveAttribute('aria-selected', 'true')
+  await screen.getByRole('button', 'Close README').click()
+  await expect(screen.getByRole('tab', 'README')).toHaveCount(0)
   await expect(terminal).toHaveAttribute('aria-selected', 'true')
 
   git(join(worktreesDir, 'feature'), 'switch', 'feature')
