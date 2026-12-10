@@ -76,6 +76,64 @@ test("New Automation opens an Untitled automation at once, numbered past a name 
     "aria-selected",
     "true",
   );
+
+  await screen.getByRole("button", "Options for Automations").tap();
+  await screen.getByRole("menuitem", "New Automation").tap();
+  await expect(screen.getByRole("tab", "Untitled 3")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+});
+
+test("a draft cannot take a saved automation's name in another case, and so cannot save over it", async ({
+  app,
+  screen,
+  sandbox,
+  disk,
+}) => {
+  await mkdir(join(sandbox.projectsDir, "p", "automations"), {
+    recursive: true,
+  });
+  await writeFile(
+    join(sandbox.projectsDir, "p", "automations", "Triage.md"),
+    "---\nagent: claude\n---\nhi\n",
+  );
+
+  await app.open("/");
+  await screen.getByRole("button", "Options for Automations").tap();
+  await screen.getByRole("menuitem", "New Automation").tap();
+  const panel = screen.getByRole("tabpanel", "Untitled");
+  await panel.getByRole("textbox", "Automation name").fill("triage");
+  await panel.getByRole("textbox", "Automation name").press("Enter");
+  await expect(panel.getByRole("alert")).toHaveText("triage is taken.");
+  expect(await disk.read("projects/p/automations/Triage.md")).toBe(
+    "---\nagent: claude\n---\nhi\n",
+  );
+});
+
+test("a change made to an open automation's file elsewhere shows on the page when nothing there is unsaved", async ({
+  app,
+  screen,
+  sandbox,
+}) => {
+  await mkdir(join(sandbox.projectsDir, "p", "automations"), {
+    recursive: true,
+  });
+  const file = join(sandbox.projectsDir, "p", "automations", "triage.md");
+  await writeFile(file, "---\nagent: claude\n---\nSort the tickets.\n");
+
+  await app.open("/");
+  await screen.getByRole("button", "Automations").tap();
+  await screen.getByRole("option", "triage").tap();
+  const panel = screen.getByRole("tabpanel", "triage");
+  await expect(panel.getByLabel("Instructions")).toHaveValue(
+    "Sort the tickets.",
+  );
+
+  await writeFile(file, "---\nagent: claude\n---\nClose the stale ones.\n");
+  await expect(panel.getByLabel("Instructions")).toHaveValue(
+    "Close the stale ones.",
+  );
 });
 
 test("an automation's title is a field that renames it: a draft at once, a saved one with its file, and not onto a name taken", async ({

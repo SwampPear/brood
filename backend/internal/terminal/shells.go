@@ -125,6 +125,8 @@ type shell struct {
 	id  string
 	pty *os.File
 	cmd *exec.Cmd
+	// startErr is why the shell could not start, which a tab is shown and Start answers.
+	startErr error
 
 	mutex      sync.Mutex
 	backlog    []byte
@@ -283,11 +285,16 @@ func (shells *Shells) Attach(watcher Watcher, request Request) (id string, resum
 	return one.id, found != nil, missed
 }
 
-// Start opens a shell no page watches, for brood's own work, under the session the request names. Nobody having come back for it, it is not reaped: whoever starts it ends it.
-func (shells *Shells) Start(request Request) {
+// Start opens a shell no page watches, for brood's own work, under the session the request names, and answers why when it cannot start, keeping nothing. Nobody having come back for it, it is not reaped: whoever starts it ends it.
+func (shells *Shells) Start(request Request) error {
 	shells.mutex.Lock()
 	defer shells.mutex.Unlock()
-	shells.spawn(request, request.Session)
+	if one := shells.spawn(request, request.Session); one.startErr != nil {
+		delete(shells.held, request.Session)
+		one.pty.Close()
+		return one.startErr
+	}
+	return nil
 }
 
 // Write types into a shell, which answers whoever it was waiting on. What the terminal sends on its own, a reply to a query, a focus change or the mouse, is not the person typing.
@@ -436,6 +443,7 @@ func (shells *Shells) spawn(request Request, id string) *shell {
 		// Filed anyway so the tab asking is answered; the message says why, and it reaps like any other.
 		one.pty, _ = os.Open(os.DevNull)
 		one.backlog = []byte("brood could not start a shell: " + err.Error() + "\r\n")
+		one.startErr = err
 		shells.held[id] = one
 		return one
 	}

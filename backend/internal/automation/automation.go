@@ -141,6 +141,18 @@ func List(projectDir string) ([]Automation, error) {
 	return automations, nil
 }
 
+// Create saves a new automation, refusing a name whose file is there already, so a draft cannot overwrite one saved. On a disk that ignores case, a name that differs only in case finds the same file and is refused as well.
+func Create(projectDir string, automation Automation) (Automation, error) {
+	file, err := fileOf(projectDir, automation.Name)
+	if err != nil {
+		return Automation{}, err
+	}
+	if _, err := os.Stat(file); err == nil {
+		return Automation{}, apperr.Takenf("%s is taken.", automation.Name)
+	}
+	return Write(projectDir, automation)
+}
+
 // Write saves an automation as its file, refusing one that could not run, so the page cannot write what the schedule would skip.
 func Write(projectDir string, automation Automation) (Automation, error) {
 	file, err := fileOf(projectDir, automation.Name)

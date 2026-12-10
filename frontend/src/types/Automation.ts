@@ -6,7 +6,8 @@ export type TriggerKind = 'every'
 // A trigger starts an active automation on its own: every waits a duration as Go writes one, such as 30m, after its last run.
 export interface Trigger {
   kind: TriggerKind
-  config: string
+  // A string as the page writes it. A file written by hand can hold anything here, which the automation's problem then names.
+  config: unknown
 }
 
 // What started a run: a trigger's kind and what about it fired, or manual.

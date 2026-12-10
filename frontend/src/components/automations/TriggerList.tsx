@@ -24,7 +24,7 @@ export function TriggerList({ triggers, onChange }: TriggerListProps) {
                 <NameField
                   label={`Trigger ${index + 1}`}
                   labelHidden
-                  value={trigger.config}
+                  value={typeof trigger.config === 'string' ? trigger.config : (JSON.stringify(trigger.config) ?? '')}
                   onChange={(config) => replace(index, { config })}
                   refusal={null}
                   placeholder="24h"

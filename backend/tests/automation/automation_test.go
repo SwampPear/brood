@@ -347,3 +347,30 @@ func TestRenamingMovesTheFileAndItsRunsButNotWhileItRunsNorOntoANameTaken(t *tes
 		t.Errorf("the run is filed under %s", run.Automation)
 	}
 }
+
+func TestCreatingRefusesANameTakenSoADraftCannotOverwriteOneSaved(t *testing.T) {
+	project := t.TempDir()
+	if _, err := Create(project, Automation{Name: "triage", Agent: "claude", Instructions: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Create(project, Automation{Name: "triage", Agent: "claude", Instructions: "second"}); err == nil {
+		t.Error("created over a saved automation")
+	}
+	if read, _ := Read(project, "triage"); read.Instructions != "first" {
+		t.Errorf("the saved automation now says %q", read.Instructions)
+	}
+}
+
+func TestARunThatCannotBeLoggedAsEndedIsToldToFailed(t *testing.T) {
+	fake := &fakeShells{}
+	var told []error
+	runner := NewRunner(Hooks{Launch: fake.launch, Finish: fake.finish, Failed: func(err error) { told = append(told, err) }}, time.Hour, time.Hour)
+	fake.runner = runner
+	project := t.TempDir()
+	session := startOne(t, runner, project)
+	os.Remove(filepath.Join(project, ".brood", "automations", "runs.json"))
+	runner.Ended(session)
+	if len(told) != 1 {
+		t.Errorf("told %v", told)
+	}
+}

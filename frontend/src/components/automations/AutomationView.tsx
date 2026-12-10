@@ -6,6 +6,7 @@ import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Automation, AutomationRun } from '@/types/Automation'
 import { PROJECT_ROOT } from '@/types/Doc'
+import { isAutomationNameTaken } from '@/utils/AutomationNames'
 import { AutomationForm } from './AutomationForm'
 
 const PAGE = 'flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-6 pt-12 pb-24 text-xs text-ink'
@@ -48,9 +49,13 @@ function ProjectAutomation({ project, name, drop }: AutomationViewProps) {
             automation={automation}
             saved={saved !== undefined}
             runs={automations.runs.filter((run) => run.automation === name)}
-            onSave={automations.save}
+            onSave={saved === undefined ? automations.create : automations.save}
             onRename={async (to) => {
-              if (to !== name && automations.automations.some((one) => one.name === to)) return `${to} is taken.`
+              const others = [
+                ...automations.automations.map((one) => one.name),
+                ...tabs.tabs.flatMap((tab) => (tab.kind === 'automation' ? [tab.name] : [])),
+              ].filter((one) => one !== name)
+              if (isAutomationNameTaken(others, to)) return `${to} is taken.`
               const refusal = saved === undefined ? null : await automations.rename(name, to)
               if (refusal === null) tabs.renameAutomation(name, to)
               return refusal

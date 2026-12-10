@@ -2,7 +2,9 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"os"
 
 	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/app"
@@ -24,7 +26,9 @@ func NewAutomations(workspace *app.Workspace, shells *terminal.Shells, broker *a
 			return err
 		}
 		// The shell exits with its agent and its status, so the run ends when the agent does, and fails when it does.
-		shells.Start(terminal.Request{Session: session, Dir: opening.dir, AgentCommand: opening.agentCommand + "; exit", AgentProgram: opening.card.Agent, Env: opening.env})
+		if err := shells.Start(terminal.Request{Session: session, Dir: opening.dir, AgentCommand: opening.agentCommand + "; exit", AgentProgram: opening.card.Agent, Env: opening.env}); err != nil {
+			return err
+		}
 		opening.card.ID = session
 		broker.File(opening.token, opening.card)
 		return nil
@@ -33,6 +37,7 @@ func NewAutomations(workspace *app.Workspace, shells *terminal.Shells, broker *a
 		Launch:  launch,
 		Finish:  shells.Finish,
 		Changed: func() { events.Publish(watch.Event{Type: "automations"}) },
+		Failed:  func(err error) { fmt.Fprintf(os.Stderr, "brood: automations: %s\n", err) },
 	}, automation.TimeLimit, automation.IdleLimit)
 	shells.OnStateChange(runner.StateChanged)
 	shells.OnExit(runner.Exited)
@@ -74,6 +79,13 @@ func automationRoutes(mux *http.ServeMux, workspace *app.Workspace, runner *auto
 		}
 		runs, err := runner.Runs(dir)
 		return automationsView{Automations: automations, Runs: runs}, err
+	}))
+	mux.HandleFunc("POST /api/automations", withBody(func(body automation.Automation) (automation.Automation, error) {
+		_, dir, err := openProjectOf(workspace)
+		if err != nil {
+			return automation.Automation{}, err
+		}
+		return automation.Create(dir, body)
 	}))
 	mux.HandleFunc("PUT /api/automations", withBody(func(body automation.Automation) (automation.Automation, error) {
 		_, dir, err := openProjectOf(workspace)

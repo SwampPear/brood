@@ -104,6 +104,7 @@ export const broodApi = {
   agents: () => request<{ agents: AgentInfo[] }>('GET', '/api/agents').then((answer) => answer.agents),
 
   automations: () => request<AutomationList>('GET', '/api/automations'),
+  createAutomation: (automation: Automation) => request<Automation>('POST', '/api/automations', automation),
   saveAutomation: (automation: Automation) => request<Automation>('PUT', '/api/automations', automation),
   deleteAutomation: (name: string) => request<{ ok: true }>('DELETE', `/api/automations?${query({ name })}`),
   renameAutomation: (from: string, to: string) => request<{ ok: true }>('POST', '/api/automations/rename', { from, to }),

@@ -61,6 +61,8 @@ type Hooks struct {
 	Changed func()
 	// Now is the clock, time.Now when nil.
 	Now func() time.Time
+	// Failed is told what went wrong where no caller is waiting to be answered, such as logging a run's end.
+	Failed func(err error)
 }
 
 type inFlight struct {
@@ -133,31 +135,32 @@ func (runner *Runner) runsOf(projectDir string) ([]Run, error) {
 }
 
 // updateRun rewrites one run of a project's log. Called with the mutex held.
-func (runner *Runner) updateRun(projectDir, session string, change func(run *Run)) {
+func (runner *Runner) updateRun(projectDir, session string, change func(run *Run)) error {
 	runs, err := readRuns(projectDir)
 	if err != nil {
-		return
+		return fmt.Errorf("logging run %s: %w", session, err)
 	}
 	index := slices.IndexFunc(runs, func(run Run) bool { return run.Session == session })
 	if index < 0 {
-		return
+		return fmt.Errorf("logging run %s: it is no longer in the log", session)
 	}
 	change(&runs[index])
-	if writeRuns(projectDir, runs) == nil {
-		runner.changed()
+	if err := writeRuns(projectDir, runs); err != nil {
+		return fmt.Errorf("logging run %s: %w", session, err)
+	}
+	runner.changed()
+	return nil
+}
+
+func (runner *Runner) failed(err error) {
+	if err != nil && runner.hooks.Failed != nil {
+		runner.hooks.Failed(err)
 	}
 }
 
 // Run starts an automation now. The run is logged and followed before its shell starts, so nothing the shell does is missed, and the launch itself, which can be slow, runs without the mutex, so the states of every other shell are not held up. A failed launch is logged as well as answered, so a triggered one that fails shows on the page and waits for its trigger to fire again.
 func (runner *Runner) Run(project, projectDir, name string, event Event) (Run, error) {
-	automation, err := Read(projectDir, name)
-	if err != nil {
-		return Run{}, err
-	}
-	if automation.Problem != "" {
-		return Run{}, apperr.Invalidf("%s", automation.Problem)
-	}
-	run, err := runner.begin(projectDir, automation, event)
+	automation, run, err := runner.begin(projectDir, name, event)
 	if err != nil {
 		return Run{}, err
 	}
@@ -170,30 +173,37 @@ func (runner *Runner) Run(project, projectDir, name string, event Event) (Run, e
 		}
 		ended := runner.now()
 		run.EndedAt, run.Outcome, run.Error = &ended, Failed, err.Error()
-		runner.updateRun(projectDir, run.Session, func(logged *Run) { *logged = run })
-		return run, err
+		return run, errors.Join(err, runner.updateRun(projectDir, run.Session, func(logged *Run) { *logged = run }))
 	}
 	return run, nil
 }
 
-func (runner *Runner) begin(projectDir string, automation Automation, event Event) (Run, error) {
+// begin reads the automation under the mutex, so a rename cannot slip between the read and the run it logs.
+func (runner *Runner) begin(projectDir, name string, event Event) (Automation, Run, error) {
 	runner.mutex.Lock()
 	defer runner.mutex.Unlock()
+	automation, err := Read(projectDir, name)
+	if err != nil {
+		return Automation{}, Run{}, err
+	}
+	if automation.Problem != "" {
+		return Automation{}, Run{}, apperr.Invalidf("%s", automation.Problem)
+	}
 	runs, err := runner.runsOf(projectDir)
 	if err != nil {
-		return Run{}, err
+		return Automation{}, Run{}, err
 	}
 	if slices.ContainsFunc(runs, func(run Run) bool { return run.Automation == automation.Name && run.Outcome == Running }) {
-		return Run{}, apperr.Takenf("%s is already running.", automation.Name)
+		return Automation{}, Run{}, apperr.Takenf("%s is already running.", automation.Name)
 	}
 	session := "automation-" + rand.Text()
 	run := Run{Automation: automation.Name, Session: session, Event: event, Agent: automation.Agent, StartedAt: runner.now(), Outcome: Running}
 	if err := writeRuns(projectDir, append([]Run{run}, runs...)); err != nil {
-		return Run{}, err
+		return Automation{}, Run{}, err
 	}
 	runner.running[session] = &inFlight{projectDir: projectDir, limit: time.AfterFunc(runner.timeLimit, func() { runner.end(session, true) })}
 	runner.changed()
-	return run, nil
+	return automation, run, nil
 }
 
 // Exited is told the code a shell exited with, before it is told the shell is gone.
@@ -261,7 +271,7 @@ func (runner *Runner) Ended(session string) {
 		one.idle.Stop()
 	}
 	ended := runner.now()
-	runner.updateRun(one.projectDir, session, func(run *Run) {
+	runner.failed(runner.updateRun(one.projectDir, session, func(run *Run) {
 		run.EndedAt, run.Outcome = &ended, Ended
 		switch {
 		case runner.stopping:
@@ -271,7 +281,7 @@ func (runner *Runner) Ended(session string) {
 		case one.exitCode != 0:
 			run.Outcome, run.Error = Failed, fmt.Sprintf("The agent exited with status %d.", one.exitCode)
 		}
-	})
+	}))
 }
 
 func (runner *Runner) changed() {
@@ -310,9 +320,6 @@ func (runner *Runner) Rename(projectDir, from, to string) error {
 	if slices.ContainsFunc(runs, func(run Run) bool { return run.Automation == from && run.Outcome == Running }) {
 		return apperr.Takenf("%s is running: rename it once its run ends.", from)
 	}
-	if err := os.Rename(fromFile, toFile); err != nil {
-		return err
-	}
 	logged, err := readRuns(projectDir)
 	if err != nil {
 		return err
@@ -322,8 +329,12 @@ func (runner *Runner) Rename(projectDir, from, to string) error {
 			logged[index].Automation = to
 		}
 	}
-	if err := writeRuns(projectDir, logged); err != nil {
+	if err := os.Rename(fromFile, toFile); err != nil {
 		return err
+	}
+	// The file goes back to its name if its runs cannot follow it, so the two never disagree.
+	if err := writeRuns(projectDir, logged); err != nil {
+		return errors.Join(err, os.Rename(toFile, fromFile))
 	}
 	runner.changed()
 	return nil

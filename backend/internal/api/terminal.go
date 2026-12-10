@@ -216,7 +216,7 @@ func newShellFor(workspace *app.Workspace, ask shellAsk) (newShell, error) {
 		card.Agent = agent
 	}
 	token := rand.Text()
-	place := shellPlace{apiURL: ask.apiURL, token: token, project: project, projectDir: projectDir, cwd: dir}
+	place := shellPlace{apiURL: ask.apiURL, token: token, project: project, projectDir: projectDir, cwd: dir, unattended: ask.task != ""}
 	env := shellEnv(workspace, place, surfaceOf(agent, command), part, passphrase)
 	if ask.task != "" {
 		command = withTask(command, env, ask.task)

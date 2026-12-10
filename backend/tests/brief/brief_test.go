@@ -102,6 +102,15 @@ func TestTheCwdIsMarkedWhereverItIs(t *testing.T) {
 	}
 }
 
+func TestAnAutomationsRunIsToldNobodyIsWatchingInPlaceOfHowToAnswer(t *testing.T) {
+	state := project()
+	state.Part, state.Unattended = Worker, true
+	said := Write(state)
+	if !strings.Contains(said, "## Unattended") || strings.Contains(said, "## Answering") {
+		t.Errorf("got:\n%s", said)
+	}
+}
+
 func TestSectionsWithNothingToSayAreLeftOut(t *testing.T) {
 	state := project()
 	state.Skills, state.Personas = nil, nil

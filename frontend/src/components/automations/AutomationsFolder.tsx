@@ -9,6 +9,7 @@ import { ROW } from '@/components/core/surface/Row'
 import { useAutomations } from '@/hooks/automations/useAutomations'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
+import { untitledAutomationName } from '@/utils/AutomationNames'
 import { cx } from '@/utils/Cx'
 
 // The project's automations folder, shown above its notes: a row for each automation, opened in a tab as a note is.
@@ -21,11 +22,9 @@ export function AutomationsFolder({ project }: { project: string }) {
   const shownName = shownTab?.kind === 'automation' ? shownTab.name : null
 
   const openUntitled = () => {
-    const names = new Set(automations.automations.map((one) => one.name))
-    let name = 'Untitled'
-    for (let n = 2; names.has(name); n++) name = `Untitled ${n}`
+    const drafts = tabs.tabs.flatMap((tab) => (tab.kind === 'automation' ? [tab.name] : []))
     setExpanded(true)
-    tabs.openAutomation(name)
+    tabs.openAutomation(untitledAutomationName([...automations.automations.map((one) => one.name), ...drafts]))
   }
 
   const sections: MenuSection<MenuAction>[] = [{ actions: [{ id: 'new-automation', label: 'New Automation', icon: 'plus', onSelect: openUntitled }] }]
