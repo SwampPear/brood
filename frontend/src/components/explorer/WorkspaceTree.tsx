@@ -9,12 +9,17 @@ import { repoSectionId } from '@/components/settings/RepoPanel'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useTerminals } from '@/hooks/terminal/useTerminals'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import { repoOf, type DocRef } from '@/types/Doc'
+import { AUTOMATIONS_FOLDER } from '@/types/Automation'
+import { PROJECT_ROOT, repoOf, type DocRef, type TreeRoot } from '@/types/Doc'
 import { panelKindsOf, panelSessionsOf } from '@/utils/PanelShells'
 import { basename } from '@/utils/Path'
 import { rootStatuses } from '@/utils/TerminalStates'
 import { CreateRepoDialog } from './CreateRepoDialog'
 import { Explorer, type TreeCommand } from './Explorer'
+
+// The project's automations have a folder of their own above the tree.
+const withoutAutomations = (tree: TreeRoot): TreeRoot =>
+  tree.root === PROJECT_ROOT ? { ...tree, entries: tree.entries.filter((entry) => entry.path !== AUTOMATIONS_FOLDER) } : tree
 
 export function WorkspaceTree() {
   const workspace = useWorkspace()
@@ -39,7 +44,7 @@ export function WorkspaceTree() {
     <>
       <Explorer
         key={workspace.active?.name}
-        roots={workspace.roots}
+        roots={workspace.roots.map(withoutAutomations)}
         current={shownDoc}
         onOpen={tabs.openDoc}
         onSelectRoot={tabs.selectRoot}

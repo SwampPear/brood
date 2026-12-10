@@ -15,6 +15,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/api"
 	"github.com/SwampPear/brood/backend/internal/app"
+	"github.com/SwampPear/brood/backend/internal/automation"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/settings"
 	"github.com/SwampPear/brood/backend/internal/terminal"
@@ -103,6 +104,11 @@ func run() error {
 		fmt.Fprintf(os.Stderr, "brood: putting dormant worktrees to sleep: %s\n", err)
 	})
 	defer stopSweeping()
+	defer server.Automations.Stop()
+	stopScheduling := server.Automations.StartScheduling(automation.CheckEvery, api.OpenProject(workspace), func(err error) {
+		fmt.Fprintf(os.Stderr, "brood: running automations: %s\n", err)
+	})
+	defer stopScheduling()
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)

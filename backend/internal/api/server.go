@@ -9,6 +9,7 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/app"
+	"github.com/SwampPear/brood/backend/internal/automation"
 	"github.com/SwampPear/brood/backend/internal/terminal"
 	"github.com/SwampPear/brood/backend/internal/watch"
 )
@@ -25,8 +26,9 @@ type Options struct {
 }
 
 type Server struct {
-	URL  string
-	http *http.Server
+	URL         string
+	Automations *automation.Runner
+	http        *http.Server
 }
 
 func Start(options Options) (*Server, error) {
@@ -40,10 +42,13 @@ func Start(options Options) (*Server, error) {
 	}
 	PublishTerminalStates(options.Shells, options.Events)
 	requests, cancelRequests := context.WithCancel(context.Background())
+	url := "http://" + listener.Addr().String()
+	automations := NewAutomations(options.Workspace, options.Shells, options.Broker, options.Events, url)
 	server := &Server{
-		URL: "http://" + listener.Addr().String(),
+		URL:         url,
+		Automations: automations,
 		http: &http.Server{
-			Handler:     Routes(options.Workspace, options.Shells, options.Events, options.Broker, options.WebOrigins),
+			Handler:     Routes(options.Workspace, options.Shells, options.Events, options.Broker, automations, options.WebOrigins),
 			BaseContext: func(net.Listener) context.Context { return requests },
 		},
 	}

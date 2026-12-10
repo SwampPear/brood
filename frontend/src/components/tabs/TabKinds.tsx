@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import { broodApi } from '@/api/BroodApi'
 import type { IconName } from '@/components/core/icon/Icon'
+import { AutomationView } from '@/components/automations/AutomationView'
 import { DocView } from '@/components/doc/DocView'
 import { displayName, iconFor } from '@/components/explorer/Files'
 import { agentLookOf } from '@/components/terminal/AgentLooks'
@@ -51,6 +52,12 @@ const TAB_KINDS: TabKinds = {
     label: (tab) => displayName(basename(tab.path)),
     icon: (tab) => iconFor(tab.path),
     Pane: ({ tab, project, active }) => <DocView project={project} root={tab.root} path={tab.path} shown={active} />,
+    closed: () => {},
+  },
+  automation: {
+    label: (tab) => tab.name,
+    icon: () => 'bolt',
+    Pane: ({ tab, project, drop }) => <AutomationView project={project} name={tab.name} drop={drop} />,
     closed: () => {},
   },
 }

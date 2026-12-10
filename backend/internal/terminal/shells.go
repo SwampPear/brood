@@ -157,7 +157,8 @@ type Shells struct {
 	mutex        sync.Mutex
 	held         map[string]*shell
 	reaper       chan struct{}
-	stateChanged func(session string, state State)
+	stateChanged []func(session string, state State)
+	exited       []func(session string, code int)
 	// Held while a change is worked out and told, so a shell's last state is never told after its end.
 	telling sync.Mutex
 }
@@ -185,11 +186,18 @@ func (shells *Shells) tending() {
 	}
 }
 
-// OnStateChange is told each time a shell's state changes.
+// OnStateChange adds a listener told each time a shell's state changes.
 func (shells *Shells) OnStateChange(listener func(session string, state State)) {
 	shells.mutex.Lock()
 	defer shells.mutex.Unlock()
-	shells.stateChanged = listener
+	shells.stateChanged = append(shells.stateChanged, listener)
+}
+
+// OnExit adds a listener told the code each shell exits with, before the shell is said to be gone. A shell killed is said to be gone first.
+func (shells *Shells) OnExit(listener func(session string, code int)) {
+	shells.mutex.Lock()
+	defer shells.mutex.Unlock()
+	shells.exited = append(shells.exited, listener)
 }
 
 func (shells *Shells) States() map[string]State {
@@ -209,7 +217,7 @@ func (shells *Shells) judgeStates() {
 	defer shells.telling.Unlock()
 	now := shells.now()
 	shells.mutex.Lock()
-	listener := shells.stateChanged
+	listeners := shells.stateChanged
 	changed := map[string]State{}
 	for id, one := range shells.held {
 		one.mutex.Lock()
@@ -220,11 +228,10 @@ func (shells *Shells) judgeStates() {
 		one.mutex.Unlock()
 	}
 	shells.mutex.Unlock()
-	if listener == nil {
-		return
-	}
 	for id, state := range changed {
-		listener(id, state)
+		for _, listener := range listeners {
+			listener(id, state)
+		}
 	}
 }
 
@@ -274,6 +281,13 @@ func (shells *Shells) Attach(watcher Watcher, request Request) (id string, resum
 		previous.Close(Taken)
 	}
 	return one.id, found != nil, missed
+}
+
+// Start opens a shell no page watches, for brood's own work, under the session the request names. Nobody having come back for it, it is not reaped: whoever starts it ends it.
+func (shells *Shells) Start(request Request) {
+	shells.mutex.Lock()
+	defer shells.mutex.Unlock()
+	shells.spawn(request, request.Session)
 }
 
 // Write types into a shell, which answers whoever it was waiting on. What the terminal sends on its own, a reply to a query, a focus change or the mouse, is not the person typing.
@@ -505,6 +519,12 @@ func (shells *Shells) pump(one *shell) {
 			code = 1
 		}
 	}
+	shells.mutex.Lock()
+	exited := shells.exited
+	shells.mutex.Unlock()
+	for _, listener := range exited {
+		listener(one.id, code)
+	}
 	shells.forget(one)
 
 	one.mutex.Lock()
@@ -527,9 +547,9 @@ func (shells *Shells) forget(one *shell) bool {
 		return false
 	}
 	delete(shells.held, one.id)
-	listener := shells.stateChanged
+	listeners := shells.stateChanged
 	shells.mutex.Unlock()
-	if listener != nil {
+	for _, listener := range listeners {
 		listener(one.id, Gone)
 	}
 	return true

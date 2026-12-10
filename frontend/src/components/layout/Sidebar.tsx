@@ -1,18 +1,21 @@
 'use client'
 
 import { useRef } from 'react'
+import { AutomationsFolder } from '@/components/automations/AutomationsFolder'
 import { PANEL } from '@/components/core/surface/Panel'
 import { ResizeHandle } from '@/components/core/surface/ResizeHandle'
 import { WorkspaceTree } from '@/components/explorer/WorkspaceTree'
 import { ProjectSwitcher } from '@/components/project/ProjectSwitcher'
 import { useParentSize } from '@/hooks/core/useParentSize'
 import { usePersistedState } from '@/hooks/core/usePersistedState'
+import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import { cx } from '@/utils/Cx'
 import { clampPanelSize, MAIN_MIN_WIDTH, panelMaxWithin, parseStoredPanelSize, SIDEBAR_WIDTH } from '@/utils/PanelSizes'
 
 const parseStoredWidth = (stored: string | null) => parseStoredPanelSize(stored, SIDEBAR_WIDTH)
 
 export function Sidebar() {
+  const workspace = useWorkspace()
   const frame = useRef<HTMLDivElement>(null)
   const row = useParentSize(frame)
   const [width, setWidth] = usePersistedState(SIDEBAR_WIDTH.storageKey, SIDEBAR_WIDTH.initial, parseStoredWidth)
@@ -23,6 +26,7 @@ export function Sidebar() {
     <div ref={frame} className="relative flex shrink-0" style={{ width: shownWidth }}>
       <aside className={cx(PANEL, 'flex min-w-0 flex-1 flex-col gap-inset overflow-hidden p-inset')}>
         <ProjectSwitcher />
+        {workspace.active && <AutomationsFolder key={workspace.active.name} project={workspace.active.name} />}
         <WorkspaceTree />
       </aside>
       <ResizeHandle
