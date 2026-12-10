@@ -14,7 +14,7 @@ import { TriggerList } from './TriggerList'
 import { agentLookOf } from '@/components/terminal/AgentLooks'
 import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import type { Automation, AutomationRun, RunEvent } from '@/types/Automation'
+import type { Automation, AutomationRun } from '@/types/Automation'
 import type { Refusal } from '@/types/Refusal'
 
 interface AutomationFormProps {
@@ -26,14 +26,9 @@ interface AutomationFormProps {
   onRename: (name: string) => Promise<Refusal>
   onRun: (name: string) => Promise<Refusal>
   onDelete: (name: string) => Promise<Refusal>
-  onOpenRun: (run: AutomationRun) => void
 }
 
-const when = (at: string) => new Date(at).toLocaleString()
-
-const causeOf = (event: RunEvent) => (event.kind === 'manual' ? 'Manual' : `Every ${event.subject ?? ''}`)
-
-export function AutomationForm({ automation, saved, runs, onSave, onRename, onRun, onDelete, onOpenRun }: AutomationFormProps) {
+export function AutomationForm({ automation, saved, runs, onSave, onRename, onRun, onDelete }: AutomationFormProps) {
   const workspace = useWorkspace()
   const [drafted, setDraft] = useState(automation)
   // The saved automation the draft began from, so a change to its file made elsewhere can be told from one made here.
@@ -105,25 +100,6 @@ export function AutomationForm({ automation, saved, runs, onSave, onRename, onRu
           </Button>
         </div>
       </form>
-
-      <Group legend="Run History">
-        {runs.length === 0 && <Hint>No runs yet.</Hint>}
-        <ul aria-label="Runs" className="m-0 flex w-full list-none flex-col gap-[0.4rem] p-0">
-          {runs.map((run) => (
-            <li key={`${run.session}-${run.startedAt}`} className="flex items-center gap-2 font-normal">
-              <span className="text-ink-faint tabular-nums">{when(run.startedAt)}</span>
-              <span>{causeOf(run.event)}</span>
-              <span className="font-semibold">{run.outcome}</span>
-              {run.error && <span className="truncate text-danger">{run.error}</span>}
-              {run.outcome === 'running' && (
-                <span className="ml-auto">
-                  <Button onClick={() => onOpenRun(run)}>Open</Button>
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Group>
 
       <Group legend="Danger Zone" danger>
         <Hint>{saved ? `Removes automations/${automation.name}.md.` : 'This automation is not saved yet.'}</Hint>

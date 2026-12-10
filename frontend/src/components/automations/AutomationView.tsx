@@ -4,8 +4,7 @@ import { Failure } from '@/components/core/form/Failure'
 import { useAutomations } from '@/hooks/automations/useAutomations'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import type { Automation, AutomationRun } from '@/types/Automation'
-import { PROJECT_ROOT } from '@/types/Doc'
+import type { Automation } from '@/types/Automation'
 import { isAutomationNameTaken } from '@/utils/AutomationNames'
 import { AutomationForm } from './AutomationForm'
 
@@ -38,8 +37,6 @@ function ProjectAutomation({ project, name, drop }: AutomationViewProps) {
     instructions: '',
   }
 
-  const openRun = (run: AutomationRun) => tabs.open({ kind: 'terminal', id: run.session, agent: run.agent, root: PROJECT_ROOT })
-
   return (
     <div className={PAGE}>
       <div className="mx-auto flex w-full max-w-[36rem] flex-col gap-5">
@@ -66,7 +63,6 @@ function ProjectAutomation({ project, name, drop }: AutomationViewProps) {
               if (refusal === null) drop()
               return refusal
             }}
-            onOpenRun={openRun}
           />
         )}
       </div>

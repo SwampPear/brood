@@ -47,12 +47,7 @@ test("an automation made on the page is saved as a file, and running it hands it
         .then((there) => there && disk.read("projects/p/ran.txt")),
     )
     .toBe("Sort the tickets.");
-  await expect(
-    panel.getByRole("list", "Runs").getByText("ended"),
-  ).toBeVisible();
-  await expect(
-    panel.getByRole("list", "Runs").getByText("Manual"),
-  ).toBeVisible();
+  await expect(panel.getByRole("list", "Runs")).toHaveCount(0);
 });
 
 test("New Automation opens an Untitled automation at once, numbered past a name already taken", async ({
