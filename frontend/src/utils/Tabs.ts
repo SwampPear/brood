@@ -62,11 +62,11 @@ export function rootOnShow(tabs: OpenTabs, scope: string, knownRoots: DocRoot[])
   return knownRoots.includes(primary) ? primary : (knownRoots.find(isRepoRoot) ?? PROJECT_ROOT)
 }
 
-// Putting a tab on show chooses its checkout too, and is remembered for coming back to that checkout; a tab whose checkout the tree no longer has chooses none.
-function withActive(tabs: OpenTabs, scope: string, id: string | null, knownRoots: DocRoot[] = []): OpenTabs {
+// Putting a tab on show chooses its checkout too, and is remembered for coming back to that checkout. A tab whose checkout has left the tree chooses it all the same, so the strip shows its repo's own checkout meanwhile and the tab's own once the checkout is back.
+function withActive(tabs: OpenTabs, scope: string, id: string | null): OpenTabs {
   const tab = (tabs.tabsByScope[scope] ?? []).find((one) => one.id === id)
   const activeByScope = { ...tabs.activeByScope, [scope]: id }
-  if (!tab || servesEveryRoot(tab) || !isKnown(tabRootOf(tab), knownRoots)) return { ...tabs, activeByScope }
+  if (!tab || servesEveryRoot(tab)) return { ...tabs, activeByScope }
   const root = tabRootOf(tab)
   return {
     ...tabs,
@@ -123,8 +123,7 @@ export function withTabOpened(tabs: OpenTabs, scope: string, tab: Tab): OpenTabs
   return withActive({ ...tabs, tabsByScope }, scope, tab.id)
 }
 
-export const withTabPicked = (tabs: OpenTabs, scope: string, id: string, knownRoots: DocRoot[] = []): OpenTabs =>
-  withActive(tabs, scope, id, knownRoots)
+export const withTabPicked = (tabs: OpenTabs, scope: string, id: string): OpenTabs => withActive(tabs, scope, id)
 
 // The tab on show closing hands the strip to the next tab on show beside it. When its checkout has gone, the strip moves to the checkout on show in its place, with the tab last on show there, and that checkout is kept as the one chosen.
 export function withTabsClosed(tabs: OpenTabs, scope: string, closingIds: string[], knownRoots: DocRoot[] = []): OpenTabs {
@@ -150,7 +149,7 @@ export function withTabsClosed(tabs: OpenTabs, scope: string, closingIds: string
     ...tabs,
     tabsByScope: { ...tabs.tabsByScope, [scope]: rest },
     activeByScope: { ...tabs.activeByScope, [scope]: nextActive },
-    rootByScope: moved ? { ...tabs.rootByScope, [scope]: root } : tabs.rootByScope,
+    rootByScope: { ...tabs.rootByScope, [scope]: root },
     activeByRoot: { ...tabs.activeByRoot, [scope]: Object.fromEntries(remembered) },
   }
 }
@@ -195,7 +194,15 @@ export function parseStoredTabs(stored: string | null): OpenTabs {
   )
   const byProject = (record: unknown) => (isRecord(record) ? Object.entries(record).filter(([scope]) => isProjectScope(scope)) : [])
   const activeByScope = Object.fromEntries(byProject(parsed.activeByScope))
-  const rootByScope = Object.fromEntries(byProject(parsed.rootByScope).filter((entry): entry is [string, DocRoot] => isRoot(entry[1])))
+  const rootByScope: Record<string, DocRoot> = Object.fromEntries(
+    byProject(parsed.rootByScope).filter((entry): entry is [string, DocRoot] => isRoot(entry[1])),
+  )
+  // Tabs saved before a checkout was chosen take the active tab's, else the last tab's that has one.
+  for (const [scope, open] of Object.entries(tabsByScope)) {
+    const own = open.filter((tab) => !servesEveryRoot(tab))
+    const chosen = own.find((tab) => tab.id === activeByScope[scope]) ?? own.at(-1)
+    if (rootByScope[scope] === undefined && chosen) rootByScope[scope] = tabRootOf(chosen)
+  }
   const activeByRoot = Object.fromEntries(
     byProject(parsed.activeByRoot)
       .filter(([, byRoot]) => isRecord(byRoot))

@@ -8,6 +8,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/git"
 	"github.com/SwampPear/brood/backend/internal/home"
 	"github.com/SwampPear/brood/backend/internal/tree"
+	"github.com/SwampPear/brood/backend/internal/worktree"
 )
 
 type RepoTree struct {
@@ -68,10 +69,8 @@ func (workspace *Workspace) Watched() (string, map[string]string) {
 		if checkout, err := checkoutOf(project, name, ""); err == nil {
 			checkouts[RepoRoot(name)] = checkout
 		}
-		for _, branch := range openWorktreesOf(held, project, name) {
-			if checkout, err := checkoutOf(project, name, branch); err == nil {
-				checkouts[worktreeRoot(name, branch)] = checkout
-			}
+		for _, checkout := range worktreesOf(held, project, name) {
+			checkouts[worktreeRoot(name, checkout.Name)] = worktree.Repo{Project: project, Name: name}.FolderOf(checkout)
 		}
 	}
 	return project, checkouts

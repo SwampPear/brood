@@ -189,7 +189,26 @@ describe('tabs', () => {
   it('drops tabs stored under a profile and project, from before projects belonged to no profile', () => {
     const doc: Tab = { kind: 'doc', id: 'doc:1', root: 'repo:api', path: 'a.md' }
     const stored = { tabsByScope: { p: [doc], 'you/p': [doc] }, activeByScope: { p: 'doc:1', 'you/p': 'doc:1' } }
-    expect(parseStoredTabs(JSON.stringify(stored))).toEqual({ ...NO_TABS, tabsByScope: { p: [doc] }, activeByScope: { p: 'doc:1' } })
+    expect(parseStoredTabs(JSON.stringify(stored))).toEqual({
+      ...NO_TABS,
+      tabsByScope: { p: [doc] },
+      activeByScope: { p: 'doc:1' },
+      rootByScope: { p: 'repo:api' },
+    })
+  })
+
+  it("chooses, for tabs saved before a checkout was chosen, the active tab's checkout, else the last one's that has one", () => {
+    const mother: Tab = { kind: 'terminal', id: 'terminal:9', mother: true }
+    const doc: Tab = { kind: 'doc', id: 'doc:1', root: 'repo:api:feature', path: 'a.md' }
+    const stored = { tabsByScope: { p: [mother, doc] }, activeByScope: { p: 'terminal:9' } }
+    expect(parseStoredTabs(JSON.stringify(stored)).rootByScope).toEqual({ p: 'repo:api:feature' })
+    const closed = withTabsClosed(
+      { ...parseStoredTabs(JSON.stringify(stored)), activeByScope: { p: 'doc:1' } },
+      'p',
+      ['doc:1'],
+      ['project', 'repo:api', 'repo:api:feature'],
+    )
+    expect([closed.rootByScope.p, closed.activeByScope.p]).toEqual(['repo:api:feature', 'terminal:9'])
   })
 
   describe('scoped to a checkout', () => {
@@ -274,9 +293,13 @@ describe('tabs', () => {
         expect([saved.rootByScope.p, saved.activeByScope.p]).toEqual(['repo:api', 'terminal:9'])
       })
 
-      it('leaves the checkout chosen alone when a stray tab is picked', () => {
-        expect(selectedRootOf(withTabPicked(opened, 'p', 'doc:1', known), 'p')).toBe('project')
-        expect(selectedRootOf(withTabPicked(withTabPicked(opened, 'p', 'terminal:1'), 'p', 'doc:1', known), 'p')).toBe('repo:api')
+      it("shows a stray tab picked in its repo's own checkout, and in its own strip once its checkout is back", () => {
+        const picked = withTabPicked(opened, 'p', 'doc:1')
+        expect(rootOnShow(picked, 'p', known)).toBe('repo:api')
+        expect(ids(tabsShownIn(picked.tabsByScope.p!, rootOnShow(picked, 'p', known), known))).toContain('doc:1')
+        const back: DocRoot[] = [...known, 'repo:api:feature']
+        expect(rootOnShow(picked, 'p', back)).toBe('repo:api:feature')
+        expect(ids(tabsShownIn(picked.tabsByScope.p!, rootOnShow(picked, 'p', back), back))).toContain('doc:1')
       })
     })
 

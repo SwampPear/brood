@@ -63,7 +63,8 @@ func (repo Repo) folderFor(branch string) string {
 
 func (repo Repo) path(folder string) string { return filepath.Join(repo.Project, folder) }
 
-func (repo Repo) folderOf(branch Branch) string {
+// FolderOf is where a checkout is on disk.
+func (repo Repo) FolderOf(branch Branch) string {
 	if branch.Outside {
 		return branch.Folder
 	}
@@ -172,7 +173,7 @@ func Checkouts(repo Repo) ([]Branch, error) {
 	}
 	branches := []Branch{}
 	for _, branch := range all {
-		if !branch.Primary && !branch.Prunable && isDir(repo.folderOf(branch)) && named(all, branch.Name).Folder == branch.Folder {
+		if !branch.Primary && !branch.Prunable && isDir(repo.FolderOf(branch)) && named(all, branch.Name).Folder == branch.Folder {
 			branches = append(branches, branch)
 		}
 	}

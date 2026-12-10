@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { rm, writeFile } from 'node:fs/promises'
+import { chmod, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../fixtures/brood.ts'
@@ -295,6 +295,20 @@ test('a worktree made outside the project is not deleted, says why, and stays in
   expect(git(afar, 'branch', '--show-current')).toBe('afar')
 })
 
+test('a worktree brood cannot read is left out of the sidebar, and the rest of the repo still shows', async ({ app, screen, sandbox }) => {
+  const shut = join(sandbox.projectsDir, '..', 'shut')
+  git(repoDir, 'worktree', 'add', '-b', 'shut', shut)
+  await chmod(shut, 0o100)
+  try {
+    await app.open('/')
+    await row(screen, 'api').click()
+    await expect(row(screen, 'main')).toBeVisible()
+    await expect(row(screen, 'shut')).toHaveCount(0)
+  } finally {
+    await chmod(shut, 0o755)
+  }
+})
+
 test('a worktree removed in a terminal leaves its terminal running and its tab in the strip to close', async ({ app, screen }) => {
   await app.open('/')
   await row(screen, 'api').click()
@@ -318,6 +332,27 @@ test('a worktree removed in a terminal leaves its terminal running and its tab i
   await screen.getByRole('menuitem', 'Close').click()
   await expect(screen.getByRole('tab', 'Terminal · feature')).toHaveCount(0)
   await expect(screen.getByRole('tab', 'README')).toHaveAttribute('aria-selected', 'true')
+})
+
+test('a tab picked while its worktree is on another branch is on show in that worktree once the branch comes back', async ({ app, screen }) => {
+  await app.open('/')
+  await row(screen, 'api').click()
+  await newBranch(screen, 'feature')
+  await screen.getByRole('button', 'New tab').click()
+  await screen.getByRole('menuitem', 'Terminal').click()
+  const terminal = screen.getByRole('tab', 'Terminal · feature')
+  await row(screen, 'main').click()
+  await expect(terminal).toHaveCount(0)
+
+  git(join(worktreesDir, 'feature'), 'switch', '-c', 'aside')
+  await expect(row(screen, 'aside')).toBeVisible()
+  await terminal.click()
+  await expect(terminal).toHaveAttribute('aria-selected', 'true')
+
+  git(join(worktreesDir, 'feature'), 'switch', 'feature')
+  await expect(row(screen, 'aside')).toBeHidden()
+  await expect(screen.getByRole('button', 'Branch feature')).toBeVisible()
+  await expect(terminal).toHaveAttribute('aria-selected', 'true')
 })
 
 test('deleting the worktree on show hands the strip to its repo’s own checkout, with the tab on show there', async ({ app, screen }) => {

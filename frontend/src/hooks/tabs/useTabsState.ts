@@ -83,7 +83,7 @@ export function useTabsState(
       if (scope !== null) setOpenTabs((current) => withDocOpened(current, scope, ref))
     },
     pick(id: string) {
-      if (scope !== null) setOpenTabs((current) => withTabPicked(current, scope, id, knownRoots))
+      if (scope !== null) setOpenTabs((current) => withTabPicked(current, scope, id))
     },
     selectRoot(chosenRoot: DocRoot) {
       if (scope !== null && chosenRoot !== chosen) setOpenTabs((current) => withRootSelected(current, scope, chosenRoot))

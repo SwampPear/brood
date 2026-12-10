@@ -48,28 +48,32 @@ func checkoutOf(project, name, branch string) (string, error) {
 	case !exists || found.Prunable:
 		return "", apperr.NotFoundf("%s has no checkout of %s.", name, branch)
 	}
-	return checkoutPath(project, found), nil
+	return worktree.Repo{Project: project, Name: name}.FolderOf(found), nil
 }
 
-func checkoutPath(project string, branch worktree.Branch) string {
-	if branch.Outside {
-		return branch.Folder
-	}
-	return filepath.Join(project, branch.Folder)
-}
-
-// openWorktreesOf is the worktrees a repo shows, by branch: every checkout git has of it but the primary, so one an agent made in a terminal shows as well. Those opened here lead, in the order they were opened, and the rest follow in git's order. A plain folder has none.
-func openWorktreesOf(held config.Config, project, name string) []string {
+// worktreesOf is the worktrees a repo shows: every checkout git has of it but the primary, so one an agent made in a terminal shows as well. Those opened here lead, in the order they were opened, and the rest follow in git's order. A plain folder has none. One git call answers for every worktree, since the watcher asks about once a second.
+func worktreesOf(held config.Config, project, name string) []worktree.Branch {
 	checkouts, err := worktree.Checkouts(worktree.Repo{Project: project, Name: name})
 	if err != nil {
-		return []string{}
+		return []worktree.Branch{}
 	}
-	present := []string{}
-	for _, checkout := range checkouts {
-		present = append(present, checkout.Name)
+	opened := held.OpenWorktrees[config.RepoKey(project, name)]
+	rank := func(checkout worktree.Branch) int {
+		if at := slices.Index(opened, checkout.Name); at >= 0 {
+			return at
+		}
+		return len(opened)
 	}
-	opened := slices.DeleteFunc(append([]string{}, held.OpenWorktrees[config.RepoKey(project, name)]...), func(branch string) bool { return !slices.Contains(present, branch) })
-	return append(opened, slices.DeleteFunc(present, func(branch string) bool { return slices.Contains(opened, branch) })...)
+	slices.SortStableFunc(checkouts, func(a, b worktree.Branch) int { return rank(a) - rank(b) })
+	return checkouts
+}
+
+func openWorktreesOf(held config.Config, project, name string) []string {
+	names := []string{}
+	for _, checkout := range worktreesOf(held, project, name) {
+		names = append(names, checkout.Name)
+	}
+	return names
 }
 
 func (workspace *Workspace) branchedRepo(root string) (branchedRepo, error) {
@@ -140,7 +144,7 @@ func (workspace *Workspace) openBranch(repo branchedRepo, name string) (BranchLi
 	if err != nil {
 		return BranchList{}, err
 	}
-	if _, err := worktree.Wake(repo.Repo, branch.Name, checkoutPath(repo.Project, branch), time.Now()); err != nil {
+	if _, err := worktree.Wake(repo.Repo, branch.Name, repo.FolderOf(branch), time.Now()); err != nil {
 		return BranchList{}, err
 	}
 	if !branch.Primary {
