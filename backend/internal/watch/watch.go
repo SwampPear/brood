@@ -153,16 +153,19 @@ func (watcher *Watcher) follow() {
 	watcher.following.Lock()
 	defer watcher.following.Unlock()
 	next := watcher.targets()
-	// The checkouts are recorded before any watch or poll starts on them, so whatever is heard in one from the start is told under its root, not the project's.
 	watcher.mutex.Lock()
 	watched := watcher.current.Project
+	watcher.mutex.Unlock()
+	// A project left behind stops being watched before the new checkouts are recorded, or a write heard there meanwhile would match none of them and be told as the project's.
+	if next.Project != watched && watcher.tree != nil {
+		watcher.tree()
+		watcher.tree = nil
+	}
+	// The checkouts are recorded before any watch or poll starts on them, so whatever is heard in one from the start is told under its root, not the project's.
+	watcher.mutex.Lock()
 	watcher.current.Checkouts = maps.Clone(next.Checkouts)
 	watcher.mutex.Unlock()
 	if next.Project != watched {
-		if watcher.tree != nil {
-			watcher.tree()
-			watcher.tree = nil
-		}
 		if next.Project != "" {
 			watcher.tree, _ = watchTree(next.Project, watcher.heard, watcher.isIgnored)
 		}
