@@ -1,4 +1,17 @@
-import { isRepoRoot, PROJECT_ROOT, repoOf, repoRoot, sameRef, withRepoRenamed, type DocRef, type DocRoot, type DocTreeChange } from '@/types/Doc'
+import {
+  isRepoRoot,
+  isRoot,
+  isRootRemovedBy,
+  PROJECT_ROOT,
+  repoOf,
+  repoRoot,
+  sameRef,
+  withRepoRenamed,
+  type DocRef,
+  type DocRoot,
+  type DocTreeChange,
+  type TreeRoot,
+} from '@/types/Doc'
 import type { DocTab, OpenTabs, Tab, TabKindName } from '@/types/Tab'
 import { isInsideFolder, rebasePath } from './Path'
 import { isRecord } from './Records'
@@ -28,6 +41,16 @@ export const newTerminalTab = (tabs: OpenTabs, agent?: string, root?: DocRoot): 
   ...(agent && { agent }),
   ...(root && { root }),
 })
+
+// The checkout whose branch the strip offers: the one chosen, else the project's first.
+export function branchRootOf(roots: TreeRoot[], chosen: DocRoot): TreeRoot | undefined {
+  const repos = roots.filter((tree) => tree.branch !== undefined)
+  return repos.find((tree) => tree.root === chosen) ?? repos[0]
+}
+
+// A terminal belongs to a checkout: the one chosen, else the one whose branch the strip offers. Only a project with no repository has nowhere but its own folder.
+export const terminalRootOf = (roots: TreeRoot[], chosen: DocRoot): DocRoot | undefined =>
+  isRepoRoot(chosen) ? chosen : branchRootOf(roots, chosen)?.root
 
 const isDocTab = (tab: Tab): tab is DocTab => tab.kind === 'doc'
 
@@ -112,9 +135,13 @@ export function withRepoTabsRenamed(tabs: OpenTabs, scope: string, change: Extra
 
 // A terminal goes only with its whole root, since its shell is in the root's folder and not at any path inside it.
 export function tabsRemoved(open: Tab[], change: Extract<DocTreeChange, { kind: 'removed' | 'roots-removed' }>): Tab[] {
-  if (change.kind === 'roots-removed') return open.filter((tab) => tab.root !== undefined && change.roots.includes(tab.root))
-  const { root, path } = change
-  return open.filter((tab) => tab.root === root && (path === undefined || (isDocTab(tab) && (tab.path === path || isInsideFolder(tab.path, path)))))
+  const insideRemoved = (tab: Tab) =>
+    change.kind === 'removed' &&
+    change.path !== undefined &&
+    isDocTab(tab) &&
+    tab.root === change.root &&
+    (tab.path === change.path || isInsideFolder(tab.path, change.path))
+  return open.filter((tab) => (tab.root !== undefined && isRootRemovedBy(change, tab.root)) || insideRemoved(tab))
 }
 
 export function withTabOpened(tabs: OpenTabs, scope: string, tab: Tab): OpenTabs {
@@ -169,8 +196,6 @@ export const withScopesRemoved = (tabs: OpenTabs, scopes: string[]): OpenTabs =>
   rootByScope: withoutScopes(tabs.rootByScope, scopes),
   activeByRoot: withoutScopes(tabs.activeByRoot, scopes),
 })
-
-const isRoot = (value: unknown): value is DocRoot => typeof value === 'string' && (value === PROJECT_ROOT || isRepoRoot(value as DocRoot))
 
 function isTab(value: unknown): value is Tab {
   if (typeof value !== 'object' || value === null) return false

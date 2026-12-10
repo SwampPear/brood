@@ -128,6 +128,25 @@ const terminalGround = (browser: Fixtures['browser']) =>
     return surface ? getComputedStyle(surface).backgroundColor : null
   })
 
+test('the bottom terminal of a project with no repo is ended once a repo arrives, since it can no longer be shown', async ({ app, screen, api, browser, disk }) => {
+  await app.open('/')
+  await browser.keyboard.press('Meta+j')
+  const panel = screen.getByRole('region', 'Terminal panel')
+  await panel.click()
+  await run(browser, 'pwd > panel.txt')
+  await waitForFile(disk, 'projects/p/panel.txt')
+  const sessions = async () =>
+    ((await api.request('GET', '/api/terminals')) as { terminals: { session: string }[] }).terminals.map((one) => one.session)
+  const projectPanel = await browser.evaluate(() => JSON.parse(localStorage.getItem('brood.terminal.panels') ?? '{}').p.project as string)
+  expect(await sessions()).toContain(projectPanel)
+
+  await api.request('POST', '/api/repos', { name: 'api', git: 'local' })
+
+  await expect(screen.getByRole('treeitem', 'api', { exact: true })).toBeVisible()
+  await expect.poll(sessions).not.toContain(projectPanel)
+  await expect(panel).toBeHidden()
+})
+
 test('an agent picked from the new tab menu starts in its own tab, once', async ({ app, screen, api, browser }) => {
   await setProfile(api, { agentCommands: { claude: 'echo agent-$((40+2))' } })
   await app.open('/')

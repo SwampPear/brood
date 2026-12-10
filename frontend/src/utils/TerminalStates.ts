@@ -1,6 +1,7 @@
 import type { DocRoot } from '@/types/Doc'
 import type { Tab } from '@/types/Tab'
 import type { TerminalChange, TerminalState } from '@/types/Terminal'
+import type { PanelSession } from './PanelShells'
 import { withoutKey } from './Records'
 
 export interface RootStatus {
@@ -17,11 +18,18 @@ export const stateOf = (states: Record<string, TerminalState>, session: string):
 export const withTerminalChange = (states: Record<string, TerminalState>, session: string, change: TerminalChange): Record<string, TerminalState> =>
   change === 'gone' ? withoutKey(states, session) : { ...states, [session]: change }
 
-// What each root's terminals are doing, for the roots that have any open.
-export function rootStatuses(tabs: Tab[], states: Record<string, TerminalState>): Partial<Record<DocRoot, RootStatus>> {
+// What each root's terminals are doing, for the roots that have any open. A bottom panel's shell counts once it has been heard from, since a panel starts an agent only when it is picked.
+export function rootStatuses(
+  tabs: Tab[],
+  states: Record<string, TerminalState>,
+  panelSessions: PanelSession[],
+): Partial<Record<DocRoot, RootStatus>> {
   const byRoot: Partial<Record<DocRoot, TerminalState[]>> = {}
   for (const tab of tabs) {
     if (tab.kind === 'terminal' && tab.root !== undefined) (byRoot[tab.root] ??= []).push(stateOf(states, tab.id))
+  }
+  for (const { root, session } of panelSessions) {
+    if (session in states) (byRoot[root] ??= []).push(states[session]!)
   }
   return Object.fromEntries(
     Object.entries(byRoot).map(([root, held]) => {

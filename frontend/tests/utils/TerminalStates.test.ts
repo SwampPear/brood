@@ -13,7 +13,7 @@ describe('terminal states', () => {
       terminal('terminal:4', 'repo:api'),
     ]
     const states = { 'terminal:1': 'working', 'terminal:2': 'waiting', 'terminal:4': 'working' } as const
-    expect(rootStatuses(tabs, states)).toEqual({
+    expect(rootStatuses(tabs, states, [])).toEqual({
       'repo:api:feature': { state: 'waiting', label: '1 waiting, 1 working, 1 idle' },
       'repo:api': { state: 'working', label: '1 working' },
     })
@@ -21,13 +21,24 @@ describe('terminal states', () => {
 
   it('leaves out terminals with no root, and documents', () => {
     const tabs: Tab[] = [terminal('terminal:1'), { kind: 'doc', id: 'doc:1', root: 'repo:api', path: 'a.md' }]
-    expect(rootStatuses(tabs, { 'terminal:1': 'working' })).toEqual({})
+    expect(rootStatuses(tabs, { 'terminal:1': 'working' }, [])).toEqual({})
+  })
+
+  it('counts a bottom panel’s shell with its checkout’s tabs once it has been heard from', () => {
+    const panelSessions = [
+      { root: 'repo:api:feature', session: 'panel:1' },
+      { root: 'repo:api:feature', session: 'panel:1:claude' },
+      { root: 'repo:api', session: 'panel:2' },
+    ] as const
+    expect(rootStatuses([terminal('terminal:1', 'repo:api:feature')], { 'panel:1:claude': 'waiting' }, [...panelSessions])).toEqual({
+      'repo:api:feature': { state: 'waiting', label: '1 waiting, 1 idle' },
+    })
   })
 
   it('forgets a terminal that is gone, so a new one under its name starts idle', () => {
     const states = withTerminalChange({ 'terminal:3': 'waiting' }, 'terminal:4', 'working')
     expect(withTerminalChange(states, 'terminal:3', 'gone')).toEqual({ 'terminal:4': 'working' })
-    expect(rootStatuses([terminal('terminal:3', 'repo:api')], withTerminalChange(states, 'terminal:3', 'gone'))).toEqual({
+    expect(rootStatuses([terminal('terminal:3', 'repo:api')], withTerminalChange(states, 'terminal:3', 'gone'), [])).toEqual({
       'repo:api': { state: 'idle', label: '1 idle' },
     })
   })

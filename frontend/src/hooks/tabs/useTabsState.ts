@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react'
 import { usePersistedState } from '@/hooks/core/usePersistedState'
-import { PROJECT_ROOT, type DocChange, type DocRef, type DocRoot } from '@/types/Doc'
+import { isRootRemovedBy, PROJECT_ROOT, type DocChange, type DocRef, type DocRoot } from '@/types/Doc'
 import type { ScopeChange } from '@/types/Project'
 import type { OpenTabs, Tab } from '@/types/Tab'
 import {
@@ -51,8 +51,7 @@ export function useTabsState(
     if (docChange.kind === 'repo-renamed') return setOpenTabs((current) => withRepoTabsRenamed(current, changed, docChange))
     const closing = tabsRemoved(openTabs.tabsByScope[changed] ?? [], docChange)
     onTabsClosed(closing)
-    const gone = docChange.kind === 'roots-removed' ? docChange.roots : docChange.path === undefined ? [docChange.root] : []
-    const stillKnown = changed === scope ? knownRoots.filter((root) => !gone.includes(root)) : []
+    const stillKnown = changed === scope ? knownRoots.filter((root) => !isRootRemovedBy(docChange, root)) : []
     setOpenTabs((current) =>
       withTabsClosed(
         current,

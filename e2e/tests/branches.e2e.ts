@@ -642,3 +642,99 @@ test('a terminal closed while waiting leaves no red behind for the next one unde
   await expect(screen.getByRole('tab', 'Terminal · feature').getByRole('img', 'idle')).toBeVisible()
   await expect(row(screen, 'feature').getByRole('img', '1 idle')).toBeVisible()
 })
+
+async function runInPanel(screen: Screen, browser: Fixtures['browser'], line: string) {
+  await screen.getByRole('region', 'Terminal panel').click()
+  await browser.keyboard.type(line)
+  await browser.keyboard.press('Enter')
+}
+
+test('the bottom terminal belongs to the checkout chosen: each has a shell of its own in its own folder, kept while another is on show', async ({
+  app,
+  screen,
+  browser,
+  disk,
+}) => {
+  await app.open('/')
+  await row(screen, 'api').click()
+  await newBranch(screen, 'feature')
+  await expect(screen.getByRole('button', 'Branch feature')).toBeVisible()
+  const panel = screen.getByRole('region', 'Terminal panel')
+
+  await browser.keyboard.press('Meta+j')
+  await expect(panel).toBeVisible()
+  await runInPanel(screen, browser, 'export MARK=feature-panel; pwd > ../../../../feature.txt')
+  expect(await waitForFile(disk, 'projects/p/feature.txt')).toMatch(/\/p\/\.brood\/worktrees\/api\/feature\n$/)
+  await expect(row(screen, 'feature').getByRole('img', '1 idle')).toBeVisible()
+  await expect(row(screen, 'main').getByRole('img')).toHaveCount(0)
+
+  await row(screen, 'main').click()
+  await expect(screen.getByRole('button', 'Branch main')).toBeVisible()
+  await expect(panel).toBeHidden()
+
+  await browser.keyboard.press('Meta+j')
+  await expect(panel).toBeVisible()
+  await runInPanel(screen, browser, 'echo "main:$MARK" > ../../main.txt; pwd >> ../../main.txt')
+  expect(await waitForFile(disk, 'projects/p/main.txt')).toMatch(/^main:\n.*\/p\/\.repos\/api\n$/)
+
+  await row(screen, 'feature').click()
+  await expect(screen.getByRole('button', 'Branch feature')).toBeVisible()
+  await expect(panel).toBeVisible()
+  await runInPanel(screen, browser, 'echo "$MARK" > ../../../../back.txt')
+  expect(await waitForFile(disk, 'projects/p/back.txt')).toBe('feature-panel\n')
+})
+
+test('deleting a worktree ends its bottom terminal’s shell and leaves the other checkouts’ panels', async ({ app, screen, browser, api, disk }) => {
+  await app.open('/')
+  await row(screen, 'api').click()
+  await browser.keyboard.press('Meta+j')
+  const panel = screen.getByRole('region', 'Terminal panel')
+  await runInPanel(screen, browser, 'export MARK=main-panel')
+  await newBranch(screen, 'feature')
+  await expect(screen.getByRole('button', 'Branch feature')).toBeVisible()
+  await expect(panel).toBeHidden()
+  await browser.keyboard.press('Meta+j')
+  await runInPanel(screen, browser, 'pwd > ../../../../feature.txt')
+  await waitForFile(disk, 'projects/p/feature.txt')
+  const sessions = async () =>
+    ((await api.request('GET', '/api/terminals')) as { terminals: { session: string }[] }).terminals.map((one) => one.session)
+  const featurePanel = await browser.evaluate(() => JSON.parse(localStorage.getItem('brood.terminal.panels') ?? '{}').p['repo:api:feature'] as string)
+  expect(await sessions()).toContain(featurePanel)
+
+  await deleteWorktree(screen, 'feature')
+
+  await expect(row(screen, 'feature')).toBeHidden()
+  await expect.poll(sessions).not.toContain(featurePanel)
+  await expect(screen.getByRole('button', 'Branch main')).toBeVisible()
+  await expect(panel).toBeVisible()
+  await runInPanel(screen, browser, 'echo "$MARK" > ../../main.txt')
+  expect(await waitForFile(disk, 'projects/p/main.txt')).toBe('main-panel\n')
+})
+
+test('deleting a repo ends the terminals and bottom terminals of its worktrees too', async ({ app, screen, browser, api, disk }) => {
+  await app.open('/')
+  await row(screen, 'api').click()
+  await newBranch(screen, 'feature')
+  await expect(screen.getByRole('button', 'Branch feature')).toBeVisible()
+  await screen.getByRole('button', 'New tab').click()
+  await screen.getByRole('menuitem', 'Terminal').click()
+  await expect(screen.getByRole('tab', 'Terminal · feature')).toHaveAttribute('aria-selected', 'true')
+  await browser.keyboard.press('Meta+j')
+  await runInPanel(screen, browser, 'pwd > ../../../../feature.txt')
+  await waitForFile(disk, 'projects/p/feature.txt')
+  const sessions = async () =>
+    ((await api.request('GET', '/api/terminals')) as { terminals: { session: string }[] }).terminals.map((one) => one.session)
+  const featurePanel = await browser.evaluate(() => JSON.parse(localStorage.getItem('brood.terminal.panels') ?? '{}').p['repo:api:feature'] as string)
+  await expect.poll(sessions).toEqual(expect.arrayContaining(['terminal:1', featurePanel]))
+
+  await row(screen, 'api').secondaryTap()
+  await screen.getByRole('menuitem', 'Repo Settings').click()
+  await screen.getByRole('tabpanel', 'api').getByRole('button', 'Delete Repo').click()
+  const confirm = screen.getByRole('dialog', 'Delete api?')
+  await confirm.getByLabel('Type api to confirm').fill('api')
+  await confirm.getByRole('button', 'Delete Repo').click()
+
+  await expect(screen.getByRole('tab', 'api')).toBeHidden()
+  await expect.poll(sessions).toEqual([])
+  expect(await browser.evaluate(() => JSON.parse(localStorage.getItem('brood.terminal.panels') ?? '{}').p ?? {})).toEqual({})
+})
