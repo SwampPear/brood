@@ -33,7 +33,7 @@ test('editing a committed file marks it M, and committing it in a shell clears t
 
   await writeFile(join(checkout, 'README.md'), '# api, edited\n')
   await expect(row(screen, 'README.md').getByText('M', { exact: true })).toBeVisible()
-  await expect(row(screen, 'api').getByText('1', { exact: true })).toBeVisible()
+  await expect(row(screen, 'api').getByText('1', { exact: true })).toBeHidden()
 
   git(checkout, 'commit', '-am', 'edit')
   await expect(row(screen, 'README.md').getByText('M', { exact: true })).toBeHidden()

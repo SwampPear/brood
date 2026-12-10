@@ -32,9 +32,8 @@ describe('changes', () => {
   const open = new Set([refKey({ root: 'repo:handbook', path: '' }), refKey({ root: 'repo:handbook', path: 'notes' })])
   const rows = Object.fromEntries(flatten(changed, open).map((row) => [row.entry.path, row]))
 
-  it('counts every change on the tree its own row', () => {
-    expect(rows[''].changeCount).toBe(2)
-    expect(rows['notes'].changeCount).toBe(0)
+  it('marks the tree its own row as holding the changes', () => {
+    expect(rows[''].holdsChanges).toBe(true)
   })
 
   it('marks each folder holding a change, however deep', () => {
@@ -103,8 +102,8 @@ describe('repo groups', () => {
     ])
   })
 
-  it("counts the changes in every checkout on the repo's row", () => {
-    expect(flatten(checkouts, new Set()).find((row) => row.group)?.changeCount).toBe(2)
+  it("marks the repo's row as holding the changes in its checkouts", () => {
+    expect(flatten(checkouts, new Set()).find((row) => row.group)?.holdsChanges).toBe(true)
   })
 
   it('names the group among the folders, so an opened repo stays open', () => {
