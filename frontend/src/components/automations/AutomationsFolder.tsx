@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { NamePrompt } from '@/components/core/dialog/NamePrompt'
 import { Icon } from '@/components/core/icon/Icon'
 import { ContextMenu } from '@/components/core/menu/ContextMenu'
 import { Menu, type MenuAction, type MenuSection } from '@/components/core/menu/Menu'
@@ -18,13 +17,18 @@ export function AutomationsFolder({ project }: { project: string }) {
   const tabs = useTabs()
   const automations = useAutomations(project, workspace.automationsHeard)
   const [expanded, setExpanded] = useState(false)
-  const [naming, setNaming] = useState(false)
   const shownTab = tabs.tabs.find((tab) => tab.id === tabs.activeId)
   const shownName = shownTab?.kind === 'automation' ? shownTab.name : null
 
-  const sections: MenuSection<MenuAction>[] = [
-    { actions: [{ id: 'new-automation', label: 'New Automation', icon: 'plus', onSelect: () => setNaming(true) }] },
-  ]
+  const openUntitled = () => {
+    const names = new Set(automations.automations.map((one) => one.name))
+    let name = 'Untitled'
+    for (let n = 2; names.has(name); n++) name = `Untitled ${n}`
+    setExpanded(true)
+    tabs.openAutomation(name)
+  }
+
+  const sections: MenuSection<MenuAction>[] = [{ actions: [{ id: 'new-automation', label: 'New Automation', icon: 'plus', onSelect: openUntitled }] }]
 
   return (
     <nav className="flex flex-col gap-inset text-sm select-none" aria-label="Automations">
@@ -66,20 +70,6 @@ export function AutomationsFolder({ project }: { project: string }) {
             </li>
           ))}
         </ul>
-      )}
-      {naming && (
-        <NamePrompt
-          title="New Automation"
-          confirmLabel="Create"
-          placeholder="ticket-triage"
-          onSubmit={async (name) => {
-            if (automations.automations.some((one) => one.name === name)) return `${name} is taken.`
-            setExpanded(true)
-            tabs.openAutomation(name)
-            return null
-          }}
-          onClose={() => setNaming(false)}
-        />
       )}
     </nav>
   )

@@ -21,13 +21,8 @@ test("an automation made on the page is saved as a file, and running it hands it
   await app.open("/");
   await screen.getByRole("button", "Options for Automations").tap();
   await screen.getByRole("menuitem", "New Automation").tap();
-  await screen
-    .getByRole("dialog", "New Automation")
-    .getByLabel("Name")
-    .fill("triage");
-  await screen.getByRole("button", "Create").tap();
 
-  const panel = screen.getByRole("tabpanel", "triage");
+  const panel = screen.getByRole("tabpanel", "Untitled");
   await panel.getByLabel("Instructions").fill("Sort the tickets.");
   await panel.getByRole("button", "Add Trigger").tap();
   await panel.getByRole("textbox", "Trigger 1").fill("24h");
@@ -35,9 +30,9 @@ test("an automation made on the page is saved as a file, and running it hands it
   await expect
     .poll(() =>
       disk
-        .exists("projects/p/automations/triage.md")
+        .exists("projects/p/automations/Untitled.md")
         .then(
-          (there) => there && disk.read("projects/p/automations/triage.md"),
+          (there) => there && disk.read("projects/p/automations/Untitled.md"),
         ),
     )
     .toBe(
@@ -58,6 +53,29 @@ test("an automation made on the page is saved as a file, and running it hands it
   await expect(
     panel.getByRole("list", "Runs").getByText("Manual"),
   ).toBeVisible();
+});
+
+test("New Automation opens an Untitled automation at once, numbered past a name already taken", async ({
+  app,
+  screen,
+  sandbox,
+}) => {
+  await mkdir(join(sandbox.projectsDir, "p", "automations"), {
+    recursive: true,
+  });
+  await writeFile(
+    join(sandbox.projectsDir, "p", "automations", "Untitled.md"),
+    "---\nagent: claude\n---\nhi\n",
+  );
+
+  await app.open("/");
+  await screen.getByRole("button", "Options for Automations").tap();
+  await screen.getByRole("menuitem", "New Automation").tap();
+  await expect(screen.getByRole("dialog")).toHaveCount(0);
+  await expect(screen.getByRole("tab", "Untitled 2")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
 });
 
 test("a file written by hand that cannot run says why on the page", async ({
@@ -128,13 +146,8 @@ test("the Active switch turns an automation on, and saving writes it to its file
   await app.open("/");
   await screen.getByRole("button", "Options for Automations").tap();
   await screen.getByRole("menuitem", "New Automation").tap();
-  await screen
-    .getByRole("dialog", "New Automation")
-    .getByLabel("Name")
-    .fill("triage");
-  await screen.getByRole("button", "Create").tap();
 
-  const panel = screen.getByRole("tabpanel", "triage");
+  const panel = screen.getByRole("tabpanel", "Untitled");
   await panel.getByLabel("Instructions").fill("Sort the tickets.");
   const active = panel.getByRole("switch", "Active");
   await expect(active).toHaveAttribute("aria-checked", "false");
@@ -144,9 +157,9 @@ test("the Active switch turns an automation on, and saving writes it to its file
   await expect
     .poll(() =>
       disk
-        .exists("projects/p/automations/triage.md")
+        .exists("projects/p/automations/Untitled.md")
         .then(
-          (there) => there && disk.read("projects/p/automations/triage.md"),
+          (there) => there && disk.read("projects/p/automations/Untitled.md"),
         ),
     )
     .toBe(
