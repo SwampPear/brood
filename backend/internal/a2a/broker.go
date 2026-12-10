@@ -199,6 +199,8 @@ func (broker *Broker) motherOf(dir string) *held {
 // byID is the card an agent named, by its card id or its name. A name's model may be the agent's own, as it was before the agent said its model, so a name said early still reaches it; any other mismatch reaches nobody.
 func (broker *Broker) byID(dir, id string) *held {
 	base, number, named := strings.Cut(id, "#")
+	base = modelName(base)
+	named = named && base != ""
 	for _, one := range broker.inProject(dir) {
 		if one.ID == id || named && number == strconv.Itoa(one.Number) && (base == one.Model || base == one.Agent) {
 			return one
@@ -424,7 +426,7 @@ func (seat Seat) Inbox(ctx context.Context, wait time.Duration) (string, error) 
 // untilMail tells an agent that waited for nothing how its next mail will reach it, asked as it answers, since the person can switch its nudges either way while it runs.
 func (broker *Broker) untilMail(card Card) string {
 	if broker.hooks.NudgesOn(card.Profile, card.Agent) {
-		return "Your nudges are on: brood types a line starting [brood a2a] into your terminal when mail comes, so you can stop until then."
+		return "Your nudges are on: brood types a line starting [brood a2a] into your terminal when mail comes, so you can stop until then. A nudge goes only to claude, codex or muse holding the terminal, so if you run as some other program, wait on your inbox again."
 	}
 	return "Your nudges are off, so nothing will tell you when mail comes: wait on your inbox again."
 }

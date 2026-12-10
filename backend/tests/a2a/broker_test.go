@@ -224,7 +224,7 @@ func TestAWaitThatEndsWithNothingSaysHowTheNextMailWillComeAsTheNudgesNowStand(t
 	if got := ok(t)(muse.Inbox(context.Background(), 0)); got != "Nothing new." {
 		t.Errorf("a read with no wait should say only that: %q", got)
 	}
-	if got := ok(t)(muse.Inbox(context.Background(), 100*time.Millisecond)); !strings.HasSuffix(got, "Your nudges are on: brood types a line starting [brood a2a] into your terminal when mail comes, so you can stop until then.") {
+	if got := ok(t)(muse.Inbox(context.Background(), 100*time.Millisecond)); !strings.HasSuffix(got, "so you can stop until then. A nudge goes only to claude, codex or muse holding the terminal, so if you run as some other program, wait on your inbox again.") {
 		t.Errorf("got %q", got)
 	}
 	held.mutex.Lock()
@@ -241,6 +241,9 @@ func TestANameWhoseModelIsNotTheCardsReachesNobody(t *testing.T) {
 	held.open("b2", "muse")
 	_, err := codex.Send("codex#2", "meant for codex", "")
 	refused(t, "", err, "There is no agent codex#2 in this project")
+	_, err = codex.Send("#2", "no name", "")
+	refused(t, "", err, "There is no agent #2 in this project")
+	ok(t)(codex.Send("Muse#2", "a name is matched as hello cleans it", ""))
 }
 
 func TestAnAgentIsNamedForTheModelItSaysAndStillReachedByItsOldName(t *testing.T) {
