@@ -50,7 +50,7 @@ interface RootGroup {
 }
 
 const checkoutRepoOf = (tree: Pick<TreeRoot, 'root' | 'branch'>) =>
-  isRepoRoot(tree.root) && tree.branch !== undefined ? repoOf(tree.root) : undefined
+  isRepoRoot(tree.root) && (tree.branch !== undefined || worktreeBranchOf(tree.root) !== undefined) ? repoOf(tree.root) : undefined
 
 function groupsOf(roots: TreeRoot[]): RootGroup[] {
   const groups: RootGroup[] = []

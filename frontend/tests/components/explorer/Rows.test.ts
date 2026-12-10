@@ -89,6 +89,20 @@ describe('repo groups', () => {
     expect(flatten(detached, new Set([groupKey('api')])).map((row) => row.entry.name)).toEqual(['api', 'detached', 'spike', 'trial'])
   })
 
+  it('keeps a worktree git cannot read the status of under its repo', () => {
+    const unread: TreeRoot[] = [
+      { root: 'repo:api', label: 'api', branch: 'main', entries: [] },
+      { root: 'repo:api:stuck', label: 'api · stuck', entries: [] },
+      { root: 'repo:api:feature', label: 'api · feature', branch: 'feature', entries: [] },
+    ]
+    expect(flatten(unread, new Set([groupKey('api')])).map((row) => [row.entry.name, row.group])).toEqual([
+      ['api', true],
+      ['main', false],
+      ['stuck', false],
+      ['feature', false],
+    ])
+  })
+
   it("counts the changes in every checkout on the repo's row", () => {
     expect(flatten(checkouts, new Set()).find((row) => row.group)?.changeCount).toBe(2)
   })
