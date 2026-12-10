@@ -42,6 +42,10 @@ A repo's repository is yours, and git is how you commit in one. Reading is git's
 
   curl -s 'http://127.0.0.1:4242/api/config'
 
+Never switch a repo's checkout onto another branch, with git checkout or git switch: it stays on the branch the app has it open on. A new branch gets a worktree of its own, in ~/.brood/notes/.brood/worktrees/<repo>/<branch> with each slash in the branch's name a dash, and you work in that worktree from then on. The sidebar shows it beside the repo.
+
+  git -C ~/.brood/notes/app worktree add -b <branch> ~/.brood/notes/.brood/worktrees/app/<branch>
+
 ## Answering
 
 Shape every answer so the person can act on it.
