@@ -92,7 +92,7 @@ func Sleepable(repo Repo, branch Branch, busy []string) (blocker string, keep []
 	if len(status.Changes) > 0 {
 		return "has changes not in a commit", nil, nil
 	}
-	hidden, err := hasHiddenChanges(checkout)
+	hidden, err := git.HasHiddenChanges(checkout)
 	if err != nil {
 		return "", nil, err
 	}
@@ -112,20 +112,6 @@ func Sleepable(repo Repo, branch Branch, busy []string) (blocker string, keep []
 		return fmt.Sprintf("has more than %d MB of ignored files to set aside", SetAsideLimit>>20), nil, nil
 	}
 	return "", keep, nil
-}
-
-// hasHiddenChanges answers whether any tracked file is marked skip-worktree or assume-unchanged: git status says nothing of edits to those, and git worktree remove deletes them all the same.
-func hasHiddenChanges(checkout string) (bool, error) {
-	listed, err := git.Run(checkout, "ls-files", "-v", "-z")
-	if err != nil {
-		return false, err
-	}
-	for _, entry := range strings.Split(listed.Stdout, "\x00") {
-		if entry != "" && (entry[0] == 'S' || entry[0] >= 'a' && entry[0] <= 'z') {
-			return true, nil
-		}
-	}
-	return false, nil
 }
 
 func isRebuildable(path string) bool {
@@ -149,21 +135,18 @@ func sizeOf(path string) int64 {
 // LastActivity is when a checkout was last worked in, as git knows it: its own index or HEAD written, which any git command in it does, or its last commit made. Edits made without git cannot hide here, since a checkout with changes never sleeps.
 func LastActivity(repo Repo, branch Branch) (time.Time, error) {
 	checkout := repo.path(branch.Folder)
-	gitDir, err := git.Run(checkout, "rev-parse", "--absolute-git-dir")
+	gitDir, err := git.GitDir(checkout)
 	if err != nil {
 		return time.Time{}, err
 	}
 	var latest time.Time
 	for _, name := range []string{"index", "HEAD"} {
-		if info, err := os.Stat(filepath.Join(strings.TrimSpace(gitDir.Stdout), name)); err == nil && info.ModTime().After(latest) {
+		if info, err := os.Stat(filepath.Join(gitDir, name)); err == nil && info.ModTime().After(latest) {
 			latest = info.ModTime()
 		}
 	}
-	if commit, err := git.Run(checkout, "log", "-1", "--format=%ct", "HEAD"); err == nil {
-		var seconds int64
-		if _, err := fmt.Sscan(commit.Stdout, &seconds); err == nil && time.Unix(seconds, 0).After(latest) {
-			latest = time.Unix(seconds, 0)
-		}
+	if committed, err := git.LastCommitTime(checkout); err == nil && committed.After(latest) {
+		latest = committed
 	}
 	return latest, nil
 }
@@ -197,7 +180,7 @@ func PutToSleep(repo Repo, name string, busy []string, now time.Time) (Slept, er
 	if err != nil {
 		return Slept{}, putBack(target, checkout, err)
 	}
-	if _, removeErr := git.Run(repo.primary(), "worktree", "remove", checkout); removeErr != nil {
+	if removeErr := git.RemoveWorktree(repo.primary(), checkout); removeErr != nil {
 		return Slept{}, afterRefusedRemove(repo, name, checkout, target, record, removeErr)
 	}
 	return Slept{Branch: name, FreedBytes: freed}, nil

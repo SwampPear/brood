@@ -21,15 +21,14 @@ type repo struct {
 }
 
 func watchRepo(checkout string, onChange func()) *repo {
-	gitDir, err := git.Run(checkout, "rev-parse", "--absolute-git-dir")
+	dir, err := git.GitDir(checkout)
 	if err != nil {
 		return nil
 	}
-	common, err := git.Run(checkout, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	commonDir, err := git.CommonDir(checkout)
 	if err != nil {
 		return nil
 	}
-	dir, commonDir := strings.TrimSpace(gitDir.Stdout), strings.TrimSpace(common.Stdout)
 	watched := &repo{checkout: checkout, stop: make(chan struct{})}
 	go func() {
 		ticker := time.NewTicker(poll)

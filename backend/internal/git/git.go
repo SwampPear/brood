@@ -15,12 +15,6 @@ import (
 
 const DefaultTimeout = 60 * time.Second
 
-type Result struct {
-	Code   int
-	Stdout string
-	Stderr string
-}
-
 func environment() []string {
 	return append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -oBatchMode=yes")
 }

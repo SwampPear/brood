@@ -2,24 +2,6 @@ package git
 
 import "strings"
 
-type Change string
-
-const (
-	Added      Change = "added"
-	Modified   Change = "modified"
-	Removed    Change = "removed"
-	Renamed    Change = "renamed"
-	Conflicted Change = "conflicted"
-)
-
-// Status is what the working tree has done to each path, and the paths git ignores: a file by its path, a folder with a trailing slash and nothing inside it listed.
-type Status struct {
-	// Branch is the branch checked out, empty when HEAD is detached.
-	Branch  string
-	Changes map[string]Change
-	Ignored []string
-}
-
 // StatusOf takes no optional lock: it runs on every change brood hears, and git status otherwise takes index.lock to refresh the index, which can fail the user's own commit or rebase in a terminal and, rewriting the index, makes a change of its own for the watcher to hear.
 func StatusOf(checkout string) (Status, error) {
 	result, err := Run(checkout, "--no-optional-locks", "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all", "--ignored=matching")
