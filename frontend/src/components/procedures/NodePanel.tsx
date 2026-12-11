@@ -56,7 +56,7 @@ export function NodePanel({ node, nodes, step, automations, onChange, onRenamed,
 
       {kind === 'trigger' && node.trigger && (
         <Caption name="Trigger">
-          <TriggerField trigger={node.trigger} kindLabel="Trigger kind" everyLabel="Every" onChange={(trigger) => change({ trigger })} />
+          <TriggerField trigger={node.trigger} kindLabel="Trigger kind" everyLabel="Schedule" onChange={(trigger) => change({ trigger })} />
         </Caption>
       )}
 

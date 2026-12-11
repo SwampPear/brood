@@ -56,7 +56,7 @@ function iconOf(node: ProcedureNode): IconName {
 function summaryOf(node: ProcedureNode): string {
   switch (nodeKindOf(node)) {
     case 'trigger':
-      return node.trigger?.kind === 'manual' ? TRIGGER_KIND_LABELS.manual : `${TRIGGER_KIND_LABELS.every} ${String(node.trigger?.config ?? '')}`
+      return node.trigger?.kind === 'manual' ? TRIGGER_KIND_LABELS.manual : `Every ${String(node.trigger?.config ?? '')}`
     case 'automation':
       return node.automation ? `Runs ${node.automation}` : 'No automation chosen'
     default:

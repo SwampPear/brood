@@ -1,11 +1,12 @@
 'use client'
 
-import { NameField } from '@/components/core/form/NameField'
 import { Icon, type IconName } from '@/components/core/icon/Icon'
 import { Menu } from '@/components/core/menu/Menu'
 import { ICON_BUTTON } from '@/components/core/surface/IconButton'
 import type { Trigger, TriggerKind } from '@/types/Automation'
 import { cx } from '@/utils/Cx'
+import { everyOf, SCHEDULE_UNITS } from '@/utils/Schedule'
+import { ScheduleField } from './ScheduleField'
 import { TRIGGER_KIND_LABELS } from './TriggerField'
 
 interface TriggerListProps {
@@ -15,14 +16,11 @@ interface TriggerListProps {
 
 const KIND_ICONS: Record<TriggerKind, IconName> = { every: 'clock', manual: 'bolt' }
 
-const NEW_TRIGGERS: Trigger[] = [
-  { kind: 'every', config: '24h' },
-  { kind: 'manual', config: null },
-]
-
 const ROW = 'flex min-h-9 items-center gap-2 px-3 py-1'
 
 export function TriggerList({ triggers, onChange }: TriggerListProps) {
+  const add = (trigger: Trigger) => onChange([...triggers, trigger])
+
   return (
     <div className="flex flex-col divide-y divide-ink/10 rounded-sm border border-ink/10 bg-ink/3 font-normal">
       {triggers.length > 0 && (
@@ -32,24 +30,17 @@ export function TriggerList({ triggers, onChange }: TriggerListProps) {
               <Icon name={KIND_ICONS[trigger.kind] ?? 'bolt'} size={14} className="shrink-0 opacity-60" />
               {TRIGGER_KIND_LABELS[trigger.kind] ?? trigger.kind}
               {trigger.kind === 'every' && (
-                <div className="w-24">
-                  <NameField
-                    label={`Trigger ${index + 1}`}
-                    labelHidden
-                    value={typeof trigger.config === 'string' ? trigger.config : (JSON.stringify(trigger.config) ?? '')}
-                    onChange={(config) => onChange(triggers.map((one, at) => (at === index ? { kind: 'every', config } : one)))}
-                    refusal={null}
-                    placeholder="24h"
-                    autoFocus={false}
-                    mono
-                  />
-                </div>
+                <ScheduleField
+                  label={`Trigger ${index + 1}`}
+                  every={trigger.config}
+                  onChange={(config) => onChange(triggers.map((one, at) => (at === index ? { kind: 'every', config } : one)))}
+                />
               )}
               <button
                 type="button"
                 aria-label={`Remove trigger ${index + 1}`}
                 title="Remove"
-                className={cx(ICON_BUTTON, 'cursor-pointer')}
+                className={cx(ICON_BUTTON, 'ml-auto cursor-pointer')}
                 onClick={() => onChange(triggers.filter((_, at) => at !== index))}
               >
                 <Icon name="trash" size={14} />
@@ -63,12 +54,23 @@ export function TriggerList({ triggers, onChange }: TriggerListProps) {
         anchorClass={cx(ROW, 'w-full cursor-pointer text-ink/60 hover:bg-ink/4 hover:text-ink data-[state=open]:bg-ink/4 data-[state=open]:text-ink')}
         sections={[
           {
-            actions: NEW_TRIGGERS.map((trigger) => ({
-              id: trigger.kind,
-              label: TRIGGER_KIND_LABELS[trigger.kind],
-              icon: KIND_ICONS[trigger.kind],
-              onSelect: () => onChange([...triggers, trigger]),
-            })),
+            actions: [
+              {
+                id: 'every',
+                label: TRIGGER_KIND_LABELS.every,
+                icon: KIND_ICONS.every,
+                sections: [
+                  {
+                    actions: SCHEDULE_UNITS.map(({ unit, label }) => ({
+                      id: unit,
+                      label,
+                      onSelect: () => add({ kind: 'every', config: everyOf(1, unit) }),
+                    })),
+                  },
+                ],
+              },
+              { id: 'manual', label: TRIGGER_KIND_LABELS.manual, icon: KIND_ICONS.manual, onSelect: () => add({ kind: 'manual', config: null }) },
+            ],
           },
         ]}
       >

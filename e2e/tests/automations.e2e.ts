@@ -25,8 +25,9 @@ test("an automation made on the page is saved as a file, and running it hands it
   const panel = screen.getByRole("tabpanel", "Untitled");
   await panel.getByLabel("Instructions").fill("Sort the tickets.");
   await panel.getByRole("button", "Add Trigger").tap();
-  await screen.getByRole("menuitem", "Every").tap();
-  await panel.getByRole("textbox", "Trigger 1").fill("24h");
+  await screen.getByRole("menuitem", "Schedule").tap();
+  await screen.getByRole("menuitem", "Day").tap();
+  await expect(panel.getByRole("spinbutton", "Trigger 1")).toHaveValue("1");
   await expect
     .poll(() =>
       disk
@@ -314,20 +315,57 @@ test("triggers added on the page are written to the file, any one of them starti
   await screen.getByRole("option", "triage").tap();
 
   const panel = screen.getByRole("tabpanel", "triage");
-  await expect(panel.getByRole("textbox", "Trigger 1")).toHaveValue("30m");
+  await expect(panel.getByRole("spinbutton", "Trigger 1")).toHaveValue("30");
+  await expect(panel.getByRole("button", "Trigger 1 unit")).toHaveText(
+    "Minute",
+  );
   await panel.getByRole("button", "Add Trigger").tap();
-  await screen.getByRole("menuitem", "Every").tap();
-  await panel.getByRole("textbox", "Trigger 2").fill("24h");
+  await screen.getByRole("menuitem", "Schedule").tap();
+  await screen.getByRole("menuitem", "Day").tap();
+  await expect(panel.getByRole("spinbutton", "Trigger 2")).toHaveValue("1");
   await expect
     .poll(() => disk.read("projects/p/automations/triage.md"))
     .toBe(
       "---\nactive: false\nagent: claude\ntriggers:\n  - every: 30m\n  - every: 24h\n---\n\nSort the tickets.\n",
     );
 
-  await panel.getByRole("textbox", "Trigger 2").fill("10s");
+  await panel.getByRole("spinbutton", "Trigger 2").fill("0");
   await expect(panel.getByRole("alert")).toContainText(
-    'Every "10s" is not a duration of a minute or more',
+    'Every "0h" is not a duration of a minute or more',
   );
+});
+
+test("a schedule is added by its unit, shown as a number of that unit, and written to the file as that long", async ({
+  app,
+  screen,
+  disk,
+}) => {
+  await app.open("/");
+  await screen.getByRole("button", "Options for Automations").tap();
+  await screen.getByRole("menuitem", "New Automation").tap();
+
+  const panel = screen.getByRole("tabpanel", "Untitled");
+  await panel.getByLabel("Instructions").fill("Sort the tickets.");
+  for (const unit of ["Minute", "Hour", "Day"]) {
+    await panel.getByRole("button", "Add Trigger").tap();
+    await screen.getByRole("menuitem", "Schedule").tap();
+    await screen.getByRole("menuitem", unit).tap();
+  }
+  await expect(panel.getByRole("list", "Triggers")).toContainText("Schedule");
+  await panel.getByRole("spinbutton", "Trigger 1").fill("5");
+  await panel.getByRole("button", "Trigger 2 unit").tap();
+  await screen.getByRole("menuitemradio", "Day").tap();
+  await expect
+    .poll(() =>
+      disk
+        .exists("projects/p/automations/Untitled.md")
+        .then(
+          (there) => there && disk.read("projects/p/automations/Untitled.md"),
+        ),
+    )
+    .toBe(
+      "---\nactive: false\nagent: claude\ntriggers:\n  - every: 5m\n  - every: 24h\n  - every: 24h\n---\n\nSort the tickets.\n",
+    );
 });
 
 test("a trigger's kind is chosen on the page, and one run by hand is written to the file as manual", async ({
@@ -343,7 +381,7 @@ test("a trigger's kind is chosen on the page, and one run by hand is written to 
   await panel.getByLabel("Instructions").fill("Sort the tickets.");
   await panel.getByRole("button", "Add Trigger").tap();
   await screen.getByRole("menuitem", "Manual").tap();
-  await expect(panel.getByRole("textbox", "Trigger 1")).toHaveCount(0);
+  await expect(panel.getByRole("spinbutton", "Trigger 1")).toHaveCount(0);
   await expect
     .poll(() =>
       disk
