@@ -69,15 +69,6 @@ func List(repo Repo) ([]Branch, error) {
 			taken[branch.Name] = true
 		}
 	}
-	slices.SortStableFunc(branches, func(a, b Branch) int {
-		if a.Primary != b.Primary {
-			if a.Primary {
-				return -1
-			}
-			return 1
-		}
-		return 0
-	})
 	refs, err := git.Refs(repo.primary(), "refs/heads", "refs/remotes/origin")
 	if err != nil {
 		return nil, err
@@ -122,11 +113,6 @@ func withSetAsides(repo Repo, branches []Branch) ([]Branch, error) {
 		}
 	}
 	return branches, nil
-}
-
-func isFile(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && !info.IsDir()
 }
 
 func isDir(path string) bool {
@@ -308,16 +294,7 @@ func Rename(repo Repo, to string) error {
 		if err != nil {
 			return err
 		}
-		inWorktrees := home.Real(repo.path(repo.worktrees()))
-		for _, checkout := range checkouts {
-			switch {
-			case checkout.Prunable || checkout.Path == home.Real(repo.primary()):
-			case filepath.Dir(checkout.Path) == inWorktrees:
-				linked = append(linked, renamed.path(filepath.Join(renamed.worktrees(), filepath.Base(checkout.Path))))
-			default:
-				linked = append(linked, checkout.Path)
-			}
-		}
+		linked = moved(checkouts, home.Real(repo.path(repo.worktrees())), renamed.path(renamed.worktrees()))
 	}
 	if err := os.Rename(repo.primary(), renamed.primary()); err != nil {
 		return err
@@ -352,19 +329,24 @@ func Relocated(from, to string) error {
 		if err != nil {
 			return err
 		}
-		linked := []string{}
-		for _, checkout := range checkouts[1:] {
-			if relative, inside := Within(from, checkout.Path); inside {
-				linked = append(linked, filepath.Join(to, relative))
-			} else if !checkout.Prunable {
-				linked = append(linked, checkout.Path)
-			}
-		}
-		if err := git.RepairWorktrees(primary, linked); err != nil {
+		if err := git.RepairWorktrees(primary, moved(checkouts, from, to)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// moved is where each of a repository's worktrees is after the folder from moved to to: one that was inside it is at the same place in to, and one outside it stays where it is.
+func moved(checkouts []git.Worktree, from, to string) []string {
+	linked := []string{}
+	for _, checkout := range checkouts[1:] {
+		if relative, inside := Within(from, checkout.Path); inside {
+			linked = append(linked, filepath.Join(to, relative))
+		} else if !checkout.Prunable {
+			linked = append(linked, checkout.Path)
+		}
+	}
+	return linked
 }
 
 // Within answers where path is relative to folder, and whether it is inside it at all.

@@ -15,16 +15,12 @@ import (
 
 const DefaultTimeout = 60 * time.Second
 
-func environment() []string {
-	return append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -oBatchMode=yes")
-}
-
 func run(timeout time.Duration, dir, input string, args []string) (Result, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	command := exec.CommandContext(ctx, "git", args...)
 	command.Dir = dir
-	command.Env = environment()
+	command.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -oBatchMode=yes")
 	command.Stdin = strings.NewReader(input)
 	var stdout, stderr bytes.Buffer
 	command.Stdout = &stdout
@@ -57,11 +53,6 @@ func Run(dir string, args ...string) (Result, error) {
 // RunFor answers a non-zero exit as a refusal carrying what git said, since git's own words are the clearest account of what went wrong.
 func RunFor(timeout time.Duration, dir string, args ...string) (Result, error) {
 	return run(timeout, dir, "", args)
-}
-
-// RunWithInput is Run with input on git's stdin.
-func RunWithInput(dir, input string, args ...string) (Result, error) {
-	return run(DefaultTimeout, dir, input, args)
 }
 
 // Identity is the name and email git signs commits with, empty where the machine has not set one.

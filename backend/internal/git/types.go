@@ -9,10 +9,10 @@ type Result struct {
 type Change string
 
 const (
-	Added     Change = "added"
+	Added      Change = "added"
 	Modified   Change = "modified"
-	Removed   Change = "removed"
-	Renamed   Change = "renamed"
+	Removed    Change = "removed"
+	Renamed    Change = "renamed"
 	Conflicted Change = "conflicted"
 )
 
