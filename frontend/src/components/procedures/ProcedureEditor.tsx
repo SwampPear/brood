@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { DeleteConfirm } from '@/components/core/dialog/DeleteConfirm'
-import { addTriggerActions } from '@/components/automations/TriggerList'
+import { addTriggerActions } from './TriggerActions'
 import { EditableTitle } from '@/components/core/form/EditableTitle'
 import { Failure } from '@/components/core/form/Failure'
 import { Notice } from '@/components/core/form/Notice'

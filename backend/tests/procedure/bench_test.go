@@ -54,11 +54,11 @@ func asksThenHandsOff(question, answer, note string) stepScript {
 }
 
 func manualTrigger(name string) Node {
-	return Node{Name: name, Trigger: &automation.Trigger{Kind: automation.ManualKind}}
+	return Node{Name: name, Trigger: &Trigger{Kind: automation.ManualKind}}
 }
 
 func everyTrigger(name, every string) Node {
-	return Node{Name: name, Trigger: &automation.Trigger{Kind: automation.EveryKind, Config: every}}
+	return Node{Name: name, Trigger: &Trigger{Kind: EveryKind, Config: every}}
 }
 
 func outcomesAs(outcome automation.Outcome, names ...string) map[string]automation.Outcome {
@@ -513,5 +513,28 @@ func BenchmarkScenarios(b *testing.B) {
 				b.StartTimer()
 			}
 		})
+	}
+}
+
+func BenchmarkCheckingTheClockAcross200ActiveProcedures(b *testing.B) {
+	runner, fake, project, at := newClockedRunner(b)
+	names := []string{}
+	for index := range 200 {
+		names = append(names, fmt.Sprintf("hourly %03d", index))
+		write(b, project, hourly(names[index], true))
+	}
+	watch := watchOf(b, runner, project)
+	CheckClock(watch, at.now())
+	for _, name := range names {
+		fake.end(b, name, 0)
+	}
+	at.pass(time.Minute)
+	b.ResetTimer()
+	for range b.N {
+		CheckClock(watch, at.now())
+	}
+	b.StopTimer()
+	if launched := len(fake.names()); launched != 200 {
+		b.Errorf("launched %d runs: a check started procedures not due", launched)
 	}
 }

@@ -1,7 +1,7 @@
 package git_test
 
 import (
-	. "github.com/SwampPear/brood/backend/internal/git"
+	. "github.com/SwampPear/brood/backend/internal/utils/git"
 
 	"errors"
 	"maps"

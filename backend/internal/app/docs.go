@@ -6,8 +6,8 @@ import (
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/file"
-	"github.com/SwampPear/brood/backend/internal/git/worktree"
 	"github.com/SwampPear/brood/backend/internal/project"
+	"github.com/SwampPear/brood/backend/internal/worktree"
 )
 
 // OpenDocs is the open project's documents, its folder laid out first.

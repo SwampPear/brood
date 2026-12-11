@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/SwampPear/brood/backend/internal/git"
+	"github.com/SwampPear/brood/backend/internal/utils/git"
 )
 
 // ignores is what git has said about each folder inside a checkout, ignored or not, asked the first time something is heard in it and kept until that checkout's .gitignore changes. Asked as folders are met rather than read up front, so one that appears later, a first npm install, is caught as well.

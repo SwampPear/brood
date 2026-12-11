@@ -17,7 +17,6 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/app"
-	"github.com/SwampPear/brood/backend/internal/automation"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/terminal"
 	"github.com/SwampPear/brood/backend/internal/watch"
@@ -44,8 +43,10 @@ func brokerOf(workspace *app.Workspace, shells *terminal.Shells) *a2a.Broker {
 	return a2a.NewBroker(a2a.Hooks{Alive: shells.Holds, CheckPassphrase: workspace.CheckMotherPassphrase, NudgesOn: workspace.NudgesOn, Nudge: shells.Nudge})
 }
 
-func automationsOf(workspace *app.Workspace, shells *terminal.Shells) *automation.Runner {
-	return NewAutomations(workspace, shells, brokerOf(workspace, shells), watch.NewHub(), "http://127.0.0.1")
+func routesOf(workspace *app.Workspace, shells *terminal.Shells) http.Handler {
+	events, broker := watch.NewHub(), brokerOf(workspace, shells)
+	automations := NewAutomations(workspace, shells, broker, events, "http://127.0.0.1")
+	return Routes(workspace, shells, events, broker, automations, NewProcedures(automations, events), []string{"http://site.test"})
 }
 
 func newTerminalServer(t *testing.T) terminalServer {
@@ -64,7 +65,8 @@ func newTerminalServer(t *testing.T) terminalServer {
 	events := watch.NewHub()
 	broker := brokerOf(workspace, shells)
 	PublishTerminalStates(shells, events)
-	server := httptest.NewServer(Routes(workspace, shells, events, broker, NewAutomations(workspace, shells, broker, events, "http://127.0.0.1"), []string{"http://site.test"}))
+	automations := NewAutomations(workspace, shells, broker, events, "http://127.0.0.1")
+	server := httptest.NewServer(Routes(workspace, shells, events, broker, automations, NewProcedures(automations, events), []string{"http://site.test"}))
 	t.Cleanup(server.Close)
 	return terminalServer{t: t, url: server.URL, projectsDir: resolved(t, t.TempDir()), shells: shells, workspace: workspace, events: events, broker: broker}
 }

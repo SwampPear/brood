@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
-	"github.com/SwampPear/brood/backend/internal/git"
 	"github.com/SwampPear/brood/backend/internal/project"
 	"github.com/SwampPear/brood/backend/internal/utils/fs"
+	"github.com/SwampPear/brood/backend/internal/utils/git"
 )
 
 // SetAsideLimit is the most ignored files a worktree sets aside to sleep. Past it, what is ignored is most likely a cache the rebuildable list does not know, and copying it would cost what sleeping saves.

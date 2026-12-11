@@ -30,7 +30,7 @@ func TestAProcedureWrittenByHandReadsAsItsGraphInItsOrder(t *testing.T) {
 		t.Fatalf("problem: %s", read.Problem)
 	}
 	want := []Node{
-		{Name: "nightly", After: []string{}, Trigger: &automation.Trigger{Kind: "every", Config: "24h"}},
+		{Name: "nightly", After: []string{}, Trigger: &Trigger{Kind: "every", Config: "24h"}},
 		{Name: "triage", After: []string{"nightly"}, Automation: "triage-issues"},
 		{Name: "fix", After: []string{"triage"}, Automation: "fix-top-issue"},
 		{Name: "report", After: []string{"triage", "fix"}, Automation: "summarise"},
@@ -43,7 +43,7 @@ func TestAProcedureWrittenByHandReadsAsItsGraphInItsOrder(t *testing.T) {
 func TestAProcedureReadsBackAsItWasWritten(t *testing.T) {
 	project := t.TempDir()
 	written := Parse("nightly", handWritten)
-	written.Nodes = append(written.Nodes, Node{Name: "by hand", After: []string{}, Trigger: &automation.Trigger{Kind: automation.ManualKind}}, Node{Name: "when asked", After: []string{"by hand"}, Automation: "triage-issues"})
+	written.Nodes = append(written.Nodes, Node{Name: "by hand", After: []string{}, Trigger: &Trigger{Kind: automation.ManualKind}}, Node{Name: "when asked", After: []string{"by hand"}, Automation: "triage-issues"})
 	if _, err := Write(project, written); err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestWritingRefusesWhatCouldNotRunAndCreatingRefusesANameTaken(t *testing.T)
 func TestAChoosingStepIsWrittenAndReadBackAndATriggerCannotChoose(t *testing.T) {
 	project := t.TempDir()
 	written := Procedure{Name: "p", Nodes: []Node{
-		{Name: "go", After: []string{}, Trigger: &automation.Trigger{Kind: automation.ManualKind}},
+		{Name: "go", After: []string{}, Trigger: &Trigger{Kind: automation.ManualKind}},
 		{Name: "triage", After: []string{"go"}, Automation: "triage-issues", Choose: true},
 		{Name: "fix", After: []string{"triage"}, Automation: "fix-top-issue"},
 	}}

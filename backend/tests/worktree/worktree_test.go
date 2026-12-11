@@ -1,7 +1,7 @@
 package worktree_test
 
 import (
-	. "github.com/SwampPear/brood/backend/internal/git/worktree"
+	. "github.com/SwampPear/brood/backend/internal/worktree"
 
 	"errors"
 	"os"
@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
-	"github.com/SwampPear/brood/backend/internal/git"
 )
 
 func gitIn(t *testing.T, dir string, args ...string) string {
@@ -241,23 +240,5 @@ func TestADetachedCheckoutIsNamedByItsFolder(t *testing.T) {
 	found, exists, _ := Find(repo, "look")
 	if !exists || !found.Detached || found.Folder != ".brood/worktrees/api/look" {
 		t.Errorf("got %+v", found)
-	}
-}
-
-func TestParseWorktreesReadsEveryFlag(t *testing.T) {
-	stdout := strings.Join([]string{
-		"worktree /r/local", "HEAD abc", "branch refs/heads/main", "",
-		"worktree /r/det", "HEAD abc", "detached", "locked", "",
-		"worktree /r/gone", "HEAD abc", "branch refs/heads/gone", "prunable gitdir file points to non-existent location", "",
-		"worktree /elsewhere/wt", "HEAD abc", "branch refs/heads/feat/x", "", "",
-	}, "\x00")
-	want := []git.Worktree{
-		{Path: "/r/local", Branch: "main"},
-		{Path: "/r/det", Detached: true, Locked: true},
-		{Path: "/r/gone", Branch: "gone", Prunable: true},
-		{Path: "/elsewhere/wt", Branch: "feat/x"},
-	}
-	if got := ParseWorktrees(stdout); !slices.Equal(got, want) {
-		t.Errorf("got %+v", got)
 	}
 }

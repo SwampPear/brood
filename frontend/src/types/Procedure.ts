@@ -1,9 +1,18 @@
-import type { RunEvent, RunOutcome, Trigger } from './Automation'
+import type { RunEvent, RunOutcome } from './Automation'
 
 // The folder under the project's notes that holds its procedures.
 export const PROCEDURES_FOLDER = 'procedures'
 
 export type ProcedureNodeKind = 'trigger' | 'automation'
+
+export type TriggerKind = 'every' | 'manual'
+
+// A trigger starts an active procedure: every waits a duration as Go writes one, such as 30m, after its last run, and manual fires only when it is run by hand.
+export interface Trigger {
+  kind: TriggerKind
+  // A string as the page writes it. A file written by hand can hold anything here, which the procedure's problem then names.
+  config: unknown
+}
 
 // One trigger or step of a procedure, naming the nodes it comes after. A step runs a saved automation. Exactly one of trigger or automation is set.
 export interface ProcedureNode {

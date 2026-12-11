@@ -42,7 +42,7 @@ func (fake *fakeShells) finish(session string) bool {
 }
 
 // end has the shell of the step named exit with the code given.
-func (fake *fakeShells) end(t *testing.T, name string, code int) {
+func (fake *fakeShells) end(t testing.TB, name string, code int) {
 	t.Helper()
 	fake.mutex.Lock()
 	index := slices.IndexFunc(fake.launched, func(one launched) bool { return one.name == name })
@@ -75,8 +75,41 @@ func newRunner(t *testing.T) (*Runner, *fakeShells, string) {
 	return NewRunner(fake.runner, nil, func(err error) { t.Error(err) }, nil), fake, t.TempDir()
 }
 
+type clock struct {
+	mutex sync.Mutex
+	at    time.Time
+}
+
+func (clock *clock) now() time.Time {
+	clock.mutex.Lock()
+	defer clock.mutex.Unlock()
+	return clock.at
+}
+
+func (clock *clock) pass(by time.Duration) {
+	clock.mutex.Lock()
+	defer clock.mutex.Unlock()
+	clock.at = clock.at.Add(by)
+}
+
+func newClockedRunner(t testing.TB) (*Runner, *fakeShells, string, *clock) {
+	t.Helper()
+	fake, at := &fakeShells{}, &clock{at: time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)}
+	fake.runner = automation.NewRunner(automation.Hooks{Launch: fake.launch, Finish: fake.finish, Now: at.now}, time.Hour, time.Hour)
+	return NewRunner(fake.runner, nil, func(err error) { t.Error(err) }, at.now), fake, t.TempDir(), at
+}
+
+func watchOf(t testing.TB, runner *Runner, project string) Watch {
+	t.Helper()
+	return runner.WatchOf(func() (string, string, bool) { return "p", project, true }, func(err error) { t.Error(err) })
+}
+
+func hourly(name string, active bool) Procedure {
+	return Procedure{Name: name, Active: active, Nodes: []Node{{Name: "hourly", Trigger: &Trigger{Kind: "every", Config: "1h"}}, step(name, "hourly")}}
+}
+
 // write saves a procedure and an automation for each of its steps but one named missing.
-func write(t *testing.T, project string, procedure Procedure) {
+func write(t testing.TB, project string, procedure Procedure) {
 	t.Helper()
 	for _, node := range procedure.Nodes {
 		if node.Automation != "" && node.Automation != "missing" {
@@ -112,7 +145,7 @@ func outcomesOf(run Run) map[string]automation.Outcome {
 func TestAStepStartsOnceEveryNodeItComesAfterHasEndedAndBranchesRunTogether(t *testing.T) {
 	runner, fake, project := newRunner(t)
 	write(t, project, Procedure{Name: "p", Nodes: []Node{
-		{Name: "go", Trigger: &automation.Trigger{Kind: automation.ManualKind}},
+		{Name: "go", Trigger: &Trigger{Kind: automation.ManualKind}},
 		step("left", "go"),
 		step("right", "go"),
 		step("join", "left", "right"),
@@ -231,13 +264,13 @@ func TestAStepThatCannotStartFailsAndAnAutomationStepRunsTheAutomationNamed(t *t
 func TestATriggerThatDidNotFireSkipsTheStepsAfterIt(t *testing.T) {
 	runner, fake, project := newRunner(t)
 	write(t, project, Procedure{Name: "p", Active: true, Nodes: []Node{
-		{Name: "hourly", Trigger: &automation.Trigger{Kind: "every", Config: "1h"}},
-		{Name: "by hand", Trigger: &automation.Trigger{Kind: automation.ManualKind}},
+		{Name: "hourly", Trigger: &Trigger{Kind: "every", Config: "1h"}},
+		{Name: "by hand", Trigger: &Trigger{Kind: automation.ManualKind}},
 		step("on the hour", "hourly"),
 		step("when asked", "by hand"),
 	}})
-	watch := fake.runner.WatchOf(func() (string, string, bool) { return "p", project, true }, func(err error) { t.Error(err) })
-	automation.CheckClock(watch, time.Now())
+	watch := runner.WatchOf(func() (string, string, bool) { return "p", project, true }, func(err error) { t.Error(err) })
+	CheckClock(watch, time.Now())
 	if names := fake.names(); !slices.Equal(names, []string{"on the hour"}) {
 		t.Fatalf("launched %v", names)
 	}
@@ -245,9 +278,58 @@ func TestATriggerThatDidNotFireSkipsTheStepsAfterIt(t *testing.T) {
 	if outcomes := outcomesOf(run); run.Event.Kind != "every" || outcomes["by hand"] != Skipped || outcomes["when asked"] != Skipped || outcomes["hourly"] != automation.Ended {
 		t.Errorf("the run was %+v with %v", run.Event, outcomes)
 	}
-	automation.CheckClock(watch, time.Now().Add(2*time.Hour))
+	CheckClock(watch, time.Now().Add(2*time.Hour))
 	if names := fake.names(); len(names) != 1 {
 		t.Errorf("the clock started a procedure still running: %v", names)
+	}
+}
+
+func TestOnlyActiveProceduresWithAnEveryTriggerRunWhenDue(t *testing.T) {
+	runner, fake, project, at := newClockedRunner(t)
+	write(t, project, hourly("due", true))
+	write(t, project, hourly("inactive", false))
+	write(t, project, Procedure{Name: "manual", Active: true, Nodes: []Node{{Name: "by hand", Trigger: &Trigger{Kind: automation.ManualKind}}, step("manual", "by hand")}})
+	watch := watchOf(t, runner, project)
+	CheckClock(watch, at.now())
+	run := latestOf(t, runner, project)
+	if run.Event.Kind != "every" || run.Event.Subject != "1h" {
+		t.Errorf("the run was logged as started by %+v", run.Event)
+	}
+	fake.end(t, "due", 0)
+	at.pass(59 * time.Minute)
+	CheckClock(watch, at.now())
+	if names := fake.names(); !slices.Equal(names, []string{"due"}) {
+		t.Errorf("launched %v before the hour was up", names)
+	}
+}
+
+func TestAnEveryTriggerStartsOnTheCheckNearestItsTime(t *testing.T) {
+	runner, fake, project, at := newClockedRunner(t)
+	write(t, project, hourly("due", true))
+	watch := watchOf(t, runner, project)
+	CheckClock(watch, at.now())
+	fake.end(t, "due", 0)
+	at.pass(time.Hour - time.Second)
+	CheckClock(watch, at.now())
+	if names := fake.names(); len(names) != 2 {
+		t.Errorf("launched %v: the second run waited a further check", names)
+	}
+}
+
+func TestTwoTriggersDueAtOnceStartAProcedureOnceAndPassOverOneStillRunning(t *testing.T) {
+	runner, fake, project, at := newClockedRunner(t)
+	write(t, project, Procedure{Name: "busy", Active: true, Nodes: []Node{
+		{Name: "each minute", Trigger: &Trigger{Kind: "every", Config: "1m"}},
+		{Name: "each other minute", Trigger: &Trigger{Kind: "every", Config: "2m"}},
+		step("first", "each minute"),
+		step("second", "each other minute"),
+	}})
+	watch := watchOf(t, runner, project)
+	CheckClock(watch, at.now())
+	at.pass(time.Hour)
+	CheckClock(watch, at.now())
+	if names := fake.names(); len(names) != 1 {
+		t.Errorf("launched %v: two triggers at once, or one over a run still going", names)
 	}
 }
 
@@ -445,7 +527,7 @@ func TestStoppingARunWhileAStepIsChoosingDoesNotHoldItsTerminalAgentToHaveLeftIt
 
 func TestARunStillHeldStartedWhenAFreshReadOfItsFileSaysSoWithNoMonotonicReading(t *testing.T) {
 	runner, _, project := newRunner(t)
-	write(t, project, Procedure{Name: "ship", Nodes: []Node{{Name: "by hand", Trigger: &automation.Trigger{Kind: automation.ManualKind}}, step("build", "by hand")}})
+	write(t, project, Procedure{Name: "ship", Nodes: []Node{{Name: "by hand", Trigger: &Trigger{Kind: automation.ManualKind}}, step("build", "by hand")}})
 	if _, err := runner.Run("p", project, "ship", automation.ManualEvent, nil); err != nil {
 		t.Fatal(err)
 	}

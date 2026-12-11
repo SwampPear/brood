@@ -120,8 +120,6 @@ type Runner struct {
 	mutex   sync.Mutex
 	running map[string]*inFlight
 	runs    *runlog.Log[Run]
-	// armings are what else triggers start, beside automations.
-	armings []Arming
 	// stopping is a server on its way down, whose shells end with it: their runs are interrupted rather than ended.
 	stopping bool
 }
@@ -176,7 +174,7 @@ func (runner *Runner) failed(err error) {
 	}
 }
 
-// Run starts an automation now. The run is logged and followed before its shell starts, so nothing the shell does is missed, and the launch itself, which can be slow, runs without the mutex, so the states of every other shell are not held up. A failed launch is logged as well as answered, so a triggered one that fails shows on the page and waits for its trigger to fire again.
+// Run starts an automation now. The run is logged and followed before its shell starts, so nothing the shell does is missed, and the launch itself, which can be slow, runs without the mutex, so the states of every other shell are not held up. A failed launch is logged as well as answered, so one a procedure started shows on the page.
 func (runner *Runner) Run(project, projectDir, name string, event Event) (Run, error) {
 	return runner.RunThen(project, projectDir, name, event, Told{})
 }

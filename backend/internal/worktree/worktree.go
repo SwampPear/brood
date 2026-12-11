@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
-	"github.com/SwampPear/brood/backend/internal/git"
 	"github.com/SwampPear/brood/backend/internal/project"
+	"github.com/SwampPear/brood/backend/internal/utils/git"
 )
 
 func (repo Repo) primary() string {
@@ -136,7 +136,7 @@ func Checkouts(repo Repo) ([]Branch, error) {
 }
 
 func checkoutsOf(repo Repo) ([]Branch, error) {
-	checkouts, err := listWorktrees(repo.primary())
+	checkouts, err := git.Worktrees(repo.primary())
 	if err != nil {
 		return nil, err
 	}
@@ -289,7 +289,7 @@ func Rename(repo Repo, to string) error {
 	}
 	linked := []string{}
 	if isDir(filepath.Join(repo.primary(), ".git")) {
-		checkouts, err := listWorktrees(repo.primary())
+		checkouts, err := git.Worktrees(repo.primary())
 		if err != nil {
 			return err
 		}
@@ -303,7 +303,7 @@ func Rename(repo Repo, to string) error {
 			return errors.Join(err, os.Rename(renamed.primary(), repo.primary()))
 		}
 	}
-	if err := repairWorktrees(renamed.primary(), linked); err != nil {
+	if err := git.RepairWorktrees(renamed.primary(), linked); err != nil {
 		return err
 	}
 	if isDir(repo.path(repo.asleep())) {
@@ -324,11 +324,11 @@ func Relocated(from, to string) error {
 		if !isDir(filepath.Join(primary, ".git")) {
 			continue
 		}
-		checkouts, err := listWorktrees(primary)
+		checkouts, err := git.Worktrees(primary)
 		if err != nil {
 			return err
 		}
-		if err := repairWorktrees(primary, moved(checkouts, from, to)); err != nil {
+		if err := git.RepairWorktrees(primary, moved(checkouts, from, to)); err != nil {
 			return err
 		}
 	}
@@ -352,55 +352,4 @@ func moved(checkouts []git.Worktree, from, to string) []string {
 func Within(folder, path string) (string, bool) {
 	relative, err := filepath.Rel(folder, path)
 	return relative, err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
-}
-
-// listWorktrees is every checkout of the repository, its primary first.
-func listWorktrees(primary string) ([]git.Worktree, error) {
-	result, err := git.Run(primary, "worktree", "list", "--porcelain", "-z")
-	if err != nil {
-		return nil, err
-	}
-	return ParseWorktrees(result.Stdout), nil
-}
-
-// ParseWorktrees reads git worktree list --porcelain -z: attribute fields separated by NUL, and an empty field closing each worktree. The repository's own checkout comes first.
-func ParseWorktrees(stdout string) []git.Worktree {
-	worktrees := []git.Worktree{}
-	var current *git.Worktree
-	for _, field := range strings.Split(stdout, "\x00") {
-		key, value, _ := strings.Cut(field, " ")
-		if key == "worktree" {
-			worktrees = append(worktrees, git.Worktree{Path: value})
-			current = &worktrees[len(worktrees)-1]
-			continue
-		}
-		if current == nil {
-			continue
-		}
-		switch key {
-		case "branch":
-			current.Branch = strings.TrimPrefix(value, "refs/heads/")
-		case "detached":
-			current.Detached = true
-		case "locked":
-			current.Locked = true
-		case "prunable":
-			current.Prunable = true
-		case "":
-			current = nil
-		}
-	}
-	return worktrees
-}
-
-// repairWorktrees tells git where each of a repository's worktrees now is. A path that holds no checkout is left out: git refuses the whole repair for one path it cannot use.
-func repairWorktrees(primary string, paths []string) error {
-	present := slices.DeleteFunc(slices.Clone(paths), func(path string) bool {
-		info, err := os.Stat(filepath.Join(path, ".git"))
-		return err != nil || info.IsDir()
-	})
-	if len(present) == 0 {
-		return nil
-	}
-	return git.Exec(primary, append([]string{"worktree", "repair"}, present...)...)
 }

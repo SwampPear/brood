@@ -5,13 +5,11 @@ import { DeleteConfirm } from '@/components/core/dialog/DeleteConfirm'
 import { EditableTitle } from '@/components/core/form/EditableTitle'
 import { Failure } from '@/components/core/form/Failure'
 import { Notice } from '@/components/core/form/Notice'
-import { Switch } from '@/components/core/form/Switch'
 import { TextArea } from '@/components/core/form/TextArea'
 import { Icon } from '@/components/core/icon/Icon'
 import { Select } from '@/components/core/menu/Select'
 import { ICON_BUTTON } from '@/components/core/surface/IconButton'
 import { Caption, Panel } from '@/components/settings/Layout'
-import { TriggerList } from './TriggerList'
 import { terminalAgentLookOf } from '@/components/terminal/TerminalAgentLooks'
 import { useAutosave } from '@/hooks/core/useAutosave'
 import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
@@ -81,7 +79,6 @@ export function AutomationForm({ automation, saved, runs, onSave, onRename, onRu
         <div className="flex flex-wrap items-center gap-4">
           <EditableTitle value={automation.name} label="Automation" onRename={onRename} />
           <div className="ml-auto flex items-center gap-3">
-            <Switch label="Active" labelHidden checked={draft.active} onChange={(active) => change({ active })} />
             <button
               type="button"
               aria-label={running ? 'Stop' : 'Run'}
@@ -114,10 +111,6 @@ export function AutomationForm({ automation, saved, runs, onSave, onRename, onRu
           }
           onDismiss={() => setChangedElsewhere(false)}
         />
-
-        <Caption name="Triggers">
-          <TriggerList triggers={draft.triggers} onChange={(triggers) => change({ triggers })} />
-        </Caption>
 
         <Caption name="Instructions">
           <TextArea

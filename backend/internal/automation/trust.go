@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/SwampPear/brood/backend/internal/git"
 	"github.com/SwampPear/brood/backend/internal/utils/fs"
+	"github.com/SwampPear/brood/backend/internal/utils/git"
 )
 
 const accepted = "hasTrustDialogAccepted"

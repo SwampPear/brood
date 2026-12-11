@@ -11,6 +11,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/file"
 	"github.com/SwampPear/brood/backend/internal/mcp"
+	"github.com/SwampPear/brood/backend/internal/procedure"
 	"github.com/SwampPear/brood/backend/internal/terminal"
 	"github.com/SwampPear/brood/backend/internal/terminalagent"
 	"github.com/SwampPear/brood/backend/internal/utils/fs"
@@ -97,7 +98,7 @@ type passphraseGiven struct {
 func asView(held config.Config, err error) (configView, error) { return viewOf(held), err }
 
 // Routes serves the app, and its MCP tools under /mcp/<token>/<project> for the shells brood launches, each handed a token of its own and its project.
-func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub, broker *a2a.Broker, automations *automation.Runner, webOrigins []string) http.Handler {
+func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub, broker *a2a.Broker, automations *automation.Runner, procedures *procedure.Runner, webOrigins []string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", answer(func(*http.Request) (done, error) { return done{Ok: true}, nil }))
 
@@ -263,6 +264,6 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 	mux.Handle("/mcp/{token}/{project}", onlyTerminalAgents(workspace, broker, mcp.Handler(workspace, broker, inProcess(mux), handOffOf(broker, automations), askPersonOf(broker, automations))))
 	a2aRoutes(mux, workspace, broker, handOffOf(broker, automations), askPersonOf(broker, automations))
 	automationRoutes(mux, workspace, automations)
-	procedureRoutes(mux, workspace, broker, NewProcedures(automations, events))
+	procedureRoutes(mux, workspace, broker, procedures)
 	return onlyLoopback(allowOrigins(webOrigins, refreshingWatches(events, mux)))
 }

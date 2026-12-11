@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/SwampPear/brood/backend/internal/git"
+	"github.com/SwampPear/brood/backend/internal/utils/git"
 )
 
 const poll = 200 * time.Millisecond

@@ -1,8 +1,6 @@
 package api_test
 
 import (
-	. "github.com/SwampPear/brood/backend/internal/api"
-
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -15,7 +13,6 @@ import (
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/terminal"
-	"github.com/SwampPear/brood/backend/internal/watch"
 )
 
 type client struct {
@@ -33,7 +30,7 @@ func newClient(t *testing.T) client {
 		t.Fatal(err)
 	}
 	workspace, shells := app.New(store), terminal.NewShells()
-	return client{t: t, handler: Routes(workspace, shells, watch.NewHub(), brokerOf(workspace, shells), automationsOf(workspace, shells), []string{"http://site.test"}), projectsDir: resolved(t, t.TempDir()), workspace: workspace}
+	return client{t: t, handler: routesOf(workspace, shells), projectsDir: resolved(t, t.TempDir()), workspace: workspace}
 }
 
 // newClientWithProfile is a client with the profile you open.

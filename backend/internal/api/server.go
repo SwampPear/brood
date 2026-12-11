@@ -11,6 +11,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/automation"
+	"github.com/SwampPear/brood/backend/internal/procedure"
 	"github.com/SwampPear/brood/backend/internal/terminal"
 	"github.com/SwampPear/brood/backend/internal/watch"
 )
@@ -30,6 +31,7 @@ type Options struct {
 type Server struct {
 	URL         string
 	Automations *automation.Runner
+	Procedures  *procedure.Runner
 	http        *http.Server
 }
 
@@ -46,17 +48,19 @@ func Start(options Options) (*Server, error) {
 	requests, cancelRequests := context.WithCancel(context.Background())
 	url := "http://" + listener.Addr().String()
 	automations := NewAutomations(options.Workspace, options.Shells, options.Broker, options.Events, url)
+	procedures := NewProcedures(automations, options.Events)
 	webOrigins := options.WebOrigins
 	if options.SiteDir != "" {
 		webOrigins = append(slices.Clone(webOrigins), url, fmt.Sprintf("http://localhost:%d", listener.Addr().(*net.TCPAddr).Port))
 	}
-	handler := Routes(options.Workspace, options.Shells, options.Events, options.Broker, automations, webOrigins)
+	handler := Routes(options.Workspace, options.Shells, options.Events, options.Broker, automations, procedures, webOrigins)
 	if options.SiteDir != "" {
 		handler = ServingSite(options.SiteDir, handler)
 	}
 	server := &Server{
 		URL:         url,
 		Automations: automations,
+		Procedures:  procedures,
 		http: &http.Server{
 			Handler:     handler,
 			BaseContext: func(net.Listener) context.Context { return requests },

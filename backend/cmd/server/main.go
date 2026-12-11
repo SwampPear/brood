@@ -110,8 +110,8 @@ func run() error {
 	})
 	defer stopSweeping()
 	defer server.Automations.Stop()
-	stopWatching := server.Automations.Watch(api.OpenProject(workspace), func(err error) {
-		fmt.Fprintf(os.Stderr, "brood: running automations: %s\n", err)
+	stopWatching := server.Procedures.Watch(api.OpenProject(workspace), func(err error) {
+		fmt.Fprintf(os.Stderr, "brood: running procedures: %s\n", err)
 	})
 	defer stopWatching()
 

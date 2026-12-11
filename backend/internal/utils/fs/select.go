@@ -40,6 +40,24 @@ func folderDialogsFor(goos, startIn string) []folderDialog {
 	}
 }
 
+func runFolderDialog(ctx context.Context, dialog folderDialog) (string, error) {
+	out, err := exec.CommandContext(ctx, dialog.program, dialog.args...).Output()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		stderr := string(exit.Stderr)
+		if dialog.isCancelled(exit.ExitCode(), stderr) {
+			return "", nil
+		}
+		return "", errors.New(strings.TrimSpace(stderr))
+	}
+	if err != nil {
+		return "", err
+	}
+	// Only the line ending is the program's: spaces at the end belong to the folder's name.
+	return strings.TrimSuffix(string(out), "\n"), nil
+}
+
+// SelectFolder opens the platform's folder dialog at startIn and answers "" when it is cancelled.
 func SelectFolder(ctx context.Context, startIn string) (string, error) {
 	return SelectFolderOn(ctx, runtime.GOOS, startIn)
 }
@@ -59,21 +77,4 @@ func SelectFolderOn(ctx context.Context, goos, startIn string) (string, error) {
 		missingPrograms = append(missingPrograms, dialog.program)
 	}
 	return "", apperr.Invalidf("Choosing a folder needs %s.", strings.Join(missingPrograms, " or "))
-}
-
-func runFolderDialog(ctx context.Context, dialog folderDialog) (string, error) {
-	out, err := exec.CommandContext(ctx, dialog.program, dialog.args...).Output()
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
-		stderr := string(exit.Stderr)
-		if dialog.isCancelled(exit.ExitCode(), stderr) {
-			return "", nil
-		}
-		return "", errors.New(strings.TrimSpace(stderr))
-	}
-	if err != nil {
-		return "", err
-	}
-	// Only the line ending is the program's: spaces at the end belong to the folder's name.
-	return strings.TrimSuffix(string(out), "\n"), nil
 }

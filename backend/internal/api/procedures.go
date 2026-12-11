@@ -12,7 +12,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/watch"
 )
 
-// NewProcedures runs procedures' steps through the automations' runner, arms their triggers beside the automations', and tells the events socket whenever a procedure run changes.
+// NewProcedures runs procedures' steps through the automations' runner, and tells the events socket whenever a procedure run changes.
 func NewProcedures(automations *automation.Runner, events *watch.Hub) *procedure.Runner {
 	return procedure.NewRunner(automations,
 		func() { events.Publish(watch.Event{Type: "procedures"}) },

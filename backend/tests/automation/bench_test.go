@@ -18,34 +18,6 @@ func newBenchRunner(b *testing.B) (*Runner, *fakeShells, string, *clock) {
 	return fake.runner, fake, b.TempDir(), at
 }
 
-func BenchmarkCheckingTheClockAcross200ActiveAutomations(b *testing.B) {
-	runner, fake, project, at := newBenchRunner(b)
-	for index := range 200 {
-		hourly := Automation{Name: fmt.Sprintf("hourly %03d", index), Active: true, TerminalAgent: "claude", Triggers: []Trigger{{Kind: EveryKind, Config: "1h"}}, Instructions: "hi"}
-		if _, err := Write(project, hourly); err != nil {
-			b.Fatal(err)
-		}
-	}
-	watch := runner.WatchOf(func() (string, string, bool) { return "p", project, true }, func(err error) { b.Error(err) })
-	CheckClock(watch, at.now())
-	runs, err := runner.Runs(project)
-	if err != nil || len(runs) != 200 {
-		b.Fatalf("the first check started %d runs, %v", len(runs), err)
-	}
-	for _, run := range runs {
-		runner.Ended(run.Session)
-	}
-	at.pass(time.Minute)
-	b.ResetTimer()
-	for range b.N {
-		CheckClock(watch, at.now())
-	}
-	b.StopTimer()
-	if len(fake.launched) != 200 {
-		b.Errorf("launched %d runs: a check started automations not due", len(fake.launched))
-	}
-}
-
 func BenchmarkAPlainRunFromStartToEndWithItsLogAt200Runs(b *testing.B) {
 	runner, _, project, at := newBenchRunner(b)
 	if _, err := Write(project, Automation{Name: "a", TerminalAgent: "claude", Instructions: "hi"}); err != nil {

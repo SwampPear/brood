@@ -1,4 +1,4 @@
-package automation
+package procedure
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
+	"github.com/SwampPear/brood/backend/internal/automation"
 )
 
 const EveryKind = "every"
@@ -37,7 +38,7 @@ func intervalOf(every string) (time.Duration, error) {
 	return interval, nil
 }
 
-// watchClock fires the triggers that come due by the time: every, a while after the automation's last run.
+// watchClock fires the triggers that come due by the time: every, a while after the procedure's last run.
 func watchClock(ctx context.Context, watch Watch) {
 	ticker := time.NewTicker(CheckEvery)
 	defer ticker.Stop()
@@ -57,11 +58,11 @@ func CheckClock(watch Watch, now time.Time) {
 	failures := []error{err}
 	fired := map[string]bool{}
 	for _, one := range armed {
-		if fired[one.Target] || !isDue(one, now) {
+		if fired[one.Procedure] || !isDue(one, now) {
 			continue
 		}
-		fired[one.Target] = true
-		failures = append(failures, watch.Fire(one, Event{Kind: one.Trigger.Kind, Subject: fmt.Sprint(one.Trigger.Config)}))
+		fired[one.Procedure] = true
+		failures = append(failures, fire(one, automation.Event{Kind: one.Trigger.Kind, Subject: fmt.Sprint(one.Trigger.Config)}))
 	}
 	if err := errors.Join(failures...); err != nil {
 		watch.Failed(err)

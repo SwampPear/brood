@@ -100,14 +100,12 @@ func copyOf(run Run) Run {
 	return run
 }
 
-// NewRunner runs procedures' steps through the automations' runner, and arms their triggers beside the automations'.
+// NewRunner runs procedures' steps through the automations' runner.
 func NewRunner(automations *automation.Runner, changed func(), failed func(err error), now func() time.Time) *Runner {
 	if now == nil {
 		now = time.Now
 	}
-	runner := &Runner{automations: automations, changed: changed, failed: failed, now: now, running: map[string]*flight{}, runs: runlog.New(runsFile, keptRuns, copyOf)}
-	automations.Arm(runner.Armed)
-	return runner
+	return &Runner{automations: automations, changed: changed, failed: failed, now: now, running: map[string]*flight{}, runs: runlog.New(runsFile, keptRuns, copyOf)}
 }
 
 // Runs is a project's procedure runs, newest first. A run left running by a server that has since stopped is told as interrupted, with the steps it had not finished.
@@ -435,41 +433,6 @@ func subjectOf(procedure string, node Node, startedBy []string) string {
 		subject += ", after " + strings.Join(startedBy, ", ") + ", each ended"
 	}
 	return subject
-}
-
-// Armed is the triggers of the kinds named of each active procedure that can run, for the automations' clock to fire.
-func (runner *Runner) Armed(project, projectDir string, kinds []string) ([]automation.Armed, error) {
-	procedures, err := List(projectDir)
-	if err != nil {
-		return nil, err
-	}
-	runs, err := runner.Runs(projectDir)
-	if err != nil {
-		return nil, err
-	}
-	armed := []automation.Armed{}
-	for _, procedure := range procedures {
-		if !procedure.Active || procedure.Problem != "" {
-			continue
-		}
-		target := automation.Armed{Target: "procedure:" + procedure.Name}
-		if last := slices.IndexFunc(runs, func(run Run) bool { return run.Procedure == procedure.Name }); last >= 0 {
-			target.LastStartedAt, target.Running = &runs[last].StartedAt, runs[last].Outcome == automation.Running
-		}
-		for _, node := range procedure.Nodes {
-			if node.Kind() != TriggerNode || !slices.Contains(kinds, node.Trigger.Kind) {
-				continue
-			}
-			one := target
-			one.Trigger = *node.Trigger
-			one.Start = func(event automation.Event) error {
-				_, err := runner.Run(project, projectDir, procedure.Name, event, []string{node.Name})
-				return err
-			}
-			armed = append(armed, one)
-		}
-	}
-	return armed, nil
 }
 
 // Rename moves a procedure's file to a new name and files its past runs under that name, refusing while it runs.

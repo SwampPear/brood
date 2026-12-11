@@ -10,7 +10,6 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
-	"github.com/SwampPear/brood/backend/internal/automation"
 	"github.com/SwampPear/brood/backend/internal/file"
 )
 
@@ -27,10 +26,10 @@ const (
 
 // A Node is one trigger or step of a procedure: a trigger, or a step that runs a saved automation by name.
 type Node struct {
-	Name       string              `json:"name"`
-	After      []string            `json:"after"`
-	Trigger    *automation.Trigger `json:"trigger,omitempty"`
-	Automation string              `json:"automation,omitempty"`
+	Name       string   `json:"name"`
+	After      []string `json:"after"`
+	Trigger    *Trigger `json:"trigger,omitempty"`
+	Automation string   `json:"automation,omitempty"`
 	// Choose is a step whose agent chooses which of the steps after it continue.
 	Choose bool `json:"choose,omitempty"`
 }
@@ -130,11 +129,11 @@ func nodesOf(mapping yaml.Node) ([]Node, error) {
 	return nodes, nil
 }
 
-func triggerOf(written yaml.Node) (*automation.Trigger, error) {
+func triggerOf(written yaml.Node) (*Trigger, error) {
 	if written.Kind == 0 {
 		return nil, nil
 	}
-	var trigger automation.Trigger
+	var trigger Trigger
 	if err := written.Decode(&trigger); err != nil {
 		return nil, err
 	}
@@ -178,7 +177,7 @@ func nodeProblemOf(node Node) string {
 		if node.Choose {
 			return "The trigger " + quoted + " is set to choose: only a step's agent chooses which steps continue."
 		}
-		if err := automation.CheckTrigger(*node.Trigger); err != nil {
+		if err := CheckTrigger(*node.Trigger); err != nil {
 			return "The trigger " + quoted + ": " + err.Error()
 		}
 	case AutomationNode:

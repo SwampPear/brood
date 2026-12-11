@@ -1,7 +1,7 @@
 package worktree_test
 
 import (
-	. "github.com/SwampPear/brood/backend/internal/git/worktree"
+	. "github.com/SwampPear/brood/backend/internal/worktree"
 
 	"errors"
 	"net/url"

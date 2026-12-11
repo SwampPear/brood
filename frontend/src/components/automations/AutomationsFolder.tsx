@@ -64,7 +64,7 @@ export function AutomationsFolder({ project }: { project: string }) {
               onClick={() => tabs.openAutomation(one.name)}
               onKeyDown={(event) => event.key === 'Enter' && tabs.openAutomation(one.name)}
             >
-              <Icon name="bolt" size={14} className={cx('shrink-0', !one.active && 'opacity-40')} />
+              <Icon name="bolt" size={14} className="shrink-0" />
               <span className="min-w-0 truncate">{one.name}</span>
             </li>
           ))}

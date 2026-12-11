@@ -31,9 +31,7 @@ function ProjectAutomation({ project, name, drop }: AutomationViewProps) {
   const saved = automations.automations.find((one) => one.name === name)
   const automation: Automation = saved ?? {
     name,
-    active: false,
     agent: workspace.terminalAgents[0]?.id ?? 'claude',
-    triggers: [],
     instructions: '',
   }
 

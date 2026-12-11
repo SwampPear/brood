@@ -1,7 +1,8 @@
-// Package automation is a project's automations, each a markdown file under automations/ whose frontmatter says which agent runs it and what triggers it, and whose body is what the agent is told; and the runs brood has made of them.
+// Package automation is a project's automations, each a markdown file under automations/ whose frontmatter says which agent runs it, and whose body is what the agent is told; and the runs brood has made of them.
 package automation
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -19,28 +20,32 @@ var store = file.Named[Automation]{Dir: Dir, Noun: "automation", NounWithArticle
 
 type Automation struct {
 	Name          string `json:"name"`
-	Active        bool   `json:"active"`
 	TerminalAgent string `json:"agent"`
 	// Model is the model the agent starts on, as its --model takes it, and empty for the agent's own.
-	Model string `json:"model,omitempty"`
-	// Triggers are the ways an active automation starts on its own, any one of which starts it; none runs it only when asked.
-	Triggers     []Trigger `json:"triggers"`
-	Instructions string    `json:"instructions"`
+	Model        string `json:"model,omitempty"`
+	Instructions string `json:"instructions"`
 	// Problem is why the file cannot run as it stands, and empty when it can.
 	Problem string `json:"problem"`
 }
 
-// header is an automation's frontmatter. Every is how a file from before triggers said its one schedule, read as an every trigger and never written.
+// header is an automation's frontmatter. Triggers and Every are how a file from before procedures held every schedule said its own, read to say so and never written.
 type header struct {
-	Active        bool      `yaml:"active"`
-	TerminalAgent string    `yaml:"agent"`
-	Model         string    `yaml:"model,omitempty"`
-	Triggers      []Trigger `yaml:"triggers"`
-	Every         string    `yaml:"every,omitempty"`
+	TerminalAgent string      `yaml:"agent"`
+	Model         string      `yaml:"model,omitempty"`
+	Triggers      []yaml.Node `yaml:"triggers,omitempty"`
+	Every         string      `yaml:"every,omitempty"`
+}
+
+const scheduledProblem = "Its file gives it a schedule, which only a procedure has now: make a procedure whose trigger starts it, then save it here to take the schedule out of its file."
+
+func (read header) isScheduled() bool {
+	return read.Every != "" || slices.ContainsFunc(read.Triggers, func(trigger yaml.Node) bool {
+		return trigger.Kind != yaml.ScalarNode || trigger.Value != ManualKind
+	})
 }
 
 func Parse(name, text string) Automation {
-	automation := Automation{Name: name, Triggers: []Trigger{}}
+	automation := Automation{Name: name}
 	found := file.Frontmatter.FindStringSubmatch(text)
 	if found == nil {
 		automation.Problem = "It has no frontmatter: start it with --- lines naming its agent."
@@ -53,13 +58,11 @@ func Parse(name, text string) Automation {
 		automation.Problem = "Its frontmatter does not read: " + err.Error()
 		return automation
 	}
-	automation.Active, automation.TerminalAgent, automation.Model = read.Active, read.TerminalAgent, read.Model
-	if read.Triggers != nil {
-		automation.Triggers = read.Triggers
-	} else if read.Every != "" {
-		automation.Triggers = []Trigger{{Kind: EveryKind, Config: read.Every}}
-	}
+	automation.TerminalAgent, automation.Model = read.TerminalAgent, read.Model
 	automation.Problem = problemOf(automation)
+	if automation.Problem == "" && read.isScheduled() {
+		automation.Problem = scheduledProblem
+	}
 	return automation
 }
 
@@ -73,11 +76,6 @@ func problemOf(automation Automation) string {
 	if automation.Instructions == "" {
 		return "It has no instructions."
 	}
-	for _, trigger := range automation.Triggers {
-		if err := CheckTrigger(trigger); err != nil {
-			return err.Error()
-		}
-	}
 	return ""
 }
 
@@ -85,11 +83,7 @@ func Format(automation Automation) (string, error) {
 	var written strings.Builder
 	encoder := yaml.NewEncoder(&written)
 	encoder.SetIndent(2)
-	triggers := automation.Triggers
-	if triggers == nil {
-		triggers = []Trigger{}
-	}
-	if err := encoder.Encode(header{Active: automation.Active, TerminalAgent: automation.TerminalAgent, Model: automation.Model, Triggers: triggers}); err != nil {
+	if err := encoder.Encode(header{TerminalAgent: automation.TerminalAgent, Model: automation.Model}); err != nil {
 		return "", err
 	}
 	return "---\n" + written.String() + "---\n\n" + strings.TrimSpace(automation.Instructions) + "\n", nil
@@ -111,15 +105,12 @@ func Create(projectDir string, automation Automation) (Automation, error) {
 	return Write(projectDir, automation)
 }
 
-// Write saves an automation as its file, refusing one that could not run, so the page cannot write what the schedule would skip.
+// Write saves an automation as its file, refusing one that could not run.
 func Write(projectDir string, automation Automation) (Automation, error) {
 	if err := store.CheckName(automation.Name); err != nil {
 		return Automation{}, err
 	}
 	automation.Instructions = strings.TrimSpace(automation.Instructions)
-	if automation.Triggers == nil {
-		automation.Triggers = []Trigger{}
-	}
 	if problem := problemOf(automation); problem != "" {
 		return Automation{}, apperr.Invalidf("%s", problem)
 	}
