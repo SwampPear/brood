@@ -1,7 +1,7 @@
-package brief_test
+package context_test
 
 import (
-	. "github.com/SwampPear/brood/backend/internal/brief"
+	. "github.com/SwampPear/brood/backend/internal/context"
 
 	"encoding/json"
 	"flag"
@@ -26,7 +26,7 @@ func golden(t *testing.T, name, said string) {
 		t.Fatal(err)
 	}
 	if said != string(want) {
-		t.Errorf("%s differs from what Write says; run go test ./tests/brief -update and read the diff.\ngot:\n%s", file, said)
+		t.Errorf("%s differs from what Write says; run go test ./tests/context -update and read the diff.\ngot:\n%s", file, said)
 	}
 }
 

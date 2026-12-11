@@ -1,7 +1,7 @@
-package brief_test
+package context_test
 
 import (
-	. "github.com/SwampPear/brood/backend/internal/brief"
+	. "github.com/SwampPear/brood/backend/internal/context"
 
 	"os"
 	"path/filepath"

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SwampPear/brood/backend/internal/brief"
+	"github.com/SwampPear/brood/backend/internal/context"
 	"github.com/SwampPear/brood/backend/internal/mcp"
 )
 
@@ -140,7 +140,7 @@ func TestAPlainShellIsBornWithTheBriefAndWhereTheToolsAre(t *testing.T) {
 func TestEveryRouteTheBriefAndTheToolsNameIsServed(t *testing.T) {
 	handler := newClient(t).handler
 	named := []string{}
-	for _, route := range brief.StateRoutes {
+	for _, route := range context.StateRoutes {
 		named = append(named, route.Method+" "+route.Path)
 	}
 	for _, route := range append(named, mcp.Allowed...) {

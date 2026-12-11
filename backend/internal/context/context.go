@@ -1,5 +1,5 @@
-// Package brief is what an agent opened in a brood terminal is told about where it stands, before anybody tells it anything else.
-package brief
+// Package context is what an agent opened in a brood terminal is told about where it stands, before anybody tells it anything else.
+package context
 
 import (
 	"bytes"

@@ -16,7 +16,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/apperr"
-	"github.com/SwampPear/brood/backend/internal/brief"
+	broodcontext "github.com/SwampPear/brood/backend/internal/context"
 	"github.com/SwampPear/brood/backend/internal/terminal"
 	"github.com/SwampPear/brood/backend/internal/watch"
 )
@@ -210,11 +210,11 @@ func newShellFor(workspace *app.Workspace, ask shellAsk) (newShell, error) {
 		return newShell{}, err
 	}
 	part := partOf(terminalAgent, command, mother)
-	if mother && part != brief.Mother {
+	if mother && part != broodcontext.Mother {
 		return newShell{}, apperr.Invalidf("Mother needs %s's default line: put it back on its default in Settings.", terminalAgent)
 	}
 	card := a2a.Card{Profile: profile, Project: project, Dir: projectDir}
-	if part != brief.Alone {
+	if part != broodcontext.Alone {
 		card.TerminalAgent = terminalAgent
 	}
 	token := rand.Text()
