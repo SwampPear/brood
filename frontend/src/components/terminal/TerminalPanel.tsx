@@ -14,10 +14,11 @@ import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { DocRoot } from '@/types/Doc'
 import { checkoutsOf, panelKindsOf, panelShellOf, type PanelKind } from '@/utils/PanelShells'
 import { clampPanelSize, MAIN_MIN_HEIGHT, panelMaxWithin, TERMINAL_HEIGHT } from '@/utils/PanelSizes'
-import { agentLookOf } from './AgentLooks'
+import { terminalAgentLookOf } from './TerminalAgentLooks'
 import { TerminalSession } from './TerminalSession'
 
-const lookOf = (kind: PanelKind): { label: string; icon: IconName } => (kind === 'shell' ? { label: 'Shell', icon: 'terminal' } : agentLookOf(kind))
+const lookOf = (kind: PanelKind): { label: string; icon: IconName } =>
+  kind === 'shell' ? { label: 'Shell', icon: 'terminal' } : terminalAgentLookOf(kind)
 
 // ⌘J is bound here rather than in the provider, so it works only where the panel can show. Each checkout's panel stays mounted once opened, so moving between checkouts and projects leaves its shell attached.
 export function TerminalPanels() {
@@ -42,7 +43,7 @@ export function TerminalPanels() {
 
 function TerminalPanel({ scope, root, shell, visible }: { scope: string; root: DocRoot; shell: string; visible: boolean }) {
   const terminals = useTerminals()
-  const kinds = panelKindsOf(useWorkspace().agents.map((agent) => agent.id))
+  const kinds = panelKindsOf(useWorkspace().terminalAgents.map((terminalAgent) => terminalAgent.id))
   const [kind, setKind] = useState<PanelKind>('shell')
   // An agent starts the first time its button is picked, not when the panel opens: nobody wants one started behind their back because they wanted a shell.
   const [live, setLive] = useState<PanelKind[]>(['shell'])
@@ -112,7 +113,7 @@ function TerminalPanel({ scope, root, shell, visible }: { scope: string; root: D
               name={panelShellOf(shell, candidate)}
               project={scope}
               root={root}
-              agent={candidate === 'shell' ? undefined : candidate}
+              terminalAgent={candidate === 'shell' ? undefined : candidate}
               active={visible && kind === candidate}
               onExit={() => setLive((current) => current.filter((running) => running !== candidate))}
             />

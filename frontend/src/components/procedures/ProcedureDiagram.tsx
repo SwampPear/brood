@@ -116,7 +116,7 @@ function ProcedureNodeCard({ data, selected }: NodeProps<DiagramNode>) {
           <button
             type="button"
             aria-label="Choose What Continues"
-            title={node.choose ? 'Its agent chooses which steps after it continue' : 'Every step after it continues'}
+            title={node.choose ? 'Its terminal agent chooses which steps after it continue' : 'Every step after it continues'}
             aria-pressed={node.choose ?? false}
             className={cx(ICON_BUTTON, 'nodrag cursor-pointer aria-pressed:bg-ink/9 aria-pressed:text-ink')}
             onClick={() => change({ choose: !node.choose })}

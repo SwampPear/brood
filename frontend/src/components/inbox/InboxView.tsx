@@ -24,22 +24,26 @@ function ProjectInbox({ project }: { project: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 pt-6 pb-6 text-xs text-ink">
       <Failure message={inbox.failure} />
-      {inbox.loaded && inbox.items.length === 0 && <p className="m-auto text-ink-faint">No agent is waiting on you.</p>}
+      {inbox.loaded && inbox.items.length === 0 && <p className="m-auto text-ink-faint">No terminal agent is waiting on you.</p>}
       <ul className="m-0 flex list-none flex-col gap-3 p-0" aria-label="Waiting on you">
         {inbox.items.map((item) => (
-          <WaitingAgent key={item.session} item={item} onAnswer={(answer) => inbox.answer(item.procedure, item.node, item.question ?? '', answer)} />
+          <WaitingTerminalAgent
+            key={item.session}
+            item={item}
+            onAnswer={(answer) => inbox.answer(item.procedure, item.node, item.question ?? '', answer)}
+          />
         ))}
       </ul>
     </div>
   )
 }
 
-interface WaitingAgentProps {
+interface WaitingTerminalAgentProps {
   item: InboxItem
   onAnswer: (answer: string) => Promise<Refusal>
 }
 
-function WaitingAgent({ item, onAnswer }: WaitingAgentProps) {
+function WaitingTerminalAgent({ item, onAnswer }: WaitingTerminalAgentProps) {
   const tabs = useTabs()
   const [answer, setAnswer] = useState('')
   const [refusal, setRefusal] = useState<Refusal>(null)
@@ -69,7 +73,9 @@ function WaitingAgent({ item, onAnswer }: WaitingAgentProps) {
       >
         {name}
       </button>
-      <p className="m-0 whitespace-pre-wrap">{item.question ?? 'Its agent stopped and is waiting on you. Open the procedure to see what it said.'}</p>
+      <p className="m-0 whitespace-pre-wrap">
+        {item.question ?? 'Its terminal agent stopped and is waiting on you. Open the procedure to see what it said.'}
+      </p>
       <TextArea
         label={`Answer ${item.node}`}
         labelHidden

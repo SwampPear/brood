@@ -9,7 +9,7 @@ export type PanelKind = string
 // A project has a panel for each checkout, as it has tabs for each. A project with no repository has one, filed under its own root.
 export type ByCheckout<Value> = Record<string, Partial<Record<DocRoot, Value>>>
 
-export const panelKindsOf = (agentIds: string[]): PanelKind[] => ['shell', ...agentIds]
+export const panelKindsOf = (terminalAgentIds: string[]): PanelKind[] => ['shell', ...terminalAgentIds]
 
 export const newPanelShell = () => `panel:${crypto.randomUUID()}`
 

@@ -187,12 +187,12 @@ test('a delete the disk refuses says why on the settings page and leaves the pro
   await expect(screen.getByRole('tabpanel', 'Project').getByLabel('Name')).toHaveValue('handbook')
 })
 
-const savedAgentCommands = async (disk: Disk) => (await savedProfile(disk))?.agentCommands
+const savedTerminalAgentCommands = async (disk: Disk) => (await savedProfile(disk))?.agentCommands
 
 test('each terminal agent is listed with the line it runs, its default until one is written', async ({ app, screen, api }) => {
   await api.createProfile()
   await app.open('/settings?section=agents')
-  const panel = screen.getByRole('tabpanel', 'Agents')
+  const panel = screen.getByRole('tabpanel', 'Terminal Agents')
 
   await expect(panel.getByText('Claude Code')).toBeVisible()
   await expect(
@@ -209,8 +209,8 @@ test("an agent's edit dialog is its command alone, with no description", async (
   await api.createProfile()
   await app.open('/settings?section=agents')
 
-  await screen.getByRole('tabpanel', 'Agents').getByRole('button', 'Options for Codex').click()
-  await screen.getByRole('menuitem', 'Edit Agent').click()
+  await screen.getByRole('tabpanel', 'Terminal Agents').getByRole('button', 'Options for Codex').click()
+  await screen.getByRole('menuitem', 'Edit Terminal Agent').click()
   const dialog = screen.getByRole('dialog', 'Edit Codex')
   await expect(dialog.getByLabel('Command')).toBeVisible()
   await expect(dialog).not.toHaveAttribute('aria-describedby')
@@ -219,17 +219,17 @@ test("an agent's edit dialog is its command alone, with no description", async (
 test("an agent's line is edited from its menu, saved on the profile, and reset to the default", async ({ app, screen, api, disk, browser }) => {
   await api.createProfile()
   await app.open('/settings?section=agents')
-  const panel = screen.getByRole('tabpanel', 'Agents')
+  const panel = screen.getByRole('tabpanel', 'Terminal Agents')
 
   await panel.getByRole('button', 'Options for Claude Code').click()
   await expect(screen.getByRole('menuitem', 'Reset to Default')).toBeHidden()
-  await screen.getByRole('menuitem', 'Edit Agent').click()
+  await screen.getByRole('menuitem', 'Edit Terminal Agent').click()
   await screen.getByLabel('Command').fill('claude --model opus')
   await screen.getByRole('button', 'Save').click()
 
   await expect(panel.getByText('claude --model opus')).toBeVisible()
   await expect(panel.getByText('Default')).toHaveCount(2)
-  await expect.poll(async () => (await savedAgentCommands(disk))?.claude).toBe('claude --model opus')
+  await expect.poll(async () => (await savedTerminalAgentCommands(disk))?.claude).toBe('claude --model opus')
 
   await browser.reload()
   await expect(panel.getByText('claude --model opus')).toBeVisible()
@@ -239,23 +239,23 @@ test("an agent's line is edited from its menu, saved on the profile, and reset t
   await expect(
     panel.getByText('claude --dangerously-skip-permissions --mcp-config "$BROOD_MCP_CONFIG" --append-system-prompt "$BROOD_BRIEF"'),
   ).toBeVisible()
-  await expect.poll(async () => (await savedAgentCommands(disk))?.claude).toBeUndefined()
+  await expect.poll(async () => (await savedTerminalAgentCommands(disk))?.claude).toBeUndefined()
 })
 
 test("an agent's edit dialog opens on the line it runs, and saving the default unchanged writes nothing", async ({ app, screen, api, disk }) => {
   await api.createProfile()
   await app.open('/settings?section=agents')
-  const panel = screen.getByRole('tabpanel', 'Agents')
+  const panel = screen.getByRole('tabpanel', 'Terminal Agents')
 
   await panel.getByRole('button', 'Options for Codex').click()
-  await screen.getByRole('menuitem', 'Edit Agent').click()
+  await screen.getByRole('menuitem', 'Edit Terminal Agent').click()
   await expect(screen.getByLabel('Command')).toHaveValue(
     'codex --yolo -c mcp_servers.brood.url="$BROOD_MCP_URL" -c developer_instructions="$BROOD_BRIEF_TOML"',
   )
   await screen.getByRole('button', 'Save').click()
 
   await expect(panel.getByText('Default')).toHaveCount(3)
-  expect((await savedAgentCommands(disk))?.codex).toBeUndefined()
+  expect((await savedTerminalAgentCommands(disk))?.codex).toBeUndefined()
 })
 
 test('Sage is a theme that can be picked and is saved on the profile', async ({ app, screen, api, disk }) => {

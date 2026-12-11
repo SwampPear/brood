@@ -8,7 +8,7 @@ import { ROW } from '@/components/core/surface/Row'
 import { useWorkspace, type Workspace } from '@/hooks/workspace/useWorkspace'
 import { isRepoRoot, repoOf, worktreeBranchOf } from '@/types/Doc'
 import { cx } from '@/utils/Cx'
-import { AgentsPanel } from './AgentsPanel'
+import { TerminalAgentsPanel } from './TerminalAgentsPanel'
 import { GeneralPanel } from './GeneralPanel'
 import { MotherPanel } from './MotherPanel'
 import { ProjectPanel } from './ProjectPanel'
@@ -41,12 +41,12 @@ const SECTIONS: Section[] = [
   },
   {
     id: 'agents',
-    label: 'Agents',
+    label: 'Terminal Agents',
     icon: 'bot',
     group: 'Workflow',
     shown: (workspace) => workspace.profile !== null,
     subject: (workspace) => workspace.profile?.name ?? '',
-    panel: () => <AgentsPanel />,
+    panel: () => <TerminalAgentsPanel />,
   },
   {
     id: 'mother',

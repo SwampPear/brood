@@ -15,7 +15,7 @@ import { cx } from '@/utils/Cx'
 import { branchRootOf, motherTabOf, newTerminalTab, terminalRootOf } from '@/utils/Tabs'
 import { stateOf } from '@/utils/TerminalStates'
 import { BranchMenu } from '../explorer/BranchMenu'
-import { agentLookOf } from '../terminal/AgentLooks'
+import { terminalAgentLookOf } from '../terminal/TerminalAgentLooks'
 import { StatusDot } from '../terminal/StatusDot'
 import { tabKindOf } from './TabKinds'
 
@@ -33,10 +33,10 @@ export function TabStrip() {
 
   const branchRoot = branchRootOf(workspace.roots, tabs.root)
   const terminalRoot = terminalRootOf(workspace.roots, tabs.root)
-  const openTerminal = (agent?: string) => tabs.open((current) => newTerminalTab(current, agent, terminalRoot))
+  const openTerminal = (terminalAgent?: string) => tabs.open((current) => newTerminalTab(current, terminalAgent, terminalRoot))
   const mother = workspace.profile?.mother ?? null
   // Mother serves the whole project, so its tab opens in the project's folder wherever the active tab is.
-  const openMotherTab = (agent: string) => tabs.open((current) => ({ ...newTerminalTab(current, agent), mother: true }))
+  const openMotherTab = (terminalAgent: string) => tabs.open((current) => ({ ...newTerminalTab(current, terminalAgent), mother: true }))
   // A project has one mother: choosing it again goes to the tab it has. A locked mother has no shell behind its tab, since the server lost the passphrase when it stopped, so unlocking opens it afresh.
   const openMother = () => {
     if (!mother) return router.push('/settings?section=mother')
@@ -48,7 +48,7 @@ export function TabStrip() {
     {
       actions: [
         { id: 'terminal', label: 'Terminal', icon: 'terminal', onSelect: () => openTerminal() },
-        ...workspace.agents.map(({ id }): MenuAction => ({ id, ...agentLookOf(id), onSelect: () => openTerminal(id) })),
+        ...workspace.terminalAgents.map(({ id }): MenuAction => ({ id, ...terminalAgentLookOf(id), onSelect: () => openTerminal(id) })),
       ],
     },
     { actions: [{ id: 'mother', label: 'Mother', icon: 'crown', onSelect: openMother }] },

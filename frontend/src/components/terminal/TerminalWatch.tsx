@@ -53,7 +53,7 @@ export function TerminalWatch({ session, label, active }: TerminalWatchProps) {
       }
       const ended = () => {
         connection.close()
-        terminal.write(dim('this agent has finished'))
+        terminal.write(dim('this terminal agent has finished'))
       }
       const connection = broodApi.watchTerminal(session, () => ({ cols: terminal.cols, rows: terminal.rows }), {
         onMessage(message) {
@@ -63,9 +63,9 @@ export function TerminalWatch({ session, label, active }: TerminalWatchProps) {
         },
         onLive: () => {},
         onClosedForGood(code, reason) {
-          if (code === TERMINAL_ENDED) terminal.write(dim('this agent has finished'))
-          else if (code === TERMINAL_TAKEN) terminal.write(dim('this agent is being watched in another window now'))
-          else terminal.write(dim(reason || 'brood could not show this agent'))
+          if (code === TERMINAL_ENDED) terminal.write(dim('this terminal agent has finished'))
+          else if (code === TERMINAL_TAKEN) terminal.write(dim('this terminal agent is being watched in another window now'))
+          else terminal.write(dim(reason || 'brood could not show this terminal agent'))
         },
       })
 

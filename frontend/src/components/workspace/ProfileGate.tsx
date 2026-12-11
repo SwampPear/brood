@@ -12,7 +12,7 @@ export function ProfileGate({ children }: { children: ReactNode }) {
     return (
       <NamePrompt
         title="Welcome to Brood"
-        description="Create a profile to work under. Profiles store agent context, keys, and config."
+        description="Create a profile to work under. Profiles store terminal agent context, keys, and config."
         confirmLabel="Create Profile"
         placeholder="you"
         onSubmit={workspace.createProfile}

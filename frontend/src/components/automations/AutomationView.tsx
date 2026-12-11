@@ -32,7 +32,7 @@ function ProjectAutomation({ project, name, drop }: AutomationViewProps) {
   const automation: Automation = saved ?? {
     name,
     active: false,
-    agent: workspace.agents[0]?.id ?? 'claude',
+    agent: workspace.terminalAgents[0]?.id ?? 'claude',
     triggers: [],
     instructions: '',
   }

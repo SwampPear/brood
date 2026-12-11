@@ -35,7 +35,7 @@ export function useTerminalsState(
   rootsAreCurrent: boolean,
   scopeChange: ScopeChange | null,
   docChange: DocChange | null,
-  agentIds: string[],
+  terminalAgentIds: string[],
 ) {
   const [panels, setPanels] = useState<ByCheckout<PanelState>>({})
   // Each checkout's panel shell, kept across reloads so ⌘J after one reattaches to the same shell.
@@ -43,7 +43,7 @@ export function useTerminalsState(
   const [panelHeight, setPanelHeight] = usePersistedState(TERMINAL_HEIGHT.storageKey, TERMINAL_HEIGHT.initial, parseStoredHeight)
 
   function endShellsOf(panel: string) {
-    for (const kind of panelKindsOf(agentIds)) {
+    for (const kind of panelKindsOf(terminalAgentIds)) {
       const shell = panelShellOf(panel, kind)
       forgetShell(shell)
       void broodApi.closeTerminal(shell).catch(() => {})

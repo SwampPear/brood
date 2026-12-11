@@ -5,16 +5,16 @@ import { NamePrompt } from '@/components/core/dialog/NamePrompt'
 import { Failure } from '@/components/core/form/Failure'
 import { Icon } from '@/components/core/icon/Icon'
 import { OptionsMenu } from '@/components/core/menu/OptionsMenu'
-import { agentLookOf } from '@/components/terminal/AgentLooks'
+import { terminalAgentLookOf } from '@/components/terminal/TerminalAgentLooks'
 import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import type { AgentInfo } from '@/types/Agent'
+import type { TerminalAgentInfo } from '@/types/TerminalAgent'
 import { Caption, Panel } from './Layout'
 import { PanelRow, PanelTable } from './PanelTable'
 
-export function AgentsPanel() {
+export function TerminalAgentsPanel() {
   const workspace = useWorkspace()
-  const [editing, setEditing] = useState<AgentInfo | null>(null)
+  const [editing, setEditing] = useState<TerminalAgentInfo | null>(null)
   const resetting = useRefusableSubmit()
 
   const profile = workspace.profile
@@ -27,8 +27,8 @@ export function AgentsPanel() {
     <Panel>
       <Caption name="Terminal Agents">
         <PanelTable>
-          {workspace.agents.map((agent) => {
-            const { label, icon } = agentLookOf(agent.id)
+          {workspace.terminalAgents.map((agent) => {
+            const { label, icon } = terminalAgentLookOf(agent.id)
             return (
               <PanelRow
                 key={agent.id}
@@ -42,7 +42,7 @@ export function AgentsPanel() {
                     sections={[
                       {
                         actions: [
-                          { id: 'edit', label: 'Edit Agent', icon: 'terminal', onSelect: () => setEditing(agent) },
+                          { id: 'edit', label: 'Edit Terminal Agent', icon: 'terminal', onSelect: () => setEditing(agent) },
                           ...(written(agent.id)
                             ? [
                                 {
@@ -73,7 +73,7 @@ export function AgentsPanel() {
 
       {editing && (
         <NamePrompt
-          title={`Edit ${agentLookOf(editing.id).label}`}
+          title={`Edit ${terminalAgentLookOf(editing.id).label}`}
           confirmLabel="Save"
           size="large"
           fieldLabel="Command"

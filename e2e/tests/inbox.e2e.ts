@@ -4,7 +4,7 @@ import { expect } from "e2e";
 import { test, type Disk } from "../fixtures/brood.ts";
 
 // Claude's line stands in for an agent that cannot go on without the person: it asks them, waits on its inbox for what they say, leaves that in a file, and hands off.
-const askingAgent = [
+const askingTerminalAgent = [
   `curl -s "$BROOD_A2A_URL/ask" -d '{"question":"Drop the old table?"}' > /dev/null`,
   `curl -s "$BROOD_A2A_URL/inbox?wait_seconds=40" > heard.txt.part`,
   `mv heard.txt.part heard.txt`,
@@ -16,7 +16,7 @@ test.beforeEach(async ({ api, sandbox }) => {
   await api.createProject("p");
   await api.request("PUT", "/api/profiles", {
     from: "tester",
-    agentCommands: { claude: askingAgent },
+    agentCommands: { claude: askingTerminalAgent },
   });
   const project = join(sandbox.projectsDir, "p");
   await mkdir(join(project, "automations"), { recursive: true });
@@ -47,7 +47,7 @@ test("a step's agent that asks the person shows in the inbox, and their answer t
   await app.open("/");
   await screen.getByRole("button", "Inbox").tap();
   const panel = screen.getByRole("tabpanel", "Inbox");
-  await expect(panel.getByText("No agent is waiting on you.")).toBeVisible();
+  await expect(panel.getByText("No terminal agent is waiting on you.")).toBeVisible();
 
   await api.request("POST", "/api/procedures/run", { name: "nightly" });
   await expect(screen.getByRole("button", "Inbox, 1 waiting")).toBeVisible();
@@ -65,7 +65,7 @@ test("a step's agent that asks the person shows in the inbox, and their answer t
   await waiting.getByLabel("Answer one").fill("Yes, drop it.");
   await waiting.getByRole("button", "Send").tap();
 
-  await expect(panel.getByText("No agent is waiting on you.")).toBeVisible();
+  await expect(panel.getByText("No terminal agent is waiting on you.")).toBeVisible();
   await expect(
     screen.getByRole("button", "Inbox, 1 waiting"),
   ).not.toBeVisible();

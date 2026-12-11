@@ -12,7 +12,7 @@ export type TerminalServerMessage =
 export interface TerminalOpening {
   project: string
   root?: DocRoot
-  agent?: string
+  terminalAgent?: string
   mother?: boolean
   scheme: 'light' | 'dark'
 }

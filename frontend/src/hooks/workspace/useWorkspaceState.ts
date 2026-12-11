@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { broodApi, refusalOf } from '@/api/BroodApi'
-import type { AgentInfo } from '@/types/Agent'
+import type { TerminalAgentInfo } from '@/types/TerminalAgent'
 import type { SleepResult } from '@/types/Branch'
 import type { Config } from '@/types/Config'
 import {
@@ -52,7 +52,7 @@ export function useWorkspaceState() {
   const [roots, setRoots] = useState<TreeRoot[]>([])
   // The project the roots were read for, since they lag a project just opened until its tree arrives.
   const [rootsScope, setRootsScope] = useState<string | null>(null)
-  const [agents, setAgents] = useState<AgentInfo[]>([])
+  const [terminalAgents, setTerminalAgents] = useState<TerminalAgentInfo[]>([])
   // Counts what the events socket has heard that may change the project's automations: a run starting or ending, or a file under the project's notes.
   const [automationsHeard, setAutomationsHeard] = useState(0)
   // Counts what may change the project's procedures: a procedure run changing, or a file under the project's notes.
@@ -107,14 +107,14 @@ export function useWorkspaceState() {
       reportFailure(error)
       return []
     })
-    Promise.all([broodApi.config(), broodApi.profiles(), broodApi.projects(), tree, broodApi.agents()])
-      .then(([loadedConfig, loadedProfiles, loadedProjects, loadedRoots, loadedAgents]) => {
+    Promise.all([broodApi.config(), broodApi.profiles(), broodApi.projects(), tree, broodApi.terminalAgents()])
+      .then(([loadedConfig, loadedProfiles, loadedProjects, loadedRoots, loadedTerminalAgents]) => {
         setConfig(loadedConfig)
         setProfiles(loadedProfiles)
         setProjects(loadedProjects)
         setRoots(loadedRoots)
         setRootsScope(loadedConfig.project)
-        setAgents(loadedAgents)
+        setTerminalAgents(loadedTerminalAgents)
         setLoaded(true)
       })
       .catch(reportFailure)
@@ -228,7 +228,7 @@ export function useWorkspaceState() {
   return {
     loaded,
     failure,
-    agents,
+    terminalAgents,
     automationsHeard,
     proceduresHeard,
     terminalStates,

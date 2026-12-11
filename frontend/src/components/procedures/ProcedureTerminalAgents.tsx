@@ -7,7 +7,7 @@ import type { ProcedureRun } from '@/types/Procedure'
 import { cx } from '@/utils/Cx'
 import { hasOpenQuestion } from '@/utils/Inbox'
 
-interface ProcedureAgentsProps {
+interface ProcedureTerminalAgentsProps {
   latestRun: ProcedureRun | null
 }
 
@@ -15,18 +15,22 @@ const TAB =
   'flex h-row min-w-0 max-w-44 cursor-default items-center gap-[0.35rem] rounded-sm px-[0.4rem] text-xs font-semibold text-ink/60 hover:bg-ink/6 hover:text-ink aria-selected:bg-ink/6 aria-selected:text-ink'
 
 // The agents of a procedure's latest run, one tab a step, each shown as it works and none typed into. The step going is on show until a tab is chosen.
-export function ProcedureAgents({ latestRun }: ProcedureAgentsProps) {
+export function ProcedureTerminalAgents({ latestRun }: ProcedureTerminalAgentsProps) {
   const [chosen, setChosen] = useState<string | null>(null)
   const steps = latestRun?.steps.filter((step) => step.session) ?? []
   const shown = steps.find((step) => step.session === chosen) ?? steps.findLast((step) => step.outcome === 'running') ?? steps.at(-1)
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col overflow-hidden " aria-label="Agents" role="region">
+    <div className="flex min-w-0 flex-1 flex-col overflow-hidden " aria-label="Terminal Agents" role="region">
       {steps.length === 0 ? (
-        <p className="m-auto text-ink-faint">No agent has started work yet.</p>
+        <p className="m-auto text-ink-faint">No terminal agent has started work yet.</p>
       ) : (
         <>
-          <div className="flex min-w-0 shrink-0 items-center gap-gutter overflow-x-auto px-inset pt-inset" role="tablist" aria-label="Agents">
+          <div
+            className="flex min-w-0 shrink-0 items-center gap-gutter overflow-x-auto px-inset pt-inset"
+            role="tablist"
+            aria-label="Terminal Agents"
+          >
             {steps.map((step) => (
               <button
                 key={step.session}
@@ -62,7 +66,7 @@ export function ProcedureAgents({ latestRun }: ProcedureAgentsProps) {
             </p>
           )}
           {steps.map((step) => (
-            <TerminalWatch key={step.session} session={step.session ?? ''} label={`${step.node} agent`} active={step === shown} />
+            <TerminalWatch key={step.session} session={step.session ?? ''} label={`${step.node} terminal agent`} active={step === shown} />
           ))}
         </>
       )}

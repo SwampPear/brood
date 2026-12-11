@@ -12,7 +12,7 @@ import { Select } from '@/components/core/menu/Select'
 import { ICON_BUTTON } from '@/components/core/surface/IconButton'
 import { Caption, Panel } from '@/components/settings/Layout'
 import { TriggerList } from './TriggerList'
-import { agentLookOf } from '@/components/terminal/AgentLooks'
+import { terminalAgentLookOf } from '@/components/terminal/TerminalAgentLooks'
 import { useAutosave } from '@/hooks/core/useAutosave'
 import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
@@ -65,9 +65,12 @@ export function AutomationForm({ automation, saved, runs, onSave, onRename, onRu
   }
   const running = runs.find((run) => run.outcome === 'running')
 
-  const agentOptions = workspace.agents.map((agent) => ({ value: agent.id, ...agentLookOf(agent.id) }))
+  const terminalAgentOptions = workspace.terminalAgents.map((terminalAgent) => ({
+    value: terminalAgent.id,
+    ...terminalAgentLookOf(terminalAgent.id),
+  }))
   const model = draft.model ?? ''
-  const offeredModels = workspace.agents.find((agent) => agent.id === draft.agent)?.models ?? []
+  const offeredModels = workspace.terminalAgents.find((terminalAgent) => terminalAgent.id === draft.agent)?.models ?? []
   // A file written by hand can name a model that is not offered, which stays chosen.
   const models = !model || offeredModels.includes(model) ? offeredModels : [...offeredModels, model]
   const modelOptions = [{ value: '', label: 'Default' }, ...models.map((one) => ({ value: one, label: one }))]
@@ -122,10 +125,16 @@ export function AutomationForm({ automation, saved, runs, onSave, onRename, onRu
             labelHidden
             value={draft.instructions}
             onChange={(instructions) => change({ instructions })}
-            placeholder="What the agent should do when this runs."
+            placeholder="What the terminal agent should do when this runs."
             footer={
               <>
-                <Select compact label="Agent" value={draft.agent} options={agentOptions} onChange={(agent) => change({ agent, model: '' })} />
+                <Select
+                  compact
+                  label="Terminal Agent"
+                  value={draft.agent}
+                  options={terminalAgentOptions}
+                  onChange={(agent) => change({ agent, model: '' })}
+                />
                 {models.length > 0 && (
                   <Select compact label="Model" value={model} options={modelOptions} onChange={(chosen) => change({ model: chosen })} />
                 )}

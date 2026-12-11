@@ -35,10 +35,10 @@ function nextIdOf(tabs: OpenTabs, kind: TabKindName): string {
 // One count across every scope, since a terminal's id names a shell and the backend holds them all in one place.
 export const nextTerminalId = (tabs: OpenTabs) => nextIdOf(tabs, 'terminal')
 
-export const newTerminalTab = (tabs: OpenTabs, agent?: string, root?: DocRoot): Tab => ({
+export const newTerminalTab = (tabs: OpenTabs, terminalAgent?: string, root?: DocRoot): Tab => ({
   kind: 'terminal',
   id: nextTerminalId(tabs),
-  ...(agent && { agent }),
+  ...(terminalAgent && { agent: terminalAgent }),
   ...(root && { root }),
 })
 

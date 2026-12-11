@@ -289,7 +289,7 @@ test("the Agent select at the foot of the instructions picks the agent, and savi
   await expect(panel.getByLabel("Instructions")).toHaveValue(
     "Sort the tickets.",
   );
-  await panel.getByRole("button", "Agent").tap();
+  await panel.getByRole("button", "Terminal Agent").tap();
   await screen.getByRole("menuitemradio", "Codex").tap();
   await expect
     .poll(() => disk.read("projects/p/automations/triage.md"))
@@ -540,7 +540,7 @@ test("a model chosen for an automation is written to its file and handed to its 
     )
     .toBe("Sort the tickets. on opus");
 
-  await panel.getByRole("button", "Agent").tap();
+  await panel.getByRole("button", "Terminal Agent").tap();
   await screen.getByRole("menuitemradio", "Codex").tap();
   await expect
     .poll(() => disk.read("projects/p/automations/triage.md"))

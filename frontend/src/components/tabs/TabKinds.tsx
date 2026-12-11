@@ -8,7 +8,7 @@ import { DocView } from '@/components/doc/DocView'
 import { InboxView } from '@/components/inbox/InboxView'
 import { ProcedureView } from '@/components/procedures/ProcedureView'
 import { displayName, iconFor } from '@/components/explorer/Files'
-import { agentLookOf } from '@/components/terminal/AgentLooks'
+import { terminalAgentLookOf } from '@/components/terminal/TerminalAgentLooks'
 import { TerminalSession } from '@/components/terminal/TerminalSession'
 import { worktreeBranchOf } from '@/types/Doc'
 import type { Tab, TabKindName } from '@/types/Tab'
@@ -29,14 +29,14 @@ const TAB_KINDS: TabKinds = {
     label: (tab) =>
       tab.mother
         ? 'Mother'
-        : [tab.agent ? agentLookOf(tab.agent).label : 'Terminal', tab.root && worktreeBranchOf(tab.root)].filter(Boolean).join(' · '),
-    icon: (tab) => (tab.mother ? 'crown' : tab.agent ? agentLookOf(tab.agent).icon : 'terminal'),
+        : [tab.agent ? terminalAgentLookOf(tab.agent).label : 'Terminal', tab.root && worktreeBranchOf(tab.root)].filter(Boolean).join(' · '),
+    icon: (tab) => (tab.mother ? 'crown' : tab.agent ? terminalAgentLookOf(tab.agent).icon : 'terminal'),
     Pane: ({ tab, project, active, drop }) => (
       <TerminalSession
         name={tab.id}
         project={project}
         root={tab.root}
-        agent={tab.agent}
+        terminalAgent={tab.agent}
         mother={tab.mother}
         active={active}
         onExit={() => {

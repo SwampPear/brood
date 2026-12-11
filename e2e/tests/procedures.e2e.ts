@@ -248,15 +248,15 @@ test("the Agents button shows each step's agent in a tab of its own as it works,
   await screen.getByRole("button", "Procedures").tap();
   await screen.getByRole("option", "nightly").tap();
   const panel = screen.getByRole("tabpanel", "nightly");
-  await panel.getByRole("button", "Agents").tap();
-  await expect(panel.getByText("No agent has started work yet.")).toBeVisible();
+  await panel.getByRole("button", "Terminal Agents").tap();
+  await expect(panel.getByText("No terminal agent has started work yet.")).toBeVisible();
 
   await panel.getByRole("button", "Run").tap();
   await expect(panel.getByRole("tab", "one")).toHaveAttribute(
     "aria-selected",
     "true",
   );
-  const one = panel.getByRole("tabpanel", "one agent");
+  const one = panel.getByRole("tabpanel", "one terminal agent");
   await expect(one).toContainText("agent on first");
   await one.click();
   await browser.keyboard.type("typed-by-the-watcher");
@@ -265,11 +265,11 @@ test("the Agents button shows each step's agent in a tab of its own as it works,
     "aria-selected",
     "true",
   );
-  await expect(panel.getByRole("tabpanel", "two agent")).toContainText(
+  await expect(panel.getByRole("tabpanel", "two terminal agent")).toContainText(
     "agent on second",
   );
   await panel.getByRole("tab", "one").tap();
-  await expect(one).toContainText("this agent has finished");
+  await expect(one).toContainText("this terminal agent has finished");
   await expect(one).not.toContainText("typed-by-the-watcher");
 });
 
@@ -303,10 +303,10 @@ test("the Agents button opened after a step has ended still shows what its agent
     })
     .toBe("ended");
 
-  await panel.getByRole("button", "Agents").tap();
-  const one = panel.getByRole("tabpanel", "one agent");
+  await panel.getByRole("button", "Terminal Agents").tap();
+  const one = panel.getByRole("tabpanel", "one terminal agent");
   await expect(one).toContainText("agent on first");
-  await expect(one).toContainText("this agent has finished");
+  await expect(one).toContainText("this terminal agent has finished");
 });
 
 const TWO_NODES =
@@ -462,7 +462,7 @@ test("a step whose agent hands off starts the next at once, and the Agents pane 
   await screen.getByRole("button", "Procedures").tap();
   await screen.getByRole("option", "nightly").tap();
   const panel = screen.getByRole("tabpanel", "nightly");
-  await panel.getByRole("button", "Agents").tap();
+  await panel.getByRole("button", "Terminal Agents").tap();
   await panel.getByRole("button", "Run").tap();
 
   await expect(panel.getByLabel("two handed off")).toHaveText(
@@ -518,7 +518,7 @@ test("a step set on its card to choose what continues is written to the file, an
   expect(runs[0].outcome).toBe("ended");
   expect(runs[0].steps[0].chose).toEqual(["two"]);
 
-  await panel.getByRole("button", "Agents").tap();
+  await panel.getByRole("button", "Terminal Agents").tap();
   await panel.getByRole("tab", "one").tap();
   await expect(panel.getByLabel("one chose")).toHaveText("Continues with two");
 });

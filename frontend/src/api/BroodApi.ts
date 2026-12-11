@@ -2,7 +2,7 @@ import type { Config } from '@/types/Config'
 import type { BranchList, SleepResult } from '@/types/Branch'
 import type { DocPath, DocRoot, TreeRoot } from '@/types/Doc'
 import type { WorkspaceEvent } from '@/types/Event'
-import type { AgentInfo } from '@/types/Agent'
+import type { TerminalAgentInfo } from '@/types/TerminalAgent'
 import type { Automation, AutomationList, AutomationRun } from '@/types/Automation'
 import type { Procedure, ProcedureList, ProcedureRun } from '@/types/Procedure'
 import type { Dispute } from '@/types/A2A'
@@ -120,7 +120,7 @@ export const broodApi = {
   moveDoc: (root: DocRoot, from: DocPath, to: DocPath) => request<{ ok: true }>('POST', '/api/doc/move', { root, from, to }),
   deleteDoc: (root: DocRoot, path: DocPath) => request<{ ok: true }>('DELETE', `/api/doc?${query({ root, path })}`),
 
-  agents: () => request<{ agents: AgentInfo[] }>('GET', '/api/agents').then((answer) => answer.agents),
+  terminalAgents: () => request<{ agents: TerminalAgentInfo[] }>('GET', '/api/agents').then((answer) => answer.agents),
 
   automations: () => request<AutomationList>('GET', '/api/automations'),
   createAutomation: (automation: Automation) => request<Automation>('POST', '/api/automations', automation),
@@ -141,7 +141,7 @@ export const broodApi = {
   // The opening and size are asked for on each reconnect, since either may have changed while the socket was away.
   terminal: (session: string, opening: () => TerminalOpening, size: () => TerminalSize, handlers: SocketHandlers<TerminalServerMessage>) =>
     openReconnectingSocket<TerminalClientMessage, TerminalServerMessage>(() => {
-      const { project, root, agent, mother, scheme } = opening()
+      const { project, root, terminalAgent, mother, scheme } = opening()
       const { cols, rows } = size()
       const params = {
         session,
@@ -150,7 +150,7 @@ export const broodApi = {
         cols: String(cols),
         rows: String(rows),
         ...(root && { root }),
-        ...(agent && { agent }),
+        ...(terminalAgent && { agent: terminalAgent }),
         ...(mother && { mother: '1' }),
       }
       return `${socketBase()}/api/terminal?${query(params)}`
