@@ -37,7 +37,7 @@ Brood reads the folders on every request, so a new or edited extension shows up 
 
 - `name`: the folder's name, exactly. It cannot be empty, hold a slash or a colon, or start with a dot.
 - `title`: what brood calls the extension when it asks for permissions.
-- `permissions`: the most the extension can ask for, from `docs:read`, `docs:write`, `tabs` and `events`. The person grants them the first time one of its views opens, and is asked again if a later manifest asks for more.
+- `permissions`: the most the extension can ask for, from `docs:read`, `docs:write`, `tabs` and `events`. The person grants them the first time one of its views opens in a project, project by project, and is asked again if a later manifest asks for more.
 - `views`: one or more pages, each shown in a tab of its own.
   - `id`: the view's name within the extension.
   - `title`: the tab's name.
@@ -77,7 +77,7 @@ const project = roots.find((treeRoot) => treeRoot.root === 'project')
 
 ### `brood.docs.read(root, path)`
 
-Needs `docs:read`. Answers the file's text.
+Needs `docs:read`. Answers the file's text. It refuses a path with a file or folder whose name starts with a dot, such as `.env` or `.git/config`.
 
 ```js
 const text = await brood.docs.read('project', 'notes/today.md')
@@ -86,7 +86,7 @@ console.log(text)
 
 ### `brood.docs.write(root, path, text)`
 
-Needs `docs:write`. Replaces the file's text. It refuses a file that is not there.
+Needs `docs:write`. Replaces the file's text. It refuses a file that is not there, a path with a file or folder whose name starts with a dot, and anything in the project's `agents/`, `automations/` and `extensions/`.
 
 ```js
 const text = await brood.docs.read('project', 'notes/today.md')
