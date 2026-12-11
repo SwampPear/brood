@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect } from "e2e";
-import { test } from "../fixtures/brood.ts";
+import { test } from "../../fixtures/brood.ts";
 
 // Claude's line stands in for the terminal agent: it writes the instructions it was handed where the test can read them, and exits.
 test.beforeEach(async ({ api }) => {

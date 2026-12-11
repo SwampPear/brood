@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect } from "e2e";
-import { test, type Disk } from "../fixtures/brood.ts";
+import { test, type Disk } from "../../fixtures/brood.ts";
 
 // Claude's line stands in for an agent that cannot go on without the person: it asks them, waits on its inbox for what they say, leaves that in a file, and hands off.
 const askingTerminalAgent = [

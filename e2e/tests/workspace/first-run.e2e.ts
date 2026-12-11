@@ -1,5 +1,5 @@
 import { expect } from 'e2e'
-import { test } from '../fixtures/brood.ts'
+import { test } from '../../fixtures/brood.ts'
 
 test('first run asks for a profile, and later runs open the last one', async ({ app, screen, browser, api, backend, disk }) => {
   await app.open('/')

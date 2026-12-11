@@ -1,5 +1,5 @@
 import { expect } from 'e2e'
-import { test } from '../fixtures/brood.ts'
+import { test } from '../../fixtures/brood.ts'
 
 type Screen = Parameters<Parameters<typeof test>[1]>[0]['screen']
 

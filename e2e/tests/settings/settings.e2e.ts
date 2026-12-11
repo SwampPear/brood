@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { chmod, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'e2e'
-import { test } from '../fixtures/brood.ts'
+import { test } from '../../fixtures/brood.ts'
 
 interface SavedProfile {
   name: string

@@ -1,7 +1,7 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect } from "e2e";
-import { test } from "../fixtures/brood.ts";
+import { test } from "../../fixtures/brood.ts";
 
 // Claude's line stands in for the agent: it appends the instructions it was handed to a file, so the test reads the order the steps ran in. Each step runs one of two saved agents, told first and second.
 test.beforeEach(async ({ api, sandbox }) => {

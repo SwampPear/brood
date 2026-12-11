@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'e2e'
-import { test } from '../fixtures/brood.ts'
+import { test } from '../../fixtures/brood.ts'
 
 test('a first run writes the settings and asks for a profile', async ({ app, screen, disk }) => {
   await app.open('/')
