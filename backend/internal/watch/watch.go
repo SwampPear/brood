@@ -3,12 +3,13 @@ package watch
 
 import (
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SwampPear/brood/backend/internal/utils/git"
 )
 
 const (
@@ -172,13 +173,13 @@ func (watcher *Watcher) follow() {
 	}
 	held := slices.Collect(maps.Values(next.Checkouts))
 	for checkout, watched := range watcher.repos {
-		if !slices.Contains(held, checkout) || !hasGit(checkout) {
+		if !slices.Contains(held, checkout) || !git.IsCheckout(checkout) {
 			watched.close()
 			delete(watcher.repos, checkout)
 		}
 	}
 	for startedAs, checkout := range next.Checkouts {
-		if _, watching := watcher.repos[checkout]; watching || !hasGit(checkout) {
+		if _, watching := watcher.repos[checkout]; watching || !git.IsCheckout(checkout) {
 			continue
 		}
 		if watched := watchRepo(checkout, func() { watcher.changed(watcher.rootOf(checkout, startedAs)) }); watched != nil {
@@ -213,11 +214,6 @@ func (watcher *Watcher) isIgnored(path string) bool {
 	checkouts := watcher.current.Checkouts
 	watcher.mutex.Unlock()
 	return watcher.ignores.skips(checkouts, path)
-}
-
-func hasGit(checkout string) bool {
-	_, err := os.Stat(filepath.Join(checkout, ".git"))
-	return err == nil
 }
 
 // heard takes a path the tree watch reported, drops git's own files, and names the root it is in: the deepest checkout holding it, or else the project.

@@ -1,13 +1,12 @@
 package app
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/project"
+	"github.com/SwampPear/brood/backend/internal/utils/git"
 	"github.com/SwampPear/brood/backend/internal/worktree"
 )
 
@@ -28,11 +27,6 @@ func defaultBranchOf(held config.Config, repo worktree.Repo) string {
 		return chosen
 	}
 	return worktree.DefaultBranch(repo)
-}
-
-func isDir(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
 }
 
 // checkoutOf is the folder a repo's root reads: its primary checkout, or the worktree of the branch it names while that has one.
@@ -84,7 +78,7 @@ func (workspace *Workspace) branchedRepo(root string) (branchedRepo, error) {
 	if err != nil {
 		return branchedRepo{}, err
 	}
-	if !isDir(filepath.Join(project.PrimaryOf(projectDir, name), ".git")) {
+	if !git.IsRepository(project.PrimaryOf(projectDir, name)) {
 		return branchedRepo{}, apperr.Invalidf("%s is a plain folder, with no git to branch.", name)
 	}
 	if _, err := checkoutOf(projectDir, name, branch); err != nil {

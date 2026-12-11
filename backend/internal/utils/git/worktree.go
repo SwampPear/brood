@@ -66,3 +66,21 @@ func RepairWorktrees(primary string, paths []string) error {
 	}
 	return Exec(primary, append([]string{"worktree", "repair"}, present...)...)
 }
+
+func AddWorktree(primary, path, branch string) error {
+	return Exec(primary, "worktree", "add", path, branch)
+}
+
+func AddWorktreeOnNewBranch(primary, path, branch, startPoint string) error {
+	return Exec(primary, "worktree", "add", "-b", branch, path, startPoint)
+}
+
+// RemoveWorktree refuses, in git's words, a worktree with changes or one that is locked: nothing is forced.
+func RemoveWorktree(primary, path string) error {
+	return Exec(primary, "worktree", "remove", path)
+}
+
+// PruneWorktrees forgets every worktree whose folder is gone.
+func PruneWorktrees(primary string) error {
+	return Exec(primary, "worktree", "prune")
+}

@@ -47,6 +47,10 @@ func Refs(dir string, patterns ...string) ([]string, error) {
 	return strings.Fields(result.Stdout), nil
 }
 
+func OriginURL(dir string) (string, error) {
+	return Output(dir, "remote", "get-url", "origin")
+}
+
 func OriginHead(dir string) (string, error) {
 	head, err := Output(dir, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
 	return strings.TrimPrefix(head, "origin/"), err

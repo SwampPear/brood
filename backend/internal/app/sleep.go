@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -10,6 +9,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/project"
+	"github.com/SwampPear/brood/backend/internal/utils/git"
 	"github.com/SwampPear/brood/backend/internal/worktree"
 )
 
@@ -177,7 +177,7 @@ func (workspace *Workspace) Sweep() (map[string]SleepResult, error) {
 	}
 	var failures error
 	for _, name := range repos {
-		if !isDir(filepath.Join(project.PrimaryOf(projectDir, name), ".git")) {
+		if !git.IsRepository(project.PrimaryOf(projectDir, name)) {
 			continue
 		}
 		result, err := workspace.SleepDormant(RepoRoot(name))

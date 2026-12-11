@@ -109,23 +109,9 @@ func sizeOf(path string) int64 {
 	return size
 }
 
-// LastActivity is when a checkout was last worked in, as git knows it: its own index or HEAD written, which any git command in it does, or its last commit made. Edits made without git cannot hide here, since a checkout with changes never sleeps.
+// LastActivity is when a checkout was last worked in, as git knows it. Edits made without git cannot hide here, since a checkout with changes never sleeps.
 func LastActivity(repo Repo, branch Branch) (time.Time, error) {
-	checkout := repo.path(branch.Folder)
-	gitDir, err := git.GitDir(checkout)
-	if err != nil {
-		return time.Time{}, err
-	}
-	var latest time.Time
-	for _, name := range []string{"index", "HEAD"} {
-		if info, err := os.Stat(filepath.Join(gitDir, name)); err == nil && info.ModTime().After(latest) {
-			latest = info.ModTime()
-		}
-	}
-	if committed, err := git.LastCommitTime(checkout); err == nil && committed.After(latest) {
-		latest = committed
-	}
-	return latest, nil
+	return git.LastActivity(repo.path(branch.Folder))
 }
 
 // PutToSleep takes a worktree off disk and keeps what git does not: its ignored files, other than the rebuildable, are moved aside first. A removal git refuses has them put back, unless git has already forgotten the worktree: then they are kept with what git said.
@@ -157,7 +143,7 @@ func PutToSleep(repo Repo, name string, busy []string, now time.Time) (Slept, er
 	if err != nil {
 		return Slept{}, putBack(target, checkout, err)
 	}
-	if removeErr := git.Exec(repo.primary(), "worktree", "remove", checkout); removeErr != nil {
+	if removeErr := git.RemoveWorktree(repo.primary(), checkout); removeErr != nil {
 		return Slept{}, afterRefusedRemove(repo, name, checkout, target, record, removeErr)
 	}
 	return Slept{Branch: name, FreedBytes: freed}, nil

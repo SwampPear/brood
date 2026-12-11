@@ -1,8 +1,6 @@
 package app
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/SwampPear/brood/backend/internal/file"
@@ -26,7 +24,7 @@ type RepoTree struct {
 func repoTree(root, label, dir string) (RepoTree, error) {
 	repo := RepoTree{Root: root, Label: label}
 	ignoredFolders := map[string]bool{}
-	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+	if git.IsCheckout(dir) {
 		status, err := git.StatusOf(dir)
 		repo.Changes = status.Changes
 		if err == nil {

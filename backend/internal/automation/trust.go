@@ -66,7 +66,7 @@ func TrustForClaude(stateFile, dir string) error {
 // foldersOf is the paths Claude Code may file a folder's trust under: its repository's root, or the folder itself outside one, each as it is named and as it is once its links are followed.
 func foldersOf(dir string) []string {
 	folder := dir
-	if root, err := git.Output(dir, "rev-parse", "--show-toplevel"); err == nil && root != "" {
+	if root, err := git.TopLevel(dir); err == nil && root != "" {
 		folder = root
 	}
 	folders := []string{folder}

@@ -210,7 +210,7 @@ func Create(repo Repo, from, name string) (Branch, error) {
 	if err := assertFolderFree(repo, repo.folderFor(name)); err != nil {
 		return Branch{}, err
 	}
-	if err := git.Exec(primary, "worktree", "add", "-b", name, repo.path(repo.folderFor(name)), startPoint); err != nil {
+	if err := git.AddWorktreeOnNewBranch(primary, repo.path(repo.folderFor(name)), name, startPoint); err != nil {
 		return Branch{}, err
 	}
 	branch, _, err := Find(repo, name)
@@ -241,7 +241,7 @@ func Open(repo Repo, name string) (Branch, error) {
 	}
 	primary := repo.primary()
 	if exists {
-		if err := git.Exec(primary, "worktree", "prune"); err != nil {
+		if err := git.PruneWorktrees(primary); err != nil {
 			return Branch{}, err
 		}
 	}
@@ -252,7 +252,7 @@ func Open(repo Repo, name string) (Branch, error) {
 		return Branch{}, err
 	}
 	git.FetchFromOrigin(primary, name)
-	if err := git.Exec(primary, "worktree", "add", repo.path(repo.folderFor(name)), name); err != nil {
+	if err := git.AddWorktree(primary, repo.path(repo.folderFor(name)), name); err != nil {
 		return Branch{}, err
 	}
 	branch, _, err := Find(repo, name)
@@ -272,9 +272,9 @@ func Remove(repo Repo, name string) (Branch, error) {
 	case found.Outside:
 		return Branch{}, apperr.Invalidf("%s was made outside the project, at %s, and is left where it is.", name, found.Folder)
 	case found.Prunable:
-		err = git.Exec(repo.primary(), "worktree", "prune")
+		err = git.PruneWorktrees(repo.primary())
 	default:
-		err = git.Exec(repo.primary(), "worktree", "remove", repo.path(found.Folder))
+		err = git.RemoveWorktree(repo.primary(), repo.path(found.Folder))
 	}
 	return found, err
 }
@@ -288,7 +288,7 @@ func Rename(repo Repo, to string) error {
 		}
 	}
 	linked := []string{}
-	if isDir(filepath.Join(repo.primary(), ".git")) {
+	if git.IsRepository(repo.primary()) {
 		checkouts, err := git.Worktrees(repo.primary())
 		if err != nil {
 			return err
@@ -321,7 +321,7 @@ func Relocated(from, to string) error {
 	}
 	for _, name := range repos {
 		primary := project.PrimaryOf(to, name)
-		if !isDir(filepath.Join(primary, ".git")) {
+		if !git.IsRepository(primary) {
 			continue
 		}
 		checkouts, err := git.Worktrees(primary)

@@ -132,11 +132,11 @@ func (workspace *Workspace) RepoDetails(name string) (RepoDetails, error) {
 	if err != nil {
 		return RepoDetails{}, err
 	}
-	details := RepoDetails{Name: name, IsRepository: isDir(filepath.Join(checkout, ".git"))}
+	details := RepoDetails{Name: name, IsRepository: git.IsRepository(checkout)}
 	if !details.IsRepository {
 		return details, nil
 	}
-	if origin, err := git.Output(checkout, "remote", "get-url", "origin"); err == nil {
+	if origin, err := git.OriginURL(checkout); err == nil {
 		details.RemoteURL = origin
 	}
 	details.DefaultBranch = defaultBranchOf(workspace.Store.Config(), worktree.Repo{Project: projectDir, Name: name})
