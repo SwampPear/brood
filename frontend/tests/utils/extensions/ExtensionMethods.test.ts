@@ -71,6 +71,39 @@ describe('extension methods', () => {
     expect(host.subscribe).not.toHaveBeenCalled()
   })
 
+  it('reaches no hidden file or folder, to read or to change', async () => {
+    const host = hostOf()
+    for (const path of ['.env', '.git/config', 'notes/.secret.md', '../elsewhere.md']) {
+      expect(await ask(host, 'docs.read', ['repo:brood', path])).toEqual({
+        id: 7,
+        error: `docs.read cannot reach ${path}: an extension reaches no file or folder whose name starts with a dot.`,
+      })
+      expect(await ask(host, 'docs.write', ['project', path, 'text'])).toEqual({
+        id: 7,
+        error: `docs.write cannot reach ${path}: an extension reaches no file or folder whose name starts with a dot.`,
+      })
+    }
+    expect(host.api.readDoc).not.toHaveBeenCalled()
+    expect(host.api.writeDoc).not.toHaveBeenCalled()
+  })
+
+  it("changes nothing in the project's agents, automations and extensions, however the folder is spelled, and still reads them", async () => {
+    const host = hostOf()
+    for (const path of ['agents/nightly.md', 'Automations/release.md', 'extensions/other/index.html']) {
+      const folder = path.split('/')[0].toLowerCase()
+      expect(await ask(host, 'docs.write', ['project', path, 'text'])).toEqual({
+        id: 7,
+        error: `docs.write cannot change ${path}: an extension changes nothing in the project's ${folder} folder.`,
+      })
+    }
+    expect(host.api.writeDoc).not.toHaveBeenCalled()
+
+    await ask(host, 'docs.read', ['project', 'agents/nightly.md'])
+    expect(host.api.readDoc).toHaveBeenCalledWith('notes', 'project', 'agents/nightly.md')
+    await ask(host, 'docs.write', ['repo:brood', 'agents/nightly.md', 'text'])
+    expect(host.api.writeDoc).toHaveBeenCalledWith('notes', 'repo:brood', 'agents/nightly.md', 'text')
+  })
+
   it('answers an unknown method and a wrong parameter with an error', async () => {
     const host = hostOf()
     expect(await ask(host, 'terminals.open', [])).toEqual({ id: 7, error: 'brood has no method terminals.open.' })

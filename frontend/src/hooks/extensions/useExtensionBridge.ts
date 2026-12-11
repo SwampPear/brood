@@ -21,15 +21,20 @@ export function useExtensionBridge(frame: RefObject<HTMLIFrameElement | null>, g
         onClosedForGood: () => {},
       })
     }
+    // A page that goes somewhere else keeps the frame's window, so the window alone would hand the grant to whatever page came next.
+    let loads = 0
+    const onLoad = () => loads++
+    frame.current?.addEventListener('load', onLoad)
     const onMessage = (event: MessageEvent) => {
       const page = frame.current?.contentWindow
       const request = requestOf(event.data)
-      if (!page || event.source !== page || !request) return
+      if (!page || event.source !== page || !request || loads > 1) return
       answerOf(EXTENSION_METHODS, latest.current.granted, { ...latest.current.host, subscribe }, request).then(post)
     }
     window.addEventListener('message', onMessage)
     return () => {
       window.removeEventListener('message', onMessage)
+      frame.current?.removeEventListener('load', onLoad)
       events?.close()
     }
   }, [])

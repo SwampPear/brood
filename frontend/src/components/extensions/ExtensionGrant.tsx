@@ -2,8 +2,8 @@ import { Button } from '@/components/core/form/Button'
 import type { Extension, ExtensionPermission } from '@/types/Extension'
 
 const PERMISSION_WORDS: Record<ExtensionPermission, string> = {
-  'docs:read': 'Read every document in this project and its repos.',
-  'docs:write': 'Change any document in this project and its repos.',
+  'docs:read': 'Read every document in this project and its repos, apart from hidden files, and send what it reads anywhere.',
+  'docs:write': "Change any document in this project and its repos, apart from hidden files and brood's agents, automations and extensions.",
   tabs: 'Open documents in tabs.',
   events: 'Know when files change.',
 }

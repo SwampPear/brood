@@ -29,10 +29,10 @@ describe('extension grants', () => {
     expect(isGranted(grants, extension(['docs:read']), 'work')).toBe(false)
   })
 
-  it("keys the person's own extension without a project, so its grant holds in every project", () => {
-    expect(grantKeyOf(extension([], 'user'), 'notes')).toBe('user::word-count')
+  it("keys the person's own extension by project too, so its grant in one project does not carry to another", () => {
+    expect(grantKeyOf(extension([], 'user'), 'notes')).toBe('user:notes:word-count')
     const grants = withGrant({}, extension(['tabs'], 'user'), 'notes')
-    expect(isGranted(grants, extension(['tabs'], 'user'), 'work')).toBe(true)
+    expect(isGranted(grants, extension(['tabs'], 'user'), 'work')).toBe(false)
   })
 
   it('needs no grant for an extension that asks for nothing', () => {

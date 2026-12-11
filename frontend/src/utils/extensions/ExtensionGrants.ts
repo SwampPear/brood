@@ -9,8 +9,7 @@ const PERMISSIONS: readonly ExtensionPermission[] = ['docs:read', 'docs:write', 
 
 const isPermission = (value: unknown): value is ExtensionPermission => PERMISSIONS.includes(value as ExtensionPermission)
 
-export const grantKeyOf = (extension: Extension, project: string) =>
-  `${extension.source}:${extension.source === 'user' ? '' : project}:${extension.name}`
+export const grantKeyOf = (extension: Extension, project: string) => `${extension.source}:${project}:${extension.name}`
 
 export function parseStoredGrants(stored: string | null): ExtensionGrants {
   const parsed = parseStored(stored)

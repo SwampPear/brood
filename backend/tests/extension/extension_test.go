@@ -150,3 +150,17 @@ func TestDirFindsAnExtensionInEachSourceAndRefusesOneThatIsNotThere(t *testing.T
 		}
 	}
 }
+
+func TestAProjectsExtensionsFolderThatIsALinkIsRefused(t *testing.T) {
+	userDataDir, projectDir, elsewhere := t.TempDir(), t.TempDir(), t.TempDir()
+	writeExtension(t, elsewhere, "word-count", wordCountManifest)
+	if err := os.Symlink(filepath.Join(elsewhere, Folder), filepath.Join(projectDir, Folder)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := List(userDataDir, "notes", projectDir); err == nil {
+		t.Fatal("a linked extensions folder was listed")
+	}
+	if _, err := Dir(userDataDir, projectDir, ProjectSource, "word-count"); err == nil {
+		t.Fatal("an extension was found through a linked extensions folder")
+	}
+}

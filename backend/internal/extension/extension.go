@@ -111,8 +111,20 @@ func List(userDataDir, projectName, projectDir string) ([]Listed, error) {
 	if err != nil || projectDir == "" {
 		return listed, err
 	}
+	if err := assertNoLink(filepath.Join(projectDir, Folder)); err != nil {
+		return nil, err
+	}
 	fromProject, err := listSource(filepath.Join(projectDir, Folder), ProjectSource, "/extensions/project/"+url.PathEscape(projectName)+"/")
 	return append(listed, fromProject...), err
+}
+
+// A project can come from somebody else, and a link for its extensions folder would have brood serve whatever it points at to any page that asks.
+func assertNoLink(projectExtensions string) error {
+	info, err := os.Lstat(projectExtensions)
+	if err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		return apperr.Invalidf("This project's extensions folder is a link, and brood reads a project's extensions only from a folder of its own.")
+	}
+	return nil
 }
 
 func listSource(parent, source, baseURLPrefix string) ([]Listed, error) {
@@ -153,6 +165,9 @@ func Dir(userDataDir, projectDir, source, name string) (string, error) {
 	case UserSource:
 		return find(filepath.Join(userDataDir, Folder), name)
 	case ProjectSource:
+		if err := assertNoLink(filepath.Join(projectDir, Folder)); err != nil {
+			return "", err
+		}
 		return find(filepath.Join(projectDir, Folder), name)
 	}
 	return "", apperr.NotFoundf("There is no extension source %q.", source)

@@ -37,7 +37,7 @@ describe('ExtensionView', () => {
     const markup = markupOf(render().result)
     expect(markup).toContain('Word count')
     expect(markup).toContain('An extension of the project notes.')
-    expect(markup).toContain('Read every document in this project and its repos.')
+    expect(markup).toContain('Read every document in this project and its repos, apart from hidden files, and send what it reads anywhere.')
     expect(markup).toContain('Know when files change.')
     expect(markup).toMatch(/<button[^>]*>.*Allow<\/button>/)
     expect(markup).not.toContain('<iframe')

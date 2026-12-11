@@ -1,7 +1,9 @@
 import type { broodApi } from '@/api/BroodApi'
-import type { DocRef, DocRoot } from '@/types/Doc'
+import { PROJECT_ROOT, type DocRef, type DocRoot } from '@/types/Doc'
 import { isRoot } from '@/utils/doc/Roots'
 import type { ExtensionPermission } from '@/types/Extension'
+import { AGENTS_FOLDER } from '@/types/Agent'
+import { AUTOMATIONS_FOLDER } from '@/types/Automation'
 
 export interface ExtensionHost {
   project: string
@@ -40,6 +42,19 @@ function textOf(method: string, name: string, value: unknown): string {
   return value
 }
 
+const BROODS_OWN_FOLDERS = [AGENTS_FOLDER, AUTOMATIONS_FOLDER, 'extensions']
+
+// A hidden file can be git's config or a secret, and a file in one of brood's own folders is run: an agent's instructions, or another extension's page with that extension's grants. The disk may not tell upper case from lower, so neither does this.
+function pathOf(method: string, root: DocRoot, value: unknown, changing: boolean): string {
+  const path = textOf(method, 'path', value)
+  const segments = path.split('/')
+  if (segments.some((segment) => segment.startsWith('.')))
+    throw new Error(`${method} cannot reach ${path}: an extension reaches no file or folder whose name starts with a dot.`)
+  if (changing && root === PROJECT_ROOT && BROODS_OWN_FOLDERS.includes(segments[0].toLowerCase()))
+    throw new Error(`${method} cannot change ${path}: an extension changes nothing in the project's ${segments[0].toLowerCase()} folder.`)
+  return path
+}
+
 export const EXTENSION_METHODS: Record<string, ExtensionMethod> = {
   context: {
     call: async ({ project, root, theme, extension, view }) => ({ project, root, theme, extension, view }),
@@ -50,12 +65,16 @@ export const EXTENSION_METHODS: Record<string, ExtensionMethod> = {
   },
   'docs.read': {
     permission: 'docs:read',
-    call: (host, [root, path]) => host.api.readDoc(host.project, rootOf('docs.read', root), textOf('docs.read', 'path', path)),
+    call: (host, [root, path]) => {
+      const readRoot = rootOf('docs.read', root)
+      return host.api.readDoc(host.project, readRoot, pathOf('docs.read', readRoot, path, false))
+    },
   },
   'docs.write': {
     permission: 'docs:write',
     call: async (host, [root, path, text]) => {
-      await host.api.writeDoc(host.project, rootOf('docs.write', root), textOf('docs.write', 'path', path), textOf('docs.write', 'text', text))
+      const writtenRoot = rootOf('docs.write', root)
+      await host.api.writeDoc(host.project, writtenRoot, pathOf('docs.write', writtenRoot, path, true), textOf('docs.write', 'text', text))
     },
   },
   'tabs.openDoc': {

@@ -9,7 +9,8 @@ import { renderHook } from '../renderHook'
 vi.mock('react', async (original) => ({ ...(await original<object>()), ...(await import('../renderHook')).fakeHooks }))
 
 const page = { postMessage: vi.fn() }
-const frame = { current: { contentWindow: page } } as unknown as RefObject<HTMLIFrameElement | null>
+const frameElement = Object.assign(new EventTarget(), { contentWindow: page })
+const frame = { current: frameElement } as unknown as RefObject<HTMLIFrameElement | null>
 let heard: ((event: WorkspaceEvent) => void) | null = null
 const closeEvents = vi.fn()
 
@@ -50,6 +51,19 @@ describe('useExtensionBridge', () => {
       { brood: 1, id: 1, result: { project: 'notes', root: undefined, theme: 'light', extension: 'word-count', view: 'main' } },
       '*',
     )
+  })
+
+  it('answers the page first loaded and no page the frame goes to after it', async () => {
+    bridge(['docs:read'])
+    frameElement.dispatchEvent(new Event('load'))
+    send({ brood: 1, id: 1, method: 'docs.list', params: [] })
+    await settled()
+    expect(host.api.tree).toHaveBeenCalledTimes(1)
+
+    frameElement.dispatchEvent(new Event('load'))
+    send({ brood: 1, id: 2, method: 'docs.list', params: [] })
+    await settled()
+    expect(host.api.tree).toHaveBeenCalledTimes(1)
   })
 
   it('ignores a message from another window, and one not marked brood 1', async () => {

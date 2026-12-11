@@ -106,7 +106,7 @@ export function useTabsState(
     openInbox() {
       if (scope !== null) setOpenTabs((current) => withInboxOpened(current, scope))
     },
-    // A view that serves a checkout takes the one on show, chosen as a terminal's is.
+    // A view that serves a checkout takes the one on show, else the project's first repo.
     openExtension(extension: Extension, view: ExtensionView) {
       if (scope === null) return
       const checkout = view.serves === 'checkout' ? (isRepoRoot(root) ? root : knownRoots.find(isRepoRoot)) : undefined
