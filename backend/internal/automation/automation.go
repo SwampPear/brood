@@ -9,13 +9,14 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/SwampPear/brood/backend/internal/file"
 	"github.com/SwampPear/brood/backend/internal/utils/apperr"
+	"github.com/SwampPear/brood/backend/internal/utils/fs"
+	"github.com/SwampPear/brood/backend/internal/utils/markdown"
 )
 
 const Dir = "automations"
 
-var store = file.Named[Automation]{Dir: Dir, Noun: "automation", NounWithArticle: "an automation", Parse: Parse}
+var store = fs.Named[Automation]{Dir: Dir, Noun: "automation", NounWithArticle: "an automation", Parse: Parse}
 
 type Kind string
 
@@ -79,9 +80,9 @@ type nodeFields struct {
 func Parse(name, text string) Automation {
 	automation := Automation{Name: name, Nodes: []Node{}}
 	var read header
-	body, err := file.ReadFrontmatter(text, &read)
+	body, err := markdown.ReadFrontmatter(text, &read)
 	automation.Notes = body
-	if errors.Is(err, file.ErrNoFrontmatter) {
+	if errors.Is(err, markdown.ErrNoFrontmatter) {
 		automation.Problem = "It has no frontmatter: start it with --- lines holding its nodes."
 		return automation
 	}

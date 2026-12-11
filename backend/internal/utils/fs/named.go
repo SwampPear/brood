@@ -1,25 +1,16 @@
-package file
+package fs
 
 import (
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 
 	"github.com/SwampPear/brood/backend/internal/utils/apperr"
 )
 
 const namedFileSuffix = ".md"
-
-var frontmatter = regexp.MustCompile(`(?s)\A---\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\z)`)
-
-// ErrNoFrontmatter is ReadFrontmatter's answer for a text that does not start with --- lines.
-var ErrNoFrontmatter = errors.New("no frontmatter")
 
 // Named is a project's markdown files in one folder, each an Item read by the name of its file.
 type Named[Item any] struct {
@@ -51,7 +42,7 @@ func (named Named[Item]) Read(projectDir, name string) (Item, error) {
 		return none, err
 	}
 	text, err := os.ReadFile(file)
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) {
 		return none, apperr.NotFoundf("There is no %s named %s.", named.Noun, name)
 	}
 	if err != nil {
@@ -63,7 +54,7 @@ func (named Named[Item]) Read(projectDir, name string) (Item, error) {
 // List is every item in the folder, sorted by name.
 func (named Named[Item]) List(projectDir string) ([]Item, error) {
 	entries, err := os.ReadDir(filepath.Join(projectDir, named.Dir))
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) {
 		return []Item{}, nil
 	}
 	if err != nil {
@@ -116,7 +107,7 @@ func (named Named[Item]) Delete(projectDir, name string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(file); errors.Is(err, fs.ErrNotExist) {
+	if err := os.Remove(file); errors.Is(err, os.ErrNotExist) {
 		return apperr.NotFoundf("There is no %s named %s.", named.Noun, name)
 	} else {
 		return err
@@ -132,7 +123,7 @@ func (named Named[Item]) RenameFiles(projectDir, from, to string) (fromFile, toF
 		return fromFile, toFile, err
 	}
 	fromInfo, err := os.Stat(fromFile)
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) {
 		return "", "", apperr.NotFoundf("There is no %s named %s.", named.Noun, from)
 	}
 	if err != nil {
@@ -142,17 +133,4 @@ func (named Named[Item]) RenameFiles(projectDir, from, to string) (fromFile, toF
 		return "", "", apperr.Takenf("%s is taken.", to)
 	}
 	return fromFile, toFile, nil
-}
-
-// ReadFrontmatter reads the YAML between a text's opening --- lines into header and answers the body after them, trimmed; with no frontmatter it answers the whole text, trimmed, and ErrNoFrontmatter.
-func ReadFrontmatter(text string, header any) (string, error) {
-	found := frontmatter.FindStringSubmatch(text)
-	if found == nil {
-		return strings.TrimSpace(text), ErrNoFrontmatter
-	}
-	body := strings.TrimSpace(text[len(found[0]):])
-	if err := yaml.Unmarshal([]byte(found[1]), header); err != nil {
-		return body, errors.New("Its frontmatter does not read: " + err.Error())
-	}
-	return body, nil
 }

@@ -10,14 +10,15 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/SwampPear/brood/backend/internal/file"
 	"github.com/SwampPear/brood/backend/internal/terminal"
 	"github.com/SwampPear/brood/backend/internal/utils/apperr"
+	"github.com/SwampPear/brood/backend/internal/utils/fs"
+	"github.com/SwampPear/brood/backend/internal/utils/markdown"
 )
 
 const Dir = "agents"
 
-var store = file.Named[Agent]{Dir: Dir, Noun: "agent", NounWithArticle: "an agent", Parse: Parse}
+var store = fs.Named[Agent]{Dir: Dir, Noun: "agent", NounWithArticle: "an agent", Parse: Parse}
 
 type Agent struct {
 	Name          string `json:"name"`
@@ -48,9 +49,9 @@ func (read header) isScheduled() bool {
 func Parse(name, text string) Agent {
 	agent := Agent{Name: name}
 	var read header
-	body, err := file.ReadFrontmatter(text, &read)
+	body, err := markdown.ReadFrontmatter(text, &read)
 	agent.Instructions = body
-	if errors.Is(err, file.ErrNoFrontmatter) {
+	if errors.Is(err, markdown.ErrNoFrontmatter) {
 		agent.Problem = "It has no frontmatter: start it with --- lines naming its terminal agent."
 		return agent
 	}

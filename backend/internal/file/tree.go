@@ -1,4 +1,4 @@
-// Package file is the app's dealings with a project's files: a folder read as the sidebar draws it and changed as the sidebar asks, confined to that folder; and a folder of markdown files, each an item named by its file.
+// Package file is a project's files as the sidebar draws them, and the changes the sidebar asks for, confined to that folder.
 package file
 
 import (

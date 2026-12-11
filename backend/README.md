@@ -110,8 +110,9 @@ internal/watch/    The open project's files and git state, watched, and the chan
 internal/worktree/ A repo's branches and the worktrees they are checked out in, with git's worktree commands, and worktrees put to sleep and woken
 internal/utils/ansi/ Escape sequences between a terminal and its program: a call for the person, and the reports a terminal sends on its own
 internal/utils/apperr/ Refusals, by kind
-internal/utils/fs/ JSON files written in one step, JSON lists capped at the newest few and held in memory, and the system's folder dialog
+internal/utils/fs/ JSON files written in one step, JSON lists capped at the newest few and held in memory, a folder of markdown files each an item named by its file, and the system's folder dialog
 internal/utils/git/ The git CLI: no prompts, batch-mode ssh, a timeout, and a checkout's status, refs and worktrees
+internal/utils/markdown/ A markdown file's YAML frontmatter
 internal/utils/process/ The machine's processes: their tree, what each runs, where each works, and which group holds a terminal
 tests/             One folder per package under test, nested as the package is
 ```
