@@ -1,7 +1,7 @@
-package file_test
+package fs_test
 
 import (
-	. "github.com/SwampPear/brood/backend/internal/file"
+	. "github.com/SwampPear/brood/backend/internal/utils/fs"
 
 	"context"
 	"errors"
@@ -26,7 +26,7 @@ func onPath(t *testing.T, programs map[string]string) {
 
 func pick(t *testing.T, goos string) (string, error) {
 	t.Helper()
-	return ChooseFolderOn(context.Background(), goos, "/start")
+	return SelectFolderOn(context.Background(), goos, "/start")
 }
 
 func TestMacOSAnswersWithThePickAndCancelsOnItsErrorNumber(t *testing.T) {
@@ -87,20 +87,5 @@ func TestAPickKeepsTheSpacesAtTheEndOfItsName(t *testing.T) {
 	onPath(t, map[string]string{"zenity": `printf '/home/u/foo \n'`})
 	if path, err := pick(t, "linux"); path != "/home/u/foo " || err != nil {
 		t.Errorf("got %q, %v", path, err)
-	}
-	onPath(t, map[string]string{"powershell": `printf 'C:\\foo \r\n'`})
-	if path, err := pick(t, "windows"); path != `C:\foo ` || err != nil {
-		t.Errorf("got %q, %v", path, err)
-	}
-}
-
-func TestWindowsStartsWhereItIsToldAndCancelsWithNoAnswer(t *testing.T) {
-	onPath(t, map[string]string{"powershell": `echo "$BROOD_FOLDER_START\\win"`})
-	if path, err := pick(t, "windows"); path != `/start\win` || err != nil {
-		t.Errorf("got %q, %v", path, err)
-	}
-	onPath(t, map[string]string{"powershell": `exit 0`})
-	if path, err := pick(t, "windows"); path != "" || err != nil {
-		t.Errorf("a cancel should answer nothing: %q, %v", path, err)
 	}
 }

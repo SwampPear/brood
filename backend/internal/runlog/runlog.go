@@ -4,12 +4,11 @@ package runlog
 import (
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
 
-	"github.com/SwampPear/brood/backend/internal/file"
+	"github.com/SwampPear/brood/backend/internal/utils/fs"
 )
 
 type held[Run any] struct {
@@ -45,7 +44,7 @@ func (log *Log[Run]) copies(runs []Run) []Run {
 func (log *Log[Run]) Read(projectDir string) ([]Run, error) {
 	file := filepath.Join(projectDir, log.file)
 	info, err := os.Stat(file)
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) {
 		delete(log.held, projectDir)
 		return []Run{}, nil
 	}
@@ -76,7 +75,7 @@ func (log *Log[Run]) Write(projectDir string, runs []Run) error {
 	}
 	runs = log.copies(runs[:min(len(runs), log.keptRuns)])
 	delete(log.held, projectDir)
-	if err := file.WriteJSON(runsFile, runs); err != nil {
+	if err := fs.WriteJSON(runsFile, runs); err != nil {
 		return err
 	}
 	if info, err := os.Stat(runsFile); err == nil {

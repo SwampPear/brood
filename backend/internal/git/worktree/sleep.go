@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -13,9 +12,9 @@ import (
 	"time"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
-	"github.com/SwampPear/brood/backend/internal/file"
 	"github.com/SwampPear/brood/backend/internal/git"
 	"github.com/SwampPear/brood/backend/internal/project"
+	"github.com/SwampPear/brood/backend/internal/utils/fs"
 )
 
 // SetAsideLimit is the most ignored files a worktree sets aside to sleep. Past it, what is ignored is most likely a cache the rebuildable list does not know, and copying it would cost what sleeping saves.
@@ -99,7 +98,7 @@ func isRebuildable(path string) bool {
 // sizeOf is the bytes of every regular file at a path, a folder's all the way down.
 func sizeOf(path string) int64 {
 	var size int64
-	filepath.WalkDir(path, func(_ string, entry fs.DirEntry, err error) error {
+	filepath.WalkDir(path, func(_ string, entry os.DirEntry, err error) error {
 		if err == nil && entry.Type().IsRegular() {
 			if info, err := entry.Info(); err == nil {
 				size += info.Size()
@@ -170,7 +169,7 @@ func claim(target string) error {
 		return err
 	}
 	err := os.Mkdir(target, 0o700)
-	if errors.Is(err, fs.ErrExist) {
+	if errors.Is(err, os.ErrExist) {
 		return apperr.Takenf("Something is already set aside at %s.", target)
 	}
 	return err
@@ -212,13 +211,13 @@ func putBack(target, checkout string, cause error) error {
 }
 
 func writeSleep(target string, sleep Sleep) error {
-	return file.WriteJSON(filepath.Join(target, sleepFile), sleep)
+	return fs.WriteJSON(filepath.Join(target, sleepFile), sleep)
 }
 
 // Wake puts a woken worktree's set-aside files back into its checkout. A path the checkout already holds, one the branch has since begun to track, is left set aside and answered, never written over, and its record of sleep goes.
 func Wake(repo Repo, name, checkout string) ([]string, error) {
 	target := repo.asleepOf(name)
-	if _, err := os.Lstat(target); errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Lstat(target); errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err := restore(target, checkout); err != nil {
@@ -228,7 +227,7 @@ func Wake(repo Repo, name, checkout string) ([]string, error) {
 	if len(left) == 0 {
 		return left, os.RemoveAll(target)
 	}
-	if err := os.Remove(filepath.Join(target, sleepFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := os.Remove(filepath.Join(target, sleepFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return left, err
 	}
 	return left, nil
@@ -237,9 +236,9 @@ func Wake(repo Repo, name, checkout string) ([]string, error) {
 // restore moves each set-aside file the checkout lacks back into it. A file the checkout already holds stays set aside.
 func restore(target, checkout string) error {
 	files := filepath.Join(target, filesFolder)
-	return filepath.WalkDir(files, func(path string, entry fs.DirEntry, err error) error {
-		if errors.Is(err, fs.ErrNotExist) {
-			return fs.SkipAll
+	return filepath.WalkDir(files, func(path string, entry os.DirEntry, err error) error {
+		if errors.Is(err, os.ErrNotExist) {
+			return filepath.SkipAll
 		}
 		if err != nil || path == files {
 			return err
@@ -266,7 +265,7 @@ func restore(target, checkout string) error {
 func filesIn(target string) []string {
 	files := filepath.Join(target, filesFolder)
 	found := []string{}
-	filepath.WalkDir(files, func(path string, entry fs.DirEntry, err error) error {
+	filepath.WalkDir(files, func(path string, entry os.DirEntry, err error) error {
 		if err == nil && !entry.IsDir() {
 			relative, _ := filepath.Rel(files, path)
 			found = append(found, filepath.ToSlash(relative))
@@ -288,7 +287,7 @@ func readSleep(target string) Sleep {
 // setAsides is every folder in the repo's asleep folder: branches asleep, branches woken with files that could not go back, and anything a sleep cut short left, so none of it is ever kept out of sight.
 func setAsides(repo Repo) ([]setAsideRecord, error) {
 	entries, err := os.ReadDir(repo.path(repo.asleep()))
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {

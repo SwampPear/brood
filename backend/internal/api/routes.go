@@ -13,6 +13,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/mcp"
 	"github.com/SwampPear/brood/backend/internal/terminal"
 	"github.com/SwampPear/brood/backend/internal/terminalagent"
+	"github.com/SwampPear/brood/backend/internal/utils/fs"
 	"github.com/SwampPear/brood/backend/internal/watch"
 )
 
@@ -137,7 +138,7 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		if err != nil {
 			return chosen{}, err
 		}
-		path, err := file.ChooseFolder(request.Context(), userHome)
+		path, err := fs.SelectFolder(request.Context(), userHome)
 		if path == "" {
 			return chosen{}, err
 		}

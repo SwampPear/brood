@@ -4,14 +4,13 @@ package config
 import (
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 
-	"github.com/SwampPear/brood/backend/internal/file"
 	"github.com/SwampPear/brood/backend/internal/terminalagent"
+	"github.com/SwampPear/brood/backend/internal/utils/fs"
 )
 
 const DefaultTheme = "sand"
@@ -96,7 +95,7 @@ func (config Config) OpenProjectName() *string {
 func Open(file string) (*Store, error) {
 	store := &Store{File: file, current: Default()}
 	body, err := os.ReadFile(file)
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) {
 		return store, nil
 	}
 	if err != nil {
@@ -143,7 +142,7 @@ func (store *Store) Update(change func(config *Config) error) (Config, error) {
 	if err := change(&next); err != nil {
 		return Config{}, err
 	}
-	if err := file.WriteJSON(store.File, next); err != nil {
+	if err := fs.WriteJSON(store.File, next); err != nil {
 		return Config{}, err
 	}
 	store.current = next
@@ -169,7 +168,7 @@ func EnsureUserDataDir(dir string) (UserDataDir, error) {
 	}
 	userData := UserDataDir{Dir: dir, SettingsFile: filepath.Join(userDir, "settings.json"), ConfigFile: filepath.Join(dir, "config.json")}
 	file, err := os.OpenFile(userData.SettingsFile, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if errors.Is(err, fs.ErrExist) {
+	if errors.Is(err, os.ErrExist) {
 		return userData, nil
 	}
 	if err != nil {

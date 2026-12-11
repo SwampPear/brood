@@ -38,7 +38,7 @@ func (repo Repo) FolderOf(branch Branch) string {
 }
 
 // asBranch takes the primary checkout and any checkout directly in the repo's worktrees folder as the repo's own.
-func asBranch(checkout GitWorktree, repo Repo) Branch {
+func asBranch(checkout git.Worktree, repo Repo) Branch {
 	branch := Branch{Name: checkout.Branch, CheckedOut: true, Detached: checkout.Detached, Locked: checkout.Locked, Prunable: checkout.Prunable}
 	relative, err := filepath.Rel(project.Real(repo.Project), checkout.Path)
 	parent := filepath.Dir(relative)
@@ -336,7 +336,7 @@ func Relocated(from, to string) error {
 }
 
 // moved is where each of a repository's worktrees is after the folder from moved to to: one that was inside it is at the same place in to, and one outside it stays where it is.
-func moved(checkouts []GitWorktree, from, to string) []string {
+func moved(checkouts []git.Worktree, from, to string) []string {
 	linked := []string{}
 	for _, checkout := range checkouts[1:] {
 		if relative, inside := Within(from, checkout.Path); inside {
@@ -355,7 +355,7 @@ func Within(folder, path string) (string, bool) {
 }
 
 // listWorktrees is every checkout of the repository, its primary first.
-func listWorktrees(primary string) ([]GitWorktree, error) {
+func listWorktrees(primary string) ([]git.Worktree, error) {
 	result, err := git.Run(primary, "worktree", "list", "--porcelain", "-z")
 	if err != nil {
 		return nil, err
@@ -364,13 +364,13 @@ func listWorktrees(primary string) ([]GitWorktree, error) {
 }
 
 // ParseWorktrees reads git worktree list --porcelain -z: attribute fields separated by NUL, and an empty field closing each worktree. The repository's own checkout comes first.
-func ParseWorktrees(stdout string) []GitWorktree {
-	worktrees := []GitWorktree{}
-	var current *GitWorktree
+func ParseWorktrees(stdout string) []git.Worktree {
+	worktrees := []git.Worktree{}
+	var current *git.Worktree
 	for _, field := range strings.Split(stdout, "\x00") {
 		key, value, _ := strings.Cut(field, " ")
 		if key == "worktree" {
-			worktrees = append(worktrees, GitWorktree{Path: value})
+			worktrees = append(worktrees, git.Worktree{Path: value})
 			current = &worktrees[len(worktrees)-1]
 			continue
 		}

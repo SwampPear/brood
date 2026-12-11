@@ -64,12 +64,3 @@ type setAsideRecord struct {
 	Branch string
 	Files  []string
 }
-
-// GitWorktree is one checkout of a repository as git lists it. Its branch is empty when its HEAD is detached, and its path has every link resolved.
-type GitWorktree struct {
-	Path     string
-	Branch   string
-	Detached bool
-	Locked   bool
-	Prunable bool
-}

@@ -112,7 +112,8 @@ internal/mcp/      brood's MCP tools, and the routes the api tool may call
 internal/runlog/   A project's log of runs: the file, and the copy held in memory between writes
 internal/terminalagent/ The programs a terminal can open as, and the line each runs by default
 internal/terminal/ Login shells in ptys that outlive the sockets watching them
-internal/file/     A repo's files as the sidebar draws them and changes to them, JSON files written in one step, and the system's folder dialog
+internal/file/     A repo's files as the sidebar draws them and changes to them
+internal/utils/fs/ JSON files written in one step, and the system's folder dialog
 internal/watch/    The open project's files and git state, watched, and the changes sent to the page
 internal/utils/hash/ Passphrases hashed with PBKDF2 and checked against their hash
 tests/             One folder per package under test, nested as the package is

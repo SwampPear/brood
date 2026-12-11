@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
+	"github.com/SwampPear/brood/backend/internal/git"
 )
 
 func gitIn(t *testing.T, dir string, args ...string) string {
@@ -250,7 +251,7 @@ func TestParseWorktreesReadsEveryFlag(t *testing.T) {
 		"worktree /r/gone", "HEAD abc", "branch refs/heads/gone", "prunable gitdir file points to non-existent location", "",
 		"worktree /elsewhere/wt", "HEAD abc", "branch refs/heads/feat/x", "", "",
 	}, "\x00")
-	want := []GitWorktree{
+	want := []git.Worktree{
 		{Path: "/r/local", Branch: "main"},
 		{Path: "/r/det", Detached: true, Locked: true},
 		{Path: "/r/gone", Branch: "gone", Prunable: true},
