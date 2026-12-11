@@ -48,7 +48,7 @@ func Start(options Options) (*Server, error) {
 	automations := NewAutomations(options.Workspace, options.Shells, options.Broker, options.Events, url)
 	webOrigins := options.WebOrigins
 	if options.SiteDir != "" {
-		webOrigins = append(slices.Clone(webOrigins), url)
+		webOrigins = append(slices.Clone(webOrigins), url, fmt.Sprintf("http://localhost:%d", listener.Addr().(*net.TCPAddr).Port))
 	}
 	handler := Routes(options.Workspace, options.Shells, options.Events, options.Broker, automations, webOrigins)
 	if options.SiteDir != "" {

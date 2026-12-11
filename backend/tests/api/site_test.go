@@ -1,13 +1,23 @@
 package api_test
 
 import (
+	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
+	"time"
+
+	"github.com/coder/websocket"
 
 	. "github.com/SwampPear/brood/backend/internal/api"
+	"github.com/SwampPear/brood/backend/internal/app"
+	"github.com/SwampPear/brood/backend/internal/config"
+	"github.com/SwampPear/brood/backend/internal/terminal"
+	"github.com/SwampPear/brood/backend/internal/watch"
 )
 
 func siteFolder(t *testing.T) string {
@@ -54,5 +64,34 @@ func TestSiteServesPagesAndFilesAndLeavesTheApiToItsRoutes(t *testing.T) {
 func TestSiteAnswersOnlyToLoopback(t *testing.T) {
 	if recorder := getFrom(ServingSite(siteFolder(t), newClient(t).handler), "http://evil.test/"); recorder.Code != http.StatusForbidden {
 		t.Errorf("got %d, want 403", recorder.Code)
+	}
+}
+
+func TestSiteSocketsAcceptTheServersOwnAddressUnderEitherName(t *testing.T) {
+	store, err := config.Open(filepath.Join(t.TempDir(), "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := probe.Addr().(*net.TCPAddr).Port
+	probe.Close()
+	workspace, shells := app.New(store), terminal.NewShells()
+	server, err := Start(Options{Port: port, SiteDir: siteFolder(t), Workspace: workspace, Shells: shells, Broker: brokerOf(workspace, shells), Events: watch.NewHub()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { server.Close(context.Background()) })
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, name := range []string{"127.0.0.1", "localhost"} {
+		socket, _, err := websocket.Dial(ctx, "ws://"+net.JoinHostPort("127.0.0.1", strconv.Itoa(port))+"/api/events", &websocket.DialOptions{HTTPHeader: http.Header{"Origin": {"http://" + net.JoinHostPort(name, strconv.Itoa(port))}}})
+		if err != nil {
+			t.Errorf("origin on %s: %v", name, err)
+			continue
+		}
+		socket.Close(websocket.StatusNormalClosure, "")
 	}
 }
