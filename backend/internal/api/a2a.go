@@ -9,7 +9,6 @@ import (
 	"github.com/SwampPear/brood/backend/internal/agent"
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/mcp"
-	"github.com/SwampPear/brood/backend/internal/utils/apperr"
 )
 
 type said struct {
@@ -35,9 +34,9 @@ type handingOff struct {
 // handOffOf ends the run of the shell a token names on its terminal agent's word: an agent's shell is filed under its run's session.
 func handOffOf(broker *a2a.Broker, agents *agent.Runner) mcp.HandOff {
 	return func(token string, said agent.HandingOff) (string, error) {
-		card, live := broker.Card(token)
-		if !live {
-			return "", apperr.NotFoundf("This shell is gone.")
+		card, err := broker.LiveCard(token)
+		if err != nil {
+			return "", err
 		}
 		if err := agents.HandOff(card.ID, said); err != nil {
 			return "", err
@@ -53,9 +52,9 @@ type askingPerson struct {
 // askPersonOf puts a question from the agent of the shell a token names to the person, through the run that started it.
 func askPersonOf(broker *a2a.Broker, agents *agent.Runner) mcp.AskPerson {
 	return func(token, question string) (string, error) {
-		card, live := broker.Card(token)
-		if !live {
-			return "", apperr.NotFoundf("This shell is gone.")
+		card, err := broker.LiveCard(token)
+		if err != nil {
+			return "", err
 		}
 		if err := agents.Ask(card.ID, question); err != nil {
 			return "", err

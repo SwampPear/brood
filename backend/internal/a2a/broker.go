@@ -122,6 +122,17 @@ func (broker *Broker) Card(token string) (Card, bool) {
 	return one.Card, true
 }
 
+var errShellGone = apperr.NotFoundf("This shell is gone.")
+
+// LiveCard is the card a token names, refused when its shell has gone.
+func (broker *Broker) LiveCard(token string) (Card, error) {
+	card, live := broker.Card(token)
+	if !live {
+		return Card{}, errShellGone
+	}
+	return card, nil
+}
+
 // live is the card a token names, dropped when its shell has gone. Called with the mutex held.
 func (broker *Broker) live(token string) *held {
 	one := broker.byToken[token]
@@ -221,7 +232,7 @@ func (broker *Broker) As(token string) Seat { return Seat{broker: broker, token:
 func (seat Seat) caller() (*held, error) {
 	one := seat.broker.live(seat.token)
 	if one == nil {
-		return nil, apperr.NotFoundf("This shell is gone.")
+		return nil, errShellGone
 	}
 	if !one.inA2A() {
 		return nil, apperr.Invalidf("This shell is not one of brood's agents: only a terminal opened as an agent can reach the other agents.")
