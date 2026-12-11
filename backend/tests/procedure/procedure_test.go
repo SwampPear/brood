@@ -1,0 +1,110 @@
+package procedure_test
+
+import (
+	. "github.com/SwampPear/brood/backend/internal/procedure"
+
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/SwampPear/brood/backend/internal/automation"
+)
+
+const handWritten = `---
+active: true
+nodes:
+  nightly:  { trigger: { every: 24h } }
+  triage:   { after: [nightly], automation: triage-issues }
+  fix:      { after: [triage], automation: fix-top-issue }
+  report:   { after: [triage, fix], automation: summarise }
+---
+
+Runs every night.
+`
+
+func TestAProcedureWrittenByHandReadsAsItsGraphInItsOrder(t *testing.T) {
+	read := Parse("nightly", handWritten)
+	if read.Problem != "" {
+		t.Fatalf("problem: %s", read.Problem)
+	}
+	want := []Node{
+		{Name: "nightly", After: []string{}, Trigger: &automation.Trigger{Kind: "every", Config: "24h"}},
+		{Name: "triage", After: []string{"nightly"}, Automation: "triage-issues"},
+		{Name: "fix", After: []string{"triage"}, Automation: "fix-top-issue"},
+		{Name: "report", After: []string{"triage", "fix"}, Automation: "summarise"},
+	}
+	if !read.Active || !reflect.DeepEqual(read.Nodes, want) || read.Notes != "Runs every night." {
+		t.Errorf("read %+v", read)
+	}
+}
+
+func TestAProcedureReadsBackAsItWasWritten(t *testing.T) {
+	project := t.TempDir()
+	written := Parse("nightly", handWritten)
+	written.Nodes = append(written.Nodes, Node{Name: "by hand", After: []string{}, Trigger: &automation.Trigger{Kind: automation.ManualKind}}, Node{Name: "when asked", After: []string{"by hand"}, Automation: "triage-issues"})
+	if _, err := Write(project, written); err != nil {
+		t.Fatal(err)
+	}
+	text, _ := os.ReadFile(filepath.Join(project, "procedures", "nightly.md"))
+	if !strings.Contains(string(text), "  triage: {after: [nightly], automation: triage-issues}\n") || !strings.Contains(string(text), "  by hand: {trigger: manual}\n") {
+		t.Errorf("wrote %s", text)
+	}
+	read, err := Read(project, "nightly")
+	if err != nil || !reflect.DeepEqual(read, written) {
+		t.Errorf("read %+v, %v\nwanted %+v", read, err, written)
+	}
+}
+
+func TestAProcedureThatCannotRunSaysWhy(t *testing.T) {
+	cases := map[string]string{
+		"no frontmatter":  "just words",
+		"unknown after":   "---\nnodes:\n  a: { after: [ghost], automation: b }\n---\n",
+		"cycle":           "---\nnodes:\n  a: { after: [c], automation: x }\n  b: { after: [a], automation: x }\n  c: { after: [b], automation: x }\n---\n",
+		"self":            "---\nnodes:\n  a: { after: [a], automation: x }\n---\n",
+		"two things":      "---\nnodes:\n  a: { trigger: manual, automation: b }\n---\n",
+		"an agent step":   "---\nnodes:\n  a: { agent: claude, instructions: hi }\n---\n",
+		"nothing":         "---\nnodes:\n  a: { after: [] }\n---\n",
+		"trigger after":   "---\nnodes:\n  a: { trigger: manual }\n  b: { after: [a], trigger: { every: 1h } }\n---\n",
+		"bad trigger":     "---\nnodes:\n  a: { trigger: { every: 10s } }\n---\n",
+		"unknown trigger": "---\nnodes:\n  a: { trigger: { hourly: true } }\n---\n",
+		"twice":           "---\nnodes:\n  a: { trigger: manual }\n  a: { trigger: manual }\n---\n",
+		"not a map":       "---\nnodes: [a, b]\n---\n",
+	}
+	for name, text := range cases {
+		if Parse(name, text).Problem == "" {
+			t.Errorf("%s: no problem found", name)
+		}
+	}
+	if cycle := Parse("p", cases["cycle"]).Problem; !strings.Contains(cycle, "a → c → b → a") {
+		t.Errorf("the loop was told as %q", cycle)
+	}
+}
+
+func TestWritingRefusesWhatCouldNotRunAndCreatingRefusesANameTaken(t *testing.T) {
+	project := t.TempDir()
+	cyclic := Procedure{Name: "p", Nodes: []Node{{Name: "a", After: []string{"a"}, Automation: "x"}}}
+	if _, err := Write(project, cyclic); err == nil {
+		t.Error("a loop was written")
+	}
+	if _, err := Write(project, Procedure{Name: "a/b"}); err == nil {
+		t.Error("a name with a slash was written")
+	}
+	if _, err := Create(project, Procedure{Name: "empty"}); err != nil {
+		t.Fatalf("an empty procedure was refused: %v", err)
+	}
+	if _, err := Create(project, Procedure{Name: "empty", Active: true}); err == nil {
+		t.Error("created over a saved procedure")
+	}
+	listed, err := List(project)
+	if err != nil || len(listed) != 1 || listed[0].Name != "empty" || listed[0].Active {
+		t.Errorf("listed %+v, %v", listed, err)
+	}
+	if err := Delete(project, "empty"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Delete(project, "empty"); err == nil {
+		t.Error("deleted a procedure that is not there")
+	}
+}

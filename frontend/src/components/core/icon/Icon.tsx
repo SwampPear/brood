@@ -19,7 +19,10 @@ const CARET_ACTIVE = 'M4 10l8 6 8-6M6 5.5l6 4.5 6-4.5'
 const ICONS = {
   'caret-down': { d: CARET, activeD: CARET_ACTIVE },
   book: { d: 'M6 3h12v18H6zM6 17h12' },
+  play: { d: 'M7 4l13 8-13 8z', filled: true },
+  stop: { d: 'M6 6h12v12H6z', filled: true },
   bolt: { d: 'M13 2L4 14h7l-1 8 9-12h-7z' },
+  workflow: { d: 'M4 3h6v6H4zM14 15h6v6h-6zM7 9v5a2 2 0 0 0 2 2h5' },
   brood: {
     d: 'M71 231.5a52.5 52.5 0 0 1 105 0v99a52.5 52.5 0 0 1-105 0zM204 163.5a52.5 52.5 0 0 1 105 0v185a52.5 52.5 0 0 1-105 0zM337 188.5a52.5 52.5 0 0 1 105 0v99a52.5 52.5 0 0 1-105 0z',
     filled: true,

@@ -10,6 +10,8 @@ import {
   withDocOpened,
   withAutomationOpened,
   withAutomationRenamed,
+  withNamedTabOpened,
+  withNamedTabRenamed,
   withDocsMoved,
   motherTabOf,
   parseStoredTabs,
@@ -132,6 +134,14 @@ describe('tabs', () => {
     const renamed = withAutomationRenamed(opened, 'p', 'Untitled', 'triage')
     expect(renamed.tabsByScope.p?.at(-1)).toEqual({ kind: 'automation', id: 'automation:1', name: 'triage' })
     expect(renamed.activeByScope.p).toBe('automation:1')
+  })
+
+  it('opens a procedure once, follows it when renamed, and shows it whichever checkout is on show', () => {
+    const opened = withNamedTabOpened(withNamedTabOpened(three, 'p', 'procedure', 'nightly'), 'p', 'procedure', 'nightly')
+    const renamed = withNamedTabRenamed(opened, 'p', 'procedure', 'nightly', 'daily')
+    expect(renamed.tabsByScope.p?.at(-1)).toEqual({ kind: 'procedure', id: 'procedure:1', name: 'daily' })
+    expect(renamed.tabsByScope.p).toHaveLength(4)
+    expect(tabsShownIn(renamed.tabsByScope.p ?? [], 'repo:other').map((tab) => tab.id)).toContain('procedure:1')
   })
 
   it('follows a document moved, or the folder it is in, and keeps its tab', () => {

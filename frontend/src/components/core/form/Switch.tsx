@@ -1,21 +1,22 @@
 interface SwitchProps {
   label: string
+  labelHidden?: boolean
   checked: boolean
   onChange: (checked: boolean) => void
   disabled?: boolean
 }
 
-export function Switch({ label, checked, onChange, disabled = false }: SwitchProps) {
+export function Switch({ label, labelHidden = false, checked, onChange, disabled = false }: SwitchProps) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
-      aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className="group flex w-fit cursor-pointer self-start focus-visible:outline-none disabled:cursor-default disabled:opacity-50"
+      className="group flex w-fit cursor-pointer items-center gap-2 leading-none focus-visible:outline-none disabled:cursor-default disabled:opacity-50"
     >
+      <span className={labelHidden ? 'sr-only' : undefined}>{label}</span>
       <span
         aria-hidden
         className="relative h-4 w-7 shrink-0 rounded-full bg-ink/12 transition-colors duration-200 ease-snap group-hover:bg-ink/18 group-focus-visible:ring-2 group-focus-visible:ring-accent/50 group-aria-checked:bg-accent group-aria-checked:group-hover:bg-accent/85 motion-reduce:transition-none"

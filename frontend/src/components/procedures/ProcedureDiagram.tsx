@@ -1,0 +1,178 @@
+'use client'
+
+import '@xyflow/react/dist/style.css'
+import {
+  Background,
+  Controls,
+  Handle,
+  Position,
+  ReactFlow,
+  getViewportForBounds,
+  useReactFlow,
+  type Edge,
+  type Node,
+  type NodeProps,
+} from '@xyflow/react'
+import { useEffect, useRef, useState } from 'react'
+import { useParentSize } from '@/hooks/core/useParentSize'
+import { TRIGGER_KIND_LABELS } from '@/components/automations/TriggerField'
+import { Icon, type IconName } from '@/components/core/icon/Icon'
+import { nodeKindOf, type ProcedureNode, type ProcedureRun, type StepOutcome } from '@/types/Procedure'
+import { cx } from '@/utils/Cx'
+import { layoutOf, NODE_HEIGHT, NODE_WIDTH, type Point } from '@/utils/ProcedureGraph'
+
+interface ProcedureDiagramProps {
+  nodes: ProcedureNode[]
+  latestRun: ProcedureRun | null
+  selected: string | null
+  onSelect: (name: string | null) => void
+  onLink: (from: string, to: string) => void
+  onUnlink: (from: string, to: string) => void
+  onRemove: (name: string) => void
+}
+
+interface NodeData extends Record<string, unknown> {
+  node: ProcedureNode
+  outcome: StepOutcome | null
+}
+
+type DiagramNode = Node<NodeData, 'procedure'>
+
+const OUTCOME_LOOKS: Record<StepOutcome, string> = {
+  pending: 'border-dashed border-ink/30',
+  running: 'border-accent ring-2 ring-accent/40 animate-pulse',
+  ended: 'border-opal-mint bg-opal-mint/15',
+  failed: 'border-danger bg-danger/10',
+  'timed out': 'border-danger bg-danger/10',
+  interrupted: 'border-opal-gold bg-opal-gold/15',
+  skipped: 'border-dashed border-ink/20 opacity-60',
+}
+
+function iconOf(node: ProcedureNode): IconName {
+  if (node.trigger) return node.trigger.kind === 'manual' ? 'bolt' : 'clock'
+  return 'workflow'
+}
+
+function summaryOf(node: ProcedureNode): string {
+  switch (nodeKindOf(node)) {
+    case 'trigger':
+      return node.trigger?.kind === 'manual' ? TRIGGER_KIND_LABELS.manual : `${TRIGGER_KIND_LABELS.every} ${String(node.trigger?.config ?? '')}`
+    case 'automation':
+      return node.automation ? `Runs ${node.automation}` : 'No automation chosen'
+    default:
+      return 'Not one thing'
+  }
+}
+
+function ProcedureNodeCard({ data, selected }: NodeProps<DiagramNode>) {
+  const { node, outcome } = data
+  return (
+    <div
+      className={cx(
+        'flex flex-col gap-0.5 rounded-md border bg-raised px-3 py-2 text-xs text-ink shadow-sm',
+        outcome ? OUTCOME_LOOKS[outcome] : 'border-ink/20',
+        selected && 'outline-2 outline-offset-2 outline-accent',
+      )}
+      style={{ width: NODE_WIDTH, height: NODE_HEIGHT }}
+      aria-label={`${node.name} node${outcome ? `, ${outcome}` : ''}`}
+      data-outcome={outcome ?? undefined}
+    >
+      {!node.trigger && <Handle type="target" position={Position.Left} />}
+      <span className="flex items-center gap-1.5 font-medium">
+        <Icon name={iconOf(node)} size={12} className="shrink-0" />
+        <span className="min-w-0 truncate">{node.name}</span>
+      </span>
+      <span className="truncate text-ink-faint">{summaryOf(node)}</span>
+      <Handle type="source" position={Position.Right} />
+    </div>
+  )
+}
+
+const NODE_TYPES = { procedure: ProcedureNodeCard }
+
+const edgeIdOf = (from: string, to: string) => JSON.stringify([from, to])
+
+interface Bounds {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+function boundsOf(placed: Point[]): Bounds {
+  if (placed.length === 0) return { x: 0, y: 0, width: NODE_WIDTH, height: NODE_HEIGHT }
+  const xs = placed.map((point) => point.x)
+  const ys = placed.map((point) => point.y)
+  const x = Math.min(...xs)
+  const y = Math.min(...ys)
+  return { x, y, width: Math.max(...xs) + NODE_WIDTH - x, height: Math.max(...ys) + NODE_HEIGHT - y }
+}
+
+// Fits the whole graph in view, from the layout rather than from measured nodes, again whenever the graph or the room for it changes.
+function FitOnChange({ bounds, room }: { bounds: Bounds; room: { width: number; height: number } | null }) {
+  const flow = useReactFlow()
+  const key = JSON.stringify([bounds, room])
+  useEffect(() => {
+    if (room) void flow.setViewport(getViewportForBounds(bounds, room.width, room.height, 0.2, 1.2, 32))
+  }, [key])
+  return null
+}
+
+// The procedure as a diagram laid out from its links: drag from a node's right edge to another's left to make one come after it, click a node to edit it, and select a link or node and press Delete to remove it.
+export function ProcedureDiagram({ nodes, latestRun, selected, onSelect, onLink, onUnlink, onRemove }: ProcedureDiagramProps) {
+  const [selectedEdge, setSelectedEdge] = useState<string | null>(null)
+  const inside = useRef<HTMLDivElement>(null)
+  const room = useParentSize(inside)
+  const placed = layoutOf(nodes)
+  const diagramNodes: DiagramNode[] = nodes.map((node) => ({
+    id: node.name,
+    type: 'procedure',
+    position: placed[node.name] ?? { x: 0, y: 0 },
+    // Every card is the same size, given here so a node is never left hidden waiting to be measured: the nodes are made afresh each render, which drops what the diagram measured.
+    width: NODE_WIDTH,
+    height: NODE_HEIGHT,
+    selected: node.name === selected,
+    data: { node, outcome: latestRun?.steps.find((step) => step.node === node.name)?.outcome ?? null },
+  }))
+  const edges: Edge[] = nodes.flatMap((node) =>
+    node.after.map((from) => ({
+      id: edgeIdOf(from, node.name),
+      source: from,
+      target: node.name,
+      selected: edgeIdOf(from, node.name) === selectedEdge,
+    })),
+  )
+
+  return (
+    <div className="relative min-w-0 flex-1 overflow-hidden rounded-md border border-ink/15 bg-ground" aria-label="Diagram" role="figure">
+      <ReactFlow
+        nodes={diagramNodes}
+        edges={edges}
+        nodeTypes={NODE_TYPES}
+        nodesDraggable={false}
+        proOptions={{ hideAttribution: true }}
+        deleteKeyCode={['Backspace', 'Delete']}
+        onNodeClick={(_, node) => {
+          setSelectedEdge(null)
+          onSelect(node.id)
+        }}
+        onEdgeClick={(_, edge) => {
+          onSelect(null)
+          setSelectedEdge(edge.id)
+        }}
+        onPaneClick={() => {
+          setSelectedEdge(null)
+          onSelect(null)
+        }}
+        onConnect={(connection) => connection.source && connection.target && onLink(connection.source, connection.target)}
+        onEdgesDelete={(removed) => removed.forEach((edge) => onUnlink(edge.source, edge.target))}
+        onNodesDelete={(removed) => removed.forEach((node) => onRemove(node.id))}
+      >
+        <Background />
+        <Controls showInteractive={false} />
+        <FitOnChange bounds={boundsOf(Object.values(placed))} room={room} />
+      </ReactFlow>
+      <div ref={inside} className="hidden" />
+    </div>
+  )
+}

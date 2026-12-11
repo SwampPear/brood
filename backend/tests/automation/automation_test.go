@@ -17,12 +17,12 @@ import (
 
 func TestAnAutomationReadsBackAsItWasWritten(t *testing.T) {
 	project := t.TempDir()
-	written := Automation{Name: "triage", Active: true, Agent: "claude", Triggers: []Trigger{{Kind: "every", Config: "24h"}, {Kind: "every", Config: "1h"}}, Instructions: "Read the tickets.\n\nWrite a summary."}
+	written := Automation{Name: "triage", Active: true, Agent: "claude", Triggers: []Trigger{{Kind: "every", Config: "24h"}, {Kind: "every", Config: "1h"}, {Kind: ManualKind}}, Instructions: "Read the tickets.\n\nWrite a summary."}
 	if _, err := Write(project, written); err != nil {
 		t.Fatal(err)
 	}
 	text, _ := os.ReadFile(filepath.Join(project, "automations", "triage.md"))
-	if !strings.HasPrefix(string(text), "---\nactive: true\nagent: claude\ntriggers:\n  - every: 24h\n  - every: 1h\n---\n\nRead the tickets.") {
+	if !strings.HasPrefix(string(text), "---\nactive: true\nagent: claude\ntriggers:\n  - every: 24h\n  - every: 1h\n  - manual\n---\n\nRead the tickets.") {
 		t.Errorf("wrote %q", text)
 	}
 	read, err := Read(project, "triage")

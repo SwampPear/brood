@@ -59,10 +59,10 @@ func CheckClock(watch Watch, now time.Time) {
 	failures := []error{err}
 	fired := map[string]bool{}
 	for _, one := range armed {
-		if fired[one.Automation.Name] || !isDue(one, now) {
+		if fired[one.Target] || !isDue(one, now) {
 			continue
 		}
-		fired[one.Automation.Name] = true
+		fired[one.Target] = true
 		failures = append(failures, watch.Fire(one, Event{Kind: one.Trigger.Kind, Subject: fmt.Sprint(one.Trigger.Config)}))
 	}
 	if err := errors.Join(failures...); err != nil {
@@ -71,10 +71,10 @@ func CheckClock(watch Watch, now time.Time) {
 }
 
 func isDue(armed Armed, now time.Time) bool {
-	if armed.LastRun != nil && armed.LastRun.Outcome == Running {
+	if armed.Running {
 		return false
 	}
 	text, _ := armed.Trigger.Config.(string)
 	interval, err := intervalOf(text)
-	return err == nil && (armed.LastRun == nil || now.Sub(armed.LastRun.StartedAt) >= interval-dueSlack)
+	return err == nil && (armed.LastStartedAt == nil || now.Sub(*armed.LastStartedAt) >= interval-dueSlack)
 }

@@ -1,18 +1,18 @@
 // The folder under the project's notes that holds its automations.
 export const AUTOMATIONS_FOLDER = 'automations'
 
-export type TriggerKind = 'every'
+export type TriggerKind = 'every' | 'manual'
 
-// A trigger starts an active automation on its own: every waits a duration as Go writes one, such as 30m, after its last run.
+// A trigger starts an active automation: every waits a duration as Go writes one, such as 30m, after its last run, and manual fires only when it is run by hand.
 export interface Trigger {
   kind: TriggerKind
   // A string as the page writes it. A file written by hand can hold anything here, which the automation's problem then names.
   config: unknown
 }
 
-// What started a run: a trigger's kind and what about it fired, or manual.
+// What started a run: a trigger's kind and what about it fired.
 export interface RunEvent {
-  kind: TriggerKind | 'manual'
+  kind: TriggerKind
   subject?: string
 }
 

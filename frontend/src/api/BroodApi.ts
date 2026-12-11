@@ -4,6 +4,7 @@ import type { DocPath, DocRoot, TreeRoot } from '@/types/Doc'
 import type { WorkspaceEvent } from '@/types/Event'
 import type { AgentInfo } from '@/types/Agent'
 import type { Automation, AutomationList, AutomationRun } from '@/types/Automation'
+import type { Procedure, ProcedureList, ProcedureRun } from '@/types/Procedure'
 import type { Dispute } from '@/types/A2A'
 import type { Profile, ProfileChanges } from '@/types/Profile'
 import type { Project } from '@/types/Project'
@@ -111,6 +112,12 @@ export const broodApi = {
   deleteAutomation: (name: string) => request<{ ok: true }>('DELETE', `/api/automations?${query({ name })}`),
   renameAutomation: (from: string, to: string) => request<{ ok: true }>('POST', '/api/automations/rename', { from, to }),
   runAutomation: (name: string) => request<AutomationRun>('POST', '/api/automations/run', { name }),
+  procedures: () => request<ProcedureList>('GET', '/api/procedures'),
+  createProcedure: (procedure: Procedure) => request<Procedure>('POST', '/api/procedures', procedure),
+  saveProcedure: (procedure: Procedure) => request<Procedure>('PUT', '/api/procedures', procedure),
+  deleteProcedure: (name: string) => request<{ ok: true }>('DELETE', `/api/procedures?${query({ name })}`),
+  renameProcedure: (from: string, to: string) => request<{ ok: true }>('POST', '/api/procedures/rename', { from, to }),
+  runProcedure: (name: string) => request<ProcedureRun>('POST', '/api/procedures/run', { name }),
 
   // The opening and size are asked for on each reconnect, since either may have changed while the socket was away.
   terminal: (session: string, opening: () => TerminalOpening, size: () => TerminalSize, handlers: SocketHandlers<TerminalServerMessage>) =>

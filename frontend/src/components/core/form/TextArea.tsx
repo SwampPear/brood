@@ -19,7 +19,7 @@ export function TextArea({ label, labelHidden = false, value, onChange, placehol
     <textarea
       id={id}
       className={cx(
-        'max-h-96 min-h-40 resize-none px-[0.4rem] py-[0.3rem] font-normal text-ink outline-none field-sizing-content placeholder:text-ink/30',
+        'max-h-96 min-h-28 resize-none px-[0.4rem] py-[0.3rem] font-normal text-ink outline-none field-sizing-content placeholder:text-ink/30',
         footer ? 'bg-transparent' : 'rounded-sm bg-ink/6 focus:bg-ink/9 aria-invalid:ring-1 aria-invalid:ring-danger',
       )}
       value={value}

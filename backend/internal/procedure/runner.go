@@ -1,0 +1,388 @@
+package procedure
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/SwampPear/brood/backend/internal/apperr"
+	"github.com/SwampPear/brood/backend/internal/automation"
+	"github.com/SwampPear/brood/backend/internal/config"
+)
+
+const runsFile = ".brood/procedures/runs.json"
+
+const keptRuns = 200
+
+const (
+	// Pending is a step waiting on the nodes it comes after.
+	Pending automation.Outcome = "pending"
+	// Skipped is a node that did not run: a trigger that did not fire, or a step after one that did not end well.
+	Skipped automation.Outcome = "skipped"
+)
+
+// EventKind is the event a procedure's step is started by.
+const EventKind = "procedure"
+
+type StepRun struct {
+	Node      string             `json:"node"`
+	Session   string             `json:"session,omitempty"`
+	StartedAt *time.Time         `json:"startedAt"`
+	EndedAt   *time.Time         `json:"endedAt"`
+	Outcome   automation.Outcome `json:"outcome"`
+	Error     string             `json:"error,omitempty"`
+}
+
+type Run struct {
+	Procedure string             `json:"procedure"`
+	ID        string             `json:"id"`
+	Event     automation.Event   `json:"event"`
+	StartedAt time.Time          `json:"startedAt"`
+	EndedAt   *time.Time         `json:"endedAt"`
+	Outcome   automation.Outcome `json:"outcome"`
+	// Steps are the run's nodes in the procedure's order, triggers among them.
+	Steps []StepRun `json:"steps"`
+}
+
+func (run *Run) step(node string) *StepRun {
+	index := slices.IndexFunc(run.Steps, func(step StepRun) bool { return step.Node == node })
+	if index < 0 {
+		return nil
+	}
+	return &run.Steps[index]
+}
+
+type flight struct {
+	project    string
+	projectDir string
+	procedure  Procedure
+	run        Run
+}
+
+type Runner struct {
+	automations *automation.Runner
+	// changed is told whenever a project's procedure runs change, for the page to read them again.
+	changed func()
+	// failed is told what went wrong where no caller is waiting to be answered.
+	failed func(err error)
+	now    func() time.Time
+
+	mutex   sync.Mutex
+	running map[string]*flight
+}
+
+// NewRunner runs procedures' steps through the automations' runner, and arms their triggers beside the automations'.
+func NewRunner(automations *automation.Runner, changed func(), failed func(err error), now func() time.Time) *Runner {
+	if now == nil {
+		now = time.Now
+	}
+	runner := &Runner{automations: automations, changed: changed, failed: failed, now: now, running: map[string]*flight{}}
+	automations.Arm(runner.Armed)
+	return runner
+}
+
+func readRuns(projectDir string) ([]Run, error) {
+	body, err := os.ReadFile(filepath.Join(projectDir, runsFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return []Run{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	runs := []Run{}
+	if err := json.Unmarshal(body, &runs); err != nil {
+		return nil, err
+	}
+	return runs, nil
+}
+
+func writeRuns(projectDir string, runs []Run) error {
+	file := filepath.Join(projectDir, runsFile)
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return err
+	}
+	return config.WriteJSON(file, runs[:min(len(runs), keptRuns)])
+}
+
+// Runs is a project's procedure runs, newest first. A run left running by a server that has since stopped is told as interrupted, with the steps it had not finished.
+func (runner *Runner) Runs(projectDir string) ([]Run, error) {
+	runner.mutex.Lock()
+	defer runner.mutex.Unlock()
+	return runner.runsOf(projectDir)
+}
+
+func (runner *Runner) runsOf(projectDir string) ([]Run, error) {
+	runs, err := readRuns(projectDir)
+	for index := range runs {
+		run := &runs[index]
+		if run.Outcome != automation.Running || runner.running[run.ID] != nil {
+			continue
+		}
+		run.Outcome = automation.Interrupted
+		for step := range run.Steps {
+			switch run.Steps[step].Outcome {
+			case automation.Running:
+				run.Steps[step].Outcome = automation.Interrupted
+			case Pending:
+				run.Steps[step].Outcome = Skipped
+			}
+		}
+	}
+	return runs, err
+}
+
+// log writes a run in flight into its project's log. Called with the mutex held.
+func (runner *Runner) log(one *flight) {
+	runs, err := readRuns(one.projectDir)
+	if err == nil {
+		if index := slices.IndexFunc(runs, func(run Run) bool { return run.ID == one.run.ID }); index >= 0 {
+			runs[index] = one.run
+		} else {
+			runs = append([]Run{one.run}, runs...)
+		}
+		err = writeRuns(one.projectDir, runs)
+	}
+	if err != nil && runner.failed != nil {
+		runner.failed(fmt.Errorf("logging procedure run %s: %w", one.run.ID, err))
+	}
+	if runner.changed != nil {
+		runner.changed()
+	}
+}
+
+// Run starts a procedure now from the triggers named, or from all of them when none is named, as Run Now does. A trigger not fired is skipped, and with it every step after it.
+func (runner *Runner) Run(project, projectDir, name string, event automation.Event, fired []string) (Run, error) {
+	runner.mutex.Lock()
+	procedure, err := Read(projectDir, name)
+	if err == nil && procedure.Problem != "" {
+		err = apperr.Invalidf("%s", procedure.Problem)
+	}
+	var runs []Run
+	if err == nil {
+		runs, err = runner.runsOf(projectDir)
+	}
+	if err == nil && slices.ContainsFunc(runs, func(run Run) bool { return run.Procedure == name && run.Outcome == automation.Running }) {
+		err = apperr.Takenf("%s is already running.", name)
+	}
+	if err != nil {
+		runner.mutex.Unlock()
+		return Run{}, err
+	}
+	now := runner.now()
+	run := Run{Procedure: name, ID: "procedure-" + rand.Text(), Event: event, StartedAt: now, Outcome: automation.Running, Steps: []StepRun{}}
+	for _, node := range procedure.Nodes {
+		step := StepRun{Node: node.Name, Outcome: Pending}
+		if node.Kind() == TriggerNode {
+			step.Outcome = Skipped
+			if fired == nil || slices.Contains(fired, node.Name) {
+				step.Outcome, step.StartedAt, step.EndedAt = automation.Ended, &now, &now
+			}
+		}
+		run.Steps = append(run.Steps, step)
+	}
+	if err := writeRuns(projectDir, append([]Run{run}, runs...)); err != nil {
+		runner.mutex.Unlock()
+		return Run{}, err
+	}
+	runner.running[run.ID] = &flight{project: project, projectDir: projectDir, procedure: procedure, run: run}
+	runner.mutex.Unlock()
+	runner.advance(run.ID, nil)
+	return run, nil
+}
+
+// advance makes a change to a run in flight, then skips each step after one that did not end well, starts each step whose nodes before it have all ended, and ends the run once no step is left to wait on.
+func (runner *Runner) advance(id string, change func(run *Run)) {
+	runner.mutex.Lock()
+	one := runner.running[id]
+	if one == nil {
+		runner.mutex.Unlock()
+		return
+	}
+	if change != nil {
+		change(&one.run)
+	}
+	ready := settle(&one.run, one.procedure.Nodes, runner.now())
+	if finished(one.run) {
+		ended := runner.now()
+		one.run.EndedAt, one.run.Outcome = &ended, outcomeOf(one.run)
+		delete(runner.running, id)
+	}
+	runner.log(one)
+	runner.mutex.Unlock()
+	for _, node := range ready {
+		runner.start(one, node)
+	}
+}
+
+func settle(run *Run, nodes []Node, now time.Time) []Node {
+	ready := []Node{}
+	for settling := true; settling; {
+		settling = false
+		for _, node := range nodes {
+			step := run.step(node.Name)
+			if step.Outcome != Pending {
+				continue
+			}
+			allEnded := true
+			for _, after := range node.After {
+				switch run.step(after).Outcome {
+				case automation.Ended:
+				case Pending, automation.Running:
+					allEnded = false
+				default:
+					step.Outcome, settling = Skipped, true
+				}
+				if step.Outcome == Skipped {
+					break
+				}
+			}
+			if step.Outcome == Pending && allEnded {
+				step.Outcome, step.StartedAt = automation.Running, &now
+				ready = append(ready, node)
+			}
+		}
+	}
+	return ready
+}
+
+func finished(run Run) bool {
+	return !slices.ContainsFunc(run.Steps, func(step StepRun) bool {
+		return step.Outcome == Pending || step.Outcome == automation.Running
+	})
+}
+
+func outcomeOf(run Run) automation.Outcome {
+	outcome := automation.Ended
+	for _, step := range run.Steps {
+		switch step.Outcome {
+		case automation.Interrupted:
+			return automation.Interrupted
+		case automation.Failed, automation.TimedOut:
+			outcome = automation.Failed
+		}
+	}
+	return outcome
+}
+
+// start runs one step, the automation it names. A step that cannot start fails, which skips the steps after it.
+func (runner *Runner) start(one *flight, node Node) {
+	event := automation.Event{Kind: EventKind, Subject: subjectOf(one.procedure.Name, node)}
+	onEnd := func(ended automation.Run) {
+		runner.advance(one.run.ID, func(run *Run) {
+			step := run.step(node.Name)
+			step.Session, step.EndedAt, step.Outcome, step.Error = ended.Session, ended.EndedAt, ended.Outcome, ended.Error
+		})
+	}
+	started, err := runner.automations.RunThen(one.project, one.projectDir, node.Automation, event, onEnd)
+	runner.advance(one.run.ID, func(run *Run) {
+		step := run.step(node.Name)
+		if err != nil {
+			ended := runner.now()
+			step.EndedAt, step.Outcome, step.Error = &ended, automation.Failed, err.Error()
+		} else if step.Session == "" {
+			step.Session = started.Session
+		}
+	})
+}
+
+// subjectOf tells a step where it stands: which procedure, and the steps before it, every one of which ended.
+func subjectOf(procedure string, node Node) string {
+	subject := "procedure " + procedure + ", step " + node.Name
+	if len(node.After) > 0 {
+		subject += ", after " + strings.Join(node.After, ", ") + ", each ended"
+	}
+	return subject
+}
+
+// Armed is the triggers of the kinds named of each active procedure that can run, for the automations' providers to fire.
+func (runner *Runner) Armed(project, projectDir string, kinds []string) ([]automation.Armed, error) {
+	procedures, err := List(projectDir)
+	if err != nil {
+		return nil, err
+	}
+	runs, err := runner.Runs(projectDir)
+	if err != nil {
+		return nil, err
+	}
+	armed := []automation.Armed{}
+	for _, procedure := range procedures {
+		if !procedure.Active || procedure.Problem != "" {
+			continue
+		}
+		target := automation.Armed{Target: "procedure:" + procedure.Name}
+		if last := slices.IndexFunc(runs, func(run Run) bool { return run.Procedure == procedure.Name }); last >= 0 {
+			target.LastStartedAt, target.Running = &runs[last].StartedAt, runs[last].Outcome == automation.Running
+		}
+		for _, node := range procedure.Nodes {
+			if node.Kind() != TriggerNode || !slices.Contains(kinds, node.Trigger.Kind) {
+				continue
+			}
+			one := target
+			one.Trigger = *node.Trigger
+			one.Start = func(event automation.Event) error {
+				_, err := runner.Run(project, projectDir, procedure.Name, event, []string{node.Name})
+				return err
+			}
+			armed = append(armed, one)
+		}
+	}
+	return armed, nil
+}
+
+// Rename moves a procedure's file to a new name and files its past runs under that name, refusing while it runs.
+func (runner *Runner) Rename(projectDir, from, to string) error {
+	runner.mutex.Lock()
+	defer runner.mutex.Unlock()
+	fromFile, err := fileOf(projectDir, from)
+	if err != nil {
+		return err
+	}
+	toFile, err := fileOf(projectDir, to)
+	if err != nil || from == to {
+		return err
+	}
+	fromInfo, err := os.Stat(fromFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return apperr.NotFoundf("There is no procedure named %s.", from)
+	}
+	if err != nil {
+		return err
+	}
+	if toInfo, err := os.Stat(toFile); err == nil && !os.SameFile(fromInfo, toInfo) {
+		return apperr.Takenf("%s is taken.", to)
+	}
+	runs, err := runner.runsOf(projectDir)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(runs, func(run Run) bool { return run.Procedure == from && run.Outcome == automation.Running }) {
+		return apperr.Takenf("%s is running: rename it once its run ends.", from)
+	}
+	logged, err := readRuns(projectDir)
+	if err != nil {
+		return err
+	}
+	for index := range logged {
+		if logged[index].Procedure == from {
+			logged[index].Procedure = to
+		}
+	}
+	if err := os.Rename(fromFile, toFile); err != nil {
+		return err
+	}
+	if err := writeRuns(projectDir, logged); err != nil {
+		return errors.Join(err, os.Rename(toFile, fromFile))
+	}
+	if runner.changed != nil {
+		runner.changed()
+	}
+	return nil
+}

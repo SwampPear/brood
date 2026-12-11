@@ -262,5 +262,6 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 	mux.Handle("/mcp/{token}/{project}", onlyAgents(workspace, broker, mcp.Handler(workspace, broker, inProcess(mux))))
 	a2aRoutes(mux, workspace, broker)
 	automationRoutes(mux, workspace, automations)
+	procedureRoutes(mux, workspace, NewProcedures(automations, events))
 	return onlyLoopback(allowOrigins(webOrigins, refreshingWatches(events, mux)))
 }

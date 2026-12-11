@@ -5,6 +5,7 @@ import { AutomationsFolder } from '@/components/automations/AutomationsFolder'
 import { PANEL } from '@/components/core/surface/Panel'
 import { ResizeHandle } from '@/components/core/surface/ResizeHandle'
 import { WorkspaceTree } from '@/components/explorer/WorkspaceTree'
+import { ProceduresFolder } from '@/components/procedures/ProceduresFolder'
 import { ProjectSwitcher } from '@/components/project/ProjectSwitcher'
 import { useParentSize } from '@/hooks/core/useParentSize'
 import { usePersistedState } from '@/hooks/core/usePersistedState'
@@ -27,6 +28,7 @@ export function Sidebar() {
       <aside className={cx(PANEL, 'flex min-w-0 flex-1 flex-col gap-inset overflow-hidden p-inset')}>
         <ProjectSwitcher />
         {workspace.active && <AutomationsFolder key={workspace.active.name} project={workspace.active.name} />}
+        {workspace.active && <ProceduresFolder key={workspace.active.name} project={workspace.active.name} />}
         <WorkspaceTree />
       </aside>
       <ResizeHandle

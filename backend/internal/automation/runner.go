@@ -67,11 +67,15 @@ type Hooks struct {
 
 type inFlight struct {
 	projectDir string
-	limit      *time.Timer
-	idle       *time.Timer
-	worked     bool
-	timedOut   bool
-	exitCode   int
+	// run is the run as it started, which the outcome is put on as it ends.
+	run Run
+	// onEnd is told the run as it ended, once it has been logged.
+	onEnd    func(Run)
+	limit    *time.Timer
+	idle     *time.Timer
+	worked   bool
+	timedOut bool
+	exitCode int
 }
 
 type Runner struct {
@@ -81,6 +85,8 @@ type Runner struct {
 
 	mutex   sync.Mutex
 	running map[string]*inFlight
+	// armings are what else triggers start, beside automations.
+	armings []Arming
 	// stopping is a server on its way down, whose shells end with it: their runs are interrupted rather than ended.
 	stopping bool
 }
@@ -160,26 +166,44 @@ func (runner *Runner) failed(err error) {
 
 // Run starts an automation now. The run is logged and followed before its shell starts, so nothing the shell does is missed, and the launch itself, which can be slow, runs without the mutex, so the states of every other shell are not held up. A failed launch is logged as well as answered, so a triggered one that fails shows on the page and waits for its trigger to fire again.
 func (runner *Runner) Run(project, projectDir, name string, event Event) (Run, error) {
-	automation, run, err := runner.begin(projectDir, name, event)
+	return runner.RunThen(project, projectDir, name, event, nil)
+}
+
+// RunThen runs an automation as Run does, and tells onEnd the run once it has ended; a launch that fails is answered and not told.
+func (runner *Runner) RunThen(project, projectDir, name string, event Event, onEnd func(Run)) (Run, error) {
+	automation, run, err := runner.begin(projectDir, name, event, onEnd)
 	if err != nil {
 		return Run{}, err
 	}
-	if err := runner.hooks.Launch(project, run.Session, automation, event); err != nil {
-		runner.mutex.Lock()
-		defer runner.mutex.Unlock()
-		if one := runner.running[run.Session]; one != nil {
-			delete(runner.running, run.Session)
-			one.limit.Stop()
-		}
-		ended := runner.now()
-		run.EndedAt, run.Outcome, run.Error = &ended, Failed, err.Error()
-		return run, errors.Join(err, runner.updateRun(projectDir, run.Session, func(logged *Run) { *logged = run }))
+	return runner.launch(project, projectDir, automation, run)
+}
+
+func (runner *Runner) launch(project, projectDir string, automation Automation, run Run) (Run, error) {
+	err := runner.hooks.Launch(project, run.Session, automation, run.Event)
+	if err == nil {
+		return run, nil
 	}
-	return run, nil
+	runner.mutex.Lock()
+	defer runner.mutex.Unlock()
+	if one := runner.running[run.Session]; one != nil {
+		delete(runner.running, run.Session)
+		one.limit.Stop()
+	}
+	ended := runner.now()
+	run.EndedAt, run.Outcome, run.Error = &ended, Failed, err.Error()
+	return run, errors.Join(err, runner.updateRun(projectDir, run.Session, func(logged *Run) { *logged = run }))
+}
+
+// follow starts following a run before its shell starts. Called with the mutex held.
+func (runner *Runner) follow(projectDir string, automation Automation, event Event, onEnd func(Run)) Run {
+	session := "automation-" + rand.Text()
+	run := Run{Automation: automation.Name, Session: session, Event: event, Agent: automation.Agent, StartedAt: runner.now(), Outcome: Running}
+	runner.running[session] = &inFlight{projectDir: projectDir, run: run, onEnd: onEnd, limit: time.AfterFunc(runner.timeLimit, func() { runner.end(session, true) })}
+	return run
 }
 
 // begin reads the automation under the mutex, so a rename cannot slip between the read and the run it logs.
-func (runner *Runner) begin(projectDir, name string, event Event) (Automation, Run, error) {
+func (runner *Runner) begin(projectDir, name string, event Event, onEnd func(Run)) (Automation, Run, error) {
 	runner.mutex.Lock()
 	defer runner.mutex.Unlock()
 	automation, err := Read(projectDir, name)
@@ -196,12 +220,11 @@ func (runner *Runner) begin(projectDir, name string, event Event) (Automation, R
 	if slices.ContainsFunc(runs, func(run Run) bool { return run.Automation == automation.Name && run.Outcome == Running }) {
 		return Automation{}, Run{}, apperr.Takenf("%s is already running.", automation.Name)
 	}
-	session := "automation-" + rand.Text()
-	run := Run{Automation: automation.Name, Session: session, Event: event, Agent: automation.Agent, StartedAt: runner.now(), Outcome: Running}
+	run := runner.follow(projectDir, automation, event, onEnd)
 	if err := writeRuns(projectDir, append([]Run{run}, runs...)); err != nil {
+		delete(runner.running, run.Session)
 		return Automation{}, Run{}, err
 	}
-	runner.running[session] = &inFlight{projectDir: projectDir, limit: time.AfterFunc(runner.timeLimit, func() { runner.end(session, true) })}
 	runner.changed()
 	return automation, run, nil
 }
@@ -259,11 +282,19 @@ func (runner *Runner) end(session string, timedOut bool) {
 
 // Ended records the end of a run's shell; a session that is no run is passed over. An agent that exits with an error, one that could not start among them, fails its run.
 func (runner *Runner) Ended(session string) {
+	ended, onEnd := runner.endRun(session)
+	// Not under the mutex: what onEnd does next may start another run.
+	if onEnd != nil {
+		onEnd(ended)
+	}
+}
+
+func (runner *Runner) endRun(session string) (Run, func(Run)) {
 	runner.mutex.Lock()
 	defer runner.mutex.Unlock()
 	one := runner.running[session]
 	if one == nil {
-		return
+		return Run{}, nil
 	}
 	delete(runner.running, session)
 	one.limit.Stop()
@@ -271,7 +302,7 @@ func (runner *Runner) Ended(session string) {
 		one.idle.Stop()
 	}
 	ended := runner.now()
-	runner.failed(runner.updateRun(one.projectDir, session, func(run *Run) {
+	finish := func(run *Run) {
 		run.EndedAt, run.Outcome = &ended, Ended
 		switch {
 		case runner.stopping:
@@ -281,7 +312,10 @@ func (runner *Runner) Ended(session string) {
 		case one.exitCode != 0:
 			run.Outcome, run.Error = Failed, fmt.Sprintf("The agent exited with status %d.", one.exitCode)
 		}
-	}))
+	}
+	finish(&one.run)
+	runner.failed(runner.updateRun(one.projectDir, session, finish))
+	return one.run, one.onEnd
 }
 
 func (runner *Runner) changed() {
