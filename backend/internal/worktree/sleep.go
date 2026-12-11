@@ -29,7 +29,7 @@ const (
 )
 
 func (repo Repo) asleep() string {
-	return filepath.Join(project.ContextFolder, project.AsleepFolder, repo.Name)
+	return filepath.Join(project.AsleepFolder, repo.Name)
 }
 
 // asleepOf names a branch's folder by the whole of its name, escaped, so feat/x and feat-x, which share a checkout folder's name, never share what was set aside.

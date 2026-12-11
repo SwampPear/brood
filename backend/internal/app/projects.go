@@ -10,6 +10,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/project"
+	"github.com/SwampPear/brood/backend/internal/utils/fs"
 	"github.com/SwampPear/brood/backend/internal/worktree"
 )
 
@@ -65,11 +66,13 @@ func (workspace *Workspace) CreateProject(name, parent string) (config.Config, e
 		if err := project.AssertName("project", name); err != nil {
 			return err
 		}
-		if err := assertNameFree(*next, name, filepath.Join(project.Real(parent), name)); err != nil {
+		if err := assertNameFree(*next, name, filepath.Join(fs.Real(parent), name)); err != nil {
 			return err
 		}
-		dir, err := project.Create("project", project.Real(parent), name)
-		if err != nil {
+		dir := filepath.Join(fs.Real(parent), name)
+		if err := os.Mkdir(dir, 0o755); errors.Is(err, os.ErrExist) {
+			return apperr.Takenf("%s already exists.", name)
+		} else if err != nil {
 			return err
 		}
 		if err := os.Mkdir(filepath.Join(dir, project.ReposFolder), 0o755); err != nil {
@@ -181,12 +184,12 @@ func assertFolderFree(dir, target string) error {
 
 // moveFolder moves a project's folder; what is saved for each repo goes with it, and git is told where each checkout went. When git cannot be told, the folder is put back where it was.
 func moveFolder(next *config.Config, from, to string) error {
-	real := project.Real(from)
+	real := fs.Real(from)
 	if err := os.Rename(from, to); err != nil {
 		return err
 	}
 	if err := worktree.Relocated(real, to); err != nil {
-		return errors.Join(err, os.Rename(to, from), worktree.Relocated(project.Real(to), from))
+		return errors.Join(err, os.Rename(to, from), worktree.Relocated(fs.Real(to), from))
 	}
 	next.MoveProjectRepos(from, to)
 	return nil

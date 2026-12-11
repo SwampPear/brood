@@ -3,7 +3,6 @@ package worktree
 
 import (
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/project"
+	"github.com/SwampPear/brood/backend/internal/utils/fs"
 	"github.com/SwampPear/brood/backend/internal/utils/git"
 )
 
@@ -19,7 +19,7 @@ func (repo Repo) primary() string {
 }
 
 func (repo Repo) worktrees() string {
-	return filepath.Join(project.ContextFolder, project.WorktreesFolder, repo.Name)
+	return filepath.Join(project.WorktreesFolder, repo.Name)
 }
 
 // folderFor is the folder a branch's checkout gets, a slash in its name turned to a dash so every checkout sits directly in the repo's worktrees folder.
@@ -40,7 +40,7 @@ func (repo Repo) FolderOf(branch Branch) string {
 // asBranch takes the primary checkout and any checkout directly in the repo's worktrees folder as the repo's own.
 func asBranch(checkout git.Worktree, repo Repo) Branch {
 	branch := Branch{Name: checkout.Branch, CheckedOut: true, Detached: checkout.Detached, Locked: checkout.Locked, Prunable: checkout.Prunable}
-	relative, err := filepath.Rel(project.Real(repo.Project), checkout.Path)
+	relative, err := filepath.Rel(fs.Real(repo.Project), checkout.Path)
 	parent := filepath.Dir(relative)
 	primary, _ := filepath.Rel(repo.Project, repo.primary())
 	isPrimary := err == nil && relative == primary
@@ -188,7 +188,7 @@ func assertFolderFree(repo Repo, folder string) error {
 	if err == nil {
 		return apperr.Takenf("The folder %s is already taken in this project.", folder)
 	}
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	return err
@@ -293,7 +293,7 @@ func Rename(repo Repo, to string) error {
 		if err != nil {
 			return err
 		}
-		linked = moved(checkouts, project.Real(repo.path(repo.worktrees())), renamed.path(renamed.worktrees()))
+		linked = moved(checkouts, fs.Real(repo.path(repo.worktrees())), renamed.path(renamed.worktrees()))
 	}
 	if err := os.Rename(repo.primary(), renamed.primary()); err != nil {
 		return err
@@ -314,7 +314,7 @@ func Rename(repo Repo, to string) error {
 
 // Relocated tells git where every checkout of a project went when its folder moved: each one that was inside the old folder is at the same place in the new one, and one made outside it stays where it is. from is the old folder with its links resolved, as git recorded it.
 func Relocated(from, to string) error {
-	to = project.Real(to)
+	to = fs.Real(to)
 	repos, err := project.Repos(to)
 	if err != nil {
 		return err
