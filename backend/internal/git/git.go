@@ -16,6 +16,8 @@ import (
 const (
 	defaultTimeout = 60 * time.Second
 	fetchTimeout   = 30 * time.Second
+	probeTimeout   = 15 * time.Second
+	cloneTimeout   = 10 * time.Minute
 )
 
 // run answers a non-zero exit as a refusal carrying what git said, since git's own words are the clearest account of what went wrong.
@@ -67,13 +69,17 @@ func Output(dir string, args ...string) (string, error) {
 	return strings.TrimSpace(result.Stdout), err
 }
 
-// Identity is the name and email git signs commits with, empty where the machine has not set one.
-func Identity(dir string) (name, email string) {
+func AssertIdentity(dir string) error {
 	configValue := func(key string) string {
 		value, _ := Output(dir, "config", "--get", key)
 		return value
 	}
-	return configValue("user.name"), configValue("user.email")
+	for _, key := range []string{"user.name", "user.email"} {
+		if configValue(key) == "" {
+			return apperr.Invalidf("git has no %s to sign the first commit with. Set it with git config --global %s.", key, key)
+		}
+	}
+	return nil
 }
 
 // HasRef answers whether a full ref, such as refs/heads/main, names a commit.
@@ -105,4 +111,35 @@ func OriginHead(dir string) (string, error) {
 func FetchFromOrigin(dir, branch string) error {
 	_, err := RunFor(fetchTimeout, dir, "fetch", "origin", branch)
 	return err
+}
+
+// CloneUnlessEmpty clones a remote that has any branch, on its default branch when branch is empty, and answers whether it did.
+func CloneUnlessEmpty(dir, remoteURL, branch, checkout string) (bool, error) {
+	probe, err := RunFor(probeTimeout, dir, "ls-remote", "--heads", remoteURL)
+	if err != nil || strings.TrimSpace(probe.Stdout) == "" {
+		return false, err
+	}
+	args := []string{"clone"}
+	if branch != "" {
+		args = append(args, "--branch", branch)
+	}
+	_, err = RunFor(cloneTimeout, dir, append(args, "--", remoteURL, checkout)...)
+	return true, err
+}
+
+// InitWithFirstCommit commits everything in checkout on branch, main when empty, since git will not make a worktree of a repository with no commit. An empty remoteURL leaves it with no origin.
+func InitWithFirstCommit(checkout, branch, remoteURL, message string) error {
+	if branch == "" {
+		branch = "main"
+	}
+	steps := [][]string{{"init", "-b", branch}}
+	if remoteURL != "" {
+		steps = append(steps, []string{"remote", "add", "origin", remoteURL})
+	}
+	for _, args := range append(steps, []string{"add", "--all"}, []string{"commit", "-m", message}) {
+		if err := Exec(checkout, args...); err != nil {
+			return err
+		}
+	}
+	return nil
 }

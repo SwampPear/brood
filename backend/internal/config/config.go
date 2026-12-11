@@ -49,8 +49,6 @@ func (profile Profile) WithDefaults() Profile {
 	return profile
 }
 
-func RepoKey(projectDir, repo string) string { return projectDir + "#" + repo }
-
 func Default() Config {
 	return Config{Profiles: []Profile{}, ProjectFolders: []string{}, OpenWorktrees: map[string][]string{}, Repos: map[string]RepoSettings{}}
 }

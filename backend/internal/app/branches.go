@@ -8,7 +8,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/git/worktree"
-	"github.com/SwampPear/brood/backend/internal/home"
+	"github.com/SwampPear/brood/backend/internal/project"
 )
 
 type BranchList struct {
@@ -36,18 +36,18 @@ func isDir(path string) bool {
 }
 
 // checkoutOf is the folder a repo's root reads: its primary checkout, or the worktree of the branch it names while that has one.
-func checkoutOf(project, name, branch string) (string, error) {
+func checkoutOf(projectDir, name, branch string) (string, error) {
 	if branch == "" {
-		return home.Checkout(project, name)
+		return project.Checkout(projectDir, name)
 	}
-	found, exists, err := worktree.Find(worktree.Repo{Project: project, Name: name}, branch)
+	found, exists, err := worktree.Find(worktree.Repo{Project: projectDir, Name: name}, branch)
 	switch {
 	case err != nil:
 		return "", err
 	case !exists || found.Prunable:
 		return "", apperr.NotFoundf("%s has no checkout of %s.", name, branch)
 	}
-	return worktree.Repo{Project: project, Name: name}.FolderOf(found), nil
+	return worktree.Repo{Project: projectDir, Name: name}.FolderOf(found), nil
 }
 
 // worktreesOf is the worktrees a repo shows: every checkout git has of it but the primary, so one an agent made in a terminal shows as well. Those opened here lead, in the order they were opened, and the rest follow in git's order. A plain folder has none. One git call answers for every worktree, since the watcher asks about once a second.
@@ -80,17 +80,17 @@ func (workspace *Workspace) branchedRepo(root string) (branchedRepo, error) {
 	if !isRepo {
 		return branchedRepo{}, apperr.Invalidf("%q is not a repo.", root)
 	}
-	project, err := workspace.ProjectDir()
+	projectDir, err := workspace.ProjectDir()
 	if err != nil {
 		return branchedRepo{}, err
 	}
-	if !isDir(filepath.Join(home.PrimaryOf(project, name), ".git")) {
+	if !isDir(filepath.Join(project.PrimaryOf(projectDir, name), ".git")) {
 		return branchedRepo{}, apperr.Invalidf("%s is a plain folder, with no git to branch.", name)
 	}
-	if _, err := checkoutOf(project, name, branch); err != nil {
+	if _, err := checkoutOf(projectDir, name, branch); err != nil {
 		return branchedRepo{}, err
 	}
-	return branchedRepo{Repo: worktree.Repo{Project: project, Name: name}, key: config.RepoKey(project, name)}, nil
+	return branchedRepo{Repo: worktree.Repo{Project: projectDir, Name: name}, key: config.RepoKey(projectDir, name)}, nil
 }
 
 func (workspace *Workspace) listOf(repo branchedRepo) (BranchList, error) {

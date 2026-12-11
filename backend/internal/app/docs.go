@@ -7,7 +7,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/files"
 	"github.com/SwampPear/brood/backend/internal/git/worktree"
-	"github.com/SwampPear/brood/backend/internal/home"
+	"github.com/SwampPear/brood/backend/internal/project"
 )
 
 // OpenDocs is the open project's documents, its folder laid out first.
@@ -40,7 +40,7 @@ type Docs struct {
 
 // notNotes are the folders of a project that are not its notes: the repos are roots of their own, and brood's folder holds every worktree.
 func notNotes(folder string) bool {
-	return folder == home.ReposFolder || folder == home.ContextFolder
+	return folder == project.ReposFolder || folder == project.ContextFolder
 }
 
 func (docs Docs) Tree() ([]RepoTree, error) {
@@ -49,7 +49,7 @@ func (docs Docs) Tree() ([]RepoTree, error) {
 		return nil, err
 	}
 	trees := []RepoTree{{Root: ProjectRoot, Entries: entries}}
-	repos, err := home.Repos(docs.dir)
+	repos, err := project.Repos(docs.dir)
 	if err != nil {
 		return nil, err
 	}

@@ -7,7 +7,7 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
-	"github.com/SwampPear/brood/backend/internal/home"
+	"github.com/SwampPear/brood/backend/internal/project"
 	"github.com/SwampPear/brood/backend/internal/terminalagent"
 )
 
@@ -31,7 +31,7 @@ func (workspace *Workspace) CreateProfile(profile config.Profile) (config.Config
 	profile = profile.WithDefaults()
 	profile.Mother = nil
 	return workspace.Store.Update(func(next *config.Config) error {
-		if err := home.AssertName("profile", profile.Name); err != nil {
+		if err := project.AssertName("profile", profile.Name); err != nil {
 			return err
 		}
 		if err := assertLooks(profile); err != nil {
@@ -107,7 +107,7 @@ func (workspace *Workspace) UpdateProfile(from string, changes ProfileChanges) (
 			}
 			profile.SleepAfterDays = days
 		}
-		if err := home.AssertName("profile", profile.Name); err != nil {
+		if err := project.AssertName("profile", profile.Name); err != nil {
 			return err
 		}
 		if err := assertLooks(profile); err != nil {

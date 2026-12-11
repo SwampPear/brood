@@ -5,13 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/git"
 	"github.com/SwampPear/brood/backend/internal/git/worktree"
-	"github.com/SwampPear/brood/backend/internal/home"
+	"github.com/SwampPear/brood/backend/internal/project"
 )
 
 type RepoGit string
@@ -20,12 +19,6 @@ const (
 	GitNone   RepoGit = "none"
 	GitLocal  RepoGit = "local"
 	GitRemote RepoGit = "remote"
-)
-
-const (
-	defaultBranch = "main"
-	probeTimeout  = 15 * time.Second
-	cloneTimeout  = 10 * time.Minute
 )
 
 // RepoCreate is a repo to make: a plain folder, a repository of its own, or a clone of a remote. An empty Git is a plain folder. A Branch given becomes the repo's default branch, unless it names a tag; an empty one clones the remote's default branch, and starts a new repository on main.
@@ -55,102 +48,68 @@ func (request *RepoCreate) assertComplete() error {
 	return nil
 }
 
-func assertIdentity(dir string) error {
-	name, email := git.Identity(dir)
-	switch {
-	case name == "":
-		return apperr.Invalidf("git has no user.name to sign the first commit with. Set it with git config --global user.name.")
-	case email == "":
-		return apperr.Invalidf("git has no user.email to sign the first commit with. Set it with git config --global user.email.")
-	}
-	return nil
-}
-
-// fillRepo gives a new, empty checkout its contents. A repository brood makes starts with a commit, since git will not make a worktree of a repository with none. A remote with no branches yet is started the same way, pointing at it.
-func fillRepo(project, checkout string, request RepoCreate) error {
+// fillRepo gives a new, empty checkout its contents. A remote with no branches yet is started like a local repository, pointing at it.
+func fillRepo(projectDir, checkout string, request RepoCreate) error {
+	remoteURL := ""
 	if request.Git == GitRemote {
-		probe, err := git.RunFor(probeTimeout, project, "ls-remote", "--heads", request.RemoteURL)
-		if err != nil {
+		if cloned, err := git.CloneUnlessEmpty(projectDir, request.RemoteURL, request.Branch, checkout); err != nil || cloned {
 			return err
 		}
-		if strings.TrimSpace(probe.Stdout) != "" {
-			args := []string{"clone"}
-			if request.Branch != "" {
-				args = append(args, "--branch", request.Branch)
-			}
-			_, err := git.RunFor(cloneTimeout, project, append(args, "--", request.RemoteURL, checkout)...)
-			return err
-		}
+		remoteURL = request.RemoteURL
 	}
-	name := request.Name
-	if err := os.WriteFile(filepath.Join(checkout, "README.md"), []byte("# "+name+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(checkout, "README.md"), []byte("# "+request.Name+"\n"), 0o644); err != nil {
 		return err
 	}
 	if request.Git == "" || request.Git == GitNone {
 		return nil
 	}
-	branch := request.Branch
-	if branch == "" {
-		branch = defaultBranch
-	}
-	steps := [][]string{{"init", "-b", branch}}
-	if request.Git == GitRemote {
-		steps = append(steps, []string{"remote", "add", "origin", request.RemoteURL})
-	}
-	steps = append(steps, []string{"add", "README.md"}, []string{"commit", "-m", "brood: create repo " + name})
-	for _, args := range steps {
-		if err := git.Exec(checkout, args...); err != nil {
-			return err
-		}
-	}
-	return nil
+	return git.InitWithFirstCommit(checkout, request.Branch, remoteURL, "brood: create repo "+request.Name)
 }
 
 func (workspace *Workspace) CreateRepo(request RepoCreate) (RepoTree, error) {
 	if err := request.assertComplete(); err != nil {
 		return RepoTree{}, err
 	}
-	project, err := workspace.ProjectDir()
+	projectDir, err := workspace.ProjectDir()
 	if err != nil {
 		return RepoTree{}, err
 	}
 	withGit := request.Git == GitLocal || request.Git == GitRemote
 	if withGit {
-		if err := assertIdentity(project); err != nil {
+		if err := git.AssertIdentity(projectDir); err != nil {
 			return RepoTree{}, err
 		}
 	}
-	checkout, err := home.CreateRepo(project, request.Name)
+	checkout, err := project.CreateRepo(projectDir, request.Name)
 	if err != nil {
 		return RepoTree{}, err
 	}
-	if err := fillRepo(project, checkout, request); err != nil {
-		return RepoTree{}, errors.Join(err, home.DeleteRepo(project, request.Name))
+	if err := fillRepo(projectDir, checkout, request); err != nil {
+		return RepoTree{}, errors.Join(err, project.DeleteRepo(projectDir, request.Name))
 	}
 	// git clone --branch also takes a tag, which leaves a detached checkout and no branch to lead with.
-	if withGit && request.Branch != "" && worktree.HasBranch(worktree.Repo{Project: project, Name: request.Name}, request.Branch) {
+	if withGit && request.Branch != "" && worktree.HasBranch(worktree.Repo{Project: projectDir, Name: request.Name}, request.Branch) {
 		if _, err := workspace.Store.Update(func(next *config.Config) error {
-			next.Repos[config.RepoKey(project, request.Name)] = config.RepoSettings{DefaultBranch: request.Branch}
+			next.Repos[config.RepoKey(projectDir, request.Name)] = config.RepoSettings{DefaultBranch: request.Branch}
 			return nil
 		}); err != nil {
-			return RepoTree{}, errors.Join(err, home.DeleteRepo(project, request.Name))
+			return RepoTree{}, errors.Join(err, project.DeleteRepo(projectDir, request.Name))
 		}
 	}
 	return repoTree(RepoRoot(request.Name), request.Name, checkout)
 }
 
 func (workspace *Workspace) DeleteRepo(name string) error {
-	project, err := workspace.ProjectDir()
+	projectDir, err := workspace.ProjectDir()
 	if err != nil {
 		return err
 	}
-	defer workspace.lockRepo(config.RepoKey(project, name))()
+	defer workspace.lockRepo(config.RepoKey(projectDir, name))()
 	_, err = workspace.Store.Update(func(next *config.Config) error {
-		if err := home.DeleteRepo(project, name); err != nil {
+		if err := project.DeleteRepo(projectDir, name); err != nil {
 			return err
 		}
-		renameKey(next.OpenWorktrees, config.RepoKey(project, name), "")
-		renameKey(next.Repos, config.RepoKey(project, name), "")
+		next.RenameRepo(config.RepoKey(projectDir, name), "")
 		return nil
 	})
 	return err
@@ -165,11 +124,11 @@ type RepoDetails struct {
 }
 
 func (workspace *Workspace) RepoDetails(name string) (RepoDetails, error) {
-	project, err := workspace.ProjectDir()
+	projectDir, err := workspace.ProjectDir()
 	if err != nil {
 		return RepoDetails{}, err
 	}
-	checkout, err := home.Checkout(project, name)
+	checkout, err := project.Checkout(projectDir, name)
 	if err != nil {
 		return RepoDetails{}, err
 	}
@@ -180,7 +139,7 @@ func (workspace *Workspace) RepoDetails(name string) (RepoDetails, error) {
 	if origin, err := git.Output(checkout, "remote", "get-url", "origin"); err == nil {
 		details.RemoteURL = origin
 	}
-	details.DefaultBranch = defaultBranchOf(workspace.Store.Config(), worktree.Repo{Project: project, Name: name})
+	details.DefaultBranch = defaultBranchOf(workspace.Store.Config(), worktree.Repo{Project: projectDir, Name: name})
 	return details, nil
 }
 
@@ -211,23 +170,22 @@ func (workspace *Workspace) RenameRepo(from, to string) error {
 	if from == to {
 		return nil
 	}
-	if err := home.AssertName("repo", to); err != nil {
+	if err := project.AssertName("repo", to); err != nil {
 		return err
 	}
-	project, err := workspace.ProjectDir()
+	projectDir, err := workspace.ProjectDir()
 	if err != nil {
 		return err
 	}
-	if _, err := home.Checkout(project, from); err != nil {
+	if _, err := project.Checkout(projectDir, from); err != nil {
 		return err
 	}
-	defer workspace.lockRepo(config.RepoKey(project, from))()
+	defer workspace.lockRepo(config.RepoKey(projectDir, from))()
 	_, err = workspace.Store.Update(func(next *config.Config) error {
-		if err := worktree.Rename(worktree.Repo{Project: project, Name: from}, to); err != nil {
+		if err := worktree.Rename(worktree.Repo{Project: projectDir, Name: from}, to); err != nil {
 			return err
 		}
-		renameKey(next.OpenWorktrees, config.RepoKey(project, from), config.RepoKey(project, to))
-		renameKey(next.Repos, config.RepoKey(project, from), config.RepoKey(project, to))
+		next.RenameRepo(config.RepoKey(projectDir, from), config.RepoKey(projectDir, to))
 		return nil
 	})
 	return err

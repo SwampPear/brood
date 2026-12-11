@@ -156,3 +156,49 @@ func TestDefaultSitsInTheUserConfigDir(t *testing.T) {
 		t.Errorf("got %q", dir)
 	}
 }
+
+func TestMotherMatchesOnlyThePassphraseItWasSet(t *testing.T) {
+	mother := &Mother{TerminalAgent: "claude"}
+	if err := mother.SetPassphrase("correct horse battery"); err != nil {
+		t.Fatal(err)
+	}
+	if mother.PassphraseHash == "" || mother.PassphraseHash == "correct horse battery" || mother.PassphraseSalt == "" {
+		t.Errorf("the passphrase should be kept only as a salted hash: %+v", mother)
+	}
+	if !mother.PassphraseMatches("correct horse battery") || mother.PassphraseMatches("wrong horse battery") {
+		t.Errorf("only the passphrase set should match")
+	}
+	var unset *Mother
+	if unset.PassphraseMatches("correct horse battery") || (&Mother{}).PassphraseMatches("") {
+		t.Errorf("a mother not set up should match nothing")
+	}
+}
+
+func TestMovingAProjectCarriesWhatEachOfItsReposSavedAndLeavesOtherProjectsAlone(t *testing.T) {
+	held := Default()
+	held.OpenWorktrees[RepoKey("/old", "site")] = []string{"main"}
+	held.Repos[RepoKey("/old", "site")] = RepoSettings{DefaultBranch: "trunk"}
+	held.Repos[RepoKey("/older", "site")] = RepoSettings{DefaultBranch: "kept"}
+	held.MoveProjectRepos("/old", "/new")
+	if held.OpenWorktrees[RepoKey("/new", "site")][0] != "main" || held.Repos[RepoKey("/new", "site")].DefaultBranch != "trunk" || len(held.OpenWorktrees) != 1 || len(held.Repos) != 2 || held.Repos[RepoKey("/older", "site")].DefaultBranch != "kept" {
+		t.Errorf("got %+v, %+v", held.OpenWorktrees, held.Repos)
+	}
+	held.MoveProjectRepos("/new", "")
+	if len(held.OpenWorktrees) != 0 || len(held.Repos) != 1 {
+		t.Errorf("a deleted project's repos should be forgotten: %+v, %+v", held.OpenWorktrees, held.Repos)
+	}
+}
+
+func TestRenamingARepoCarriesWhatItSavedAndAnEmptyNameForgetsIt(t *testing.T) {
+	held := Default()
+	held.OpenWorktrees[RepoKey("/project", "site")] = []string{"main"}
+	held.Repos[RepoKey("/project", "site")] = RepoSettings{DefaultBranch: "trunk"}
+	held.RenameRepo(RepoKey("/project", "site"), RepoKey("/project", "web"))
+	if held.OpenWorktrees[RepoKey("/project", "web")][0] != "main" || held.Repos[RepoKey("/project", "web")].DefaultBranch != "trunk" || len(held.OpenWorktrees) != 1 || len(held.Repos) != 1 {
+		t.Errorf("got %+v, %+v", held.OpenWorktrees, held.Repos)
+	}
+	held.RenameRepo(RepoKey("/project", "web"), "")
+	if len(held.OpenWorktrees) != 0 || len(held.Repos) != 0 {
+		t.Errorf("a deleted repo should be forgotten: %+v, %+v", held.OpenWorktrees, held.Repos)
+	}
+}

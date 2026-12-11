@@ -10,7 +10,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/git/worktree"
-	"github.com/SwampPear/brood/backend/internal/home"
+	"github.com/SwampPear/brood/backend/internal/project"
 )
 
 const day = 24 * time.Hour
@@ -164,20 +164,20 @@ func (workspace *Workspace) Sweep() (map[string]SleepResult, error) {
 	if workspace.sleepAfterDays() == 0 {
 		return swept, nil
 	}
-	project, err := workspace.ProjectDir()
+	projectDir, err := workspace.ProjectDir()
 	if isNotFound(err) {
 		return swept, nil
 	}
 	if err != nil {
 		return swept, err
 	}
-	repos, err := home.Repos(project)
+	repos, err := project.Repos(projectDir)
 	if err != nil {
 		return swept, err
 	}
 	var failures error
 	for _, name := range repos {
-		if !isDir(filepath.Join(home.PrimaryOf(project, name), ".git")) {
+		if !isDir(filepath.Join(project.PrimaryOf(projectDir, name), ".git")) {
 			continue
 		}
 		result, err := workspace.SleepDormant(RepoRoot(name))

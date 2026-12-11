@@ -15,7 +15,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/files"
 	"github.com/SwampPear/brood/backend/internal/git"
-	"github.com/SwampPear/brood/backend/internal/home"
+	"github.com/SwampPear/brood/backend/internal/project"
 )
 
 // SetAsideLimit is the most ignored files a worktree sets aside to sleep. Past it, what is ignored is most likely a cache the rebuildable list does not know, and copying it would cost what sleeping saves.
@@ -30,7 +30,7 @@ const (
 )
 
 func (repo Repo) asleep() string {
-	return filepath.Join(home.ContextFolder, home.AsleepFolder, repo.Name)
+	return filepath.Join(project.ContextFolder, project.AsleepFolder, repo.Name)
 }
 
 // asleepOf names a branch's folder by the whole of its name, escaped, so feat/x and feat-x, which share a checkout folder's name, never share what was set aside.

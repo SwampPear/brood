@@ -7,8 +7,8 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/brief"
-	"github.com/SwampPear/brood/backend/internal/home"
 	"github.com/SwampPear/brood/backend/internal/mcp"
+	"github.com/SwampPear/brood/backend/internal/project"
 	"github.com/SwampPear/brood/backend/internal/terminalagent"
 )
 
@@ -67,13 +67,13 @@ func surfaceOf(terminalAgentID, terminalAgentCommand string) brief.Surface {
 	return brief.Terminal
 }
 
-func briefState(workspace *app.Workspace, surface brief.Surface, apiURL, project, dir, cwd string) brief.State {
+func briefState(workspace *app.Workspace, surface brief.Surface, apiURL, projectName, dir, cwd string) brief.State {
 	userHome, _ := os.UserHomeDir()
 	state := brief.State{
 		Surface:    surface,
 		API:        apiURL,
 		Home:       userHome,
-		Project:    &brief.Place{Name: project, Path: dir},
+		Project:    &brief.Place{Name: projectName, Path: dir},
 		Skills:     brief.Skills(dir),
 		Personas:   brief.Personas(dir),
 		Cwd:        cwd,
@@ -83,9 +83,9 @@ func briefState(workspace *app.Workspace, surface brief.Surface, apiURL, project
 	if profile := workspace.Store.Config().Profile; profile != nil {
 		state.Profile = *profile
 	}
-	repos, _ := home.Repos(dir)
+	repos, _ := project.Repos(dir)
 	for _, name := range repos {
-		if checkout, err := workspace.RootDirOf(project, app.RepoRoot(name)); err == nil {
+		if checkout, err := workspace.RootDirOf(projectName, app.RepoRoot(name)); err == nil {
 			state.Repos = append(state.Repos, brief.Place{Name: name, Path: checkout})
 		}
 	}

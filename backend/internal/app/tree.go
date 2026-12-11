@@ -8,7 +8,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/files"
 	"github.com/SwampPear/brood/backend/internal/git"
 	"github.com/SwampPear/brood/backend/internal/git/worktree"
-	"github.com/SwampPear/brood/backend/internal/home"
+	"github.com/SwampPear/brood/backend/internal/project"
 )
 
 type RepoTree struct {
@@ -59,19 +59,19 @@ func (workspace *Workspace) Tree() ([]RepoTree, error) {
 // Watched is the open project's folder and each repo's checkout by root, read as they stand: nothing is laid out for the asking. No project open, or its folder gone, is nothing to watch.
 func (workspace *Workspace) Watched() (string, map[string]string) {
 	checkouts := map[string]string{}
-	project, err := workspace.ProjectDir()
+	projectDir, err := workspace.ProjectDir()
 	if err != nil {
 		return "", checkouts
 	}
 	held := workspace.Store.Config()
-	repos, _ := home.Repos(project)
+	repos, _ := project.Repos(projectDir)
 	for _, name := range repos {
-		if checkout, err := checkoutOf(project, name, ""); err == nil {
+		if checkout, err := checkoutOf(projectDir, name, ""); err == nil {
 			checkouts[RepoRoot(name)] = checkout
 		}
-		for _, checkout := range worktreesOf(held, project, name) {
-			checkouts[worktreeRoot(name, checkout.Name)] = worktree.Repo{Project: project, Name: name}.FolderOf(checkout)
+		for _, checkout := range worktreesOf(held, projectDir, name) {
+			checkouts[worktreeRoot(name, checkout.Name)] = worktree.Repo{Project: projectDir, Name: name}.FolderOf(checkout)
 		}
 	}
-	return project, checkouts
+	return projectDir, checkouts
 }

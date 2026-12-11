@@ -11,15 +11,15 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/git"
-	"github.com/SwampPear/brood/backend/internal/home"
+	"github.com/SwampPear/brood/backend/internal/project"
 )
 
 func (repo Repo) primary() string {
-	return home.PrimaryOf(repo.Project, repo.Name)
+	return project.PrimaryOf(repo.Project, repo.Name)
 }
 
 func (repo Repo) worktrees() string {
-	return filepath.Join(home.ContextFolder, home.WorktreesFolder, repo.Name)
+	return filepath.Join(project.ContextFolder, project.WorktreesFolder, repo.Name)
 }
 
 // folderFor is the folder a branch's checkout gets, a slash in its name turned to a dash so every checkout sits directly in the repo's worktrees folder.
@@ -40,7 +40,7 @@ func (repo Repo) FolderOf(branch Branch) string {
 // asBranch takes the primary checkout and any checkout directly in the repo's worktrees folder as the repo's own.
 func asBranch(checkout GitWorktree, repo Repo) Branch {
 	branch := Branch{Name: checkout.Branch, CheckedOut: true, Detached: checkout.Detached, Locked: checkout.Locked, Prunable: checkout.Prunable}
-	relative, err := filepath.Rel(home.Real(repo.Project), checkout.Path)
+	relative, err := filepath.Rel(project.Real(repo.Project), checkout.Path)
 	parent := filepath.Dir(relative)
 	primary, _ := filepath.Rel(repo.Project, repo.primary())
 	isPrimary := err == nil && relative == primary
@@ -293,7 +293,7 @@ func Rename(repo Repo, to string) error {
 		if err != nil {
 			return err
 		}
-		linked = moved(checkouts, home.Real(repo.path(repo.worktrees())), renamed.path(renamed.worktrees()))
+		linked = moved(checkouts, project.Real(repo.path(repo.worktrees())), renamed.path(renamed.worktrees()))
 	}
 	if err := os.Rename(repo.primary(), renamed.primary()); err != nil {
 		return err
@@ -314,13 +314,13 @@ func Rename(repo Repo, to string) error {
 
 // Relocated tells git where every checkout of a project went when its folder moved: each one that was inside the old folder is at the same place in the new one, and one made outside it stays where it is. from is the old folder with its links resolved, as git recorded it.
 func Relocated(from, to string) error {
-	to = home.Real(to)
-	repos, err := home.Repos(to)
+	to = project.Real(to)
+	repos, err := project.Repos(to)
 	if err != nil {
 		return err
 	}
 	for _, name := range repos {
-		primary := home.PrimaryOf(to, name)
+		primary := project.PrimaryOf(to, name)
 		if !isDir(filepath.Join(primary, ".git")) {
 			continue
 		}

@@ -51,11 +51,47 @@ func TestACommandPastItsTimeoutIsStopped(t *testing.T) {
 	}
 }
 
-func TestIdentityIsWhatTheMachineSet(t *testing.T) {
+func TestAnIdentityWithNoEmailIsRefused(t *testing.T) {
 	withIdentity(t, "[user]\n\tname = Ada\n")
-	name, email := Identity(t.TempDir())
-	if name != "Ada" || email != "" {
-		t.Errorf("got %q, %q", name, email)
+	if err := AssertIdentity(t.TempDir()); err == nil || !strings.Contains(err.Error(), "user.email") {
+		t.Errorf("got %v", err)
+	}
+	withIdentity(t, "[user]\n\tname = Ada\n\temail = ada@example.com\n")
+	if err := AssertIdentity(t.TempDir()); err != nil {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestARepositoryStartsWithAFirstCommitAndClonesFromItsRemote(t *testing.T) {
+	withIdentity(t, "[user]\n\tname = Ada\n\temail = ada@example.com\n")
+	remote := t.TempDir()
+	if cloned, err := CloneUnlessEmpty(remote, remote, "", filepath.Join(t.TempDir(), "none")); err == nil || cloned {
+		t.Errorf("a folder that is no repository: %v %v", cloned, err)
+	}
+	os.WriteFile(filepath.Join(remote, "README.md"), []byte("# remote\n"), 0o644)
+	if err := InitWithFirstCommit(remote, "dev", "", "first"); err != nil {
+		t.Fatal(err)
+	}
+	if branch, _ := Output(remote, "branch", "--show-current"); branch != "dev" {
+		t.Errorf("started on %q", branch)
+	}
+	checkout := filepath.Join(t.TempDir(), "clone")
+	if cloned, err := CloneUnlessEmpty(remote, remote, "", checkout); err != nil || !cloned {
+		t.Fatalf("a remote with a commit: %v %v", cloned, err)
+	}
+	if _, err := os.Stat(filepath.Join(checkout, "README.md")); err != nil {
+		t.Errorf("the clone has no README: %v", err)
+	}
+	started := t.TempDir()
+	os.WriteFile(filepath.Join(started, "README.md"), []byte("# started\n"), 0o644)
+	if err := InitWithFirstCommit(started, "", remote, "first"); err != nil {
+		t.Fatal(err)
+	}
+	if branch, _ := Output(started, "branch", "--show-current"); branch != "main" {
+		t.Errorf("with no branch given it started on %q", branch)
+	}
+	if origin, _ := Output(started, "remote", "get-url", "origin"); origin != remote {
+		t.Errorf("origin is %q", origin)
 	}
 }
 

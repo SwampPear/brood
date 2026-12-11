@@ -1,5 +1,5 @@
-// Package home is how a project folder is laid out: a project is its own notes and a .repos folder holding each repo's primary checkout, .repos/<repo>; a branch's own checkouts are in .brood/worktrees/<repo>.
-package home
+// Package project is how a project folder is laid out: a project is its own notes and a .repos folder holding each repo's primary checkout, .repos/<repo>; a branch's own checkouts are in .brood/worktrees/<repo>.
+package project
 
 import (
 	"errors"

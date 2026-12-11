@@ -1,11 +1,6 @@
 package app
 
 import (
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/hex"
 	"slices"
 	"strings"
 	"sync"
@@ -16,11 +11,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/terminalagent"
 )
 
-const (
-	// OWASP's floor for PBKDF2-HMAC-SHA256.
-	passphraseRounds   = 600_000
-	shortestPassphrase = 12
-)
+const shortestPassphrase = 12
 
 // passphrases holds each profile's mother passphrase in memory, from being given it until the server stops, so mother's shell can be handed it while only its hash is on disk.
 type passphrases struct {
@@ -64,23 +55,6 @@ type MotherChanges struct {
 
 const defaultMotherTerminalAgent = "claude"
 
-func hashOf(passphrase string, salt []byte) (string, error) {
-	key, err := pbkdf2.Key(sha256.New, passphrase, salt, passphraseRounds, sha256.Size)
-	return hex.EncodeToString(key), err
-}
-
-func passphraseMatches(mother *config.Mother, passphrase string) bool {
-	if mother == nil || mother.PassphraseHash == "" {
-		return false
-	}
-	salt, err := hex.DecodeString(mother.PassphraseSalt)
-	if err != nil {
-		return false
-	}
-	hash, err := hashOf(passphrase, salt)
-	return err == nil && subtle.ConstantTimeCompare([]byte(hash), []byte(mother.PassphraseHash)) == 1
-}
-
 // applyMother sets mother's agent and passphrase, answering the passphrase given so it can be held once the profile is saved.
 func applyMother(profile *config.Profile, changes *MotherChanges) (string, error) {
 	if changes == nil {
@@ -105,13 +79,9 @@ func applyMother(profile *config.Profile, changes *MotherChanges) (string, error
 	if utf8.RuneCountInString(passphrase) < shortestPassphrase {
 		return "", apperr.Invalidf("Mother's passphrase needs at least %d characters.", shortestPassphrase)
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	hash, err := hashOf(passphrase, salt)
-	if err != nil {
+	if err := profile.Mother.SetPassphrase(passphrase); err != nil {
 		return "", err
 	}
-	profile.Mother.PassphraseHash, profile.Mother.PassphraseSalt = hash, hex.EncodeToString(salt)
 	return passphrase, nil
 }
 
@@ -178,7 +148,7 @@ func (workspace *Workspace) UnlockMother(passphrase string) error {
 		return apperr.NotFoundf("Mother is not set up: choose its agent and passphrase in Settings.")
 	}
 	passphrase = strings.TrimSpace(passphrase)
-	if !passphraseMatches(profile.Mother, passphrase) {
+	if !profile.Mother.PassphraseMatches(passphrase) {
 		return apperr.Invalidf("That is not mother's passphrase.")
 	}
 	workspace.passphrases.hold(name, passphrase)
@@ -188,7 +158,7 @@ func (workspace *Workspace) UnlockMother(passphrase string) error {
 // CheckMotherPassphrase is whether a passphrase is the profile's mother's.
 func (workspace *Workspace) CheckMotherPassphrase(profileName, passphrase string) bool {
 	profile, err := workspace.profileNamed(profileName)
-	return err == nil && passphraseMatches(profile.Mother, strings.TrimSpace(passphrase))
+	return err == nil && profile.Mother.PassphraseMatches(strings.TrimSpace(passphrase))
 }
 
 // MotherOf is the agent a profile's mother runs as and the passphrase its shell is handed, refused when it is not set up or is locked.
