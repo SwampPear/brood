@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -51,6 +52,20 @@ func GitDir(checkout string) (string, error) {
 // CommonDir is the git folder a checkout shares with every worktree of its repository.
 func CommonDir(checkout string) (string, error) {
 	return Output(checkout, "rev-parse", "--path-format=absolute", "--git-common-dir")
+}
+
+// StateStamp is the modification time and size of each of StateFiles, or that it is gone, run together: a different stamp means the checkout's git state changed.
+func StateStamp(gitDir, commonDir string) string {
+	var stamp strings.Builder
+	for _, path := range StateFiles(gitDir, commonDir) {
+		info, err := os.Stat(path)
+		if err != nil {
+			stamp.WriteString(path + ":gone;")
+			continue
+		}
+		stamp.WriteString(path + ":" + info.ModTime().String() + ":" + strconv.FormatInt(info.Size(), 10) + ";")
+	}
+	return stamp.String()
 }
 
 // StateFiles are the few files that change whenever a checkout's git state does: the index on every stage and commit, HEAD when the checkout changes branch, the branch HEAD names on a commit or reset, packed-refs where that branch goes once packed, and the worktrees and refs/heads folders when a worktree or branch is made or removed.

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/SwampPear/brood/backend/internal/utils/fs"
 	"github.com/SwampPear/brood/backend/internal/utils/git"
 )
 
@@ -68,7 +69,7 @@ func (known *ignores) forget(checkout string) {
 	known.mutex.Lock()
 	defer known.mutex.Unlock()
 	for folder := range known.folders {
-		if strings.HasPrefix(folder, checkout+string(filepath.Separator)) {
+		if _, inside := fs.Within(checkout, folder); inside && folder != checkout {
 			delete(known.folders, folder)
 		}
 	}
@@ -78,7 +79,7 @@ func (known *ignores) forget(checkout string) {
 func holding(checkouts map[string]string, path string) (string, string) {
 	root, deepest := "", ""
 	for name, checkout := range checkouts {
-		if (path == checkout || strings.HasPrefix(path, checkout+string(filepath.Separator))) && len(checkout) > len(deepest) {
+		if _, inside := fs.Within(checkout, path); inside && len(checkout) > len(deepest) {
 			root, deepest = name, checkout
 		}
 	}

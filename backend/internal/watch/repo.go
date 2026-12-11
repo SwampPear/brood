@@ -1,9 +1,6 @@
 package watch
 
 import (
-	"os"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -32,13 +29,13 @@ func watchRepo(checkout string, onChange func()) *repo {
 	go func() {
 		ticker := time.NewTicker(poll)
 		defer ticker.Stop()
-		seen := stamps(dir, commonDir)
+		seen := git.StateStamp(dir, commonDir)
 		for {
 			select {
 			case <-watched.stop:
 				return
 			case <-ticker.C:
-				if now := stamps(dir, commonDir); now != seen {
+				if now := git.StateStamp(dir, commonDir); now != seen {
 					seen = now
 					onChange()
 				}
@@ -46,19 +43,6 @@ func watchRepo(checkout string, onChange func()) *repo {
 		}
 	}()
 	return watched
-}
-
-func stamps(dir, common string) string {
-	var said strings.Builder
-	for _, path := range git.StateFiles(dir, common) {
-		info, err := os.Stat(path)
-		if err != nil {
-			said.WriteString(path + ":gone;")
-			continue
-		}
-		said.WriteString(path + ":" + info.ModTime().String() + ":" + strconv.FormatInt(info.Size(), 10) + ";")
-	}
-	return said.String()
 }
 
 func (watched *repo) close() {

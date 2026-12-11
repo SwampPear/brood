@@ -117,10 +117,10 @@ func (workspace *Workspace) LinkProject(path string) (config.Config, error) {
 			if known == resolved || project.AssertProject(known) != nil {
 				continue
 			}
-			if _, inside := worktree.Within(known, resolved); inside {
+			if _, inside := fs.Within(known, resolved); inside {
 				return apperr.Invalidf("%s is inside the project %s.", path, filepath.Base(known))
 			}
-			if _, holds := worktree.Within(resolved, known); holds {
+			if _, holds := fs.Within(resolved, known); holds {
 				return apperr.Invalidf("%s holds the project %s.", path, filepath.Base(known))
 			}
 		}

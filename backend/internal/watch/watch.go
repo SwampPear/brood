@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SwampPear/brood/backend/internal/utils/fs"
 	"github.com/SwampPear/brood/backend/internal/utils/git"
 )
 
@@ -168,7 +169,7 @@ func (watcher *Watcher) follow() {
 	watcher.mutex.Unlock()
 	if next.Project != watched {
 		if next.Project != "" {
-			watcher.tree, _ = watchTree(next.Project, watcher.heard)
+			watcher.tree, _ = fs.WatchTree(next.Project, watcher.heard)
 		}
 	}
 	held := slices.Collect(maps.Values(next.Checkouts))

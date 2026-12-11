@@ -55,7 +55,7 @@ func Sleepable(repo Repo, branch Branch, busy []string) (blocker string, keep []
 	}
 	checkout := repo.path(branch.Folder)
 	for _, folder := range busy {
-		if _, inside := Within(checkout, folder); inside {
+		if _, inside := fs.Within(checkout, folder); inside {
 			return "has a terminal working in it", nil, nil
 		}
 	}

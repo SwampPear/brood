@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/SwampPear/brood/backend/internal/project"
+	"github.com/SwampPear/brood/backend/internal/utils/fs"
 )
 
 // Surface is how the agent reaches the app: over HTTP from a shell, or through brood's MCP tools.
@@ -136,7 +137,7 @@ func answeringOf(state State) string {
 }
 
 func (state State) tilde(path string) string {
-	if state.Home != "" && (path == state.Home || strings.HasPrefix(path, state.Home+string(filepath.Separator))) {
+	if _, inside := fs.Within(state.Home, path); state.Home != "" && inside {
 		return "~" + strings.TrimPrefix(path, state.Home)
 	}
 	return path

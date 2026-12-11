@@ -1,4 +1,4 @@
-package watch
+package fs
 
 import (
 	"path/filepath"
@@ -11,8 +11,8 @@ import (
 // dropped is the stream saying it lost events, so anything may have changed.
 const dropped = fsevents.MustScanSubDirs | fsevents.UserDropped | fsevents.KernelDropped
 
-// watchTree is one FSEvents stream over the whole folder, so brood builds for macOS alone. The kernel keeps the journal, so nothing is held open per folder or file, as kqueue would, and there is nothing to skip: what is heard in an ignored folder is dropped by heard. FSEvents names paths with every link resolved, /tmp as /private/tmp, so they are turned back to the folder as given.
-func watchTree(dir string, heard func(path string)) (func(), error) {
+// WatchTree calls heard with every path changed under dir, and with dir itself when the stream lost events, until the function it returns is called. It is one FSEvents stream over the whole folder, so brood builds for macOS alone. The kernel keeps the journal, so nothing is held open per folder or file, as kqueue would, and there is nothing to skip: heard drops what it does not want. FSEvents names paths with every link resolved, /tmp as /private/tmp, so they are turned back to the folder as given.
+func WatchTree(dir string, heard func(path string)) (func(), error) {
 	real, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return nil, err

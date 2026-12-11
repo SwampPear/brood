@@ -339,17 +339,11 @@ func Relocated(from, to string) error {
 func moved(checkouts []git.Worktree, from, to string) []string {
 	linked := []string{}
 	for _, checkout := range checkouts[1:] {
-		if relative, inside := Within(from, checkout.Path); inside {
+		if relative, inside := fs.Within(from, checkout.Path); inside {
 			linked = append(linked, filepath.Join(to, relative))
 		} else if !checkout.Prunable {
 			linked = append(linked, checkout.Path)
 		}
 	}
 	return linked
-}
-
-// Within answers where path is relative to folder, and whether it is inside it at all.
-func Within(folder, path string) (string, bool) {
-	relative, err := filepath.Rel(folder, path)
-	return relative, err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }
