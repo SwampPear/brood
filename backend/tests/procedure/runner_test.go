@@ -442,3 +442,14 @@ func TestStoppingARunWhileAStepIsChoosingDoesNotHoldItsAgentToHaveLeftItsOptions
 		t.Errorf("the stopped step says %q", run.Steps[0].Error)
 	}
 }
+
+func TestARunStillHeldStartedWhenAFreshReadOfItsFileSaysSoWithNoMonotonicReading(t *testing.T) {
+	runner, _, project := newRunner(t)
+	write(t, project, Procedure{Name: "ship", Nodes: []Node{{Name: "by hand", Trigger: &automation.Trigger{Kind: automation.ManualKind}}, step("build", "by hand")}})
+	if _, err := runner.Run("p", project, "ship", automation.ManualEvent, nil); err != nil {
+		t.Fatal(err)
+	}
+	if held := latestOf(t, runner, project).StartedAt; held != held.Round(0) {
+		t.Errorf("held %v", held)
+	}
+}

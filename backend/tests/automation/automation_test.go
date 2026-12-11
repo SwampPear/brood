@@ -470,3 +470,11 @@ func TestARunThatCannotBeLoggedAsEndedIsToldToFailed(t *testing.T) {
 		t.Errorf("told %v", told)
 	}
 }
+
+func TestARunStillHeldStartedWhenAFreshReadOfItsFileSaysSoWithNoMonotonicReading(t *testing.T) {
+	runner, _, project := newRunner(t, time.Hour, time.Hour)
+	startOne(t, runner, project)
+	if held := latestOf(t, runner, project).StartedAt; held != held.Round(0) {
+		t.Errorf("held %v", held)
+	}
+}

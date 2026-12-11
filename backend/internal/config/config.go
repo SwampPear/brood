@@ -199,6 +199,15 @@ func (store *Store) Update(change func(config *Config) error) (Config, error) {
 
 // WriteJSON writes a value as indented JSON in one step, so a reader never finds the file half written.
 func WriteJSON(file string, value any) error {
+	return writeJSON(file, value, true)
+}
+
+// WriteJSONWithoutSync writes as WriteJSON does without waiting for the disk, for a file rewritten often that a power cut may leave stale or empty.
+func WriteJSONWithoutSync(file string, value any) error {
+	return writeJSON(file, value, false)
+}
+
+func writeJSON(file string, value any, waitForTheDisk bool) error {
 	var body bytes.Buffer
 	encoder := json.NewEncoder(&body)
 	encoder.SetEscapeHTML(false)
@@ -214,8 +223,11 @@ func WriteJSON(file string, value any) error {
 		return err
 	}
 	defer os.Remove(temporary.Name())
-	_, writeErr := temporary.Write(body.Bytes())
-	if err := errors.Join(writeErr, temporary.Sync(), temporary.Close()); err != nil {
+	_, err = temporary.Write(body.Bytes())
+	if err == nil && waitForTheDisk {
+		err = temporary.Sync()
+	}
+	if err := errors.Join(err, temporary.Close()); err != nil {
 		return err
 	}
 	return os.Rename(temporary.Name(), file)
