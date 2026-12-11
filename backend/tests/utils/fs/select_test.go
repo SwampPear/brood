@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/SwampPear/brood/backend/internal/apperr"
+	"github.com/SwampPear/brood/backend/internal/utils/apperr"
 )
 
 // onPath makes the given programs, as sh scripts, the only ones on PATH.

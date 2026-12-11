@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/terminal"
+	"github.com/SwampPear/brood/backend/internal/utils/apperr"
 	"github.com/SwampPear/brood/backend/internal/utils/fs"
 )
 

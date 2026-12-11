@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SwampPear/brood/backend/internal/apperr"
+	"github.com/SwampPear/brood/backend/internal/utils/apperr"
 )
 
 func withIdentity(t *testing.T, config string) {

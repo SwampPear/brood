@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/SwampPear/brood/backend/internal/apperr"
+	"github.com/SwampPear/brood/backend/internal/utils/apperr"
 )
 
 // Card is one shell brood opened. Agent is empty for a plain shell, which is not in A2A.

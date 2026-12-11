@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SwampPear/brood/backend/internal/apperr"
+	"github.com/SwampPear/brood/backend/internal/utils/apperr"
 )
 
 func gitIn(t *testing.T, dir string, args ...string) string {

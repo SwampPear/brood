@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/SwampPear/brood/backend/internal/apperr"
+	"github.com/SwampPear/brood/backend/internal/utils/apperr"
 )
 
 const (

@@ -3,9 +3,9 @@ package app
 import (
 	"slices"
 
-	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/project"
+	"github.com/SwampPear/brood/backend/internal/utils/apperr"
 	"github.com/SwampPear/brood/backend/internal/utils/git"
 	"github.com/SwampPear/brood/backend/internal/worktree"
 )

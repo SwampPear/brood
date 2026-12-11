@@ -15,9 +15,9 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/app"
-	"github.com/SwampPear/brood/backend/internal/apperr"
 	broodcontext "github.com/SwampPear/brood/backend/internal/context"
 	"github.com/SwampPear/brood/backend/internal/terminal"
+	"github.com/SwampPear/brood/backend/internal/utils/apperr"
 	"github.com/SwampPear/brood/backend/internal/watch"
 )
 

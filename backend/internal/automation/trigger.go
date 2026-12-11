@@ -9,7 +9,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/SwampPear/brood/backend/internal/agent"
-	"github.com/SwampPear/brood/backend/internal/apperr"
+	"github.com/SwampPear/brood/backend/internal/utils/apperr"
 )
 
 // A Trigger is one way an automation starts: a kind, and that kind's settings as the file writes them, such as every: 30m, or the kind alone for one with no settings, as manual is.

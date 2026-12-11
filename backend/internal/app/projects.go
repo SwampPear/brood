@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/project"
+	"github.com/SwampPear/brood/backend/internal/utils/apperr"
 	"github.com/SwampPear/brood/backend/internal/utils/fs"
 	"github.com/SwampPear/brood/backend/internal/worktree"
 )
