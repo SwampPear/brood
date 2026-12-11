@@ -23,16 +23,16 @@ func a2aCall(t *testing.T, method, url, body string) (int, string) {
 }
 
 // a2aURLOf opens an agent whose line the profile wrote to hand back the route to the other agents its shell was born with.
-func a2aURLOf(t *testing.T, server terminalServer, agent string) string {
+func a2aURLOf(t *testing.T, server terminalServer, terminalAgent string) string {
 	t.Helper()
-	server.do("PUT", "/api/profiles", `{"from":"you","agentCommands":{"`+agent+`":"printf '%s' \"$BROOD_A2A_URL\" > `+agent+`-a2a.txt"}}`)
-	_, next := server.dialAgent(agent, "p", agent)
+	server.do("PUT", "/api/profiles", `{"from":"you","agentCommands":{"`+terminalAgent+`":"printf '%s' \"$BROOD_A2A_URL\" > `+terminalAgent+`-a2a.txt"}}`)
+	_, next := server.dialTerminalAgent(terminalAgent, "p", terminalAgent)
 	next()
-	return waitForFile(t, filepath.Join(server.projectsDir, "p", agent+"-a2a.txt"))
+	return waitForFile(t, filepath.Join(server.projectsDir, "p", terminalAgent+"-a2a.txt"))
 }
 
-func TestAgentsOnLinesOfTheirOwnReachEachOtherByTheirRoutesNamedForTheirModels(t *testing.T) {
-	server := agentServer(t)
+func TestTerminalAgentsOnLinesOfTheirOwnReachEachOtherByTheirRoutesNamedForTheirModels(t *testing.T) {
+	server := terminalAgentServer(t)
 	claude, codex := a2aURLOf(t, server, "claude"), a2aURLOf(t, server, "codex")
 
 	if status, said := a2aCall(t, "POST", claude+"/hello", `{"model":"claude-opus-5-5"}`); status != http.StatusOK || said != "You are claude-opus-5-5#1." {
@@ -56,7 +56,7 @@ func TestAgentsOnLinesOfTheirOwnReachEachOtherByTheirRoutesNamedForTheirModels(t
 }
 
 func TestTheA2ARoutesRefuseAPageAPlainShellAndAnotherProject(t *testing.T) {
-	server := agentServer(t)
+	server := terminalAgentServer(t)
 	claude := a2aURLOf(t, server, "claude")
 
 	request, _ := http.NewRequest("GET", claude+"/whoami", nil)

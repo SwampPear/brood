@@ -68,19 +68,19 @@ func TestTheCommandToCutABranchQuotesAProjectPathWithASpaceOrAnApostrophe(t *tes
 	}
 }
 
-func TestAnAgentIsToldItsTools(t *testing.T) {
+func TestATerminalAgentIsToldItsTools(t *testing.T) {
 	state := project()
-	state.Surface = Agent
+	state.Surface = TerminalAgent
 	golden(t, "agent", Write(state))
 }
 
-func TestAWorkerIsToldOfTheOtherAgents(t *testing.T) {
+func TestAWorkerIsToldOfTheOtherTerminalAgents(t *testing.T) {
 	state := project()
-	state.Surface, state.Part = Agent, Worker
+	state.Surface, state.Part = TerminalAgent, Worker
 	golden(t, "worker", Write(state))
 }
 
-func TestAWorkerOnALineOfItsOwnIsToldTheRoutesToTheOtherAgents(t *testing.T) {
+func TestAWorkerOnALineOfItsOwnIsToldTheRoutesToTheOtherTerminalAgents(t *testing.T) {
 	state := project()
 	state.Surface, state.Part = Terminal, Worker
 	golden(t, "worker-routes", Write(state))
@@ -88,7 +88,7 @@ func TestAWorkerOnALineOfItsOwnIsToldTheRoutesToTheOtherAgents(t *testing.T) {
 
 func TestMotherIsToldItsPartInPlaceOfAWorkers(t *testing.T) {
 	state := project()
-	state.Surface, state.Part = Agent, Mother
+	state.Surface, state.Part = TerminalAgent, Mother
 	said := Write(state)
 	if !strings.Contains(said, "## Mother\n\nYou are mother") || !strings.Contains(said, "$BROOD_MOTHER_PASSPHRASE") || strings.Contains(said, "## Agents") {
 		t.Errorf("got:\n%s", said)
@@ -97,7 +97,7 @@ func TestMotherIsToldItsPartInPlaceOfAWorkers(t *testing.T) {
 
 func TestMotherIsToldToWaitOnItsInboxAndToStopWhenItSaysNudgesAreOn(t *testing.T) {
 	state := project()
-	state.Surface, state.Part = Agent, Mother
+	state.Surface, state.Part = TerminalAgent, Mother
 	if said := Write(state); !strings.Contains(said, "When there is nothing to do, call `a2a_inbox` with `wait_seconds` 45. When nothing came, its answer says whether") {
 		t.Errorf("got:\n%s", said)
 	}

@@ -50,10 +50,10 @@ type ProfileChanges struct {
 	Color *string `json:"color"`
 	Theme *string `json:"theme"`
 	// An empty line puts that agent back on its default.
-	AgentCommands  map[string]string `json:"agentCommands"`
-	SleepAfterDays *int              `json:"sleepAfterDays"`
-	Nudges         map[string]bool   `json:"nudges"`
-	Mother         *MotherChanges    `json:"mother"`
+	TerminalAgentCommands map[string]string `json:"agentCommands"`
+	SleepAfterDays        *int              `json:"sleepAfterDays"`
+	Nudges                map[string]bool   `json:"nudges"`
+	Mother                *MotherChanges    `json:"mother"`
 }
 
 const mostSleepAfterDays = 365
@@ -64,9 +64,9 @@ func apply(field *string, change *string) {
 	}
 }
 
-func applyAgentCommands(commands map[string]string, changes map[string]string) error {
+func applyTerminalAgentCommands(commands map[string]string, changes map[string]string) error {
 	for id, line := range changes {
-		if _, known := config.AgentByID(id); !known {
+		if _, known := config.TerminalAgentByID(id); !known {
 			return apperr.Invalidf("There is no agent named %s.", id)
 		}
 		if line = strings.TrimSpace(line); line == "" {
@@ -90,7 +90,7 @@ func (workspace *Workspace) UpdateProfile(from string, changes ProfileChanges) (
 		apply(&profile.Name, changes.Name)
 		apply(&profile.Color, changes.Color)
 		apply(&profile.Theme, changes.Theme)
-		if err := applyAgentCommands(profile.AgentCommands, changes.AgentCommands); err != nil {
+		if err := applyTerminalAgentCommands(profile.TerminalAgentCommands, changes.TerminalAgentCommands); err != nil {
 			return err
 		}
 		if err := applyNudges(profile.Nudges, changes.Nudges); err != nil {
@@ -161,22 +161,22 @@ func (workspace *Workspace) OpenProfile(name string) (config.Config, error) {
 	})
 }
 
-// AgentCommand is the line a new shell of this agent is handed, the open profile's own or the default; an empty agent is a plain shell and is handed nothing.
-func (workspace *Workspace) AgentCommand(agentID string) (string, error) {
-	if agentID == "" {
+// TerminalAgentCommand is the line a new shell of this agent is handed, the open profile's own or the default; an empty agent is a plain shell and is handed nothing.
+func (workspace *Workspace) TerminalAgentCommand(terminalAgentID string) (string, error) {
+	if terminalAgentID == "" {
 		return "", nil
 	}
-	agent, known := config.AgentByID(agentID)
+	terminalAgent, known := config.TerminalAgentByID(terminalAgentID)
 	if !known {
-		return "", apperr.NotFoundf("There is no agent named %s.", agentID)
+		return "", apperr.NotFoundf("There is no agent named %s.", terminalAgentID)
 	}
 	held := workspace.Store.Config()
 	for _, profile := range held.Profiles {
 		if held.Profile != nil && profile.Name == *held.Profile {
-			if line, written := profile.AgentCommands[agentID]; written {
+			if line, written := profile.TerminalAgentCommands[terminalAgentID]; written {
 				return line, nil
 			}
 		}
 	}
-	return agent.DefaultCommand, nil
+	return terminalAgent.DefaultCommand, nil
 }

@@ -23,25 +23,25 @@ const (
 
 // Card is one shell brood opened. Agent is empty for a plain shell, which is not in A2A.
 type Card struct {
-	ID      string    `json:"id"`
-	Agent   string    `json:"agent"`
-	Profile string    `json:"profile"`
-	Project string    `json:"project"`
-	Dir     string    `json:"-"`
-	Role    Role      `json:"role"`
-	Since   time.Time `json:"since"`
+	ID            string    `json:"id"`
+	TerminalAgent string    `json:"agent"`
+	Profile       string    `json:"profile"`
+	Project       string    `json:"project"`
+	Dir           string    `json:"-"`
+	Role          Role      `json:"role"`
+	Since         time.Time `json:"since"`
 	// Model is what the agent said it runs on, and Number is given when the card is filed, so a name stays unique and still reaches the card after the model is said.
 	Model  string `json:"model"`
 	Number int    `json:"number"`
 }
 
-func (card Card) inA2A() bool { return card.Agent != "" }
+func (card Card) inA2A() bool { return card.TerminalAgent != "" }
 
 // Name is how the agents know each other: the model the agent said it runs on, or its agent until it has, and its number.
 func (card Card) Name() string {
 	base := card.Model
 	if base == "" {
-		base = card.Agent
+		base = card.TerminalAgent
 	}
 	return base + "#" + strconv.Itoa(card.Number)
 }
@@ -50,7 +50,7 @@ func (card Card) Name() string {
 type Hooks struct {
 	Alive           func(id string) bool
 	CheckPassphrase func(profile, passphrase string) bool
-	NudgesOn        func(profile, agent string) bool
+	NudgesOn        func(profile, terminalAgent string) bool
 	Nudge           func(id, line string, stillWanted func() bool)
 }
 
@@ -202,7 +202,7 @@ func (broker *Broker) byID(dir, id string) *held {
 	base = modelName(base)
 	named = named && base != ""
 	for _, one := range broker.inProject(dir) {
-		if one.ID == id || named && number == strconv.Itoa(one.Number) && (base == one.Model || base == one.Agent) {
+		if one.ID == id || named && number == strconv.Itoa(one.Number) && (base == one.Model || base == one.TerminalAgent) {
 			return one
 		}
 	}
@@ -230,9 +230,9 @@ func (broker *Broker) Tell(dir, id, text string, asked bool) error {
 		return apperr.NotFoundf("That agent's shell is gone.")
 	}
 	broker.deliver(one, Entry{Kind: Notice, Text: "The person answers you:\n" + text})
-	profile, agent := one.Profile, one.Agent
+	profile, terminalAgent := one.Profile, one.TerminalAgent
 	broker.mutex.Unlock()
-	if asked && !broker.hooks.NudgesOn(profile, agent) {
+	if asked && !broker.hooks.NudgesOn(profile, terminalAgent) {
 		broker.hooks.Nudge(one.ID, nudgeLine, func() bool {
 			broker.mutex.Lock()
 			defer broker.mutex.Unlock()
@@ -299,7 +299,7 @@ func (seat Seat) Whoami() (string, error) {
 	return said, nil
 }
 
-func (seat Seat) Agents() (string, error) {
+func (seat Seat) TerminalAgents() (string, error) {
 	seat.broker.mutex.Lock()
 	defer seat.broker.mutex.Unlock()
 	one, err := seat.caller()
@@ -446,7 +446,7 @@ func (seat Seat) Inbox(ctx context.Context, wait time.Duration) (string, error) 
 
 // untilMail tells an agent that waited for nothing how its next mail will reach it, asked as it answers, since the person can switch its nudges either way while it runs.
 func (broker *Broker) untilMail(card Card) string {
-	if broker.hooks.NudgesOn(card.Profile, card.Agent) {
+	if broker.hooks.NudgesOn(card.Profile, card.TerminalAgent) {
 		return "Your nudges are on: brood types a line starting [brood a2a] into your terminal when mail comes, so you can stop until then. A nudge goes only to claude, codex or muse holding the terminal, so if you run as some other program, wait on your inbox again."
 	}
 	return "Your nudges are off, so nothing will tell you when mail comes: wait on your inbox again."
@@ -505,7 +505,7 @@ func (seat Seat) ClaimMother(passphrase string) (string, error) {
 	mother := seat.broker.motherOf(one.Dir)
 	if !right {
 		one.wrongClaim = seat.broker.now()
-		fmt.Fprintf(os.Stderr, "brood: %s (%s) gave a wrong passphrase for mother in %s\n", one.ID, one.Agent, one.Project)
+		fmt.Fprintf(os.Stderr, "brood: %s (%s) gave a wrong passphrase for mother in %s\n", one.ID, one.TerminalAgent, one.Project)
 		if mother != nil && mother != one {
 			seat.broker.deliver(mother, Entry{Kind: Notice, From: one.ID, Text: one.Name() + " tried to claim the mother role with a wrong passphrase."})
 		}

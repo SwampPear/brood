@@ -31,7 +31,7 @@ func (broker *Broker) stillWanted(one *held) bool {
 	broker.mutex.Lock()
 	unread, profile := len(one.inbox) > 0, one.Profile
 	broker.mutex.Unlock()
-	return unread && broker.hooks.NudgesOn(profile, one.Agent)
+	return unread && broker.hooks.NudgesOn(profile, one.TerminalAgent)
 }
 
 // nudgeLine holds no digit and no y or n alone, since it may land in a menu that takes those as answers.

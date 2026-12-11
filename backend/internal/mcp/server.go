@@ -254,7 +254,7 @@ func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat, handOff 
 
 	tool(server, "a2a_hello", "Say the model you run on as you start, so the other agents see it in your name.", func(input greeting) (string, error) { return seat.Hello(input.Model) })
 	tool(server, "a2a_whoami", "Your name and card among the agents brood runs in this project, and who mother is right now.", func(nothing) (string, error) { return seat.Whoami() })
-	tool(server, "a2a_agents", "Every agent brood is running in this project: its name, which holds the model it runs on, its card id, and whether it is mother. Use a name or id to send to one or name it in a dispute.", func(nothing) (string, error) { return seat.Agents() })
+	tool(server, "a2a_agents", "Every agent brood is running in this project: its name, which holds the model it runs on, its card id, and whether it is mother. Use a name or id to send to one or name it in a dispute.", func(nothing) (string, error) { return seat.TerminalAgents() })
 	tool(server, "a2a_send", "Send a message to another agent by its name or card id, to mother, or to all. Coordinate this way before touching something another agent owns. Mother sees every message. Answer a message with its thread.", func(input sending) (string, error) {
 		return seat.Send(input.To, input.Text, input.Thread)
 	})

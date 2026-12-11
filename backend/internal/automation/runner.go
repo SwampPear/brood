@@ -43,15 +43,15 @@ const (
 )
 
 type Run struct {
-	Automation string     `json:"automation"`
-	Session    string     `json:"session"`
-	Event      Event      `json:"event"`
-	Agent      string     `json:"agent"`
-	Model      string     `json:"model,omitempty"`
-	StartedAt  time.Time  `json:"startedAt"`
-	EndedAt    *time.Time `json:"endedAt"`
-	Outcome    Outcome    `json:"outcome"`
-	Error      string     `json:"error,omitempty"`
+	Automation    string     `json:"automation"`
+	Session       string     `json:"session"`
+	Event         Event      `json:"event"`
+	TerminalAgent string     `json:"agent"`
+	Model         string     `json:"model,omitempty"`
+	StartedAt     time.Time  `json:"startedAt"`
+	EndedAt       *time.Time `json:"endedAt"`
+	Outcome       Outcome    `json:"outcome"`
+	Error         string     `json:"error,omitempty"`
 	// Note is what the agent handed off as it ended the run.
 	Note string `json:"note,omitempty"`
 	// Chose is the options the agent said continue as it handed off.
@@ -211,7 +211,7 @@ func (runner *Runner) launch(project, projectDir string, automation Automation, 
 func (runner *Runner) follow(projectDir string, automation Automation, event Event, told Told) Run {
 	session := "automation-" + rand.Text()
 	// Round(0) drops the monotonic reading, as a run read from the file has none: with it, a schedule measured from this start would not count the time the machine slept.
-	run := Run{Automation: automation.Name, Session: session, Event: event, Agent: automation.Agent, Model: automation.Model, StartedAt: runner.now().Round(0), Outcome: Running}
+	run := Run{Automation: automation.Name, Session: session, Event: event, TerminalAgent: automation.TerminalAgent, Model: automation.Model, StartedAt: runner.now().Round(0), Outcome: Running}
 	runner.running[session] = &inFlight{projectDir: projectDir, run: run, told: told, limit: runner.limit(session, runner.timeLimit), limitLeft: runner.timeLimit, limitFrom: run.StartedAt}
 	return run
 }

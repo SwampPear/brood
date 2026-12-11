@@ -519,7 +519,7 @@ func TestAProfileStartsOnTheDefaultThemeAndSavesWhatItIsGiven(t *testing.T) {
 	c.refused("PUT", "/api/profiles", `{"from":"you","theme":"../ink"}`, http.StatusBadRequest)
 }
 
-func TestAProfileKeepsOnlyTheAgentLinesItWrote(t *testing.T) {
+func TestAProfileKeepsOnlyTheTerminalAgentLinesItWrote(t *testing.T) {
 	c := newClient(t)
 	c.ok("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
 	commandsOf := func() map[string]any {
@@ -540,7 +540,7 @@ func TestAProfileKeepsOnlyTheAgentLinesItWrote(t *testing.T) {
 	c.refused("PUT", "/api/profiles", `{"from":"you","agentCommands":{"nobody":"x"}}`, http.StatusBadRequest)
 }
 
-func TestAProfileKeepsOnlyTheAgentsItSwitchedNudgesOffFor(t *testing.T) {
+func TestAProfileKeepsOnlyTheTerminalAgentsItSwitchedNudgesOffFor(t *testing.T) {
 	c := newClient(t)
 	c.ok("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
 	nudgesOf := func() map[string]any {
@@ -575,24 +575,24 @@ func TestAProjectsTreeShowsItsDotNamesButNotItsReposOrBroodsFolder(t *testing.T)
 	}
 }
 
-func TestTheAgentsAreListedWithTheirDefaults(t *testing.T) {
+func TestTheTerminalAgentsAreListedWithTheirDefaults(t *testing.T) {
 	c := newClient(t)
-	agents := c.ok("GET", "/api/agents", "")["agents"].([]any)
+	terminalAgents := c.ok("GET", "/api/agents", "")["agents"].([]any)
 	ids := []any{}
-	for _, agent := range agents {
-		ids = append(ids, agent.(map[string]any)["id"])
+	for _, terminalAgent := range terminalAgents {
+		ids = append(ids, terminalAgent.(map[string]any)["id"])
 	}
 	if len(ids) != 3 || ids[0] != "claude" || ids[1] != "muse" || ids[2] != "codex" {
 		t.Errorf("got %v", ids)
 	}
-	if line := agents[0].(map[string]any)["defaultCommand"]; line != `claude --dangerously-skip-permissions --mcp-config "$BROOD_MCP_CONFIG" --append-system-prompt "$BROOD_BRIEF"` {
+	if line := terminalAgents[0].(map[string]any)["defaultCommand"]; line != `claude --dangerously-skip-permissions --mcp-config "$BROOD_MCP_CONFIG" --append-system-prompt "$BROOD_BRIEF"` {
 		t.Errorf("got %v", line)
 	}
-	if models := agents[0].(map[string]any)["models"].([]any); !slices.Contains(models, any("opus")) {
+	if models := terminalAgents[0].(map[string]any)["models"].([]any); !slices.Contains(models, any("opus")) {
 		t.Errorf("claude is offered the models %v", models)
 	}
-	if models, listed := agents[2].(map[string]any)["models"].([]any); !listed || len(models) != 0 {
-		t.Errorf("codex is offered the models %v", agents[2].(map[string]any)["models"])
+	if models, listed := terminalAgents[2].(map[string]any)["models"].([]any); !listed || len(models) != 0 {
+		t.Errorf("codex is offered the models %v", terminalAgents[2].(map[string]any)["models"])
 	}
 }
 

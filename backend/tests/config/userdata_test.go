@@ -1,7 +1,7 @@
-package settings_test
+package config_test
 
 import (
-	. "github.com/SwampPear/brood/backend/internal/settings"
+	. "github.com/SwampPear/brood/backend/internal/config"
 
 	"os"
 	"path/filepath"
@@ -10,7 +10,7 @@ import (
 
 func TestEnsureLaysOutAnEmptySettingsFile(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "brood")
-	userData, err := Ensure(dir)
+	userData, err := EnsureUserDataDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,14 +25,14 @@ func TestEnsureLaysOutAnEmptySettingsFile(t *testing.T) {
 
 func TestEnsureLeavesExistingSettingsAlone(t *testing.T) {
 	dir := t.TempDir()
-	first, err := Ensure(dir)
+	first, err := EnsureUserDataDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(first.SettingsFile, []byte(`{"theme":"dark"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Ensure(dir); err != nil {
+	if _, err := EnsureUserDataDir(dir); err != nil {
 		t.Fatal(err)
 	}
 	kept, _ := os.ReadFile(first.SettingsFile)

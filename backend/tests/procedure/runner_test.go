@@ -80,7 +80,7 @@ func write(t *testing.T, project string, procedure Procedure) {
 	t.Helper()
 	for _, node := range procedure.Nodes {
 		if node.Automation != "" && node.Automation != "missing" {
-			automation.Write(project, automation.Automation{Name: node.Automation, Agent: "claude", Instructions: "do " + node.Automation})
+			automation.Write(project, automation.Automation{Name: node.Automation, TerminalAgent: "claude", Instructions: "do " + node.Automation})
 		}
 	}
 	if _, err := Write(project, procedure); err != nil {
@@ -432,7 +432,7 @@ func TestAStepChosenIsSkippedWhenAnotherStepBeforeItFailsAndAStepSetToChooseWith
 	}
 }
 
-func TestStoppingARunWhileAStepIsChoosingDoesNotHoldItsAgentToHaveLeftItsOptionsUnchosen(t *testing.T) {
+func TestStoppingARunWhileAStepIsChoosingDoesNotHoldItsTerminalAgentToHaveLeftItsOptionsUnchosen(t *testing.T) {
 	runner, _, project := choosing(t)
 	if err := runner.Stop(project, "p"); err != nil {
 		t.Fatal(err)

@@ -94,16 +94,16 @@ func shellPath() string {
 }
 
 // Cols and Rows are the size of the terminal that will show the shell: it draws its first prompt before a resize can arrive.
-// AgentCommand, when given, is typed into a new shell once it has drawn its prompt, so the shell is still there when the agent exits and ^C and ^Z reach the agent as they would any program.
+// TerminalAgentCommand, when given, is typed into a new shell once it has drawn its prompt, so the shell is still there when the agent exits and ^C and ^Z reach the agent as they would any program.
 type Request struct {
-	Session      string
-	Dir          string
-	Cols         int
-	Rows         int
-	AgentCommand string
-	// AgentProgram is the agent's own program, such as claude, which must hold the terminal for a nudge to go. It is not read from the command, since a line the profile wrote can start with a launcher, a runtime or a shell.
-	AgentProgram string
-	Dark         bool
+	Session              string
+	Dir                  string
+	Cols                 int
+	Rows                 int
+	TerminalAgentCommand string
+	// TerminalAgentProgram is the agent's own program, such as claude, which must hold the terminal for a nudge to go. It is not read from the command, since a line the profile wrote can start with a launcher, a runtime or a shell.
+	TerminalAgentProgram string
+	Dark                 bool
 	// Env is added to the shell's own environment, over anything it inherits under the same name.
 	Env map[string]string
 }
@@ -138,12 +138,12 @@ type shell struct {
 	// started is a shell brood started for its own work, which is the only kind watched, and whose words are kept once it ends.
 	started bool
 	// The agent's command until it is typed, then any nudge waiting, and the wait for the shell's output to settle before typing either.
-	agentCommand string
-	nudge        string
-	nudgeWanted  func() bool
-	settling     *time.Timer
-	// agentProgram is the agent's own program; a nudge goes only while a process running it holds the terminal.
-	agentProgram string
+	terminalAgentCommand string
+	nudge                string
+	nudgeWanted          func() bool
+	settling             *time.Timer
+	// terminalAgentProgram is the agent's own program; a nudge goes only while a process running it holds the terminal.
+	terminalAgentProgram string
 	// lastInput is when the person last typed, which a nudge waits on; typedAt also counts what brood types.
 	lastInput time.Time
 
@@ -340,9 +340,9 @@ func (shells *Shells) Nudge(id, line string, stillWanted func() bool) {
 }
 
 // agentInFront is whether the agent's program holds the terminal: not the shell, and not some other program the person ran after the agent exited. The terminal's foreground process group is asked, then whether any process in it runs the agent's program, which a launcher may run as its first argument, as node does, or hand to a binary of its own named for it, as muse does with muse-bin-<version>.
-func (one *shell) agentInFront() bool {
+func (one *shell) terminalAgentInFront() bool {
 	front := one.foreground()
-	if front == 0 || one.agentProgram == "" {
+	if front == 0 || one.terminalAgentProgram == "" {
 		return false
 	}
 	listed, err := exec.Command("ps", "-axo", "pgid=,args=").Output()
@@ -355,7 +355,7 @@ func (one *shell) agentInFront() bool {
 			continue
 		}
 		for _, word := range fields[1:min(len(fields), 3)] {
-			if name := filepath.Base(word); name == one.agentProgram || strings.HasPrefix(name, one.agentProgram+"-") {
+			if name := filepath.Base(word); name == one.terminalAgentProgram || strings.HasPrefix(name, one.terminalAgentProgram+"-") {
 				return true
 			}
 		}
@@ -498,7 +498,7 @@ func (shells *Shells) spawn(request Request, id string) *shell {
 	if rows <= 0 {
 		rows = defaultRows
 	}
-	one := &shell{id: id, cmd: command, agentCommand: request.AgentCommand, agentProgram: request.AgentProgram, state: Idle, lastWriteAt: shells.now()}
+	one := &shell{id: id, cmd: command, terminalAgentCommand: request.TerminalAgentCommand, terminalAgentProgram: request.TerminalAgentProgram, state: Idle, lastWriteAt: shells.now()}
 	file, err := pty.StartWithSize(command, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
 	if err != nil {
 		// Filed anyway so the tab asking is answered; the message says why, and it reaps like any other.
@@ -522,9 +522,9 @@ func (one *shell) settleThenType(now func() time.Time) {
 	}
 	one.settling = time.AfterFunc(promptSettles, func() {
 		one.mutex.Lock()
-		if one.agentCommand != "" {
-			command := one.agentCommand
-			one.agentCommand = ""
+		if one.terminalAgentCommand != "" {
+			command := one.terminalAgentCommand
+			one.terminalAgentCommand = ""
 			one.typedAt = now()
 			one.mutex.Unlock()
 			one.pty.WriteString(command + "\r")
@@ -539,7 +539,7 @@ func (one *shell) settleThenType(now func() time.Time) {
 		one.nudge, one.nudgeWanted = "", nil
 		one.mutex.Unlock()
 		// An agent that has exited leaves the shell's prompt, or whatever the person ran next, holding the terminal, where the line would run as a command.
-		if line != "" && one.agentInFront() && (wanted == nil || wanted()) {
+		if line != "" && one.terminalAgentInFront() && (wanted == nil || wanted()) {
 			// A nudge sets the agent to work as a person's typing does, so it ends a wait on the person as typing does.
 			one.mutex.Lock()
 			one.typedAt = now()
@@ -566,7 +566,7 @@ func (shells *Shells) pump(one *shell) {
 				one.backlog = tail(append(one.backlog, whole...))
 				one.heard(whole, shells.now())
 				watcher := one.watcher
-				if one.agentCommand != "" || one.nudge != "" {
+				if one.terminalAgentCommand != "" || one.nudge != "" {
 					one.settleThenType(shells.now)
 				}
 				one.mutex.Unlock()
@@ -639,7 +639,7 @@ func (shells *Shells) kill(id string, why Departure) bool {
 	one.mutex.Lock()
 	watcher := one.watcher
 	one.watcher = nil
-	one.agentCommand = ""
+	one.terminalAgentCommand = ""
 	one.nudge, one.nudgeWanted = "", nil
 	one.mutex.Unlock()
 

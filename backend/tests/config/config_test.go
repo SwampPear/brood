@@ -38,7 +38,7 @@ func TestAnUpdateIsReadBackByTheNextRun(t *testing.T) {
 	profile, project := "you", "/somewhere/handbook"
 	if _, err := store.Update(func(next *Config) error {
 		next.Profile = &profile
-		next.Profiles = []Profile{{Name: "you", Color: "#c084fc", Theme: DefaultTheme, AgentCommands: map[string]string{"claude": "claude"}}}
+		next.Profiles = []Profile{{Name: "you", Color: "#c084fc", Theme: DefaultTheme, TerminalAgentCommands: map[string]string{"claude": "claude"}}}
 		next.OpenProject = &project
 		next.ProjectFolders = []string{project, "/elsewhere/diary"}
 		return nil
@@ -47,7 +47,7 @@ func TestAnUpdateIsReadBackByTheNextRun(t *testing.T) {
 	}
 	reopened, err := Open(file)
 	held := reopened.Config()
-	if err != nil || *held.OpenProject != project || *held.OpenProjectName() != "handbook" || held.ProjectFolders[1] != "/elsewhere/diary" || held.Profiles[0].AgentCommands["claude"] != "claude" {
+	if err != nil || *held.OpenProject != project || *held.OpenProjectName() != "handbook" || held.ProjectFolders[1] != "/elsewhere/diary" || held.Profiles[0].TerminalAgentCommands["claude"] != "claude" {
 		t.Errorf("got %+v, %v", held, err)
 	}
 	if diary, known := held.ProjectFolder("diary"); !known || diary != "/elsewhere/diary" {
@@ -55,17 +55,17 @@ func TestAnUpdateIsReadBackByTheNextRun(t *testing.T) {
 	}
 }
 
-func TestAProfileSavedBeforeASettingExistedOpensOnItsDefaultAndForgetsAgentsThatAreGone(t *testing.T) {
-	if you := (Profile{Name: "you", Color: "#c084fc"}).WithDefaults(); you.Theme != DefaultTheme || you.Color != "#c084fc" || you.AgentCommands == nil || len(you.AgentCommands) != 0 {
+func TestAProfileSavedBeforeASettingExistedOpensOnItsDefaultAndForgetsTerminalAgentsThatAreGone(t *testing.T) {
+	if you := (Profile{Name: "you", Color: "#c084fc"}).WithDefaults(); you.Theme != DefaultTheme || you.Color != "#c084fc" || you.TerminalAgentCommands == nil || len(you.TerminalAgentCommands) != 0 {
 		t.Errorf("got %#v", you)
 	}
-	work := (Profile{Name: "work", AgentCommands: map[string]string{"muse": "muse", "gone": "x"}}).WithDefaults()
-	if len(work.AgentCommands) != 1 || work.AgentCommands["muse"] != "muse" {
-		t.Errorf("got %#v", work.AgentCommands)
+	work := (Profile{Name: "work", TerminalAgentCommands: map[string]string{"muse": "muse", "gone": "x"}}).WithDefaults()
+	if len(work.TerminalAgentCommands) != 1 || work.TerminalAgentCommands["muse"] != "muse" {
+		t.Errorf("got %#v", work.TerminalAgentCommands)
 	}
 }
 
-func TestEveryAgentIsNudgedUnlessTheProfileSwitchedItOff(t *testing.T) {
+func TestEveryTerminalAgentIsNudgedUnlessTheProfileSwitchedItOff(t *testing.T) {
 	saved := (Profile{Name: "you", Nudges: map[string]bool{"codex": true, "muse": false, "gone": false}}).WithDefaults()
 	if len(saved.Nudges) != 1 || saved.Nudges["muse"] {
 		t.Errorf("only the agents switched off should be kept: %v", saved.Nudges)

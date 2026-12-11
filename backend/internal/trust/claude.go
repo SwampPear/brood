@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/git"
+	"github.com/SwampPear/brood/backend/internal/jsonfile"
 )
 
 const accepted = "hasTrustDialogAccepted"
@@ -63,7 +63,7 @@ func Claude(stateFile, dir string) error {
 	if state["projects"], err = json.Marshal(projects); err != nil {
 		return err
 	}
-	return config.WriteJSON(stateFile, state)
+	return jsonfile.Write(stateFile, state)
 }
 
 // foldersOf is the paths Claude Code may file a folder's trust under: its repository's root, or the folder itself outside one, each as it is named and as it is once its links are followed.

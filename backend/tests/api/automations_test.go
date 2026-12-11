@@ -29,7 +29,7 @@ func (server terminalServer) runs() listedRuns {
 	return listed
 }
 
-func TestRunningAnAutomationHandsItsAgentTheInstructionsAndLogsTheRunUntilTheAgentExits(t *testing.T) {
+func TestRunningAnAutomationHandsItsTerminalAgentTheInstructionsAndLogsTheRunUntilTheTerminalAgentExits(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
 	server.do("PUT", "/api/profiles", `{"from":"you","agentCommands":{"claude":"printf '%s' \"$BROOD_EVENT\" > event.txt; printf '%s' \"$BROOD_TASK\" > ran.txt"}}`)
@@ -60,29 +60,29 @@ func TestRunningAnAutomationHandsItsAgentTheInstructionsAndLogsTheRunUntilTheAge
 }
 
 // fakeAgent puts a program on the PATH that writes the last two arguments it was given, one per line, to prompt.txt.
-func fakeAgent(t *testing.T, name string) {
+func fakeTerminalAgent(t *testing.T, name string) {
 	t.Helper()
 	bin := t.TempDir()
 	os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\nfor last; do before=$previous; previous=$last; done\nprintf '%s\\n%s' \"$before\" \"$last\" > prompt.txt\n"), 0o755)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-func (server terminalServer) runOnce(agent, line, instructions string) string {
+func (server terminalServer) runOnce(terminalAgent, line, instructions string) string {
 	server.t.Helper()
 	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
 	if line != "" {
-		body, _ := json.Marshal(map[string]any{"from": "you", "agentCommands": map[string]string{agent: line}})
+		body, _ := json.Marshal(map[string]any{"from": "you", "agentCommands": map[string]string{terminalAgent: line}})
 		server.do("PUT", "/api/profiles", string(body))
 	}
 	server.do("POST", "/api/projects", server.newProject("p"))
-	body, _ := json.Marshal(map[string]string{"name": "a", "agent": agent, "instructions": instructions})
+	body, _ := json.Marshal(map[string]string{"name": "a", "agent": terminalAgent, "instructions": instructions})
 	server.do("PUT", "/api/automations", string(body))
 	server.do("POST", "/api/automations/run", `{"name":"a"}`)
 	return waitForFile(server.t, filepath.Join(server.projectsDir, "p", "prompt.txt"))
 }
 
-func TestAnAgentOnItsDefaultLineTakesTheInstructionsAsItsPromptEvenWhenTheyStartWithADash(t *testing.T) {
-	fakeAgent(t, "codex")
+func TestATerminalAgentOnItsDefaultLineTakesTheInstructionsAsItsPromptEvenWhenTheyStartWithADash(t *testing.T) {
+	fakeTerminalAgent(t, "codex")
 	server := newTerminalServer(t)
 	if said := server.runOnce("codex", "", "- Say hi."); said != "--\n- Say hi." {
 		t.Errorf("codex was prompted with %q", said)
@@ -90,7 +90,7 @@ func TestAnAgentOnItsDefaultLineTakesTheInstructionsAsItsPromptEvenWhenTheyStart
 }
 
 func TestMuseOnItsDefaultLineTakesTheInstructionsAfterItsBrief(t *testing.T) {
-	fakeAgent(t, "muse")
+	fakeTerminalAgent(t, "muse")
 	server := newTerminalServer(t)
 	if said := server.runOnce("muse", "", "Say hi."); !strings.HasSuffix(said, "\n\nSay hi.") || !strings.Contains(said, "brood") {
 		t.Errorf("muse was told %q", said)
@@ -98,7 +98,7 @@ func TestMuseOnItsDefaultLineTakesTheInstructionsAfterItsBrief(t *testing.T) {
 }
 
 func TestALineTheProfileWroteWithoutTheBriefStillTakesTheInstructions(t *testing.T) {
-	fakeAgent(t, "muse")
+	fakeTerminalAgent(t, "muse")
 	server := newTerminalServer(t)
 	if said := server.runOnce("muse", "muse --model fast", "Say hi."); said != "--\nSay hi." {
 		t.Errorf("muse was prompted with %q", said)
@@ -120,7 +120,7 @@ func (server terminalServer) runOnModel(line, model string) string {
 	return waitForFile(server.t, filepath.Join(server.projectsDir, "p", "ran.txt"))
 }
 
-func TestAnAutomationThatNamesAModelStartsItsAgentOnItBeforeTheInstructionsAndLogsItOnTheRun(t *testing.T) {
+func TestAnAutomationThatNamesAModelStartsItsTerminalAgentOnItBeforeTheInstructionsAndLogsItOnTheRun(t *testing.T) {
 	bin := t.TempDir()
 	os.WriteFile(filepath.Join(bin, "codex"), []byte("#!/bin/sh\nfor last; do third=$second; second=$first; first=$last; done\nprintf '%s %s %s' \"$third\" \"$second\" \"$first\" > arguments.txt\nmv arguments.txt ran.txt\n"), 0o755)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -148,7 +148,7 @@ func TestALineThatNamesTheModelTakesItThereAndIsNotGivenTheOption(t *testing.T) 
 	}
 }
 
-func TestARunWhoseAgentFailsIsLoggedAsFailed(t *testing.T) {
+func TestARunWhoseTerminalAgentFailsIsLoggedAsFailed(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
 	server.do("PUT", "/api/profiles", `{"from":"you","agentCommands":{"claude":"echo $BROOD_TASK > ran.txt; false"}}`)

@@ -1,5 +1,4 @@
-// Package settings lays out brood's user data directory, the way VS Code lays out its own.
-package settings
+package config
 
 import (
 	"errors"
@@ -22,7 +21,7 @@ func DefaultUserDataDir() (string, error) {
 	return filepath.Join(config, "brood"), nil
 }
 
-func Ensure(dir string) (UserDataDir, error) {
+func EnsureUserDataDir(dir string) (UserDataDir, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return UserDataDir{}, err

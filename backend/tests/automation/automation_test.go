@@ -17,7 +17,7 @@ import (
 
 func TestAnAutomationReadsBackAsItWasWritten(t *testing.T) {
 	project := t.TempDir()
-	written := Automation{Name: "triage", Active: true, Agent: "claude", Triggers: []Trigger{{Kind: "every", Config: "24h"}, {Kind: "every", Config: "1h"}, {Kind: ManualKind}}, Instructions: "Read the tickets.\n\nWrite a summary."}
+	written := Automation{Name: "triage", Active: true, TerminalAgent: "claude", Triggers: []Trigger{{Kind: "every", Config: "24h"}, {Kind: "every", Config: "1h"}, {Kind: ManualKind}}, Instructions: "Read the tickets.\n\nWrite a summary."}
 	if _, err := Write(project, written); err != nil {
 		t.Fatal(err)
 	}
@@ -31,9 +31,9 @@ func TestAnAutomationReadsBackAsItWasWritten(t *testing.T) {
 	}
 }
 
-func TestAnAutomationThatNamesAModelWritesItAfterItsAgentAndOneWithoutWritesNone(t *testing.T) {
+func TestAnAutomationThatNamesAModelWritesItAfterItsTerminalAgentAndOneWithoutWritesNone(t *testing.T) {
 	project := t.TempDir()
-	written := Automation{Name: "triage", Agent: "claude", Model: "opus", Triggers: []Trigger{}, Instructions: "Read the tickets."}
+	written := Automation{Name: "triage", TerminalAgent: "claude", Model: "opus", Triggers: []Trigger{}, Instructions: "Read the tickets."}
 	if _, err := Write(project, written); err != nil {
 		t.Fatal(err)
 	}
@@ -95,17 +95,17 @@ func TestAFileFromBeforeTriggersReadsItsEveryAsAnEveryTriggerAndWritesItAsOne(t 
 
 func TestWritingRefusesWhatCouldNotRunAndANameWithASlash(t *testing.T) {
 	project := t.TempDir()
-	if _, err := Write(project, Automation{Name: "a", Agent: "nobody", Instructions: "hi"}); err == nil {
+	if _, err := Write(project, Automation{Name: "a", TerminalAgent: "nobody", Instructions: "hi"}); err == nil {
 		t.Error("an unknown agent was written")
 	}
-	if _, err := Write(project, Automation{Name: "a/b", Agent: "claude", Instructions: "hi"}); err == nil {
+	if _, err := Write(project, Automation{Name: "a/b", TerminalAgent: "claude", Instructions: "hi"}); err == nil {
 		t.Error("a name with a slash was written")
 	}
-	if _, err := Write(project, Automation{Name: "a", Agent: "claude", Triggers: []Trigger{{Kind: "every", Config: "10s"}}, Instructions: "hi"}); err == nil {
+	if _, err := Write(project, Automation{Name: "a", TerminalAgent: "claude", Triggers: []Trigger{{Kind: "every", Config: "10s"}}, Instructions: "hi"}); err == nil {
 		t.Error("a trigger under a minute was written")
 	}
-	agent := "claude\nactive: true"
-	if written, err := Write(project, Automation{Name: "a", Agent: agent, Instructions: "hi"}); err == nil {
+	terminalAgent := "claude\nactive: true"
+	if written, err := Write(project, Automation{Name: "a", TerminalAgent: terminalAgent, Instructions: "hi"}); err == nil {
 		t.Errorf("an agent that is no agent was written as %+v", written)
 	}
 }
@@ -114,8 +114,8 @@ func TestListingSkipsWhatIsNotAnAutomation(t *testing.T) {
 	project := t.TempDir()
 	os.MkdirAll(filepath.Join(project, "automations", "folder.md"), 0o755)
 	os.WriteFile(filepath.Join(project, "automations", "notes.txt"), []byte("x"), 0o644)
-	Write(project, Automation{Name: "b", Agent: "claude", Instructions: "hi"})
-	Write(project, Automation{Name: "a", Agent: "codex", Instructions: "hi"})
+	Write(project, Automation{Name: "b", TerminalAgent: "claude", Instructions: "hi"})
+	Write(project, Automation{Name: "a", TerminalAgent: "codex", Instructions: "hi"})
 	listed, err := List(project)
 	if err != nil || len(listed) != 2 || listed[0].Name != "a" || listed[1].Name != "b" {
 		t.Errorf("listed %+v, %v", listed, err)
@@ -204,7 +204,7 @@ func waitForOutcome(t *testing.T, runner *Runner, project string, want Outcome) 
 
 func startOne(t *testing.T, runner *Runner, project string) string {
 	t.Helper()
-	Write(project, Automation{Name: "a", Agent: "claude", Instructions: "hi"})
+	Write(project, Automation{Name: "a", TerminalAgent: "claude", Instructions: "hi"})
 	run, err := runner.Run("p", project, "a", ManualEvent)
 	if err != nil || run.Session == "" || run.Outcome != Running {
 		t.Fatalf("run %+v, %v", run, err)
@@ -225,7 +225,7 @@ func TestARunIsLoggedUntilItsShellEnds(t *testing.T) {
 	}
 }
 
-func TestAnAgentThatExitsWithAnErrorFailsItsRun(t *testing.T) {
+func TestATerminalAgentThatExitsWithAnErrorFailsItsRun(t *testing.T) {
 	runner, _, project := newRunner(t, time.Hour, time.Hour)
 	session := startOne(t, runner, project)
 	runner.Exited(session, 127)
@@ -241,7 +241,7 @@ func TestARunPastItsTimeLimitIsEnded(t *testing.T) {
 	waitForOutcome(t, runner, project, TimedOut)
 }
 
-func TestARunEndsOnceItsAgentSitsIdleAfterWorkingButNotWhileItWaitsOnThePerson(t *testing.T) {
+func TestARunEndsOnceItsTerminalAgentSitsIdleAfterWorkingButNotWhileItWaitsOnThePerson(t *testing.T) {
 	runner, _, project := newRunner(t, time.Hour, 50*time.Millisecond)
 	session := startOne(t, runner, project)
 	runner.StateChanged(session, terminal.Idle)
@@ -257,7 +257,7 @@ func TestARunEndsOnceItsAgentSitsIdleAfterWorkingButNotWhileItWaitsOnThePerson(t
 
 func startAsking(t *testing.T, runner *Runner, project string) (string, chan string) {
 	t.Helper()
-	Write(project, Automation{Name: "a", Agent: "claude", Instructions: "hi"})
+	Write(project, Automation{Name: "a", TerminalAgent: "claude", Instructions: "hi"})
 	asked := make(chan string, 1)
 	run, err := runner.RunThen("p", project, "a", ManualEvent, Told{Asked: func(question string) { asked <- question }})
 	if err != nil {
@@ -266,7 +266,7 @@ func startAsking(t *testing.T, runner *Runner, project string) (string, chan str
 	return run.Session, asked
 }
 
-func TestARunWhoseAgentAsksThePersonIsNotEndedForSittingIdleUntilTheyAnswer(t *testing.T) {
+func TestARunWhoseTerminalAgentAsksThePersonIsNotEndedForSittingIdleUntilTheyAnswer(t *testing.T) {
 	runner, _, project := newRunner(t, time.Hour, 50*time.Millisecond)
 	session, asked := startAsking(t, runner, project)
 	runner.StateChanged(session, terminal.Working)
@@ -288,7 +288,7 @@ func TestARunWhoseAgentAsksThePersonIsNotEndedForSittingIdleUntilTheyAnswer(t *t
 	waitForOutcome(t, runner, project, Ended)
 }
 
-func TestARunWhoseAgentAsksThePersonIsNotTimedOutUntilTheyAnswer(t *testing.T) {
+func TestARunWhoseTerminalAgentAsksThePersonIsNotTimedOutUntilTheyAnswer(t *testing.T) {
 	runner, _, project := newRunner(t, 50*time.Millisecond, time.Hour)
 	session, _ := startAsking(t, runner, project)
 	if err := runner.Ask(session, "Drop the old table?"); err != nil {
@@ -355,7 +355,7 @@ func TestARunWhoseShellEndsAsTheServerStopsIsInterrupted(t *testing.T) {
 func TestAFailedLaunchIsLoggedAndAnswered(t *testing.T) {
 	runner, fake, project := newRunner(t, time.Hour, time.Hour)
 	fake.failWith = errors.New("no folder")
-	Write(project, Automation{Name: "a", Agent: "claude", Instructions: "hi"})
+	Write(project, Automation{Name: "a", TerminalAgent: "claude", Instructions: "hi"})
 	if _, err := runner.Run("p", project, "a", ManualEvent); err == nil {
 		t.Error("the failure was not answered")
 	}
@@ -376,9 +376,9 @@ func watchOf(t *testing.T, runner *Runner, project string) Watch {
 func TestOnlyActiveAutomationsWithAnEveryTriggerRunWhenDue(t *testing.T) {
 	runner, fake, project, at := newClockedRunner(t, time.Hour, time.Hour)
 	hourly := []Trigger{{Kind: "every", Config: "1h"}}
-	Write(project, Automation{Name: "due", Active: true, Agent: "claude", Triggers: hourly, Instructions: "hi"})
-	Write(project, Automation{Name: "inactive", Agent: "claude", Triggers: hourly, Instructions: "hi"})
-	Write(project, Automation{Name: "manual", Active: true, Agent: "claude", Instructions: "hi"})
+	Write(project, Automation{Name: "due", Active: true, TerminalAgent: "claude", Triggers: hourly, Instructions: "hi"})
+	Write(project, Automation{Name: "inactive", TerminalAgent: "claude", Triggers: hourly, Instructions: "hi"})
+	Write(project, Automation{Name: "manual", Active: true, TerminalAgent: "claude", Instructions: "hi"})
 	watch := watchOf(t, runner, project)
 	CheckClock(watch, at.now())
 	run := latestOf(t, runner, project)
@@ -395,7 +395,7 @@ func TestOnlyActiveAutomationsWithAnEveryTriggerRunWhenDue(t *testing.T) {
 
 func TestAnEveryTriggerStartsOnTheCheckNearestItsTime(t *testing.T) {
 	runner, fake, project, at := newClockedRunner(t, time.Hour, time.Hour)
-	Write(project, Automation{Name: "due", Active: true, Agent: "claude", Triggers: []Trigger{{Kind: "every", Config: "1h"}}, Instructions: "hi"})
+	Write(project, Automation{Name: "due", Active: true, TerminalAgent: "claude", Triggers: []Trigger{{Kind: "every", Config: "1h"}}, Instructions: "hi"})
 	watch := watchOf(t, runner, project)
 	CheckClock(watch, at.now())
 	runner.Ended(latestOf(t, runner, project).Session)
@@ -408,7 +408,7 @@ func TestAnEveryTriggerStartsOnTheCheckNearestItsTime(t *testing.T) {
 
 func TestATriggerPassesOverAnAutomationThatIsStillRunning(t *testing.T) {
 	runner, fake, project, at := newClockedRunner(t, time.Hour, time.Hour)
-	Write(project, Automation{Name: "busy", Active: true, Agent: "claude", Triggers: []Trigger{{Kind: "every", Config: "1m"}, {Kind: "every", Config: "2m"}}, Instructions: "hi"})
+	Write(project, Automation{Name: "busy", Active: true, TerminalAgent: "claude", Triggers: []Trigger{{Kind: "every", Config: "1m"}, {Kind: "every", Config: "2m"}}, Instructions: "hi"})
 	watch := watchOf(t, runner, project)
 	CheckClock(watch, at.now())
 	at.pass(time.Hour)
@@ -421,7 +421,7 @@ func TestATriggerPassesOverAnAutomationThatIsStillRunning(t *testing.T) {
 func TestRenamingMovesTheFileAndItsRunsButNotWhileItRunsNorOntoANameTaken(t *testing.T) {
 	runner, _, project := newRunner(t, time.Hour, time.Hour)
 	session := startOne(t, runner, project)
-	Write(project, Automation{Name: "b", Agent: "claude", Instructions: "hi"})
+	Write(project, Automation{Name: "b", TerminalAgent: "claude", Instructions: "hi"})
 	if err := runner.Rename(project, "a", "c"); err == nil {
 		t.Error("renamed an automation while it ran")
 	}
@@ -446,10 +446,10 @@ func TestRenamingMovesTheFileAndItsRunsButNotWhileItRunsNorOntoANameTaken(t *tes
 
 func TestCreatingRefusesANameTakenSoADraftCannotOverwriteOneSaved(t *testing.T) {
 	project := t.TempDir()
-	if _, err := Create(project, Automation{Name: "triage", Agent: "claude", Instructions: "first"}); err != nil {
+	if _, err := Create(project, Automation{Name: "triage", TerminalAgent: "claude", Instructions: "first"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Create(project, Automation{Name: "triage", Agent: "claude", Instructions: "second"}); err == nil {
+	if _, err := Create(project, Automation{Name: "triage", TerminalAgent: "claude", Instructions: "second"}); err == nil {
 		t.Error("created over a saved automation")
 	}
 	if read, _ := Read(project, "triage"); read.Instructions != "first" {

@@ -11,12 +11,12 @@ import (
 )
 
 // waitingAgent stands in for an agent that works and then waits, as an interactive one does: it leaves the event it was handed and its route to brood under its task's name, and stays.
-const waitingAgent = `printf '%s' "$BROOD_EVENT" > "event-$BROOD_TASK.txt"; printf '%s' "$BROOD_A2A_URL" > "url-$BROOD_TASK.txt.part"; mv "url-$BROOD_TASK.txt.part" "url-$BROOD_TASK.txt"; sleep 60`
+const waitingTerminalAgent = `printf '%s' "$BROOD_EVENT" > "event-$BROOD_TASK.txt"; printf '%s' "$BROOD_A2A_URL" > "url-$BROOD_TASK.txt.part"; mv "url-$BROOD_TASK.txt.part" "url-$BROOD_TASK.txt"; sleep 60`
 
-func (server terminalServer) withWaitingAgent() {
+func (server terminalServer) withWaitingTerminalAgent() {
 	server.t.Helper()
 	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
-	body, _ := json.Marshal(map[string]any{"from": "you", "agentCommands": map[string]string{"claude": waitingAgent}})
+	body, _ := json.Marshal(map[string]any{"from": "you", "agentCommands": map[string]string{"claude": waitingTerminalAgent}})
 	server.do("PUT", "/api/profiles", string(body))
 	server.do("POST", "/api/projects", server.newProject("p"))
 	server.do("PUT", "/api/automations", `{"name":"first","agent":"claude","instructions":"first"}`)
@@ -58,9 +58,9 @@ func (server terminalServer) latestAutomationRun(outcome string) handedRun {
 	}
 }
 
-func TestAnAgentThatHandsOffEndsItsRunAtOnceWithItsNoteAndOneThatSaysItFailedFailsIt(t *testing.T) {
+func TestATerminalAgentThatHandsOffEndsItsRunAtOnceWithItsNoteAndOneThatSaysItFailedFailsIt(t *testing.T) {
 	server := newTerminalServer(t)
-	server.withWaitingAgent()
+	server.withWaitingTerminalAgent()
 
 	server.do("POST", "/api/automations/run", `{"name":"first"}`)
 	if status, said := server.handOff("first", `{"note":"  "}`); status != http.StatusBadRequest {
@@ -86,8 +86,8 @@ func TestAnAgentThatHandsOffEndsItsRunAtOnceWithItsNoteAndOneThatSaysItFailedFai
 	}
 }
 
-func TestAnAgentNoAutomationStartedHasNothingToHandOff(t *testing.T) {
-	server := agentServer(t)
+func TestATerminalAgentNoAutomationStartedHasNothingToHandOff(t *testing.T) {
+	server := terminalAgentServer(t)
 	if status, said := a2aCall(t, "POST", a2aURLOf(t, server, "claude")+"/handoff", `{"note":"done"}`); status != http.StatusNotFound || !strings.Contains(said, "No automation started you") {
 		t.Errorf("got %d %q", status, said)
 	}
@@ -124,7 +124,7 @@ func (server terminalServer) procedureRun(outcome string) handedProcedure {
 
 func TestAStepThatHandsOffStartsTheNextAtOnceAndHandsItTheNote(t *testing.T) {
 	server := newTerminalServer(t)
-	server.withWaitingAgent()
+	server.withWaitingTerminalAgent()
 	server.do("POST", "/api/procedures", twoSteps)
 
 	server.do("POST", "/api/procedures/run", `{"name":"nightly"}`)
@@ -142,9 +142,9 @@ func TestAStepThatHandsOffStartsTheNextAtOnceAndHandsItTheNote(t *testing.T) {
 	}
 }
 
-func TestAStepWhoseAgentSaysItFailedSkipsTheStepsAfterIt(t *testing.T) {
+func TestAStepWhoseTerminalAgentSaysItFailedSkipsTheStepsAfterIt(t *testing.T) {
 	server := newTerminalServer(t)
-	server.withWaitingAgent()
+	server.withWaitingTerminalAgent()
 	server.do("POST", "/api/procedures", twoSteps)
 
 	server.do("POST", "/api/procedures/run", `{"name":"nightly"}`)
@@ -163,7 +163,7 @@ const choosingSteps = `{"name":"nightly","active":false,"nodes":[
 
 func TestAChoosingStepIsToldItsOptionsAndTheRouteTakesTheOnesThatContinue(t *testing.T) {
 	server := newTerminalServer(t)
-	server.withWaitingAgent()
+	server.withWaitingTerminalAgent()
 	server.do("POST", "/api/procedures", choosingSteps)
 
 	server.do("POST", "/api/procedures/run", `{"name":"nightly"}`)

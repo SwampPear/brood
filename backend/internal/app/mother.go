@@ -56,12 +56,12 @@ func (held *passphrases) rename(from, to string) {
 }
 
 type MotherChanges struct {
-	Agent *string `json:"agent"`
+	TerminalAgent *string `json:"agent"`
 	// Passphrase replaces mother's passphrase; it is kept only as a hash on disk, and in memory until the server stops.
 	Passphrase *string `json:"passphrase"`
 }
 
-const defaultMotherAgent = "claude"
+const defaultMotherTerminalAgent = "claude"
 
 func hashOf(passphrase string, salt []byte) (string, error) {
 	key, err := pbkdf2.Key(sha256.New, passphrase, salt, passphraseRounds, sha256.Size)
@@ -89,13 +89,13 @@ func applyMother(profile *config.Profile, changes *MotherChanges) (string, error
 		return "", apperr.Invalidf("Give mother a passphrase to set it up.")
 	}
 	if profile.Mother == nil {
-		profile.Mother = &config.Mother{Agent: defaultMotherAgent}
+		profile.Mother = &config.Mother{TerminalAgent: defaultMotherTerminalAgent}
 	}
-	if changes.Agent != nil {
-		if _, known := config.AgentByID(*changes.Agent); !known {
-			return "", apperr.Invalidf("There is no agent named %s.", *changes.Agent)
+	if changes.TerminalAgent != nil {
+		if _, known := config.TerminalAgentByID(*changes.TerminalAgent); !known {
+			return "", apperr.Invalidf("There is no agent named %s.", *changes.TerminalAgent)
 		}
-		profile.Mother.Agent = *changes.Agent
+		profile.Mother.TerminalAgent = *changes.TerminalAgent
 	}
 	if changes.Passphrase == nil {
 		return "", nil
@@ -116,7 +116,7 @@ func applyMother(profile *config.Profile, changes *MotherChanges) (string, error
 
 func applyNudges(nudges map[string]bool, changes map[string]bool) error {
 	for id, on := range changes {
-		if _, known := config.AgentByID(id); !known {
+		if _, known := config.TerminalAgentByID(id); !known {
 			return apperr.Invalidf("There is no agent named %s.", id)
 		}
 		if on {
@@ -139,8 +139,8 @@ func (workspace *Workspace) profileNamed(name string) (config.Profile, error) {
 
 // MotherView is mother as the page is shown it: its agent, and whether the server holds its passphrase now, never the hash.
 type MotherView struct {
-	Agent    string `json:"agent"`
-	Unlocked bool   `json:"unlocked"`
+	TerminalAgent string `json:"agent"`
+	Unlocked      bool   `json:"unlocked"`
 }
 
 // ProfileView is a profile as the page is shown it, its mother's hash left out.
@@ -155,7 +155,7 @@ func (workspace *Workspace) ProfileViews() []ProfileView {
 		view := ProfileView{Profile: profile.WithDefaults()}
 		if profile.Mother != nil {
 			_, unlocked := workspace.passphrases.held(profile.Name)
-			view.Mother = &MotherView{Agent: profile.Mother.Agent, Unlocked: unlocked}
+			view.Mother = &MotherView{TerminalAgent: profile.Mother.TerminalAgent, Unlocked: unlocked}
 		}
 		views = append(views, view)
 	}
@@ -191,7 +191,7 @@ func (workspace *Workspace) CheckMotherPassphrase(profileName, passphrase string
 }
 
 // MotherOf is the agent a profile's mother runs as and the passphrase its shell is handed, refused when it is not set up or is locked.
-func (workspace *Workspace) MotherOf(profileName string) (agent, passphrase string, err error) {
+func (workspace *Workspace) MotherOf(profileName string) (terminalAgent, passphrase string, err error) {
 	profile, err := workspace.profileNamed(profileName)
 	if err != nil {
 		return "", "", err
@@ -203,11 +203,11 @@ func (workspace *Workspace) MotherOf(profileName string) (agent, passphrase stri
 	if !unlocked {
 		return "", "", apperr.Invalidf("Mother is locked: give its passphrase to open it.")
 	}
-	return profile.Mother.Agent, passphrase, nil
+	return profile.Mother.TerminalAgent, passphrase, nil
 }
 
 // NudgesOn is whether brood types a nudge into an agent's terminal when it has mail: unless the profile switched it off, and never for a profile it cannot read.
-func (workspace *Workspace) NudgesOn(profileName, agentID string) bool {
+func (workspace *Workspace) NudgesOn(profileName, terminalAgentID string) bool {
 	profile, err := workspace.profileNamed(profileName)
-	return err == nil && profile.NudgesOn(agentID)
+	return err == nil && profile.NudgesOn(terminalAgentID)
 }

@@ -127,12 +127,12 @@ func TestTheToolsListedAreTheOnesTheBriefNames(t *testing.T) {
 	}
 }
 
-func TestHandingOffIsRefusedForAnAgentNoAutomationStarted(t *testing.T) {
+func TestHandingOffIsRefusedForATerminalAgentNoAutomationStarted(t *testing.T) {
 	tools := newTools(t)
 	tools.refused("hand_off", map[string]any{"note": "done"}, "No automation started you")
 }
 
-func TestAskingThePersonIsRefusedForAnAgentNoProcedureStarted(t *testing.T) {
+func TestAskingThePersonIsRefusedForATerminalAgentNoProcedureStarted(t *testing.T) {
 	tools := newTools(t)
 	tools.refused("ask_person", map[string]any{"question": "Drop the old table?"}, "No procedure started you")
 }
@@ -180,7 +180,7 @@ func TestAnEditNeedsItsTextExactlyOnce(t *testing.T) {
 	}
 }
 
-func TestARefusalComesBackAsTextTheAgentCanActOn(t *testing.T) {
+func TestARefusalComesBackAsTextTheTerminalAgentCanActOn(t *testing.T) {
 	tools := newTools(t)
 	tools.refused("read_doc", map[string]any{"root": "repo:r", "path": "missing.md"}, "missing.md is not here.")
 	tools.refused("write_doc", map[string]any{"root": "repo:r", "path": "../out.md", "text": "x"}, "is not a path inside the repo")
@@ -251,7 +251,7 @@ func post(t *testing.T, url string, origin string) int {
 	return response.StatusCode
 }
 
-func TestOnlyAnAgentWithTheTokenReachesTheTools(t *testing.T) {
+func TestOnlyATerminalAgentWithTheTokenReachesTheTools(t *testing.T) {
 	tools := newTools(t)
 	if status := post(t, tools.url+"/mcp/wrong-token/p", ""); status != http.StatusNotFound {
 		t.Errorf("a wrong token got %d", status)

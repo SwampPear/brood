@@ -21,7 +21,7 @@ func newBenchRunner(b *testing.B) (*Runner, *fakeShells, string, *clock) {
 func BenchmarkCheckingTheClockAcross200ActiveAutomations(b *testing.B) {
 	runner, fake, project, at := newBenchRunner(b)
 	for index := range 200 {
-		hourly := Automation{Name: fmt.Sprintf("hourly %03d", index), Active: true, Agent: "claude", Triggers: []Trigger{{Kind: EveryKind, Config: "1h"}}, Instructions: "hi"}
+		hourly := Automation{Name: fmt.Sprintf("hourly %03d", index), Active: true, TerminalAgent: "claude", Triggers: []Trigger{{Kind: EveryKind, Config: "1h"}}, Instructions: "hi"}
 		if _, err := Write(project, hourly); err != nil {
 			b.Fatal(err)
 		}
@@ -48,14 +48,14 @@ func BenchmarkCheckingTheClockAcross200ActiveAutomations(b *testing.B) {
 
 func BenchmarkAPlainRunFromStartToEndWithItsLogAt200Runs(b *testing.B) {
 	runner, _, project, at := newBenchRunner(b)
-	if _, err := Write(project, Automation{Name: "a", Agent: "claude", Instructions: "hi"}); err != nil {
+	if _, err := Write(project, Automation{Name: "a", TerminalAgent: "claude", Instructions: "hi"}); err != nil {
 		b.Fatal(err)
 	}
 	earlier := []Run{}
 	for index := range 200 {
 		started := at.now().Add(-time.Duration(index+1) * time.Hour)
 		ended := started.Add(time.Minute)
-		earlier = append(earlier, Run{Automation: "earlier", Session: fmt.Sprintf("automation-earlier-%d", index), Event: ManualEvent, Agent: "claude", StartedAt: started, EndedAt: &ended, Outcome: Ended, Note: "done"})
+		earlier = append(earlier, Run{Automation: "earlier", Session: fmt.Sprintf("automation-earlier-%d", index), Event: ManualEvent, TerminalAgent: "claude", StartedAt: started, EndedAt: &ended, Outcome: Ended, Note: "done"})
 	}
 	file := filepath.Join(project, ".brood", "automations", "runs.json")
 	body, err := json.Marshal(earlier)

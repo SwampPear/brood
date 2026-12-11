@@ -80,7 +80,7 @@ func askPersonOf(broker *a2a.Broker, automations *automation.Runner) mcp.AskPers
 func a2aRoutes(mux *http.ServeMux, workspace *app.Workspace, broker *a2a.Broker, handOff mcp.HandOff, askPerson mcp.AskPerson) {
 	seatOf := func(request *http.Request) a2a.Seat { return broker.As(request.PathValue("token")) }
 	route := func(pattern string, handle http.HandlerFunc) {
-		mux.Handle(pattern, onlyAgents(workspace, broker, handle))
+		mux.Handle(pattern, onlyTerminalAgents(workspace, broker, handle))
 	}
 	saying := func(answer string, err error) (said, error) { return said{Said: answer}, err }
 
@@ -88,7 +88,7 @@ func a2aRoutes(mux *http.ServeMux, workspace *app.Workspace, broker *a2a.Broker,
 		withBody(func(body greeting) (said, error) { return saying(seatOf(request).Hello(body.Model)) })(writer, request)
 	})
 	route("GET /a2a/{token}/{project}/whoami", answer(func(request *http.Request) (said, error) { return saying(seatOf(request).Whoami()) }))
-	route("GET /a2a/{token}/{project}/agents", answer(func(request *http.Request) (said, error) { return saying(seatOf(request).Agents()) }))
+	route("GET /a2a/{token}/{project}/agents", answer(func(request *http.Request) (said, error) { return saying(seatOf(request).TerminalAgents()) }))
 	route("POST /a2a/{token}/{project}/send", func(writer http.ResponseWriter, request *http.Request) {
 		withBody(func(body sending) (said, error) { return saying(seatOf(request).Send(body.To, body.Text, body.Thread)) })(writer, request)
 	})

@@ -17,8 +17,8 @@ import (
 type Surface string
 
 const (
-	Terminal Surface = "terminal"
-	Agent    Surface = "agent"
+	Terminal      Surface = "terminal"
+	TerminalAgent Surface = "agent"
 )
 
 // Part is the part an agent plays among the agents brood runs in a project: none for a shell that is not one, a worker, or mother.
@@ -127,7 +127,7 @@ func Write(state State) string {
 		skills(state),
 		personas(state),
 		asking(state),
-		agents(state),
+		terminalAgents(state),
 		answeringOf(state),
 		here,
 	})
@@ -234,7 +234,7 @@ func quoted(names []string) string {
 }
 
 func asking(state State) string {
-	if state.Surface == Agent {
+	if state.Surface == TerminalAgent {
 		return "## Asking the app\n\nBrood's own tools reach you over MCP, as the server named `brood`, and work on this project's repos whichever project the app has open: " + quoted(state.Tools) + ". A change made through them shows in the sidebar while this project is open there. A document tool takes a root: 'project' for the project's own notes, or 'repo:<name>'.\n\nThe `api` tool calls the routes the app lets an agent reach, for the state above once it has gone stale under you: " + quoted(state.ToolRoutes) + ". Any other route is refused with that list.\n\n" + join([]string{git, branching(state)})
 	}
 	return "## Asking the app\n\nRead and write documents on disk, in the repos and in the notes alike; the sidebar shows what the repos hold as it changes.\n\nThe app's backend is at " + state.API + ": loopback, JSON, and a failure comes back as {\"error\": \"...\"}. It tells you the state above once that has gone stale under you, and it answers for the project open in the app, which may not be this one.\n\n" + join([]string{routeTable(StateRoutes), git, "  curl -s '" + state.API + "/api/config'", branching(state)})
@@ -248,7 +248,7 @@ const workerByRoutesPart = "## Agents\n\nBrood may be running other agents in th
 
 const workerByRoutesClosing = "One agent is mother. Mother sees every message sent between agents and rules on disputes, and its ruling is binding: if you think it is wrong, file a position rather than ignore it."
 
-func agents(state State) string {
+func terminalAgents(state State) string {
 	switch state.Part {
 	case Worker:
 		if state.Surface == Terminal {

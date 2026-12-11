@@ -106,13 +106,13 @@ internal/apperr/   Refusals, by kind
 internal/chooser/  The system's own folder dialog
 internal/brief/    What an agent opened in a terminal is told about where it stands
 internal/catalog/  The skills and personas a project carries
-internal/config/   config.json, read and written
-internal/git/      The git CLI: no prompts, batch-mode ssh, a timeout, and every git command brood runs on refs and worktrees
-internal/git/worktree/ A repo's branches and the worktrees they are checked out in, built on internal/git without running git itself
+internal/config/   The user data directory, and config.json and the settings file in it, read and written
+internal/git/      The git CLI: no prompts, batch-mode ssh, a timeout, and a checkout's status and refs
+internal/git/worktree/ A repo's branches and the worktrees they are checked out in, with git's worktree commands
 internal/home/     A project folder's layout: .repos, .brood, and repos as folders
+internal/jsonfile/ JSON files written in one step, so a reader never finds one half written
 internal/mcp/      brood's MCP tools, and the routes the api tool may call
 internal/runlog/   A project's log of runs: the file, and the copy held in memory between writes
-internal/settings/ The user data directory and the settings file in it
 internal/terminal/ Login shells in ptys that outlive the sockets watching them
 internal/tree/     A repo's files as the sidebar draws them, and changes to them
 internal/watch/    The open project's files and git state, watched, and the changes sent to the page

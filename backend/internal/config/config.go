@@ -2,7 +2,6 @@
 package config
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -11,6 +10,8 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+
+	"github.com/SwampPear/brood/backend/internal/jsonfile"
 )
 
 const DefaultTheme = "sand"
@@ -22,8 +23,8 @@ type Profile struct {
 	Name  string `json:"name"`
 	Color string `json:"color"`
 	Theme string `json:"theme"`
-	// AgentCommands holds only the lines this profile has written; an agent missing from it runs its default.
-	AgentCommands map[string]string `json:"agentCommands"`
+	// TerminalAgentCommands holds only the lines this profile has written; an agent missing from it runs its default.
+	TerminalAgentCommands map[string]string `json:"agentCommands"`
 	// Nudges holds only the agents this profile has switched nudges off for, each as false; brood types a nudge into every other agent's terminal when it has mail.
 	Nudges map[string]bool `json:"nudges"`
 	Mother *Mother         `json:"mother"`
@@ -33,13 +34,13 @@ type Profile struct {
 
 // Mother is the agent that settles the others' disputes, and the hash of the passphrase it proves its role with; the passphrase itself is never written down, and the page is shown neither.
 type Mother struct {
-	Agent          string `json:"agent"`
+	TerminalAgent  string `json:"agent"`
 	PassphraseHash string `json:"passphraseHash"`
 	PassphraseSalt string `json:"passphraseSalt"`
 }
 
-func (profile Profile) NudgesOn(agentID string) bool {
-	on, said := profile.Nudges[agentID]
+func (profile Profile) NudgesOn(terminalAgentID string) bool {
+	on, said := profile.Nudges[terminalAgentID]
 	return !said || on
 }
 
@@ -49,15 +50,15 @@ func (profile Profile) WithDefaults() Profile {
 		profile.Theme = DefaultTheme
 	}
 	commands := map[string]string{}
-	for id, command := range profile.AgentCommands {
-		if _, known := AgentByID(id); known {
+	for id, command := range profile.TerminalAgentCommands {
+		if _, known := TerminalAgentByID(id); known {
 			commands[id] = command
 		}
 	}
-	profile.AgentCommands = commands
+	profile.TerminalAgentCommands = commands
 	nudges := map[string]bool{}
 	for id, on := range profile.Nudges {
-		if _, known := AgentByID(id); known && !on {
+		if _, known := TerminalAgentByID(id); known && !on {
 			nudges[id] = false
 		}
 	}
@@ -96,7 +97,7 @@ func Default() Config {
 func (config Config) Clone() Config {
 	config.Profiles = slices.Clone(config.Profiles)
 	for index := range config.Profiles {
-		config.Profiles[index].AgentCommands = maps.Clone(config.Profiles[index].AgentCommands)
+		config.Profiles[index].TerminalAgentCommands = maps.Clone(config.Profiles[index].TerminalAgentCommands)
 		config.Profiles[index].Nudges = maps.Clone(config.Profiles[index].Nudges)
 		if mother := config.Profiles[index].Mother; mother != nil {
 			copied := *mother
@@ -190,45 +191,9 @@ func (store *Store) Update(change func(config *Config) error) (Config, error) {
 	if err := change(&next); err != nil {
 		return Config{}, err
 	}
-	if err := WriteJSON(store.File, next); err != nil {
+	if err := jsonfile.Write(store.File, next); err != nil {
 		return Config{}, err
 	}
 	store.current = next
 	return next.Clone(), nil
-}
-
-// WriteJSON writes a value as indented JSON in one step, so a reader never finds the file half written.
-func WriteJSON(file string, value any) error {
-	return writeJSON(file, value, true)
-}
-
-// WriteJSONWithoutSync writes as WriteJSON does without waiting for the disk, for a file rewritten often that a power cut may leave stale or empty.
-func WriteJSONWithoutSync(file string, value any) error {
-	return writeJSON(file, value, false)
-}
-
-func writeJSON(file string, value any, waitForTheDisk bool) error {
-	var body bytes.Buffer
-	encoder := json.NewEncoder(&body)
-	encoder.SetEscapeHTML(false)
-	encoder.SetIndent("", "  ")
-	if err := encoder.Encode(value); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-		return err
-	}
-	temporary, err := os.CreateTemp(filepath.Dir(file), ".config-*.json")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(temporary.Name())
-	_, err = temporary.Write(body.Bytes())
-	if err == nil && waitForTheDisk {
-		err = temporary.Sync()
-	}
-	if err := errors.Join(err, temporary.Close()); err != nil {
-		return err
-	}
-	return os.Rename(temporary.Name(), file)
 }

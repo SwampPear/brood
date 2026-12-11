@@ -154,9 +154,9 @@ func wholeNumber(field string) int {
 }
 
 type newShell struct {
-	dir          string
-	agentCommand string
-	env          map[string]string
+	dir                  string
+	terminalAgentCommand string
+	env                  map[string]string
 	// token is the one the shell's MCP URL carries, and card what it files under once the shell is made.
 	token string
 	card  a2a.Card
@@ -164,10 +164,10 @@ type newShell struct {
 
 // shellAsk is what a new shell is asked for: an agent, or none for a plain shell, in a root of a project, as mother or with a task to start on.
 type shellAsk struct {
-	project string
-	agent   string
-	root    string
-	mother  bool
+	project       string
+	terminalAgent string
+	root          string
+	mother        bool
 	// model is the model the agent starts on, and empty for its own.
 	model string
 	task  string
@@ -178,12 +178,12 @@ type shellAsk struct {
 
 func askOf(request *http.Request) shellAsk {
 	query := request.URL.Query()
-	return shellAsk{project: query.Get("project"), agent: query.Get("agent"), root: query.Get("root"), mother: query.Get("mother") == "1", apiURL: "http://" + request.Host}
+	return shellAsk{project: query.Get("project"), terminalAgent: query.Get("agent"), root: query.Get("root"), mother: query.Get("mother") == "1", apiURL: "http://" + request.Host}
 }
 
 // newShellFor is where a new shell starts: in the folder of the root it names in its project, and the project's own folder when it names none.
 func newShellFor(workspace *app.Workspace, ask shellAsk) (newShell, error) {
-	project, agent, root, mother := ask.project, ask.agent, ask.root, ask.mother
+	project, terminalAgent, root, mother := ask.project, ask.terminalAgent, ask.root, ask.mother
 	if root == "" {
 		root = app.ProjectRoot
 	}
@@ -201,25 +201,25 @@ func newShellFor(workspace *app.Workspace, ask shellAsk) (newShell, error) {
 	}
 	passphrase := ""
 	if mother {
-		if agent, passphrase, err = workspace.MotherOf(profile); err != nil {
+		if terminalAgent, passphrase, err = workspace.MotherOf(profile); err != nil {
 			return newShell{}, err
 		}
 	}
-	command, err := workspace.AgentCommand(agent)
+	command, err := workspace.TerminalAgentCommand(terminalAgent)
 	if err != nil {
 		return newShell{}, err
 	}
-	part := partOf(agent, command, mother)
+	part := partOf(terminalAgent, command, mother)
 	if mother && part != brief.Mother {
-		return newShell{}, apperr.Invalidf("Mother needs %s's default line: put it back on its default in Settings.", agent)
+		return newShell{}, apperr.Invalidf("Mother needs %s's default line: put it back on its default in Settings.", terminalAgent)
 	}
 	card := a2a.Card{Profile: profile, Project: project, Dir: projectDir}
 	if part != brief.Alone {
-		card.Agent = agent
+		card.TerminalAgent = terminalAgent
 	}
 	token := rand.Text()
 	place := shellPlace{apiURL: ask.apiURL, token: token, project: project, projectDir: projectDir, cwd: dir, unattended: ask.task != ""}
-	env := shellEnv(workspace, place, surfaceOf(agent, command), part, passphrase)
+	env := shellEnv(workspace, place, surfaceOf(terminalAgent, command), part, passphrase)
 	if ask.model != "" {
 		command = withModel(command, env, ask.model)
 	}
@@ -229,7 +229,7 @@ func newShellFor(workspace *app.Workspace, ask shellAsk) (newShell, error) {
 	if ask.event != "" {
 		env["BROOD_EVENT"] = ask.event
 	}
-	return newShell{dir: dir, agentCommand: command, env: env, token: token, card: card}, nil
+	return newShell{dir: dir, terminalAgentCommand: command, env: env, token: token, card: card}, nil
 }
 
 // withModel starts an agent on a model, in BROOD_MODEL: where the line names it, else as --model put after the line, which claude, codex and muse all take.
@@ -315,14 +315,14 @@ func terminalSocket(workspace *app.Workspace, shells *terminal.Shells, broker *a
 
 		watcher := &pane{socket: socket, ctx: ctx, holding: true}
 		id, resumed, missed := shells.Attach(watcher, terminal.Request{
-			Session:      session,
-			Dir:          opening.dir,
-			Cols:         wholeNumber(query.Get("cols")),
-			Rows:         wholeNumber(query.Get("rows")),
-			AgentCommand: opening.agentCommand,
-			AgentProgram: opening.card.Agent,
-			Env:          opening.env,
-			Dark:         query.Get("scheme") == "dark",
+			Session:              session,
+			Dir:                  opening.dir,
+			Cols:                 wholeNumber(query.Get("cols")),
+			Rows:                 wholeNumber(query.Get("rows")),
+			TerminalAgentCommand: opening.terminalAgentCommand,
+			TerminalAgentProgram: opening.card.TerminalAgent,
+			Env:                  opening.env,
+			Dark:                 query.Get("scheme") == "dark",
 		})
 		if !resumed {
 			opening.card.ID = id

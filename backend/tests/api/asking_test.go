@@ -50,9 +50,9 @@ func (server terminalServer) stepOnceIt(node string, wanted func(step askedStep)
 	}
 }
 
-func TestAStepsAgentAsksThePersonAndTheirAnswerReachesItsInbox(t *testing.T) {
+func TestAStepsTerminalAgentAsksThePersonAndTheirAnswerReachesItsInbox(t *testing.T) {
 	server := newTerminalServer(t)
-	server.withWaitingAgent()
+	server.withWaitingTerminalAgent()
 	server.do("POST", "/api/procedures", twoSteps)
 	server.do("POST", "/api/procedures/run", `{"name":"nightly"}`)
 	first := server.a2aOf("first")
@@ -104,9 +104,9 @@ func TestAStepsAgentAsksThePersonAndTheirAnswerReachesItsInbox(t *testing.T) {
 	}
 }
 
-func TestAnAgentThatStoppedWithoutAskingIsToldWhatThePersonSaysAndNothingIsLogged(t *testing.T) {
+func TestATerminalAgentThatStoppedWithoutAskingIsToldWhatThePersonSaysAndNothingIsLogged(t *testing.T) {
 	server := newTerminalServer(t)
-	server.withWaitingAgent()
+	server.withWaitingTerminalAgent()
 	server.do("POST", "/api/procedures", twoSteps)
 	server.do("POST", "/api/procedures/run", `{"name":"nightly"}`)
 	first := server.a2aOf("first")
@@ -129,9 +129,9 @@ func TestAnAgentThatStoppedWithoutAskingIsToldWhatThePersonSaysAndNothingIsLogge
 	}
 }
 
-func TestAnAgentNoProcedureStartedHasNobodyToAsk(t *testing.T) {
+func TestATerminalAgentNoProcedureStartedHasNobodyToAsk(t *testing.T) {
 	server := newTerminalServer(t)
-	server.withWaitingAgent()
+	server.withWaitingTerminalAgent()
 	server.do("POST", "/api/automations/run", `{"name":"first"}`)
 	if status, said := a2aCall(t, "POST", server.a2aOf("first")+"/ask", `{"question":"Drop the old table?"}`); status != http.StatusNotFound || !strings.Contains(said, "No procedure started you") {
 		t.Errorf("got %d %q", status, said)

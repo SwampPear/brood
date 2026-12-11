@@ -23,9 +23,9 @@ const Dir = "automations"
 const fileSuffix = ".md"
 
 type Automation struct {
-	Name   string `json:"name"`
-	Active bool   `json:"active"`
-	Agent  string `json:"agent"`
+	Name          string `json:"name"`
+	Active        bool   `json:"active"`
+	TerminalAgent string `json:"agent"`
 	// Model is the model the agent starts on, as its --model takes it, and empty for the agent's own.
 	Model string `json:"model,omitempty"`
 	// Triggers are the ways an active automation starts on its own, any one of which starts it; none runs it only when asked.
@@ -37,11 +37,11 @@ type Automation struct {
 
 // header is an automation's frontmatter. Every is how a file from before triggers said its one schedule, read as an every trigger and never written.
 type header struct {
-	Active   bool      `yaml:"active"`
-	Agent    string    `yaml:"agent"`
-	Model    string    `yaml:"model,omitempty"`
-	Triggers []Trigger `yaml:"triggers"`
-	Every    string    `yaml:"every,omitempty"`
+	Active        bool      `yaml:"active"`
+	TerminalAgent string    `yaml:"agent"`
+	Model         string    `yaml:"model,omitempty"`
+	Triggers      []Trigger `yaml:"triggers"`
+	Every         string    `yaml:"every,omitempty"`
 }
 
 var frontmatter = regexp.MustCompile(`(?s)\A---\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\z)`)
@@ -60,7 +60,7 @@ func Parse(name, text string) Automation {
 		automation.Problem = "Its frontmatter does not read: " + err.Error()
 		return automation
 	}
-	automation.Active, automation.Agent, automation.Model = read.Active, read.Agent, read.Model
+	automation.Active, automation.TerminalAgent, automation.Model = read.Active, read.TerminalAgent, read.Model
 	if read.Triggers != nil {
 		automation.Triggers = read.Triggers
 	} else if read.Every != "" {
@@ -71,8 +71,8 @@ func Parse(name, text string) Automation {
 }
 
 func problemOf(automation Automation) string {
-	if _, known := config.AgentByID(automation.Agent); !known {
-		return "Its agent " + strconv.Quote(automation.Agent) + " is not one brood runs."
+	if _, known := config.TerminalAgentByID(automation.TerminalAgent); !known {
+		return "Its agent " + strconv.Quote(automation.TerminalAgent) + " is not one brood runs."
 	}
 	if strings.ContainsFunc(automation.Model, unicode.IsSpace) {
 		return "Its model " + strconv.Quote(automation.Model) + " has a space in it: name one model."
@@ -96,7 +96,7 @@ func Format(automation Automation) (string, error) {
 	if triggers == nil {
 		triggers = []Trigger{}
 	}
-	if err := encoder.Encode(header{Active: automation.Active, Agent: automation.Agent, Model: automation.Model, Triggers: triggers}); err != nil {
+	if err := encoder.Encode(header{Active: automation.Active, TerminalAgent: automation.TerminalAgent, Model: automation.Model, Triggers: triggers}); err != nil {
 		return "", err
 	}
 	return "---\n" + written.String() + "---\n\n" + strings.TrimSpace(automation.Instructions) + "\n", nil

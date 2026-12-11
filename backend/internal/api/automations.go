@@ -15,7 +15,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/watch"
 )
 
-const claudeAgent = "claude"
+const claudeTerminalAgent = "claude"
 
 // NewAutomations runs automations in shells no page watches, each filed with the broker as any agent is, and tells the events socket whenever a run starts or ends.
 func NewAutomations(workspace *app.Workspace, shells *terminal.Shells, broker *a2a.Broker, events *watch.Hub, apiURL string) *automation.Runner {
@@ -24,18 +24,18 @@ func NewAutomations(workspace *app.Workspace, shells *terminal.Shells, broker *a
 		if err != nil {
 			return err
 		}
-		opening, err := newShellFor(workspace, shellAsk{project: project, agent: chosen.Agent, root: app.ProjectRoot, model: chosen.Model, task: chosen.Instructions, event: string(said), apiURL: apiURL})
+		opening, err := newShellFor(workspace, shellAsk{project: project, terminalAgent: chosen.TerminalAgent, root: app.ProjectRoot, model: chosen.Model, task: chosen.Instructions, event: string(said), apiURL: apiURL})
 		if err != nil {
 			return err
 		}
 		// Nobody is there to answer Claude Code's question whether it trusts the folder, which would hold the run until its time limit.
-		if chosen.Agent == claudeAgent && workspace.ClaudeStateFile != "" {
+		if chosen.TerminalAgent == claudeTerminalAgent && workspace.ClaudeStateFile != "" {
 			if err := trust.Claude(workspace.ClaudeStateFile, opening.dir); err != nil {
 				return err
 			}
 		}
 		// The shell exits with its agent and its status, so the run ends when the agent does, and fails when it does.
-		if err := shells.Start(terminal.Request{Session: session, Dir: opening.dir, AgentCommand: opening.agentCommand + "; exit", AgentProgram: opening.card.Agent, Env: opening.env}); err != nil {
+		if err := shells.Start(terminal.Request{Session: session, Dir: opening.dir, TerminalAgentCommand: opening.terminalAgentCommand + "; exit", TerminalAgentProgram: opening.card.TerminalAgent, Env: opening.env}); err != nil {
 			return err
 		}
 		opening.card.ID = session

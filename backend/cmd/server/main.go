@@ -16,7 +16,6 @@ import (
 	"github.com/SwampPear/brood/backend/internal/api"
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/config"
-	"github.com/SwampPear/brood/backend/internal/settings"
 	"github.com/SwampPear/brood/backend/internal/terminal"
 	"github.com/SwampPear/brood/backend/internal/watch"
 )
@@ -57,11 +56,11 @@ func webOrigins() []string {
 }
 
 func run() error {
-	userDataDir, err := folderFromEnv("BROOD_USER_DATA_DIR", settings.DefaultUserDataDir)
+	userDataDir, err := folderFromEnv("BROOD_USER_DATA_DIR", config.DefaultUserDataDir)
 	if err != nil {
 		return err
 	}
-	userData, err := settings.Ensure(userDataDir)
+	userData, err := config.EnsureUserDataDir(userDataDir)
 	if err != nil {
 		return err
 	}

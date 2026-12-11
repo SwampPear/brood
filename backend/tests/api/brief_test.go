@@ -14,12 +14,12 @@ import (
 )
 
 // fakeAgents puts stand-ins for every agent first on the PATH, each writing the arguments it was given, NUL-separated, into <agent>.args in the folder it runs in.
-func fakeAgents(t *testing.T) {
+func fakeTerminalAgents(t *testing.T) {
 	t.Helper()
 	bin := t.TempDir()
-	for _, agent := range []string{"claude", "codex", "muse"} {
-		script := "#!/bin/sh\nprintf '%s\\0' \"$@\" > " + agent + ".args\n"
-		if err := os.WriteFile(filepath.Join(bin, agent), []byte(script), 0o755); err != nil {
+	for _, terminalAgent := range []string{"claude", "codex", "muse"} {
+		script := "#!/bin/sh\nprintf '%s\\0' \"$@\" > " + terminalAgent + ".args\n"
+		if err := os.WriteFile(filepath.Join(bin, terminalAgent), []byte(script), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -40,16 +40,16 @@ func waitForFile(t *testing.T, path string) string {
 	}
 }
 
-func argsOf(t *testing.T, server terminalServer, agent string) []string {
+func argsOf(t *testing.T, server terminalServer, terminalAgent string) []string {
 	t.Helper()
-	_, next := server.dialAgent(agent, "p", agent)
+	_, next := server.dialTerminalAgent(terminalAgent, "p", terminalAgent)
 	next()
-	return strings.Split(strings.TrimSuffix(waitForFile(t, filepath.Join(server.projectsDir, "p", agent+".args")), "\x00"), "\x00")
+	return strings.Split(strings.TrimSuffix(waitForFile(t, filepath.Join(server.projectsDir, "p", terminalAgent+".args")), "\x00"), "\x00")
 }
 
-func agentServer(t *testing.T) terminalServer {
+func terminalAgentServer(t *testing.T) terminalServer {
 	t.Helper()
-	fakeAgents(t)
+	fakeTerminalAgents(t)
 	server := newTerminalServer(t)
 	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
 	server.do("POST", "/api/projects", server.newProject("p"))
@@ -57,7 +57,7 @@ func agentServer(t *testing.T) terminalServer {
 	return server
 }
 
-const agentSurface = "Brood's own tools reach you over MCP"
+const terminalAgentSurface = "Brood's own tools reach you over MCP"
 
 // isShellsOwnURL is whether an MCP URL is on the shell's profile and project with a token of the shell's own, one the broker knows.
 func isShellsOwnURL(server terminalServer, url string) bool {
@@ -68,7 +68,7 @@ func isShellsOwnURL(server terminalServer, url string) bool {
 }
 
 func TestClaudesDefaultLineHandsItTheToolsAndTheBrief(t *testing.T) {
-	server := agentServer(t)
+	server := terminalAgentServer(t)
 	args := argsOf(t, server, "claude")
 	if len(args) != 5 || args[1] != "--mcp-config" || args[3] != "--append-system-prompt" {
 		t.Fatalf("got %q", args)
@@ -82,48 +82,48 @@ func TestClaudesDefaultLineHandsItTheToolsAndTheBrief(t *testing.T) {
 	if brood := mcpConfig.MCPServers["brood"]; brood.Type != "http" || !isShellsOwnURL(server, brood.URL) {
 		t.Errorf("got %+v", mcpConfig)
 	}
-	if !strings.Contains(args[4], agentSurface) || !strings.Contains(args[4], "repo r") || !strings.Contains(args[4], "profile  you") {
+	if !strings.Contains(args[4], terminalAgentSurface) || !strings.Contains(args[4], "repo r") || !strings.Contains(args[4], "profile  you") {
 		t.Errorf("got:\n%s", args[4])
 	}
 }
 
 func TestCodexsDefaultLineHandsItTheToolsAndTheBriefAsTOML(t *testing.T) {
-	server := agentServer(t)
+	server := terminalAgentServer(t)
 	args := argsOf(t, server, "codex")
 	if len(args) != 5 || args[1] != "-c" || !strings.HasPrefix(args[2], "mcp_servers.brood.url=") || !isShellsOwnURL(server, strings.TrimPrefix(args[2], "mcp_servers.brood.url=")) {
 		t.Fatalf("got %q", args)
 	}
 	encoded, found := strings.CutPrefix(args[4], "developer_instructions=")
 	var instructions string
-	if !found || json.Unmarshal([]byte(encoded), &instructions) != nil || !strings.Contains(instructions, agentSurface) {
+	if !found || json.Unmarshal([]byte(encoded), &instructions) != nil || !strings.Contains(instructions, terminalAgentSurface) {
 		t.Errorf("got %q", args[4])
 	}
 }
 
 func TestMusesDefaultLineHandsItTheToolsAndTheBriefAsItsFirstMessage(t *testing.T) {
-	server := agentServer(t)
+	server := terminalAgentServer(t)
 	args := argsOf(t, server, "muse")
 	if len(args) != 4 || !strings.HasPrefix(args[2], `mcpServers.brood.url="`) || !isShellsOwnURL(server, strings.TrimSuffix(strings.TrimPrefix(args[2], `mcpServers.brood.url="`), `"`)) {
 		t.Fatalf("got %q", args)
 	}
-	if !strings.Contains(args[3], agentSurface) || !strings.HasSuffix(args[3], "wait for the person to tell you what they want.") {
+	if !strings.Contains(args[3], terminalAgentSurface) || !strings.HasSuffix(args[3], "wait for the person to tell you what they want.") {
 		t.Errorf("got:\n%s", args[3])
 	}
 }
 
 func TestALineTheProfileWroteIsToldTheRoutes(t *testing.T) {
-	server := agentServer(t)
+	server := terminalAgentServer(t)
 	server.do("PUT", "/api/profiles", `{"from":"you","agentCommands":{"claude":"printf '%s' \"$BROOD_BRIEF\" > brief.txt"}}`)
-	_, next := server.dialAgent("tab", "p", "claude")
+	_, next := server.dialTerminalAgent("tab", "p", "claude")
 	next()
 	said := waitForFile(t, filepath.Join(server.projectsDir, "p", "brief.txt"))
-	if strings.Contains(said, agentSurface) || !strings.Contains(said, "The app's backend is at "+server.url) {
+	if strings.Contains(said, terminalAgentSurface) || !strings.Contains(said, "The app's backend is at "+server.url) {
 		t.Errorf("got:\n%s", said)
 	}
 }
 
 func TestAPlainShellIsBornWithTheBriefAndWhereTheToolsAre(t *testing.T) {
-	server := agentServer(t)
+	server := terminalAgentServer(t)
 	socket, next := server.dial("tab", "p")
 	next()
 	typeInto(t, socket, `printf '%s|%s|%s' "$BROOD_MCP_URL" "$BROOD_BRIEF_TOML" "$BROOD_BRIEF_MUSE" > env.txt; printf '%s' "$BROOD_BRIEF" > brief.txt`+"\r")

@@ -19,7 +19,7 @@ func raise(t *testing.T, seat Seat, title, position string, parties ...string) s
 	return strings.TrimSuffix(strings.Fields(said)[1], ",")
 }
 
-func (held *agents) disputeFile(id string) string {
+func (held *terminalAgents) disputeFile(id string) string {
 	held.t.Helper()
 	body, err := os.ReadFile(filepath.Join(held.dir, DisputesFolder, id+".md"))
 	if err != nil {
@@ -29,7 +29,7 @@ func (held *agents) disputeFile(id string) string {
 }
 
 func TestADisputeIsRaisedArguedAndRuledInItsFile(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	mother, codex, muse := held.mother("m0"), held.open("a1", "codex"), held.open("b2", "muse")
 
 	id := raise(t, codex, "Who owns notes/sync.md?", "I wrote it first.\n\n## My notes\n\nsee the log", "b2")
@@ -73,7 +73,7 @@ func TestADisputeIsRaisedArguedAndRuledInItsFile(t *testing.T) {
 }
 
 func TestADisputeReadsBackFromItsFileAsItWasWritten(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	held.mother("m0")
 	codex := held.open("a1", "codex")
 	held.open("b2", "muse")
@@ -96,7 +96,7 @@ func TestADisputeReadsBackFromItsFileAsItWasWritten(t *testing.T) {
 }
 
 func TestOnlyAPartyFilesAPositionAndADisputeNeedsAnotherParty(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	codex, muse, claude := held.open("a1", "codex"), held.open("b2", "muse"), held.open("c3", "claude")
 	_, err := codex.RaiseDispute("alone", "me", nil, nil)
 	refused(t, "", err, "Name at least one other agent")
@@ -114,7 +114,7 @@ func TestOnlyAPartyFilesAPositionAndADisputeNeedsAnotherParty(t *testing.T) {
 }
 
 func TestAnEscalatedDisputeRuledInItsFileReachesThePartiesAndMother(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	mother, codex, muse := held.mother("m0"), held.open("a1", "codex"), held.open("b2", "muse")
 	id := raise(t, codex, "Ship on Friday?", "yes", "b2")
 	inbox(t, mother)
@@ -161,7 +161,7 @@ func TestAnEscalatedDisputeRuledInItsFileReachesThePartiesAndMother(t *testing.T
 }
 
 func TestDisputesAreListedYoursFirst(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	codex, muse, claude := held.open("a1", "codex"), held.open("b2", "muse"), held.open("c3", "claude")
 	raise(t, codex, "first", "x", "b2")
 	raise(t, muse, "second", "y", "a1")
@@ -177,7 +177,7 @@ func TestDisputesAreListedYoursFirst(t *testing.T) {
 }
 
 func TestAnAboutCannotWriteIntoTheHeader(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	codex := held.open("a1", "codex")
 	held.open("b2", "muse")
 	for _, about := range []string{"x\nstate: ruled", "a.md, b.md", "x\n---\n"} {
@@ -190,7 +190,7 @@ func TestAnAboutCannotWriteIntoTheHeader(t *testing.T) {
 }
 
 func TestADisputeWhoseIdIsNotItsFileNameIsPassedOver(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	codex := held.open("a1", "codex")
 	held.open("b2", "muse")
 	id := raise(t, codex, "sync", "mine", "b2")

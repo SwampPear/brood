@@ -269,7 +269,7 @@ func prepare(tb testing.TB, scene scenario) stage {
 		if node.Automation == "" {
 			continue
 		}
-		if _, err := automation.Write(project, automation.Automation{Name: node.Automation, Agent: "claude", Instructions: "do " + node.Automation}); err != nil {
+		if _, err := automation.Write(project, automation.Automation{Name: node.Automation, TerminalAgent: "claude", Instructions: "do " + node.Automation}); err != nil {
 			tb.Fatal(err)
 		}
 	}
@@ -372,8 +372,8 @@ func playScript(tb testing.TB, stage stage, runID string, one launched) {
 			tb.Fatal(err)
 		}
 		waitUntilTheStepHasItsSession(tb, stage, runID, one.name)
-		tellTheAgent := func(string) error { return nil }
-		if err := stage.runner.Answer(stage.project, scenarioProcedure, one.name, script.question, script.answer, tellTheAgent); err != nil {
+		tellTheTerminalAgent := func(string) error { return nil }
+		if err := stage.runner.Answer(stage.project, scenarioProcedure, one.name, script.question, script.answer, tellTheTerminalAgent); err != nil {
 			tb.Fatal(err)
 		}
 		if err := automations.HandOff(one.session, *script.handOff); err != nil {

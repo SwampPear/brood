@@ -47,23 +47,23 @@ func shellEnv(workspace *app.Workspace, place shellPlace, surface brief.Surface,
 }
 
 // partOf is the part a new shell plays among the agents: any agent is a worker, whatever line it runs, and mother only on its default line, which connects the tools mother's work needs.
-func partOf(agentID, agentCommand string, mother bool) brief.Part {
-	agent, known := config.AgentByID(agentID)
+func partOf(terminalAgentID, terminalAgentCommand string, mother bool) brief.Part {
+	terminalAgent, known := config.TerminalAgentByID(terminalAgentID)
 	switch {
 	case !known:
 		return brief.Alone
 	case !mother:
 		return brief.Worker
-	case agentCommand == agent.DefaultCommand:
+	case terminalAgentCommand == terminalAgent.DefaultCommand:
 		return brief.Mother
 	}
 	return brief.Alone
 }
 
 // surfaceOf is how a new shell reaches brood: by the MCP tools when it runs an agent's default line, which connects them, and by the routes otherwise.
-func surfaceOf(agentID, agentCommand string) brief.Surface {
-	if agent, known := config.AgentByID(agentID); known && agentCommand == agent.DefaultCommand {
-		return brief.Agent
+func surfaceOf(terminalAgentID, terminalAgentCommand string) brief.Surface {
+	if terminalAgent, known := config.TerminalAgentByID(terminalAgentID); known && terminalAgentCommand == terminalAgent.DefaultCommand {
+		return brief.TerminalAgent
 	}
 	return brief.Terminal
 }

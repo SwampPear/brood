@@ -8,7 +8,7 @@ import (
 )
 
 func TestTheRightPassphraseMakesMotherAndAWrongOneIsRefusedAndReported(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	mother, codex := held.mother("m0"), held.open("a1", "codex")
 
 	_, err := codex.ClaimMother("guess")
@@ -22,7 +22,7 @@ func TestTheRightPassphraseMakesMotherAndAWrongOneIsRefusedAndReported(t *testin
 }
 
 func TestMotherOnlyToolsRefuseAWorker(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	codex, muse := held.open("a1", "codex"), held.open("b2", "muse")
 	id := strings.Fields(ok(t)(codex.RaiseDispute("who owns sync", "me", []string{"b2"}, nil)))[1]
 
@@ -35,7 +35,7 @@ func TestMotherOnlyToolsRefuseAWorker(t *testing.T) {
 }
 
 func TestASecondClaimTakesTheRoleAndTellsTheFirstMother(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	first := held.mother("m0")
 	second := held.open("m1", "codex")
 
@@ -52,8 +52,8 @@ func TestASecondClaimTakesTheRoleAndTellsTheFirstMother(t *testing.T) {
 	refused(t, "", err, "Only mother can do that")
 }
 
-func TestMothersBroadcastReachesEveryOtherAgent(t *testing.T) {
-	held := newAgents(t)
+func TestMothersBroadcastReachesEveryOtherTerminalAgent(t *testing.T) {
+	held := newTerminalAgents(t)
 	mother, codex, muse := held.mother("m0"), held.open("a1", "codex"), held.open("b2", "muse")
 	if got := ok(t)(mother.Broadcast("nobody touches main")); got != "broadcast to 2 agents" {
 		t.Errorf("got %q", got)
@@ -69,7 +69,7 @@ func TestMothersBroadcastReachesEveryOtherAgent(t *testing.T) {
 }
 
 func TestACardThatGaveAWrongPassphraseWaitsBeforeTryingAgain(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	codex := held.open("a1", "codex")
 	_, err := codex.ClaimMother("guess")
 	refused(t, "", err, "That is not mother's passphrase.")

@@ -52,7 +52,7 @@ func waitForGlob(t *testing.T, pattern string) string {
 
 func motherServer(t *testing.T) terminalServer {
 	t.Helper()
-	fakeAgents(t)
+	fakeTerminalAgents(t)
 	fakeClaudeTellingThePassphrase(t)
 	server := newTerminalServer(t)
 	server.do("POST", "/api/projects", server.newProject("p"))
@@ -97,7 +97,7 @@ func TestMothersShellAloneIsHandedThePassphraseAndTheMotherBrief(t *testing.T) {
 	for _, found := range must(filepath.Glob(filepath.Join(dir, "claude-*"))) {
 		os.Remove(found)
 	}
-	_, next = server.dialAgent("worker", "p", "claude")
+	_, next = server.dialTerminalAgent("worker", "p", "claude")
 	next()
 	if said := waitForGlob(t, filepath.Join(dir, "claude-*.pass")); said != "none" {
 		t.Errorf("a worker was handed %q", said)
@@ -117,9 +117,9 @@ func must[T any](value T, err error) T {
 
 func TestEachShellHasATokenOfItsOwn(t *testing.T) {
 	server := motherServer(t)
-	_, next := server.dialAgent("one", "p", "codex")
+	_, next := server.dialTerminalAgent("one", "p", "codex")
 	next()
-	_, next = server.dialAgent("two", "p", "muse")
+	_, next = server.dialTerminalAgent("two", "p", "muse")
 	next()
 	dir := filepath.Join(server.projectsDir, "p")
 	codex := strings.Split(waitForFile(t, filepath.Join(dir, "codex.args")), "\x00")[2]
@@ -129,9 +129,9 @@ func TestEachShellHasATokenOfItsOwn(t *testing.T) {
 	if codexToken == museToken {
 		t.Errorf("both shells got %q", codexToken)
 	}
-	for _, agent := range []string{"codex", "muse"} {
-		if !strings.Contains(waitForFile(t, filepath.Join(dir, agent+".args")), "## Agents") {
-			t.Errorf("%s was not told of the other agents", agent)
+	for _, terminalAgent := range []string{"codex", "muse"} {
+		if !strings.Contains(waitForFile(t, filepath.Join(dir, terminalAgent+".args")), "## Agents") {
+			t.Errorf("%s was not told of the other agents", terminalAgent)
 		}
 	}
 }
@@ -155,7 +155,7 @@ func TestMotherIsRefusedWhileItsLineIsNotTheDefault(t *testing.T) {
 }
 
 func TestThePassphraseIsKeptOnlyAsAHashAndUnlocksMotherAfterARestart(t *testing.T) {
-	fakeAgents(t)
+	fakeTerminalAgents(t)
 	t.Setenv("SHELL", "/bin/sh")
 	configFile := filepath.Join(t.TempDir(), "config.json")
 	projectsDir := resolved(t, t.TempDir())
@@ -220,7 +220,7 @@ func profilesOf(t *testing.T, server terminalServer) string {
 	return string(body)
 }
 
-func TestMotherIsNotSetUpByChoosingItsAgentAlone(t *testing.T) {
+func TestMotherIsNotSetUpByChoosingItsTerminalAgentAlone(t *testing.T) {
 	server := motherServer(t)
 	if response := server.do("PUT", "/api/profiles", `{"from":"you","mother":{"agent":"codex"}}`); response.StatusCode != http.StatusBadRequest {
 		t.Errorf("got %d", response.StatusCode)

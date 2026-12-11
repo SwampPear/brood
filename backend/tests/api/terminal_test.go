@@ -92,9 +92,9 @@ func (server terminalServer) dial(session, project string) (*websocket.Conn, fun
 	return server.dialURL(server.socketURL(session, project))
 }
 
-func (server terminalServer) dialAgent(session, project, agent string) (*websocket.Conn, func() serverFrame) {
+func (server terminalServer) dialTerminalAgent(session, project, terminalAgent string) (*websocket.Conn, func() serverFrame) {
 	server.t.Helper()
-	return server.dialURL(server.socketURL(session, project) + "&agent=" + agent)
+	return server.dialURL(server.socketURL(session, project) + "&agent=" + terminalAgent)
 }
 
 func (server terminalServer) dialURL(url string) (*websocket.Conn, func() serverFrame) {
@@ -323,18 +323,18 @@ func TestATerminalRefusesAnOriginItDoesNotServe(t *testing.T) {
 	}
 }
 
-func TestAnAgentTabTypesTheProfilesLineIntoItsNewShell(t *testing.T) {
+func TestATerminalAgentTabTypesTheProfilesLineIntoItsNewShell(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
 	server.do("PUT", "/api/profiles", `{"from":"you","agentCommands":{"claude":"echo agent-$((40+2))"}}`)
 	server.do("POST", "/api/projects", server.newProject("p"))
 
-	_, next := server.dialAgent("tab", "p", "claude")
+	_, next := server.dialTerminalAgent("tab", "p", "claude")
 	next()
 	readUntil(t, next, "agent-42")
 }
 
-func TestAnAgentWithNoLineOfItsOwnRunsItsDefault(t *testing.T) {
+func TestATerminalAgentWithNoLineOfItsOwnRunsItsDefault(t *testing.T) {
 	bin := t.TempDir()
 	os.WriteFile(filepath.Join(bin, "codex"), []byte("#!/bin/sh\necho \"fake-codex $*\"\n"), 0o755)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -342,17 +342,17 @@ func TestAnAgentWithNoLineOfItsOwnRunsItsDefault(t *testing.T) {
 	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
 	server.do("POST", "/api/projects", server.newProject("p"))
 
-	_, next := server.dialAgent("tab", "p", "codex")
+	_, next := server.dialTerminalAgent("tab", "p", "codex")
 	next()
 	readUntil(t, next, "fake-codex --yolo")
 }
 
-func TestAnUnknownAgentOpensNoShell(t *testing.T) {
+func TestAnUnknownTerminalAgentOpensNoShell(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
 	server.do("POST", "/api/projects", server.newProject("p"))
 
-	socket, _ := server.dialAgent("tab", "p", "nobody")
+	socket, _ := server.dialTerminalAgent("tab", "p", "nobody")
 	if status := closeStatusOf(t, socket); status != 4004 {
 		t.Errorf("closed with %d", status)
 	}
@@ -395,7 +395,7 @@ func TestAShellThatRingsIsListedAsWaitingAndTheEventsSocketSaysSo(t *testing.T) 
 func TestAWatchedShellShowsWhatItSaysAndTakesNoTyping(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/projects", server.newProject("p"))
-	if err := server.shells.Start(terminal.Request{Session: "run", Dir: server.projectsDir, AgentCommand: "echo said-$((40+2))"}); err != nil {
+	if err := server.shells.Start(terminal.Request{Session: "run", Dir: server.projectsDir, TerminalAgentCommand: "echo said-$((40+2))"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -428,7 +428,7 @@ func TestAShellAPageOpenedIsNotWatchedAndStaysWithItsPage(t *testing.T) {
 func TestAShellBroodStartedIsStillShownToAWatcherWhoComesAfterItEnded(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/projects", server.newProject("p"))
-	if err := server.shells.Start(terminal.Request{Session: "run", Dir: server.projectsDir, AgentCommand: "echo said-$((40+2))"}); err != nil {
+	if err := server.shells.Start(terminal.Request{Session: "run", Dir: server.projectsDir, TerminalAgentCommand: "echo said-$((40+2))"}); err != nil {
 		t.Fatal(err)
 	}
 	_, watched := server.dialURL(server.socketURL("run", "p") + "&watch=1")

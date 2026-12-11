@@ -233,8 +233,8 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		return workspace.DiscardSetAside(query.Get("root"), query.Get("name"))
 	}))
 
-	mux.HandleFunc("GET /api/agents", answer(func(*http.Request) (map[string][]config.Agent, error) {
-		return map[string][]config.Agent{"agents": config.Agents}, nil
+	mux.HandleFunc("GET /api/agents", answer(func(*http.Request) (map[string][]config.TerminalAgent, error) {
+		return map[string][]config.TerminalAgent{"agents": config.TerminalAgents}, nil
 	}))
 	mux.HandleFunc("GET /api/terminals", answer(func(*http.Request) (map[string][]terminalState, error) {
 		return map[string][]terminalState{"terminals": terminalStates(shells)}, nil
@@ -259,7 +259,7 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		}
 		return map[string]bool{"closed": shells.Finish(session)}, nil
 	}))
-	mux.Handle("/mcp/{token}/{project}", onlyAgents(workspace, broker, mcp.Handler(workspace, broker, inProcess(mux), handOffOf(broker, automations), askPersonOf(broker, automations))))
+	mux.Handle("/mcp/{token}/{project}", onlyTerminalAgents(workspace, broker, mcp.Handler(workspace, broker, inProcess(mux), handOffOf(broker, automations), askPersonOf(broker, automations))))
 	a2aRoutes(mux, workspace, broker, handOffOf(broker, automations), askPersonOf(broker, automations))
 	automationRoutes(mux, workspace, automations)
 	procedureRoutes(mux, workspace, broker, NewProcedures(automations, events))

@@ -11,14 +11,14 @@ import (
 	"github.com/SwampPear/brood/backend/internal/app"
 )
 
-func TestTwoAgentsTalkThroughTheToolsAndMotherSeesIt(t *testing.T) {
+func TestTwoTerminalAgentsTalkThroughTheToolsAndMotherSeesIt(t *testing.T) {
 	tools := newTools(t)
 	if _, err := tools.workspace.UpdateProfile("you", app.ProfileChanges{Mother: &app.MotherChanges{Passphrase: ptr("correct horse battery staple")}}); err != nil {
 		t.Fatal(err)
 	}
-	codex := tools.as("codex-token", a2a.Card{ID: "a1", Agent: "codex"})
-	muse := tools.as("muse-token", a2a.Card{ID: "b2", Agent: "muse"})
-	mother := tools.as("mother-token", a2a.Card{ID: "m0", Agent: "claude"})
+	codex := tools.as("codex-token", a2a.Card{ID: "a1", TerminalAgent: "codex"})
+	muse := tools.as("muse-token", a2a.Card{ID: "b2", TerminalAgent: "muse"})
+	mother := tools.as("mother-token", a2a.Card{ID: "m0", TerminalAgent: "claude"})
 
 	mother.refused("a2a_rule", map[string]any{"dispute": "x", "ruling": "y", "reasoning": "z"}, "Only mother can do that")
 	mother.ok("a2a_claim_mother", map[string]any{"passphrase": "correct horse battery staple"})
@@ -48,7 +48,7 @@ func TestTwoAgentsTalkThroughTheToolsAndMotherSeesIt(t *testing.T) {
 	}
 }
 
-func TestAPlainShellsAgentToolsRefuse(t *testing.T) {
+func TestAPlainShellsTerminalAgentToolsRefuse(t *testing.T) {
 	tools := newTools(t)
 	tools.refused("a2a_send", map[string]any{"to": "all", "text": "hi"}, "This shell is not one of brood's agents")
 	tools.refused("a2a_inbox", nil, "This shell is not one of brood's agents")
