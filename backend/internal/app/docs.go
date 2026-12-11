@@ -142,7 +142,7 @@ func (docs Docs) ReadDoc(root, docPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return file.ReadText(dir, docPath)
+	return file.ReadForAgent(dir, docPath)
 }
 
 func (docs Docs) WriteDoc(root, docPath, text string) error {
@@ -150,7 +150,7 @@ func (docs Docs) WriteDoc(root, docPath, text string) error {
 	if err != nil {
 		return err
 	}
-	return file.WriteText(dir, docPath, text)
+	return file.WriteForAgent(dir, docPath, text)
 }
 
 type DocMatch struct {
@@ -204,7 +204,7 @@ func (docs Docs) OpenText(root, docPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return file.ReadFile(dir, docPath)
+	return file.OpenForEditor(dir, docPath)
 }
 
 func (docs Docs) OpenImage(root, docPath string) ([]byte, string, error) {
@@ -220,5 +220,5 @@ func (docs Docs) SaveText(root, docPath, text string) error {
 	if err != nil {
 		return err
 	}
-	return file.WriteFile(dir, docPath, text)
+	return file.SaveForEditor(dir, docPath, text)
 }

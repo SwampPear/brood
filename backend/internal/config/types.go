@@ -7,19 +7,11 @@ type Profile struct {
 	Color string `json:"color"`
 	Theme string `json:"theme"`
 	// TerminalAgentCommands holds only the lines this profile has written; an agent missing from it runs its default.
-	TerminalAgentCommands map[string]string `json:"agentCommands"`
+	TerminalAgentCommands map[string]string `json:"terminalAgentCommands"`
 	// Nudges holds only the agents this profile has switched nudges off for, each as false; brood types a nudge into every other agent's terminal when it has mail.
 	Nudges map[string]bool `json:"nudges"`
-	Mother *Mother         `json:"mother"`
 	// SleepAfterDays is how many days a worktree goes without activity before the sweep puts it to sleep; 0 turns the sweep off.
 	SleepAfterDays *int `json:"sleepAfterDays"`
-}
-
-// Mother is the agent that settles the others' disputes, and the hash of the passphrase it proves its role with; the passphrase itself is never written down, and the page is shown neither.
-type Mother struct {
-	TerminalAgent  string `json:"agent"`
-	PassphraseHash string `json:"passphraseHash"`
-	PassphraseSalt string `json:"passphraseSalt"`
 }
 
 type Config struct {

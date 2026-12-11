@@ -40,6 +40,9 @@ export function useAutomations(project: string, heard: number) {
     remove: (name: string): Promise<Refusal> => refusalOf(broodApi.deleteAutomation(name).then(load)),
     rename: (from: string, to: string): Promise<Refusal> => refusalOf(broodApi.renameAutomation(from, to).then(load)),
     run: (name: string): Promise<Refusal> => refusalOf(broodApi.runAutomation(name).then(load)),
-    stop: (session: string): Promise<Refusal> => refusalOf(broodApi.closeTerminal(session).then(load)),
+    stop: (name: string): Promise<Refusal> => refusalOf(broodApi.stopAutomation(name).then(load)),
+    // The question answered is sent with the answer, empty for an agent that stopped without asking, so an answer to one no longer waiting is refused.
+    answer: (automation: string, node: string, question: string, answer: string): Promise<Refusal> =>
+      refusalOf(broodApi.answerAutomationStep(automation, node, question, answer).then(load)),
   }
 }

@@ -19,8 +19,8 @@ export function TerminalAgentsPanel() {
 
   const profile = workspace.profile
   if (!profile) return null
-  const written = (id: string) => profile.agentCommands[id] ?? ''
-  const write = (id: string, command: string) => workspace.updateProfile({ agentCommands: { [id]: command } })
+  const written = (id: string) => profile.terminalAgentCommands[id] ?? ''
+  const write = (id: string, command: string) => workspace.updateProfile({ terminalAgentCommands: { [id]: command } })
   const nudgesOn = (id: string) => profile.nudges[id] !== false
 
   return (

@@ -90,7 +90,7 @@ test('⌘J shows and hides the bottom terminal, which keeps its shell while hidd
 })
 
 test('the bottom terminal opens an agent beside its shell from the agent buttons, and keeps both', async ({ app, screen, api, browser, disk }) => {
-  await setProfile(api, { agentCommands: { claude: 'echo agent-$((40+2))' } })
+  await setProfile(api, { terminalAgentCommands: { claude: 'echo agent-$((40+2))' } })
   await app.open('/')
   await browser.keyboard.press('Meta+j')
   const panel = screen.getByRole('region', 'Terminal panel')
@@ -148,7 +148,7 @@ test('the bottom terminal of a project with no repo is ended once a repo arrives
 })
 
 test('an agent picked from the new tab menu starts in its own tab, once', async ({ app, screen, api, browser }) => {
-  await setProfile(api, { agentCommands: { claude: 'echo agent-$((40+2))' } })
+  await setProfile(api, { terminalAgentCommands: { claude: 'echo agent-$((40+2))' } })
   await app.open('/')
   await openNewTab(screen, 'Claude Code')
 
@@ -165,7 +165,7 @@ test('an agent picked from the new tab menu starts in its own tab, once', async 
 
 test('each agent in the menu opens a tab named after it', async ({ app, screen, api }) => {
   await setProfile(api, {
-    agentCommands: { codex: 'echo codex-ran-$((40+2))' },
+    terminalAgentCommands: { codex: 'echo codex-ran-$((40+2))' },
   })
   await app.open('/')
   await openNewTab(screen, 'Codex')

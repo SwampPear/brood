@@ -4,6 +4,6 @@ package terminalagent
 type TerminalAgent struct {
 	ID             string `json:"id"`
 	DefaultCommand string `json:"defaultCommand"`
-	// Models are the models an automation is offered for this agent, each as the agent's --model takes it. A file may name one that is not listed.
+	// Models are the models an agent is offered for this terminal agent, each as its --model takes it. A file may name one that is not listed.
 	Models []string `json:"models"`
 }

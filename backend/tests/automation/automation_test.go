@@ -3,436 +3,139 @@ package automation_test
 import (
 	. "github.com/SwampPear/brood/backend/internal/automation"
 
-	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
-	"github.com/SwampPear/brood/backend/internal/terminal"
+	"github.com/SwampPear/brood/backend/internal/agent"
 )
 
-func TestAnAutomationReadsBackAsItWasWritten(t *testing.T) {
+const handWritten = `---
+active: true
+nodes:
+  nightly:  { trigger: { every: 24h } }
+  triage:   { after: [nightly], agent: triage-issues }
+  fix:      { after: [triage], agent: fix-top-issue }
+  report:   { after: [triage, fix], agent: summarise }
+---
+
+Runs every night.
+`
+
+func TestAAutomationWrittenByHandReadsAsItsGraphInItsOrder(t *testing.T) {
+	read := Parse("nightly", handWritten)
+	if read.Problem != "" {
+		t.Fatalf("problem: %s", read.Problem)
+	}
+	want := []Node{
+		{Name: "nightly", After: []string{}, Trigger: &Trigger{Kind: "every", Config: "24h"}},
+		{Name: "triage", After: []string{"nightly"}, Agent: "triage-issues"},
+		{Name: "fix", After: []string{"triage"}, Agent: "fix-top-issue"},
+		{Name: "report", After: []string{"triage", "fix"}, Agent: "summarise"},
+	}
+	if !read.Active || !reflect.DeepEqual(read.Nodes, want) || read.Notes != "Runs every night." {
+		t.Errorf("read %+v", read)
+	}
+}
+
+func TestAAutomationReadsBackAsItWasWritten(t *testing.T) {
 	project := t.TempDir()
-	written := Automation{Name: "triage", TerminalAgent: "claude", Instructions: "Read the tickets.\n\nWrite a summary."}
+	written := Parse("nightly", handWritten)
+	written.Nodes = append(written.Nodes, Node{Name: "by hand", After: []string{}, Trigger: &Trigger{Kind: agent.ManualKind}}, Node{Name: "when asked", After: []string{"by hand"}, Agent: "triage-issues"})
 	if _, err := Write(project, written); err != nil {
 		t.Fatal(err)
 	}
-	text, _ := os.ReadFile(filepath.Join(project, "automations", "triage.md"))
-	if !strings.HasPrefix(string(text), "---\nagent: claude\n---\n\nRead the tickets.") {
-		t.Errorf("wrote %q", text)
+	text, _ := os.ReadFile(filepath.Join(project, "automations", "nightly.md"))
+	if !strings.Contains(string(text), "  triage: {after: [nightly], agent: triage-issues}\n") || !strings.Contains(string(text), "  by hand: {trigger: manual}\n") {
+		t.Errorf("wrote %s", text)
 	}
-	read, err := Read(project, "triage")
+	read, err := Read(project, "nightly")
 	if err != nil || !reflect.DeepEqual(read, written) {
-		t.Errorf("read %+v, %v", read, err)
+		t.Errorf("read %+v, %v\nwanted %+v", read, err, written)
 	}
 }
 
-func TestAnAutomationThatNamesAModelWritesItAfterItsTerminalAgentAndOneWithoutWritesNone(t *testing.T) {
-	project := t.TempDir()
-	written := Automation{Name: "triage", TerminalAgent: "claude", Model: "opus", Instructions: "Read the tickets."}
-	if _, err := Write(project, written); err != nil {
-		t.Fatal(err)
-	}
-	text, _ := os.ReadFile(filepath.Join(project, "automations", "triage.md"))
-	if string(text) != "---\nagent: claude\nmodel: opus\n---\n\nRead the tickets.\n" {
-		t.Errorf("wrote %q", text)
-	}
-	if read, err := Read(project, "triage"); err != nil || !reflect.DeepEqual(read, written) {
-		t.Errorf("read %+v, %v", read, err)
-	}
-	if read := Parse("newer", "---\nagent: claude\nmodel: one-brood-does-not-list\n---\nhi"); read.Problem != "" || read.Model != "one-brood-does-not-list" {
-		t.Errorf("a model that is not listed read as %+v", read)
-	}
-}
-
-func TestAFileWrittenByHandSaysWhyItCannotRun(t *testing.T) {
+func TestAAutomationThatCannotRunSaysWhy(t *testing.T) {
 	cases := map[string]string{
 		"no frontmatter":  "just words",
-		"unknown agent":   "---\nagent: nobody\n---\nhi",
-		"no instructions": "---\nagent: claude\n---\n",
-		"two models":      "---\nagent: claude\nmodel: opus sonnet\n---\nhi",
-		"bad interval":    "---\nagent: claude\nevery: 10s\n---\nhi",
-		"short trigger":   "---\nagent: claude\ntriggers:\n  - every: 10s\n---\nhi",
-		"unknown trigger": "---\nagent: claude\ntriggers:\n  - hourly: true\n---\nhi",
-		"two kinds":       "---\nagent: claude\ntriggers:\n  - every: 1h\n    hourly: true\n---\nhi",
-		"retired cron":    "---\nagent: claude\ntriggers:\n  - cron: 0 9 * * *\n---\nhi",
-		"settings":        "---\nagent: claude\ntriggers:\n  - every: {by: 1h}\n---\nhi",
-		"not yaml":        "---\nagent: [claude\n---\nhi",
+		"unknown after":   "---\nnodes:\n  a: { after: [ghost], agent: b }\n---\n",
+		"cycle":           "---\nnodes:\n  a: { after: [c], agent: x }\n  b: { after: [a], agent: x }\n  c: { after: [b], agent: x }\n---\n",
+		"self":            "---\nnodes:\n  a: { after: [a], agent: x }\n---\n",
+		"two things":      "---\nnodes:\n  a: { trigger: manual, agent: b }\n---\n",
+		"nothing":         "---\nnodes:\n  a: { after: [] }\n---\n",
+		"trigger after":   "---\nnodes:\n  a: { trigger: manual }\n  b: { after: [a], trigger: { every: 1h } }\n---\n",
+		"bad trigger":     "---\nnodes:\n  a: { trigger: { every: 10s } }\n---\n",
+		"unknown trigger": "---\nnodes:\n  a: { trigger: { hourly: true } }\n---\n",
+		"twice":           "---\nnodes:\n  a: { trigger: manual }\n  a: { trigger: manual }\n---\n",
+		"not a map":       "---\nnodes: [a, b]\n---\n",
 	}
 	for name, text := range cases {
 		if Parse(name, text).Problem == "" {
 			t.Errorf("%s: no problem found", name)
 		}
 	}
-	if problem := Parse("fine", "---\nagent: claude\n---\nhi").Problem; problem != "" {
-		t.Errorf("a sound file: %s", problem)
+	if cycle := Parse("p", cases["cycle"]).Problem; !strings.Contains(cycle, "a → c → b → a") {
+		t.Errorf("the loop was told as %q", cycle)
 	}
 }
 
-func TestAFileThatStillNamesARootRunsInTheProjectAllTheSame(t *testing.T) {
-	read := Parse("triage", "---\nactive: true\nroot: repo:brood\nagent: claude\ntriggers: []\n---\n\nRead the tickets.\n")
-	if text, _ := Format(read); read.Problem != "" || text != "---\nagent: claude\n---\n\nRead the tickets.\n" {
-		t.Errorf("read %+v, which writes back as %q", read, text)
-	}
-}
-
-func TestAFileThatStillGivesItselfAScheduleSaysToMakeAProcedureAndWritesBackWithoutIt(t *testing.T) {
-	for name, text := range map[string]string{
-		"every":    "---\nactive: true\nagent: claude\nevery: 24h\n---\n\nRead the tickets.\n",
-		"triggers": "---\nactive: true\nagent: claude\ntriggers:\n  - every: 24h\n  - manual\n---\n\nRead the tickets.\n",
-	} {
-		read := Parse("triage", text)
-		if !strings.Contains(read.Problem, "make a procedure") {
-			t.Errorf("%s: read %+v", name, read)
-		}
-		if text, _ := Format(read); text != "---\nagent: claude\n---\n\nRead the tickets.\n" {
-			t.Errorf("%s: wrote back %q", name, text)
-		}
-	}
-	for name, text := range map[string]string{
-		"an empty every": "---\nagent: claude\nevery: \n---\nhi",
-		"no triggers":    "---\nactive: true\nagent: claude\ntriggers: []\n---\nhi",
-		"only manual":    "---\nagent: claude\ntriggers:\n  - manual\n---\nhi",
-	} {
-		if read := Parse("by hand", text); read.Problem != "" {
-			t.Errorf("%s: read %+v", name, read)
-		}
-	}
-}
-
-func TestWritingRefusesWhatCouldNotRunAndANameWithASlash(t *testing.T) {
+func TestWritingRefusesWhatCouldNotRunAndCreatingRefusesANameTaken(t *testing.T) {
 	project := t.TempDir()
-	if _, err := Write(project, Automation{Name: "a", TerminalAgent: "nobody", Instructions: "hi"}); err == nil {
-		t.Error("an unknown agent was written")
+	cyclic := Automation{Name: "p", Nodes: []Node{{Name: "a", After: []string{"a"}, Agent: "x"}}}
+	if _, err := Write(project, cyclic); err == nil {
+		t.Error("a loop was written")
 	}
-	if _, err := Write(project, Automation{Name: "a/b", TerminalAgent: "claude", Instructions: "hi"}); err == nil {
+	if _, err := Write(project, Automation{Name: "a/b"}); err == nil {
 		t.Error("a name with a slash was written")
 	}
-	terminalAgent := "claude\nactive: true"
-	if written, err := Write(project, Automation{Name: "a", TerminalAgent: terminalAgent, Instructions: "hi"}); err == nil {
-		t.Errorf("an agent that is no agent was written as %+v", written)
+	if _, err := Create(project, Automation{Name: "empty"}); err != nil {
+		t.Fatalf("an empty automation was refused: %v", err)
 	}
-}
-
-func TestListingSkipsWhatIsNotAnAutomation(t *testing.T) {
-	project := t.TempDir()
-	os.MkdirAll(filepath.Join(project, "automations", "folder.md"), 0o755)
-	os.WriteFile(filepath.Join(project, "automations", "notes.txt"), []byte("x"), 0o644)
-	Write(project, Automation{Name: "b", TerminalAgent: "claude", Instructions: "hi"})
-	Write(project, Automation{Name: "a", TerminalAgent: "codex", Instructions: "hi"})
-	listed, err := List(project)
-	if err != nil || len(listed) != 2 || listed[0].Name != "a" || listed[1].Name != "b" {
-		t.Errorf("listed %+v, %v", listed, err)
-	}
-	if listed, err := List(t.TempDir()); err != nil || len(listed) != 0 {
-		t.Errorf("a project with no automations listed %+v, %v", listed, err)
-	}
-}
-
-type fakeShells struct {
-	mutex    sync.Mutex
-	launched []string
-	failWith error
-	runner   *Runner
-}
-
-func (fake *fakeShells) launch(_, _ string, automation Automation, _ Event) error {
-	fake.mutex.Lock()
-	defer fake.mutex.Unlock()
-	if fake.failWith != nil {
-		return fake.failWith
-	}
-	fake.launched = append(fake.launched, automation.Name)
-	return nil
-}
-
-func (fake *fakeShells) finish(session string) bool {
-	go fake.runner.Ended(session)
-	return true
-}
-
-type clock struct {
-	mutex sync.Mutex
-	at    time.Time
-}
-
-func (clock *clock) now() time.Time {
-	clock.mutex.Lock()
-	defer clock.mutex.Unlock()
-	return clock.at
-}
-
-func (clock *clock) pass(by time.Duration) {
-	clock.mutex.Lock()
-	defer clock.mutex.Unlock()
-	clock.at = clock.at.Add(by)
-}
-
-func newRunner(t *testing.T, limit, idle time.Duration) (*Runner, *fakeShells, string) {
-	t.Helper()
-	runner, fake, project, _ := newClockedRunner(t, limit, idle)
-	return runner, fake, project
-}
-
-func newClockedRunner(t *testing.T, limit, idle time.Duration) (*Runner, *fakeShells, string, *clock) {
-	t.Helper()
-	fake, at := &fakeShells{}, &clock{at: time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)}
-	fake.runner = NewRunner(Hooks{Launch: fake.launch, Finish: fake.finish, Now: at.now}, limit, idle)
-	return fake.runner, fake, t.TempDir(), at
-}
-
-func latestOf(t *testing.T, runner *Runner, project string) Run {
-	t.Helper()
-	runs, err := runner.Runs(project)
-	if err != nil || len(runs) == 0 {
-		t.Fatalf("runs %+v, %v", runs, err)
-	}
-	return runs[0]
-}
-
-func outcomeOf(t *testing.T, runner *Runner, project string) Outcome {
-	t.Helper()
-	return latestOf(t, runner, project).Outcome
-}
-
-func waitForOutcome(t *testing.T, runner *Runner, project string, want Outcome) {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for outcomeOf(t, runner, project) != want {
-		if time.Now().After(deadline) {
-			t.Fatalf("the run never became %s", want)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-}
-
-func startOne(t *testing.T, runner *Runner, project string) string {
-	t.Helper()
-	Write(project, Automation{Name: "a", TerminalAgent: "claude", Instructions: "hi"})
-	run, err := runner.Run("p", project, "a", ManualEvent)
-	if err != nil || run.Session == "" || run.Outcome != Running {
-		t.Fatalf("run %+v, %v", run, err)
-	}
-	return run.Session
-}
-
-func TestARunIsLoggedUntilItsShellEnds(t *testing.T) {
-	runner, _, project := newRunner(t, time.Hour, time.Hour)
-	session := startOne(t, runner, project)
-	if _, err := runner.Run("p", project, "a", ManualEvent); err == nil {
-		t.Error("a second run started while the first was running")
-	}
-	runner.Exited(session, 0)
-	runner.Ended(session)
-	if outcome := outcomeOf(t, runner, project); outcome != Ended {
-		t.Errorf("outcome %s", outcome)
-	}
-}
-
-func TestATerminalAgentThatExitsWithAnErrorFailsItsRun(t *testing.T) {
-	runner, _, project := newRunner(t, time.Hour, time.Hour)
-	session := startOne(t, runner, project)
-	runner.Exited(session, 127)
-	runner.Ended(session)
-	if run := latestOf(t, runner, project); run.Outcome != Failed || run.Error != "The agent exited with status 127." {
-		t.Errorf("logged %+v", run)
-	}
-}
-
-func TestARunPastItsTimeLimitIsEnded(t *testing.T) {
-	runner, _, project := newRunner(t, 50*time.Millisecond, time.Hour)
-	startOne(t, runner, project)
-	waitForOutcome(t, runner, project, TimedOut)
-}
-
-func TestARunEndsOnceItsTerminalAgentSitsIdleAfterWorkingButNotWhileItWaitsOnThePerson(t *testing.T) {
-	runner, _, project := newRunner(t, time.Hour, 50*time.Millisecond)
-	session := startOne(t, runner, project)
-	runner.StateChanged(session, terminal.Idle)
-	runner.StateChanged(session, terminal.Working)
-	runner.StateChanged(session, terminal.Waiting)
-	time.Sleep(150 * time.Millisecond)
-	if outcome := outcomeOf(t, runner, project); outcome != Running {
-		t.Fatalf("a run waiting on the person became %s", outcome)
-	}
-	runner.StateChanged(session, terminal.Idle)
-	waitForOutcome(t, runner, project, Ended)
-}
-
-func startAsking(t *testing.T, runner *Runner, project string) (string, chan string) {
-	t.Helper()
-	Write(project, Automation{Name: "a", TerminalAgent: "claude", Instructions: "hi"})
-	asked := make(chan string, 1)
-	run, err := runner.RunThen("p", project, "a", ManualEvent, Told{Asked: func(question string) { asked <- question }})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return run.Session, asked
-}
-
-func TestARunWhoseTerminalAgentAsksThePersonIsNotEndedForSittingIdleUntilTheyAnswer(t *testing.T) {
-	runner, _, project := newRunner(t, time.Hour, 50*time.Millisecond)
-	session, asked := startAsking(t, runner, project)
-	runner.StateChanged(session, terminal.Working)
-	if err := runner.Ask(session, "  Drop the old table?  "); err != nil {
-		t.Fatal(err)
-	}
-	if question := <-asked; question != "Drop the old table?" {
-		t.Errorf("whoever started the run was told %q", question)
-	}
-	if err := runner.Ask(session, "And the new one?"); err == nil {
-		t.Error("a second question was taken while the first waited")
-	}
-	runner.StateChanged(session, terminal.Idle)
-	time.Sleep(150 * time.Millisecond)
-	if outcome := outcomeOf(t, runner, project); outcome != Running {
-		t.Fatalf("a run waiting on the person's answer became %s", outcome)
-	}
-	runner.Answered(session)
-	waitForOutcome(t, runner, project, Ended)
-}
-
-func TestARunWhoseTerminalAgentAsksThePersonIsNotTimedOutUntilTheyAnswer(t *testing.T) {
-	runner, _, project := newRunner(t, 50*time.Millisecond, time.Hour)
-	session, _ := startAsking(t, runner, project)
-	if err := runner.Ask(session, "Drop the old table?"); err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(150 * time.Millisecond)
-	if outcome := outcomeOf(t, runner, project); outcome != Running {
-		t.Fatalf("a run waiting on the person's answer became %s", outcome)
-	}
-	runner.Answered(session)
-	waitForOutcome(t, runner, project, TimedOut)
-}
-
-func TestARunAnsweredGoesOnFromWhatWasLeftOfItsTimeLimit(t *testing.T) {
-	runner, _, project, clock := newClockedRunner(t, 2*time.Second, time.Hour)
-	session, _ := startAsking(t, runner, project)
-	clock.pass(2*time.Second - 50*time.Millisecond)
-	if err := runner.Ask(session, "Drop the old table?"); err != nil {
-		t.Fatal(err)
-	}
-	runner.Answered(session)
-	time.Sleep(500 * time.Millisecond)
-	if outcome := outcomeOf(t, runner, project); outcome != TimedOut {
-		t.Errorf("a run with 50ms of its limit left when it asked was %s half a second after its answer", outcome)
-	}
-}
-
-func TestAskingIsRefusedWithNoQuestionAndForARunNobodyCanAnswerFor(t *testing.T) {
-	runner, _, project := newRunner(t, time.Hour, time.Hour)
-	session := startOne(t, runner, project)
-	if err := runner.Ask(session, "Drop the old table?"); err == nil || !strings.Contains(err.Error(), "No procedure started you") {
-		t.Errorf("a run started with nobody to ask answered %v", err)
-	}
-	runner.Ended(session)
-	asking, _ := startAsking(t, runner, project)
-	if err := runner.Ask(asking, "  "); err == nil {
-		t.Error("an empty question was taken")
-	}
-	if err := runner.Ask(asking, strings.Repeat("a", NoteLimit+1)); err == nil {
-		t.Error("a question past the limit was taken")
-	}
-}
-
-func TestARunLeftByAServerThatCrashedIsInterrupted(t *testing.T) {
-	runner, _, project := newRunner(t, time.Hour, time.Hour)
-	startOne(t, runner, project)
-	restarted := NewRunner(Hooks{}, time.Hour, time.Hour)
-	if outcome := outcomeOf(t, restarted, project); outcome != Interrupted {
-		t.Errorf("outcome %s", outcome)
-	}
-}
-
-func TestARunWhoseShellEndsAsTheServerStopsIsInterrupted(t *testing.T) {
-	runner, _, project := newRunner(t, time.Hour, time.Hour)
-	session := startOne(t, runner, project)
-	runner.Stop()
-	runner.Exited(session, 1)
-	runner.Ended(session)
-	if outcome := outcomeOf(t, runner, project); outcome != Interrupted {
-		t.Errorf("outcome %s", outcome)
-	}
-}
-
-func TestAFailedLaunchIsLoggedAndAnswered(t *testing.T) {
-	runner, fake, project := newRunner(t, time.Hour, time.Hour)
-	fake.failWith = errors.New("no folder")
-	Write(project, Automation{Name: "a", TerminalAgent: "claude", Instructions: "hi"})
-	if _, err := runner.Run("p", project, "a", ManualEvent); err == nil {
-		t.Error("the failure was not answered")
-	}
-	if run := latestOf(t, runner, project); run.Outcome != Failed || run.Error != "no folder" {
-		t.Errorf("logged %+v", run)
-	}
-	fake.failWith = nil
-	if _, err := runner.Run("p", project, "a", ManualEvent); err != nil {
-		t.Errorf("a failed launch still blocks the next: %v", err)
-	}
-}
-
-func TestRenamingMovesTheFileAndItsRunsButNotWhileItRunsNorOntoANameTaken(t *testing.T) {
-	runner, _, project := newRunner(t, time.Hour, time.Hour)
-	session := startOne(t, runner, project)
-	Write(project, Automation{Name: "b", TerminalAgent: "claude", Instructions: "hi"})
-	if err := runner.Rename(project, "a", "c"); err == nil {
-		t.Error("renamed an automation while it ran")
-	}
-	runner.Exited(session, 0)
-	runner.Ended(session)
-	if err := runner.Rename(project, "a", "b"); err == nil {
-		t.Error("renamed onto a name taken")
-	}
-	if err := runner.Rename(project, "a", "c"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Read(project, "a"); err == nil {
-		t.Error("the old file is still there")
-	}
-	if read, err := Read(project, "c"); err != nil || read.Instructions != "hi" {
-		t.Errorf("read %+v, %v", read, err)
-	}
-	if run := latestOf(t, runner, project); run.Automation != "c" {
-		t.Errorf("the run is filed under %s", run.Automation)
-	}
-}
-
-func TestCreatingRefusesANameTakenSoADraftCannotOverwriteOneSaved(t *testing.T) {
-	project := t.TempDir()
-	if _, err := Create(project, Automation{Name: "triage", TerminalAgent: "claude", Instructions: "first"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Create(project, Automation{Name: "triage", TerminalAgent: "claude", Instructions: "second"}); err == nil {
+	if _, err := Create(project, Automation{Name: "empty", Active: true}); err == nil {
 		t.Error("created over a saved automation")
 	}
-	if read, _ := Read(project, "triage"); read.Instructions != "first" {
-		t.Errorf("the saved automation now says %q", read.Instructions)
+	listed, err := List(project)
+	if err != nil || len(listed) != 1 || listed[0].Name != "empty" || listed[0].Active {
+		t.Errorf("listed %+v, %v", listed, err)
+	}
+	if err := Delete(project, "empty"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Delete(project, "empty"); err == nil {
+		t.Error("deleted an automation that is not there")
 	}
 }
 
-func TestARunThatCannotBeLoggedAsEndedIsToldToFailed(t *testing.T) {
-	fake := &fakeShells{}
-	var told []error
-	runner := NewRunner(Hooks{Launch: fake.launch, Finish: fake.finish, Failed: func(err error) { told = append(told, err) }}, time.Hour, time.Hour)
-	fake.runner = runner
+func TestAChoosingStepIsWrittenAndReadBackAndATriggerCannotChoose(t *testing.T) {
 	project := t.TempDir()
-	session := startOne(t, runner, project)
-	os.Remove(filepath.Join(project, ".brood", "automations", "runs.json"))
-	runner.Ended(session)
-	if len(told) != 1 {
-		t.Errorf("told %v", told)
+	written := Automation{Name: "p", Nodes: []Node{
+		{Name: "go", After: []string{}, Trigger: &Trigger{Kind: agent.ManualKind}},
+		{Name: "triage", After: []string{"go"}, Agent: "triage-issues", Choose: true},
+		{Name: "fix", After: []string{"triage"}, Agent: "fix-top-issue"},
+	}}
+	if _, err := Write(project, written); err != nil {
+		t.Fatal(err)
+	}
+	text, _ := os.ReadFile(filepath.Join(project, "automations", "p.md"))
+	if !strings.Contains(string(text), "  triage: {after: [go], agent: triage-issues, choose: true}\n") || strings.Contains(string(text), "fix-top-issue, choose") {
+		t.Errorf("wrote %s", text)
+	}
+	if read, err := Read(project, "p"); err != nil || !reflect.DeepEqual(read, written) {
+		t.Errorf("read %+v, %v\nwanted %+v", read, err, written)
+	}
+	if problem := Parse("p", "---\nnodes:\n  a: { trigger: manual, choose: true }\n---\n").Problem; !strings.Contains(problem, "set to choose") {
+		t.Errorf("a trigger that chooses was told as %q", problem)
 	}
 }
 
-func TestARunStillHeldStartedWhenAFreshReadOfItsFileSaysSoWithNoMonotonicReading(t *testing.T) {
-	runner, _, project := newRunner(t, time.Hour, time.Hour)
-	startOne(t, runner, project)
-	if held := latestOf(t, runner, project).StartedAt; held != held.Round(0) {
-		t.Errorf("held %v", held)
+func TestAStepFromBeforeAgentsWereRenamedFromAutomationsReadsItsAgentAndIsWrittenBackUnderTheNewKey(t *testing.T) {
+	read := Parse("p", "---\nactive: true\nnodes:\n  start: { trigger: manual }\n  triage: { after: [start], automation: triage-issues }\n---\n")
+	if read.Problem != "" || read.Nodes[1].Agent != "triage-issues" {
+		t.Fatalf("read %+v", read)
+	}
+	if text, err := Format(read); err != nil || !strings.Contains(text, "agent: triage-issues") || strings.Contains(text, "automation") {
+		t.Errorf("wrote %q, %v", text, err)
 	}
 }

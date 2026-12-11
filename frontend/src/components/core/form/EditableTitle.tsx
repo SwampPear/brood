@@ -7,7 +7,7 @@ import { Failure } from './Failure'
 
 interface EditableTitleProps {
   value: string
-  // What the title names, such as Automation, for the pencil's label and the field's.
+  // What the title names, such as Agent, for the pencil's label and the field's.
   label: string
   onRename: (name: string) => Promise<Refusal>
 }

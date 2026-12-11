@@ -9,8 +9,8 @@ import { repoSectionId } from '@/components/settings/RepoPanel'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useTerminals } from '@/hooks/terminal/useTerminals'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
+import { AGENTS_FOLDER } from '@/types/Agent'
 import { AUTOMATIONS_FOLDER } from '@/types/Automation'
-import { PROCEDURES_FOLDER } from '@/types/Procedure'
 import { PROJECT_ROOT, repoOf, type DocRef, type TreeRoot } from '@/types/Doc'
 import { panelKindsOf, panelSessionsOf } from '@/utils/PanelShells'
 import { basename } from '@/utils/Path'
@@ -18,10 +18,10 @@ import { rootStatuses } from '@/utils/TerminalStates'
 import { CreateRepoDialog } from './CreateRepoDialog'
 import { Explorer, type TreeCommand } from './Explorer'
 
-const FOLDERS_SHOWN_APART = [AUTOMATIONS_FOLDER, PROCEDURES_FOLDER]
+const FOLDERS_SHOWN_APART = [AGENTS_FOLDER, AUTOMATIONS_FOLDER]
 
-// The project's automations and procedures have folders of their own above the tree.
-const withoutAutomations = (tree: TreeRoot): TreeRoot =>
+// The project's agents and automations have folders of their own above the tree.
+const withoutAgents = (tree: TreeRoot): TreeRoot =>
   tree.root === PROJECT_ROOT ? { ...tree, entries: tree.entries.filter((entry) => !FOLDERS_SHOWN_APART.includes(entry.path)) } : tree
 
 export function WorkspaceTree() {
@@ -49,7 +49,7 @@ export function WorkspaceTree() {
     <>
       <Explorer
         key={workspace.active?.name}
-        roots={workspace.roots.map(withoutAutomations)}
+        roots={workspace.roots.map(withoutAgents)}
         current={shownDoc}
         onOpen={tabs.openDoc}
         onSelectRoot={tabs.selectRoot}

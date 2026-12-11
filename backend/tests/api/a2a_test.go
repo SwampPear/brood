@@ -25,7 +25,7 @@ func a2aCall(t *testing.T, method, url, body string) (int, string) {
 // a2aURLOf opens an agent whose line the profile wrote to hand back the route to the other agents its shell was born with.
 func a2aURLOf(t *testing.T, server terminalServer, terminalAgent string) string {
 	t.Helper()
-	server.do("PUT", "/api/profiles", `{"from":"you","agentCommands":{"`+terminalAgent+`":"printf '%s' \"$BROOD_A2A_URL\" > `+terminalAgent+`-a2a.txt"}}`)
+	server.do("PUT", "/api/profiles", `{"from":"you","terminalAgentCommands":{"`+terminalAgent+`":"printf '%s' \"$BROOD_A2A_URL\" > `+terminalAgent+`-a2a.txt"}}`)
 	_, next := server.dialTerminalAgent(terminalAgent, "p", terminalAgent)
 	next()
 	return waitForFile(t, filepath.Join(server.projectsDir, "p", terminalAgent+"-a2a.txt"))
@@ -46,12 +46,6 @@ func TestTerminalAgentsOnLinesOfTheirOwnReachEachOtherByTheirRoutesNamedForTheir
 	}
 	if _, said := a2aCall(t, "GET", codex+"/inbox", ""); !strings.Contains(said, "from claude-opus-5-5#1 to codex#2:\nI have notes/sync.md") {
 		t.Errorf("got %q", said)
-	}
-	if status, said := a2aCall(t, "POST", codex+"/disputes", `{"title":"Who has sync","position":"me","parties":["claude-opus-5-5#1"]}`); status != http.StatusOK || !strings.HasPrefix(said, "raised ") {
-		t.Errorf("got %d %q", status, said)
-	}
-	if _, said := a2aCall(t, "GET", claude+"/inbox", ""); !strings.Contains(said, "] from codex#2:\nWho has sync") {
-		t.Errorf("the other party was not told: %q", said)
 	}
 }
 

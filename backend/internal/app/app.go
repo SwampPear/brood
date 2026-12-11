@@ -13,11 +13,10 @@ import (
 )
 
 type Workspace struct {
-	Store       *config.Store
-	passphrases *passphrases
+	Store *config.Store
 	// WorkingFolders is every folder a terminal's processes are working in, which a worktree must not be put to sleep under; nil when nothing runs terminals.
 	WorkingFolders func() ([]string, error)
-	// ClaudeStateFile is Claude Code's state file, in which a folder is marked trusted before an automation's Claude starts in it; empty, as it is unless BROOD_CLAUDE_STATE_FILE names one, leaves trust alone.
+	// ClaudeStateFile is Claude Code's state file, in which a folder is marked trusted before an agent's Claude starts in it; empty, as it is unless BROOD_CLAUDE_STATE_FILE names one, leaves trust alone.
 	ClaudeStateFile string
 
 	// repoLocks holds a mutex per repo, by its key, so changes to its worktrees, a sweep's included, run one at a time.
@@ -33,7 +32,7 @@ func (workspace *Workspace) lockRepo(key string) func() {
 }
 
 func New(store *config.Store) *Workspace {
-	return &Workspace{Store: store, passphrases: &passphrases{byProfile: map[string]string{}}}
+	return &Workspace{Store: store}
 }
 
 // open makes a project folder the open project, and the most recently opened.

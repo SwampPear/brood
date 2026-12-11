@@ -113,7 +113,7 @@ func TestMusesDefaultLineHandsItTheToolsAndTheBriefAsItsFirstMessage(t *testing.
 
 func TestALineTheProfileWroteIsToldTheRoutes(t *testing.T) {
 	server := terminalAgentServer(t)
-	server.do("PUT", "/api/profiles", `{"from":"you","agentCommands":{"claude":"printf '%s' \"$BROOD_BRIEF\" > brief.txt"}}`)
+	server.do("PUT", "/api/profiles", `{"from":"you","terminalAgentCommands":{"claude":"printf '%s' \"$BROOD_BRIEF\" > brief.txt"}}`)
 	_, next := server.dialTerminalAgent("tab", "p", "claude")
 	next()
 	said := waitForFile(t, filepath.Join(server.projectsDir, "p", "brief.txt"))

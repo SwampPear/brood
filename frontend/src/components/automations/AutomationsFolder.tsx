@@ -9,7 +9,7 @@ import { ROW } from '@/components/core/surface/Row'
 import { useAutomations } from '@/hooks/automations/useAutomations'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import { untitledAutomationName } from '@/utils/AutomationNames'
+import { untitledAgentName } from '@/utils/AgentNames'
 import { cx } from '@/utils/Cx'
 
 // The project's automations folder, shown above its notes: a row for each automation, opened in a tab as a note is.
@@ -24,7 +24,7 @@ export function AutomationsFolder({ project }: { project: string }) {
   const openUntitled = () => {
     const drafts = tabs.tabs.flatMap((tab) => (tab.kind === 'automation' ? [tab.name] : []))
     setExpanded(true)
-    tabs.openAutomation(untitledAutomationName([...automations.automations.map((one) => one.name), ...drafts]))
+    tabs.openAutomation(untitledAgentName([...automations.automations.map((one) => one.name), ...drafts]))
   }
 
   const sections: MenuSection<MenuAction>[] = [{ actions: [{ id: 'new-automation', label: 'New Automation', icon: 'plus', onSelect: openUntitled }] }]
@@ -41,7 +41,7 @@ export function AutomationsFolder({ project }: { project: string }) {
           onClick={() => setExpanded(!expanded)}
           onKeyDown={(event) => event.key === 'Enter' && setExpanded(!expanded)}
         >
-          <Icon name="bolt" size={14} className="shrink-0" />
+          <Icon name="workflow" size={14} className="shrink-0" />
           <span className="min-w-0 truncate">Automations</span>
           {/* The row behind would open or shut the folder on the same press. */}
           <span className="ml-auto flex" onClick={(event) => event.stopPropagation()}>
@@ -64,7 +64,7 @@ export function AutomationsFolder({ project }: { project: string }) {
               onClick={() => tabs.openAutomation(one.name)}
               onKeyDown={(event) => event.key === 'Enter' && tabs.openAutomation(one.name)}
             >
-              <Icon name="bolt" size={14} className="shrink-0" />
+              <Icon name="workflow" size={14} className={cx('shrink-0', !one.active && 'opacity-40')} />
               <span className="min-w-0 truncate">{one.name}</span>
             </li>
           ))}

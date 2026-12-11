@@ -6,7 +6,7 @@ import { useInbox } from '@/hooks/inbox/useInbox'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { cx } from '@/utils/Cx'
 
-// The project's inbox, shown above its automations: how many of its procedures' agents wait on the person, opened in a tab.
+// The project's inbox, shown above its agents: how many of its automations' agents wait on the person, opened in a tab.
 export function InboxRow({ project }: { project: string }) {
   const tabs = useTabs()
   const inbox = useInbox(project)

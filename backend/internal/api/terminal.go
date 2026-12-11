@@ -162,28 +162,27 @@ type newShell struct {
 	card  a2a.Card
 }
 
-// shellAsk is what a new shell is asked for: an agent, or none for a plain shell, in a root of a project, as mother or with a task to start on.
+// shellAsk is what a new shell is asked for: an agent, or none for a plain shell, in a root of a project, with a task to start on or none.
 type shellAsk struct {
 	project       string
 	terminalAgent string
 	root          string
-	mother        bool
 	// model is the model the agent starts on, and empty for its own.
 	model string
 	task  string
-	// event is what started an automation's run, as JSON, handed to its agent in BROOD_EVENT.
+	// event is what started an agent's run, as JSON, handed to its terminal agent in BROOD_EVENT.
 	event  string
 	apiURL string
 }
 
 func askOf(request *http.Request) shellAsk {
 	query := request.URL.Query()
-	return shellAsk{project: query.Get("project"), terminalAgent: query.Get("agent"), root: query.Get("root"), mother: query.Get("mother") == "1", apiURL: "http://" + request.Host}
+	return shellAsk{project: query.Get("project"), terminalAgent: query.Get("terminalAgent"), root: query.Get("root"), apiURL: "http://" + request.Host}
 }
 
 // newShellFor is where a new shell starts: in the folder of the root it names in its project, and the project's own folder when it names none.
 func newShellFor(workspace *app.Workspace, ask shellAsk) (newShell, error) {
-	project, terminalAgent, root, mother := ask.project, ask.terminalAgent, ask.root, ask.mother
+	project, terminalAgent, root := ask.project, ask.terminalAgent, ask.root
 	if root == "" {
 		root = app.ProjectRoot
 	}
@@ -199,27 +198,18 @@ func newShellFor(workspace *app.Workspace, ask shellAsk) (newShell, error) {
 	if open := workspace.Store.Config().Profile; open != nil {
 		profile = *open
 	}
-	passphrase := ""
-	if mother {
-		if terminalAgent, passphrase, err = workspace.MotherOf(profile); err != nil {
-			return newShell{}, err
-		}
-	}
 	command, err := workspace.TerminalAgentCommand(terminalAgent)
 	if err != nil {
 		return newShell{}, err
 	}
-	part := partOf(terminalAgent, command, mother)
-	if mother && part != broodcontext.Mother {
-		return newShell{}, apperr.Invalidf("Mother needs %s's default line: put it back on its default in Settings.", terminalAgent)
-	}
+	part := partOf(terminalAgent)
 	card := a2a.Card{Profile: profile, Project: project, Dir: projectDir}
 	if part != broodcontext.Alone {
 		card.TerminalAgent = terminalAgent
 	}
 	token := rand.Text()
 	place := shellPlace{apiURL: ask.apiURL, token: token, project: project, projectDir: projectDir, cwd: dir, unattended: ask.task != ""}
-	env := shellEnv(workspace, place, surfaceOf(terminalAgent, command), part, passphrase)
+	env := shellEnv(workspace, place, surfaceOf(terminalAgent, command), part)
 	if ask.model != "" {
 		command = withModel(command, env, ask.model)
 	}
@@ -254,7 +244,7 @@ func withTask(command string, env map[string]string, task string) string {
 	return command + ` -- "$BROOD_TASK"`
 }
 
-// watchShell shows a socket a running shell brood started, such as an automation's, without letting it type: it is sized to the page watching, and what the socket sends as input is dropped. A shell that is gone is said to have ended, after what it had said when that is still kept, and none is made in its place.
+// watchShell shows a socket a running shell brood started, such as an agent's, without letting it type: it is sized to the page watching, and what the socket sends as input is dropped. A shell that is gone is said to have ended, after what it had said when that is still kept, and none is made in its place.
 func watchShell(request *http.Request, socket *websocket.Conn, shells *terminal.Shells, session string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

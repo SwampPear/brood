@@ -40,13 +40,13 @@ type terminalServer struct {
 }
 
 func brokerOf(workspace *app.Workspace, shells *terminal.Shells) *a2a.Broker {
-	return a2a.NewBroker(a2a.Hooks{Alive: shells.Holds, CheckPassphrase: workspace.CheckMotherPassphrase, NudgesOn: workspace.NudgesOn, Nudge: shells.Nudge})
+	return a2a.NewBroker(a2a.Hooks{Alive: shells.Holds, NudgesOn: workspace.NudgesOn, Nudge: shells.Nudge})
 }
 
 func routesOf(workspace *app.Workspace, shells *terminal.Shells) http.Handler {
 	events, broker := watch.NewHub(), brokerOf(workspace, shells)
-	automations := NewAutomations(workspace, shells, broker, events, "http://127.0.0.1")
-	return Routes(workspace, shells, events, broker, automations, NewProcedures(automations, events), []string{"http://site.test"})
+	agents := NewAgents(workspace, shells, broker, events, "http://127.0.0.1")
+	return Routes(workspace, shells, events, broker, agents, NewAutomations(agents, events), []string{"http://site.test"})
 }
 
 func newTerminalServer(t *testing.T) terminalServer {
@@ -65,8 +65,8 @@ func newTerminalServer(t *testing.T) terminalServer {
 	events := watch.NewHub()
 	broker := brokerOf(workspace, shells)
 	PublishTerminalStates(shells, events)
-	automations := NewAutomations(workspace, shells, broker, events, "http://127.0.0.1")
-	server := httptest.NewServer(Routes(workspace, shells, events, broker, automations, NewProcedures(automations, events), []string{"http://site.test"}))
+	agents := NewAgents(workspace, shells, broker, events, "http://127.0.0.1")
+	server := httptest.NewServer(Routes(workspace, shells, events, broker, agents, NewAutomations(agents, events), []string{"http://site.test"}))
 	t.Cleanup(server.Close)
 	return terminalServer{t: t, url: server.URL, projectsDir: resolved(t, t.TempDir()), shells: shells, workspace: workspace, events: events, broker: broker}
 }
@@ -96,7 +96,7 @@ func (server terminalServer) dial(session, project string) (*websocket.Conn, fun
 
 func (server terminalServer) dialTerminalAgent(session, project, terminalAgent string) (*websocket.Conn, func() serverFrame) {
 	server.t.Helper()
-	return server.dialURL(server.socketURL(session, project) + "&agent=" + terminalAgent)
+	return server.dialURL(server.socketURL(session, project) + "&terminalAgent=" + terminalAgent)
 }
 
 func (server terminalServer) dialURL(url string) (*websocket.Conn, func() serverFrame) {
@@ -328,7 +328,7 @@ func TestATerminalRefusesAnOriginItDoesNotServe(t *testing.T) {
 func TestATerminalAgentTabTypesTheProfilesLineIntoItsNewShell(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
-	server.do("PUT", "/api/profiles", `{"from":"you","agentCommands":{"claude":"echo agent-$((40+2))"}}`)
+	server.do("PUT", "/api/profiles", `{"from":"you","terminalAgentCommands":{"claude":"echo agent-$((40+2))"}}`)
 	server.do("POST", "/api/projects", server.newProject("p"))
 
 	_, next := server.dialTerminalAgent("tab", "p", "claude")

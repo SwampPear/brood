@@ -3,10 +3,10 @@
 import type { ReactNode } from 'react'
 import { broodApi } from '@/api/BroodApi'
 import type { IconName } from '@/components/core/icon/Icon'
-import { AutomationView } from '@/components/automations/AutomationView'
+import { AgentView } from '@/components/agents/AgentView'
 import { DocView } from '@/components/doc/DocView'
 import { InboxView } from '@/components/inbox/InboxView'
-import { ProcedureView } from '@/components/procedures/ProcedureView'
+import { AutomationView } from '@/components/automations/AutomationView'
 import { displayName, iconFor } from '@/components/explorer/Files'
 import { terminalAgentLookOf } from '@/components/terminal/TerminalAgentLooks'
 import { TerminalSession } from '@/components/terminal/TerminalSession'
@@ -27,17 +27,14 @@ type TabKinds = { [Kind in TabKindName]: TabKind<Extract<Tab, { kind: Kind }>> }
 const TAB_KINDS: TabKinds = {
   terminal: {
     label: (tab) =>
-      tab.mother
-        ? 'Mother'
-        : [tab.agent ? terminalAgentLookOf(tab.agent).label : 'Terminal', tab.root && worktreeBranchOf(tab.root)].filter(Boolean).join(' · '),
-    icon: (tab) => (tab.mother ? 'crown' : tab.agent ? terminalAgentLookOf(tab.agent).icon : 'terminal'),
+      [tab.agent ? terminalAgentLookOf(tab.agent).label : 'Terminal', tab.root && worktreeBranchOf(tab.root)].filter(Boolean).join(' · '),
+    icon: (tab) => (tab.agent ? terminalAgentLookOf(tab.agent).icon : 'terminal'),
     Pane: ({ tab, project, active, drop }) => (
       <TerminalSession
         name={tab.id}
         project={project}
         root={tab.root}
         terminalAgent={tab.agent}
-        mother={tab.mother}
         active={active}
         onExit={() => {
           forgetShell(tab.id)
@@ -56,16 +53,16 @@ const TAB_KINDS: TabKinds = {
     Pane: ({ tab, project, active }) => <DocView project={project} root={tab.root} path={tab.path} shown={active} />,
     closed: () => {},
   },
-  automation: {
+  agent: {
     label: (tab) => tab.name,
     icon: () => 'bolt',
-    Pane: ({ tab, project, drop }) => <AutomationView project={project} name={tab.name} drop={drop} />,
+    Pane: ({ tab, project, drop }) => <AgentView project={project} name={tab.name} drop={drop} />,
     closed: () => {},
   },
-  procedure: {
+  automation: {
     label: (tab) => tab.name,
     icon: () => 'workflow',
-    Pane: ({ tab, project, drop }) => <ProcedureView project={project} name={tab.name} drop={drop} />,
+    Pane: ({ tab, project, drop }) => <AutomationView project={project} name={tab.name} drop={drop} />,
     closed: () => {},
   },
   inbox: {

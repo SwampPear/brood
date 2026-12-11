@@ -8,7 +8,7 @@ interface SavedProfile {
   name: string
   color: string
   theme: string
-  agentCommands: Record<string, string>
+  terminalAgentCommands: Record<string, string>
 }
 
 type Disk = Parameters<Parameters<typeof test>[1]>[0]['disk']
@@ -187,7 +187,7 @@ test('a delete the disk refuses says why on the settings page and leaves the pro
   await expect(screen.getByRole('tabpanel', 'Project').getByLabel('Name')).toHaveValue('handbook')
 })
 
-const savedTerminalAgentCommands = async (disk: Disk) => (await savedProfile(disk))?.agentCommands
+const savedTerminalAgentCommands = async (disk: Disk) => (await savedProfile(disk))?.terminalAgentCommands
 
 test('each terminal agent is listed with the line it runs, its default until one is written', async ({ app, screen, api }) => {
   await api.createProfile()

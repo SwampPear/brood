@@ -43,27 +43,27 @@ func TestChangesStayInsideTheFolder(t *testing.T) {
 
 func TestTextIsWrittenWithItsFoldersAndReadBack(t *testing.T) {
 	dir := t.TempDir()
-	if err := WriteText(dir, "notes/deep/a.md", "# a\n"); err != nil {
+	if err := WriteForAgent(dir, "notes/deep/a.md", "# a\n"); err != nil {
 		t.Fatal(err)
 	}
-	text, err := ReadText(dir, "notes/deep/a.md")
+	text, err := ReadForAgent(dir, "notes/deep/a.md")
 	if err != nil || text != "# a\n" {
 		t.Errorf("got %q, %v", text, err)
 	}
-	if WriteText(dir, "notes", "x") == nil {
+	if WriteForAgent(dir, "notes", "x") == nil {
 		t.Error("a folder was written over")
 	}
-	if _, err := ReadText(dir, "notes"); err == nil {
+	if _, err := ReadForAgent(dir, "notes"); err == nil {
 		t.Error("a folder was read as text")
 	}
-	if _, err := ReadText(dir, "missing.md"); err == nil {
+	if _, err := ReadForAgent(dir, "missing.md"); err == nil {
 		t.Error("a missing file was read")
 	}
 	for _, path := range []string{"../out.md", "/abs.md", ""} {
-		if WriteText(dir, path, "x") == nil {
+		if WriteForAgent(dir, path, "x") == nil {
 			t.Errorf("%q was written", path)
 		}
-		if _, err := ReadText(dir, path); err == nil {
+		if _, err := ReadForAgent(dir, path); err == nil {
 			t.Errorf("%q was read", path)
 		}
 	}
@@ -96,22 +96,22 @@ func TestFilesReadAndWriteAsText(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "notes", "a.md"), []byte("# A\n"), 0o600)
 	os.WriteFile(filepath.Join(dir, "logo.png"), []byte{0xff, 0xfe, 0x00}, 0o644)
 
-	if err := WriteFile(dir, "notes/a.md", "# B\n"); err != nil {
+	if err := SaveForEditor(dir, "notes/a.md", "# B\n"); err != nil {
 		t.Fatal(err)
 	}
-	if text, err := ReadFile(dir, "notes/a.md"); err != nil || text != "# B\n" {
+	if text, err := OpenForEditor(dir, "notes/a.md"); err != nil || text != "# B\n" {
 		t.Errorf("got %q, %v", text, err)
 	}
 	if info, _ := os.Stat(filepath.Join(dir, "notes", "a.md")); info.Mode().Perm() != 0o600 {
 		t.Errorf("mode became %v", info.Mode().Perm())
 	}
 	for _, path := range []string{"notes", "logo.png", "gone.md", "../out.md"} {
-		if _, err := ReadFile(dir, path); err == nil {
+		if _, err := OpenForEditor(dir, path); err == nil {
 			t.Errorf("%q was read", path)
 		}
 	}
 	for _, path := range []string{"notes", "gone.md", "../out.md"} {
-		if WriteFile(dir, path, "x") == nil {
+		if SaveForEditor(dir, path, "x") == nil {
 			t.Errorf("%q was written", path)
 		}
 	}
@@ -120,18 +120,18 @@ func TestFilesReadAndWriteAsText(t *testing.T) {
 	}
 }
 
-func TestReadFileRefusesAFileTooLargeToOpen(t *testing.T) {
+func TestOpenForEditorRefusesAFileTooLargeToOpen(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "big.log"), make([]byte, MaxTextBytes+1), 0o644)
-	if _, err := ReadFile(dir, "big.log"); err == nil {
+	if _, err := OpenForEditor(dir, "big.log"); err == nil {
 		t.Error("a file over the limit was read")
 	}
 }
 
-func TestWriteFileLeavesNoSavingFileBehind(t *testing.T) {
+func TestSaveForEditorLeavesNoSavingFileBehind(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "a.md"), []byte("old"), 0o640)
-	if err := WriteFile(dir, "a.md", "new"); err != nil {
+	if err := SaveForEditor(dir, "a.md", "new"); err != nil {
 		t.Fatal(err)
 	}
 	names, _ := os.ReadDir(dir)

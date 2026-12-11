@@ -11,9 +11,9 @@ import {
   tabsRemoved,
   tabsShownIn,
   parseStoredTabs,
-  withAutomationOpened,
+  withAgentOpened,
   withInboxOpened,
-  withAutomationRenamed,
+  withAgentRenamed,
   withNamedTabOpened,
   withNamedTabRenamed,
   withDocOpened,
@@ -86,17 +86,17 @@ export function useTabsState(
     openDoc(ref: DocRef) {
       if (scope !== null) setOpenTabs((current) => withDocOpened(current, scope, ref))
     },
+    openAgent(name: string) {
+      if (scope !== null) setOpenTabs((current) => withAgentOpened(current, scope, name))
+    },
+    renameAgent(from: string, to: string) {
+      if (scope !== null) setOpenTabs((current) => withAgentRenamed(current, scope, from, to))
+    },
     openAutomation(name: string) {
-      if (scope !== null) setOpenTabs((current) => withAutomationOpened(current, scope, name))
+      if (scope !== null) setOpenTabs((current) => withNamedTabOpened(current, scope, 'automation', name))
     },
     renameAutomation(from: string, to: string) {
-      if (scope !== null) setOpenTabs((current) => withAutomationRenamed(current, scope, from, to))
-    },
-    openProcedure(name: string) {
-      if (scope !== null) setOpenTabs((current) => withNamedTabOpened(current, scope, 'procedure', name))
-    },
-    renameProcedure(from: string, to: string) {
-      if (scope !== null) setOpenTabs((current) => withNamedTabRenamed(current, scope, 'procedure', from, to))
+      if (scope !== null) setOpenTabs((current) => withNamedTabRenamed(current, scope, 'automation', from, to))
     },
     openInbox() {
       if (scope !== null) setOpenTabs((current) => withInboxOpened(current, scope))

@@ -30,7 +30,7 @@ function ProjectInbox({ project }: { project: string }) {
           <WaitingTerminalAgent
             key={item.session}
             item={item}
-            onAnswer={(answer) => inbox.answer(item.procedure, item.node, item.question ?? '', answer)}
+            onAnswer={(answer) => inbox.answer(item.automation, item.node, item.question ?? '', answer)}
           />
         ))}
       </ul>
@@ -48,7 +48,7 @@ function WaitingTerminalAgent({ item, onAnswer }: WaitingTerminalAgentProps) {
   const [answer, setAnswer] = useState('')
   const [refusal, setRefusal] = useState<Refusal>(null)
   const [sending, setSending] = useState(false)
-  const name = `${item.procedure} · ${item.node}`
+  const name = `${item.automation} · ${item.node}`
 
   const send = async () => {
     setSending(true)
@@ -68,13 +68,13 @@ function WaitingTerminalAgent({ item, onAnswer }: WaitingTerminalAgentProps) {
       <button
         type="button"
         className="w-fit cursor-pointer font-semibold text-ink/78 hover:text-ink"
-        aria-label={`Open ${item.procedure}`}
-        onClick={() => tabs.openProcedure(item.procedure)}
+        aria-label={`Open ${item.automation}`}
+        onClick={() => tabs.openAutomation(item.automation)}
       >
         {name}
       </button>
       <p className="m-0 whitespace-pre-wrap">
-        {item.question ?? 'Its terminal agent stopped and is waiting on you. Open the procedure to see what it said.'}
+        {item.question ?? 'Its terminal agent stopped and is waiting on you. Open the automation to see what it said.'}
       </p>
       <TextArea
         label={`Answer ${item.node}`}

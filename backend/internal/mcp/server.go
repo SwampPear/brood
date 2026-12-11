@@ -13,8 +13,8 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SwampPear/brood/backend/internal/a2a"
+	"github.com/SwampPear/brood/backend/internal/agent"
 	"github.com/SwampPear/brood/backend/internal/app"
-	"github.com/SwampPear/brood/backend/internal/automation"
 	"github.com/SwampPear/brood/backend/internal/file"
 )
 
@@ -72,44 +72,13 @@ type greeting struct {
 }
 
 type sending struct {
-	To     string `json:"to" jsonschema:"an agent's name or card id from a2a_agents, mother, or all"`
+	To     string `json:"to" jsonschema:"an agent's name or card id from a2a_agents, or all"`
 	Text   string `json:"text" jsonschema:"the message"`
 	Thread string `json:"thread,omitempty" jsonschema:"the thread this answers, from the message you are answering; unsaid opens a new one"`
 }
 
 type waiting struct {
 	WaitSeconds int `json:"wait_seconds,omitempty" jsonschema:"how long to wait for something when nothing is unread, up to 45; unsaid answers at once"`
-}
-
-type raising struct {
-	Title    string   `json:"title" jsonschema:"what the dispute is about, in a line"`
-	Position string   `json:"position" jsonschema:"your side of it, and why"`
-	Parties  []string `json:"parties" jsonschema:"the names or card ids of the agents you disagree with"`
-	About    []string `json:"about,omitempty" jsonschema:"the doc paths, or repo:branch, the dispute is over"`
-}
-
-type positioning struct {
-	Dispute string `json:"dispute" jsonschema:"the dispute's id"`
-	Text    string `json:"text" jsonschema:"your side of it, and why; it replaces any position you filed before"`
-}
-
-type filtering struct {
-	State string `json:"state,omitempty" jsonschema:"only disputes in this state: open, escalated or ruled; unsaid is all"`
-}
-
-type claiming struct {
-	Passphrase string `json:"passphrase" jsonschema:"mother's passphrase, from $BROOD_MOTHER_PASSPHRASE"`
-}
-
-type ruling struct {
-	Dispute   string `json:"dispute" jsonschema:"the dispute's id"`
-	Ruling    string `json:"ruling" jsonschema:"what is to be done, said so each party knows what it must do"`
-	Reasoning string `json:"reasoning" jsonschema:"why, citing the files and positions you read"`
-}
-
-type escalating struct {
-	Dispute  string `json:"dispute" jsonschema:"the dispute's id"`
-	Question string `json:"question" jsonschema:"what the person is to decide"`
 }
 
 type handingOff struct {
@@ -120,10 +89,6 @@ type handingOff struct {
 
 type asking struct {
 	Question string `json:"question" jsonschema:"what you need the person to decide, with what they need to know to decide it"`
-}
-
-type broadcasting struct {
-	Text string `json:"text" jsonschema:"the directive every agent in the project gets"`
 }
 
 func said(text string) *sdk.CallToolResult {
@@ -162,7 +127,7 @@ func waitingTool(server *sdk.Server, name, description string, run func(context.
 }
 
 // NewServer is the MCP server for one project, the one the agent's shell opened in: the document tools reach its repos however the app moves, api reaches the allowed routes through call, the a2a tools reach the other agents as the seat's card, handOff ends the run that started the agent, and askPerson puts its question to the person.
-func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat, handOff func(said automation.HandingOff) (string, error), askPerson func(question string) (string, error)) *sdk.Server {
+func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat, handOff func(said agent.HandingOff) (string, error), askPerson func(question string) (string, error)) *sdk.Server {
 	server := sdk.NewServer(&sdk.Implementation{Name: "brood", Version: "1"}, nil)
 
 	tool(server, "list_tree", "The files and folders of project "+project+": its own notes under the project root, where it keeps any, and each repo's under repo:<name>. Start here when you do not already know what a root holds.", func(input listing) (string, error) {
@@ -253,35 +218,18 @@ func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat, handOff 
 	})
 
 	tool(server, "a2a_hello", "Say the model you run on as you start, so the other agents see it in your name.", func(input greeting) (string, error) { return seat.Hello(input.Model) })
-	tool(server, "a2a_whoami", "Your name and card among the agents brood runs in this project, and who mother is right now.", func(nothing) (string, error) { return seat.Whoami() })
-	tool(server, "a2a_agents", "Every agent brood is running in this project: its name, which holds the model it runs on, its card id, and whether it is mother. Use a name or id to send to one or name it in a dispute.", func(nothing) (string, error) { return seat.TerminalAgents() })
-	tool(server, "a2a_send", "Send a message to another agent by its name or card id, to mother, or to all. Coordinate this way before touching something another agent owns. Mother sees every message. Answer a message with its thread.", func(input sending) (string, error) {
+	tool(server, "a2a_whoami", "Your name and card among the agents brood runs in this project.", func(nothing) (string, error) { return seat.Whoami() })
+	tool(server, "a2a_agents", "Every agent brood is running in this project: its name, which holds the model it runs on, and its card id. Use a name or id to send to one.", func(nothing) (string, error) { return seat.TerminalAgents() })
+	tool(server, "a2a_send", "Send a message to another agent by its name or card id, or to all. Coordinate this way before touching something another agent owns. Answer a message with its thread.", func(input sending) (string, error) {
 		return seat.Send(input.To, input.Text, input.Thread)
 	})
-	waitingTool(server, "a2a_inbox", "Your unread messages, disputes and rulings, oldest first; reading them empties the inbox. Read it when a line starting [brood a2a] appears in your terminal, and, since no line comes with your nudges off, when you start a task, before you touch shared code and when you finish a step. With wait_seconds, waits that long for something when nothing is unread.", func(ctx context.Context, input waiting) (string, error) {
+	waitingTool(server, "a2a_inbox", "Your unread messages, oldest first; reading them empties the inbox. Read it when a line starting [brood a2a] appears in your terminal, and, since no line comes with your nudges off, when you start a task, before you touch shared code and when you finish a step. With wait_seconds, waits that long for something when nothing is unread.", func(ctx context.Context, input waiting) (string, error) {
 		return seat.Inbox(ctx, time.Duration(input.WaitSeconds)*time.Second)
 	})
-	tool(server, "a2a_raise_dispute", "Open a dispute with other agents when you disagree on something one of you is about to do or undo, rather than overwrite their work. Files your position and tells mother and the parties. Mother's ruling is binding.", func(input raising) (string, error) {
-		return seat.RaiseDispute(input.Title, input.Position, input.Parties, input.About)
+	tool(server, "hand_off", "Only when you run one of the project's agents: end your run once your work is done, with a note of what you did and what whoever comes next needs. In an automation the steps after yours start at once and are handed the note. Say failed when you could not do the work, so they are not started. When options in $BROOD_EVENT names steps to choose among, say in next which of them continue, any or none: the rest are not started. Brood closes your terminal once you have called it.", func(input handingOff) (string, error) {
+		return handOff(agent.HandingOff{Note: input.Note, Failed: input.Failed, Next: input.Next})
 	})
-	tool(server, "a2a_add_position", "File or replace your position on a dispute you are a party to, before it is ruled.", func(input positioning) (string, error) {
-		return seat.AddPosition(input.Dispute, input.Text)
-	})
-	tool(server, "a2a_disputes", "The project's disputes, yours first, each as its file reads.", func(input filtering) (string, error) { return seat.Disputes(input.State) })
-	tool(server, "a2a_claim_mother", "Take the mother role in this project. Only mother is given the passphrase; a wrong one is refused and reported.", func(input claiming) (string, error) {
-		return seat.ClaimMother(input.Passphrase)
-	})
-	tool(server, "a2a_rule", "Mother only: settle a dispute, with your reasoning, and hand the ruling to every party.", func(input ruling) (string, error) {
-		return seat.Rule(input.Dispute, input.Ruling, input.Reasoning)
-	})
-	tool(server, "a2a_escalate", "Mother only: hand an open dispute to the person, who rules on it in its file. For product direction, anything that deploys or speaks as the person, and anything you cannot check.", func(input escalating) (string, error) {
-		return seat.Escalate(input.Dispute, input.Question)
-	})
-	tool(server, "a2a_broadcast", "Mother only: a directive to every agent in the project.", func(input broadcasting) (string, error) { return seat.Broadcast(input.Text) })
-	tool(server, "hand_off", "Only when an automation started you: end your run once your work is done, with a note of what you did and what whoever comes next needs. In a procedure the steps after yours start at once and are handed the note. Say failed when you could not do the work, so they are not started. When options in $BROOD_EVENT names steps to choose among, say in next which of them continue, any or none: the rest are not started. Brood closes your terminal once you have called it.", func(input handingOff) (string, error) {
-		return handOff(automation.HandingOff{Note: input.Note, Failed: input.Failed, Next: input.Next})
-	})
-	tool(server, "ask_person", "Only when a procedure started you: ask the person a question you cannot go on without an answer to, such as leave for something destructive or a choice the files do not settle. It goes to their inbox in the app and your run waits, however long they take. Stop once you have called it: their answer comes as mail in your inbox.", func(input asking) (string, error) {
+	tool(server, "ask_person", "Only when an automation started you: ask the person a question you cannot go on without an answer to, such as leave for something destructive or a choice the files do not settle. It goes to their inbox in the app and your run waits, however long they take. Stop once you have called it: their answer comes as mail in your inbox.", func(input asking) (string, error) {
 		return askPerson(input.Question)
 	})
 
@@ -291,12 +239,11 @@ func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat, handOff 
 // ToolNames are the tools NewServer registers, for the brief to name.
 var ToolNames = []string{
 	"list_tree", "read_doc", "search_docs", "edit_doc", "write_doc", "move_doc", "delete_doc", "api",
-	"a2a_hello", "a2a_whoami", "a2a_agents", "a2a_send", "a2a_inbox", "a2a_raise_dispute", "a2a_add_position", "a2a_disputes",
-	"a2a_claim_mother", "a2a_rule", "a2a_escalate", "a2a_broadcast", "hand_off", "ask_person",
+	"a2a_hello", "a2a_whoami", "a2a_agents", "a2a_send", "a2a_inbox", "hand_off", "ask_person",
 }
 
 // HandOff ends the run of the shell a token names on its agent's word, answering what the agent is told.
-type HandOff func(token string, said automation.HandingOff) (string, error)
+type HandOff func(token string, said agent.HandingOff) (string, error)
 
 // AskPerson puts a question from the agent of the shell a token names to the person, answering what the agent is told.
 type AskPerson func(token, question string) (string, error)
@@ -310,6 +257,6 @@ func Handler(workspace *app.Workspace, broker *a2a.Broker, call Call, handOff Ha
 			return nil
 		}
 		token := request.PathValue("token")
-		return NewServer(project, docs, call, broker.As(token), func(said automation.HandingOff) (string, error) { return handOff(token, said) }, func(question string) (string, error) { return askPerson(token, question) })
+		return NewServer(project, docs, call, broker.As(token), func(said agent.HandingOff) (string, error) { return handOff(token, said) }, func(question string) (string, error) { return askPerson(token, question) })
 	}, &sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 }

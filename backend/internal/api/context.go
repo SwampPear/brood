@@ -19,19 +19,19 @@ type shellPlace struct {
 	project    string
 	projectDir string
 	cwd        string
-	// unattended is an automation's run, which nobody watches.
+	// unattended is an agent's run, which nobody watches.
 	unattended bool
 }
 
-// shellEnv is what a new shell is born with: the brief in each form an agent takes it, where brood's MCP tools are, and where the routes to the other agents are. An agent on its default line gets the brief that names the tools, since that line connects them; a plain shell or a line the profile wrote gets the one that names the routes. Mother's shell alone is handed the passphrase.
-func shellEnv(workspace *app.Workspace, place shellPlace, surface context.Surface, part context.Part, motherPassphrase string) map[string]string {
+// shellEnv is what a new shell is born with: the brief in each form an agent takes it, where brood's MCP tools are, and where the routes to the other agents are. An agent on its default line gets the brief that names the tools, since that line connects them; a plain shell or a line the profile wrote gets the one that names the routes.
+func shellEnv(workspace *app.Workspace, place shellPlace, surface context.Surface, part context.Part) map[string]string {
 	state := contextState(workspace, surface, place.apiURL, place.project, place.projectDir, place.cwd)
 	state.Part = part
 	state.Unattended = place.unattended
 	said := context.Write(state)
 	mcpURL := place.apiURL + "/mcp/" + place.token + "/" + url.PathEscape(place.project)
 	mcpConfig, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"brood": map[string]string{"type": "http", "url": mcpURL}}})
-	env := map[string]string{
+	return map[string]string{
 		"BROOD_BRIEF":      said,
 		"BROOD_BRIEF_TOML": context.TOMLString(said),
 		"BROOD_BRIEF_MUSE": said + "\n\n" + context.MuseClosing,
@@ -39,22 +39,12 @@ func shellEnv(workspace *app.Workspace, place shellPlace, surface context.Surfac
 		"BROOD_MCP_CONFIG": string(mcpConfig),
 		"BROOD_A2A_URL":    place.apiURL + "/a2a/" + place.token + "/" + url.PathEscape(place.project),
 	}
-	if part == context.Mother {
-		env["BROOD_MOTHER_PASSPHRASE"] = motherPassphrase
-	}
-	return env
 }
 
-// partOf is the part a new shell plays among the agents: any agent is a worker, whatever line it runs, and mother only on its default line, which connects the tools mother's work needs.
-func partOf(terminalAgentID, terminalAgentCommand string, mother bool) context.Part {
-	terminalAgent, known := terminalagent.ByID(terminalAgentID)
-	switch {
-	case !known:
-		return context.Alone
-	case !mother:
+// partOf is the part a new shell plays among the agents: any agent is a worker, whatever line it runs.
+func partOf(terminalAgentID string) context.Part {
+	if _, known := terminalagent.ByID(terminalAgentID); known {
 		return context.Worker
-	case terminalAgentCommand == terminalAgent.DefaultCommand:
-		return context.Mother
 	}
 	return context.Alone
 }

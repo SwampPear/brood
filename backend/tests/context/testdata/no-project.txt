@@ -14,9 +14,9 @@ Read and write documents on disk, in the repos and in the notes alike; the sideb
 
 The app's backend is at http://127.0.0.1:4242: loopback, JSON, and a failure comes back as {"error": "..."}. It tells you the state above once that has gone stale under you, and it answers for the project open in the app, which may not be this one.
 
-  GET    /api/config      what is open: the profile, the project, the projects opened lately
-  GET    /api/projects    every project, and where its folder is
-  GET    /api/agents      the agents a terminal opens as, and the line each runs by default
+  GET    /api/config             what is open: the profile, the project, the projects opened lately
+  GET    /api/projects           every project, and where its folder is
+  GET    /api/terminal-agents    the agents a terminal opens as, and the line each runs by default
 
 A repo's repository is yours, and git is how you commit in one. Reading is git's as well: log, diff, status, blame, and anything else no route covers.
 

@@ -18,9 +18,8 @@ func (held *terminalAgents) nextNudge() (nudged, bool) {
 	}
 }
 
-func TestMotherIsNudgedForACcAndNoWorkerForMailToAnother(t *testing.T) {
+func TestOnlyTheRecipientOfMailIsNudged(t *testing.T) {
 	held := newTerminalAgents(t)
-	held.mother("m0")
 	codex := held.open("a1", "codex")
 	held.open("b2", "muse")
 	held.open("c3", "claude")
@@ -34,11 +33,8 @@ func TestMotherIsNudgedForACcAndNoWorkerForMailToAnother(t *testing.T) {
 		}
 		got[one.id] = one.line
 	}
-	if got["m0"] != line || got["b2"] != line {
+	if len(got) != 1 || got["b2"] != line {
 		t.Errorf("got %q", got)
-	}
-	if _, nudgedC3 := got["c3"]; nudgedC3 {
-		t.Error("an agent the mail was not for was nudged")
 	}
 }
 

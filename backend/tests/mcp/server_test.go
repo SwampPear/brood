@@ -51,11 +51,11 @@ func newTools(t *testing.T) tools {
 	}
 	shells := terminal.NewShells()
 	t.Cleanup(shells.Close)
-	broker := a2a.NewBroker(a2a.Hooks{Alive: func(string) bool { return true }, CheckPassphrase: workspace.CheckMotherPassphrase, NudgesOn: workspace.NudgesOn, Nudge: func(string, string, func() bool) {}})
+	broker := a2a.NewBroker(a2a.Hooks{Alive: func(string) bool { return true }, NudgesOn: workspace.NudgesOn, Nudge: func(string, string, func() bool) {}})
 	broker.File("test-token", a2a.Card{ID: "plain", Profile: "you", Project: "p", Dir: filepath.Join(projectsDir, "p")})
 	events := watch.NewHub()
-	automations := api.NewAutomations(workspace, shells, broker, events, "http://127.0.0.1")
-	server := httptest.NewServer(api.Routes(workspace, shells, events, broker, automations, api.NewProcedures(automations, events), []string{"http://site.test"}))
+	agents := api.NewAgents(workspace, shells, broker, events, "http://127.0.0.1")
+	server := httptest.NewServer(api.Routes(workspace, shells, events, broker, agents, api.NewAutomations(agents, events), []string{"http://site.test"}))
 	t.Cleanup(server.Close)
 
 	held := tools{t: t, url: server.URL, projectsDir: projectsDir, workspace: workspace, repo: filepath.Join(projectsDir, "p", ".repos", "r"), broker: broker}
@@ -129,14 +129,14 @@ func TestTheToolsListedAreTheOnesTheBriefNames(t *testing.T) {
 	}
 }
 
-func TestHandingOffIsRefusedForATerminalAgentNoAutomationStarted(t *testing.T) {
+func TestHandingOffIsRefusedForATerminalAgentNoAgentStarted(t *testing.T) {
 	tools := newTools(t)
-	tools.refused("hand_off", map[string]any{"note": "done"}, "No automation started you")
+	tools.refused("hand_off", map[string]any{"note": "done"}, "No agent started you")
 }
 
-func TestAskingThePersonIsRefusedForATerminalAgentNoProcedureStarted(t *testing.T) {
+func TestAskingThePersonIsRefusedForATerminalAgentNoAutomationStarted(t *testing.T) {
 	tools := newTools(t)
-	tools.refused("ask_person", map[string]any{"question": "Drop the old table?"}, "No procedure started you")
+	tools.refused("ask_person", map[string]any{"question": "Drop the old table?"}, "No automation started you")
 }
 
 func TestDocumentsAreWrittenReadEditedMovedAndDeleted(t *testing.T) {
@@ -230,7 +230,7 @@ func TestTheApiToolCallsAnAllowedRouteAndRefusesTheRest(t *testing.T) {
 	if answer := tools.ok("api", map[string]any{"method": "GET", "route": "/api/projects"}); !strings.Contains(answer, `"name":"p"`) {
 		t.Errorf("got %q", answer)
 	}
-	tools.refused("api", map[string]any{"method": "POST", "route": "/api/doc", "params": map[string]any{"root": "repo:r", "path": "b.md", "kind": "file"}}, "GET /api/config, GET /api/projects, GET /api/agents")
+	tools.refused("api", map[string]any{"method": "POST", "route": "/api/doc", "params": map[string]any{"root": "repo:r", "path": "b.md", "kind": "file"}}, "GET /api/config, GET /api/projects, GET /api/terminal-agents")
 	tools.refused("api", map[string]any{"method": "DELETE", "route": "/api/repos", "params": map[string]any{"name": "r"}}, "is not a route you can call")
 	if _, err := os.Stat(tools.repo); err != nil {
 		t.Errorf("a denied route ran: %v", err)

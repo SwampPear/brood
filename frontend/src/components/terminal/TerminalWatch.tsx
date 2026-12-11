@@ -14,7 +14,7 @@ interface TerminalWatchProps {
   active: boolean
 }
 
-// A shell somebody else runs, such as an automation's agent, shown as it works and never typed into. What it said stays on show once it has ended.
+// A shell somebody else runs, such as an agent's terminal agent, shown as it works and never typed into. What it said stays on show once it has ended.
 export function TerminalWatch({ session, label, active }: TerminalWatchProps) {
   const theme = themeOf(useWorkspace().profile?.theme ?? SAND.id)
   const host = useRef<HTMLDivElement>(null)

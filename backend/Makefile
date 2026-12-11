@@ -16,7 +16,7 @@ test:
 	go test ./...
 
 bench:
-	go test -run '^$$' -bench . -benchmem ./tests/automation ./tests/procedure
+	go test -run '^$$' -bench . -benchmem ./tests/agent ./tests/automation
 
 clean:
 	rm -rf bin

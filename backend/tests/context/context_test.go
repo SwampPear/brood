@@ -84,23 +84,6 @@ func TestAWorkerOnALineOfItsOwnIsToldTheRoutesToTheOtherTerminalAgents(t *testin
 	golden(t, "worker-routes", Write(state))
 }
 
-func TestMotherIsToldItsPartInPlaceOfAWorkers(t *testing.T) {
-	state := project()
-	state.Surface, state.Part = TerminalAgent, Mother
-	said := Write(state)
-	if !strings.Contains(said, "## Mother\n\nYou are mother") || !strings.Contains(said, "$BROOD_MOTHER_PASSPHRASE") || strings.Contains(said, "## Agents") {
-		t.Errorf("got:\n%s", said)
-	}
-}
-
-func TestMotherIsToldToWaitOnItsInboxAndToStopWhenItSaysNudgesAreOn(t *testing.T) {
-	state := project()
-	state.Surface, state.Part = TerminalAgent, Mother
-	if said := Write(state); !strings.Contains(said, "When there is nothing to do, call `a2a_inbox` with `wait_seconds` 45. When nothing came, its answer says whether") {
-		t.Errorf("got:\n%s", said)
-	}
-}
-
 func TestTheCwdIsMarkedWhereverItIs(t *testing.T) {
 	state := project()
 	state.Cwd = "/Users/me/.brood/notes/site"
@@ -110,7 +93,7 @@ func TestTheCwdIsMarkedWhereverItIs(t *testing.T) {
 	}
 }
 
-func TestAnAutomationsRunIsToldNobodyIsWatchingInPlaceOfHowToAnswer(t *testing.T) {
+func TestAnAgentsRunIsToldNobodyIsWatchingInPlaceOfHowToAnswer(t *testing.T) {
 	state := project()
 	state.Part, state.Unattended = Worker, true
 	said := Write(state)
@@ -119,7 +102,7 @@ func TestAnAutomationsRunIsToldNobodyIsWatchingInPlaceOfHowToAnswer(t *testing.T
 	}
 }
 
-func TestAnAutomationsRunIsToldHowToHandOffByTheToolOrByTheRoute(t *testing.T) {
+func TestAnAgentsRunIsToldHowToHandOffByTheToolOrByTheRoute(t *testing.T) {
 	state := project()
 	state.Part, state.Unattended = Worker, true
 	if said := Write(state); !strings.Contains(said, "call `hand_off`") || strings.Contains(said, "/handoff\" -d") {
@@ -131,7 +114,7 @@ func TestAnAutomationsRunIsToldHowToHandOffByTheToolOrByTheRoute(t *testing.T) {
 	}
 }
 
-func TestAnAutomationsRunIsToldHowToAskThePersonByTheToolOrByTheRoute(t *testing.T) {
+func TestAnAgentsRunIsToldHowToAskThePersonByTheToolOrByTheRoute(t *testing.T) {
 	state := project()
 	state.Part, state.Unattended = Worker, true
 	if said := Write(state); !strings.Contains(said, "call `ask_person`") || strings.Contains(said, "/ask\" -d") {

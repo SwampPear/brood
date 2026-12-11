@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// a2aOf is the route to brood of the agent working on a task, left there for as long as it runs. An automation's shell is told the address the test server was made with, which is not where it listens.
+// a2aOf is the route to brood of the agent working on a task, left there for as long as it runs. An agent's shell is told the address the test server was made with, which is not where it listens.
 func (server terminalServer) a2aOf(task string) string {
 	server.t.Helper()
 	url := waitForFile(server.t, filepath.Join(server.projectsDir, "p", "url-"+task+".txt"))
@@ -23,7 +23,7 @@ type askedStep struct {
 	Answer   string `json:"answer"`
 }
 
-// stepOnceIt reads a step of the latest procedure run once it is as wanted.
+// stepOnceIt reads a step of the latest automation run once it is as wanted.
 func (server terminalServer) stepOnceIt(node string, wanted func(step askedStep) bool) askedStep {
 	server.t.Helper()
 	var listed struct {
@@ -33,7 +33,7 @@ func (server terminalServer) stepOnceIt(node string, wanted func(step askedStep)
 	}
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		response := server.do("GET", "/api/procedures", "")
+		response := server.do("GET", "/api/automations", "")
 		json.NewDecoder(response.Body).Decode(&listed)
 		response.Body.Close()
 		if len(listed.Runs) > 0 {
@@ -53,8 +53,8 @@ func (server terminalServer) stepOnceIt(node string, wanted func(step askedStep)
 func TestAStepsTerminalAgentAsksThePersonAndTheirAnswerReachesItsInbox(t *testing.T) {
 	server := newTerminalServer(t)
 	server.withWaitingTerminalAgent()
-	server.do("POST", "/api/procedures", twoSteps)
-	server.do("POST", "/api/procedures/run", `{"name":"nightly"}`)
+	server.do("POST", "/api/automations", twoSteps)
+	server.do("POST", "/api/automations/run", `{"name":"nightly"}`)
 	first := server.a2aOf("first")
 
 	if status, said := a2aCall(t, "POST", first+"/ask", `{"question":"  "}`); status != http.StatusBadRequest {
@@ -70,23 +70,23 @@ func TestAStepsTerminalAgentAsksThePersonAndTheirAnswerReachesItsInbox(t *testin
 		t.Errorf("a second question answered %d %q", status, said)
 	}
 
-	if response := server.do("POST", "/api/procedures/answer", `{"procedure":"nightly","node":"first","question":"Drop the old table?","answer":" "}`); response.StatusCode != http.StatusBadRequest {
+	if response := server.do("POST", "/api/automations/answer", `{"automation":"nightly","node":"first","question":"Drop the old table?","answer":" "}`); response.StatusCode != http.StatusBadRequest {
 		t.Errorf("an empty answer answered %d", response.StatusCode)
 	}
-	if response := server.do("POST", "/api/procedures/answer", `{"procedure":"nightly","node":"second","answer":"Yes."}`); response.StatusCode != http.StatusNotFound {
+	if response := server.do("POST", "/api/automations/answer", `{"automation":"nightly","node":"second","answer":"Yes."}`); response.StatusCode != http.StatusNotFound {
 		t.Errorf("answering a step not yet started answered %d", response.StatusCode)
 	}
-	if response := server.do("POST", "/api/procedures/answer", `{"procedure":"nightly","node":"first","question":"Drop the new table?","answer":"Yes."}`); response.StatusCode != http.StatusConflict {
+	if response := server.do("POST", "/api/automations/answer", `{"automation":"nightly","node":"first","question":"Drop the new table?","answer":"Yes."}`); response.StatusCode != http.StatusConflict {
 		t.Errorf("answering a question the step did not ask answered %d", response.StatusCode)
 	}
-	if response := server.do("POST", "/api/procedures/answer", `{"procedure":"nightly","node":"first","answer":"Yes."}`); response.StatusCode != http.StatusConflict {
+	if response := server.do("POST", "/api/automations/answer", `{"automation":"nightly","node":"first","answer":"Yes."}`); response.StatusCode != http.StatusConflict {
 		t.Errorf("answering no question while one waits answered %d", response.StatusCode)
 	}
-	const answering = `{"procedure":"nightly","node":"first","question":"Drop the old table?","answer":"Yes, drop it."}`
-	if response := server.do("POST", "/api/procedures/answer", answering); response.StatusCode != http.StatusOK {
+	const answering = `{"automation":"nightly","node":"first","question":"Drop the old table?","answer":"Yes, drop it."}`
+	if response := server.do("POST", "/api/automations/answer", answering); response.StatusCode != http.StatusOK {
 		t.Fatalf("answering answered %d", response.StatusCode)
 	}
-	if response := server.do("POST", "/api/procedures/answer", answering); response.StatusCode != http.StatusConflict {
+	if response := server.do("POST", "/api/automations/answer", answering); response.StatusCode != http.StatusConflict {
 		t.Errorf("answering a question a second time answered %d", response.StatusCode)
 	}
 	if step := server.stepOnceIt("first", func(step askedStep) bool { return step.Answer != "" }); step.Answer != "Yes, drop it." || step.Question != "Drop the old table?" {
@@ -107,12 +107,12 @@ func TestAStepsTerminalAgentAsksThePersonAndTheirAnswerReachesItsInbox(t *testin
 func TestATerminalAgentThatStoppedWithoutAskingIsToldWhatThePersonSaysAndNothingIsLogged(t *testing.T) {
 	server := newTerminalServer(t)
 	server.withWaitingTerminalAgent()
-	server.do("POST", "/api/procedures", twoSteps)
-	server.do("POST", "/api/procedures/run", `{"name":"nightly"}`)
+	server.do("POST", "/api/automations", twoSteps)
+	server.do("POST", "/api/automations/run", `{"name":"nightly"}`)
 	first := server.a2aOf("first")
 	server.stepOnceIt("first", func(step askedStep) bool { return step.Outcome == "running" })
 
-	if response := server.do("POST", "/api/procedures/answer", `{"procedure":"nightly","node":"first","answer":"Carry on."}`); response.StatusCode != http.StatusOK {
+	if response := server.do("POST", "/api/automations/answer", `{"automation":"nightly","node":"first","answer":"Carry on."}`); response.StatusCode != http.StatusOK {
 		t.Fatalf("answering answered %d", response.StatusCode)
 	}
 	if status, said := a2aCall(t, "GET", first+"/inbox", ""); status != http.StatusOK || !strings.Contains(said, "The person answers you:\nCarry on.") {
@@ -124,16 +124,16 @@ func TestATerminalAgentThatStoppedWithoutAskingIsToldWhatThePersonSaysAndNothing
 
 	a2aCall(t, "POST", first+"/handoff", `{"note":"done"}`)
 	server.stepOnceIt("first", func(step askedStep) bool { return step.Outcome == "ended" })
-	if response := server.do("POST", "/api/procedures/answer", `{"procedure":"nightly","node":"first","answer":"Too late."}`); response.StatusCode != http.StatusNotFound {
+	if response := server.do("POST", "/api/automations/answer", `{"automation":"nightly","node":"first","answer":"Too late."}`); response.StatusCode != http.StatusNotFound {
 		t.Errorf("answering a step that ended answered %d", response.StatusCode)
 	}
 }
 
-func TestATerminalAgentNoProcedureStartedHasNobodyToAsk(t *testing.T) {
+func TestATerminalAgentNoAutomationStartedHasNobodyToAsk(t *testing.T) {
 	server := newTerminalServer(t)
 	server.withWaitingTerminalAgent()
-	server.do("POST", "/api/automations/run", `{"name":"first"}`)
-	if status, said := a2aCall(t, "POST", server.a2aOf("first")+"/ask", `{"question":"Drop the old table?"}`); status != http.StatusNotFound || !strings.Contains(said, "No procedure started you") {
+	server.do("POST", "/api/agents/run", `{"name":"first"}`)
+	if status, said := a2aCall(t, "POST", server.a2aOf("first")+"/ask", `{"question":"Drop the old table?"}`); status != http.StatusNotFound || !strings.Contains(said, "No automation started you") {
 		t.Errorf("got %d %q", status, said)
 	}
 }

@@ -16,25 +16,25 @@ test.beforeEach(async ({ api, sandbox }) => {
   await api.createProject("p");
   await api.request("PUT", "/api/profiles", {
     from: "tester",
-    agentCommands: { claude: askingTerminalAgent },
+    terminalAgentCommands: { claude: askingTerminalAgent },
   });
   const project = join(sandbox.projectsDir, "p");
+  await mkdir(join(project, "agents"), { recursive: true });
   await mkdir(join(project, "automations"), { recursive: true });
-  await mkdir(join(project, "procedures"), { recursive: true });
   await writeFile(
-    join(project, "automations", "migrate.md"),
-    "---\nagent: claude\n---\nmigrate\n",
+    join(project, "agents", "migrate.md"),
+    "---\nterminalAgent: claude\n---\nmigrate\n",
   );
   await writeFile(
-    join(project, "procedures", "nightly.md"),
-    "---\nactive: false\nnodes:\n  one: {automation: migrate}\n---\n",
+    join(project, "automations", "nightly.md"),
+    "---\nactive: false\nnodes:\n  one: {agent: migrate}\n---\n",
   );
 });
 
 const loggedStep = async (disk: Disk) =>
   (
     await disk.readJson<{ steps: object[] }[]>(
-      "projects/p/.brood/procedures/runs.json",
+      "projects/p/.brood/automations/runs.json",
     )
   )[0]?.steps[0];
 
@@ -49,7 +49,7 @@ test("a step's agent that asks the person shows in the inbox, and their answer t
   const panel = screen.getByRole("tabpanel", "Inbox");
   await expect(panel.getByText("No terminal agent is waiting on you.")).toBeVisible();
 
-  await api.request("POST", "/api/procedures/run", { name: "nightly" });
+  await api.request("POST", "/api/automations/run", { name: "nightly" });
   await expect(screen.getByRole("button", "Inbox, 1 waiting")).toBeVisible();
   const waiting = panel.getByRole("listitem", "nightly · one");
   await expect(waiting).toContainText("Drop the old table?");

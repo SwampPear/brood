@@ -3,9 +3,8 @@ import type { BranchList, SleepResult } from '@/types/Branch'
 import type { DocPath, DocRoot, TreeRoot } from '@/types/Doc'
 import type { WorkspaceEvent } from '@/types/Event'
 import type { TerminalAgentInfo } from '@/types/TerminalAgent'
+import type { Agent, AgentList, AgentRun } from '@/types/Agent'
 import type { Automation, AutomationList, AutomationRun } from '@/types/Automation'
-import type { Procedure, ProcedureList, ProcedureRun } from '@/types/Procedure'
-import type { Dispute } from '@/types/A2A'
 import type { Profile, ProfileChanges } from '@/types/Profile'
 import type { Project } from '@/types/Project'
 import type { Refusal } from '@/types/Refusal'
@@ -80,8 +79,6 @@ export const broodApi = {
   profiles: () => request<{ profiles: Profile[] }>('GET', '/api/profiles').then((answer) => answer.profiles),
   createProfile: (profile: Pick<Profile, 'name' | 'color'>) => request<Config>('POST', '/api/profiles', profile),
   updateProfile: (from: string, changes: ProfileChanges) => request<Config>('PUT', '/api/profiles', { from, ...changes }),
-  unlockMother: (passphrase: string) => request<{ ok: true }>('POST', '/api/mother/unlock', { passphrase }),
-  disputes: () => request<{ disputes: Dispute[] }>('GET', '/api/a2a/disputes').then((answer) => answer.disputes),
   openProfile: (name: string) => request<Config>('POST', '/api/profiles/open', { name }),
   deleteProfile: (name: string) => request<Config>('DELETE', `/api/profiles?${query({ name })}`),
 
@@ -120,28 +117,28 @@ export const broodApi = {
   moveDoc: (root: DocRoot, from: DocPath, to: DocPath) => request<{ ok: true }>('POST', '/api/doc/move', { root, from, to }),
   deleteDoc: (root: DocRoot, path: DocPath) => request<{ ok: true }>('DELETE', `/api/doc?${query({ root, path })}`),
 
-  terminalAgents: () => request<{ agents: TerminalAgentInfo[] }>('GET', '/api/agents').then((answer) => answer.agents),
+  terminalAgents: () => request<{ terminalAgents: TerminalAgentInfo[] }>('GET', '/api/terminal-agents').then((answer) => answer.terminalAgents),
 
+  agents: () => request<AgentList>('GET', '/api/agents'),
+  createAgent: (agent: Agent) => request<Agent>('POST', '/api/agents', agent),
+  saveAgent: (agent: Agent) => request<Agent>('PUT', '/api/agents', agent),
+  deleteAgent: (name: string) => request<{ ok: true }>('DELETE', `/api/agents?${query({ name })}`),
+  renameAgent: (from: string, to: string) => request<{ ok: true }>('POST', '/api/agents/rename', { from, to }),
+  runAgent: (name: string) => request<AgentRun>('POST', '/api/agents/run', { name }),
   automations: () => request<AutomationList>('GET', '/api/automations'),
   createAutomation: (automation: Automation) => request<Automation>('POST', '/api/automations', automation),
   saveAutomation: (automation: Automation) => request<Automation>('PUT', '/api/automations', automation),
   deleteAutomation: (name: string) => request<{ ok: true }>('DELETE', `/api/automations?${query({ name })}`),
   renameAutomation: (from: string, to: string) => request<{ ok: true }>('POST', '/api/automations/rename', { from, to }),
   runAutomation: (name: string) => request<AutomationRun>('POST', '/api/automations/run', { name }),
-  procedures: () => request<ProcedureList>('GET', '/api/procedures'),
-  createProcedure: (procedure: Procedure) => request<Procedure>('POST', '/api/procedures', procedure),
-  saveProcedure: (procedure: Procedure) => request<Procedure>('PUT', '/api/procedures', procedure),
-  deleteProcedure: (name: string) => request<{ ok: true }>('DELETE', `/api/procedures?${query({ name })}`),
-  renameProcedure: (from: string, to: string) => request<{ ok: true }>('POST', '/api/procedures/rename', { from, to }),
-  runProcedure: (name: string) => request<ProcedureRun>('POST', '/api/procedures/run', { name }),
-  stopProcedure: (name: string) => request<{ ok: true }>('POST', '/api/procedures/stop', { name }),
-  answerProcedureStep: (procedure: string, node: string, question: string, answer: string) =>
-    request<{ ok: true }>('POST', '/api/procedures/answer', { procedure, node, question, answer }),
+  stopAutomation: (name: string) => request<{ ok: true }>('POST', '/api/automations/stop', { name }),
+  answerAutomationStep: (automation: string, node: string, question: string, answer: string) =>
+    request<{ ok: true }>('POST', '/api/automations/answer', { automation, node, question, answer }),
 
   // The opening and size are asked for on each reconnect, since either may have changed while the socket was away.
   terminal: (session: string, opening: () => TerminalOpening, size: () => TerminalSize, handlers: SocketHandlers<TerminalServerMessage>) =>
     openReconnectingSocket<TerminalClientMessage, TerminalServerMessage>(() => {
-      const { project, root, terminalAgent, mother, scheme } = opening()
+      const { project, root, terminalAgent, scheme } = opening()
       const { cols, rows } = size()
       const params = {
         session,
@@ -150,8 +147,7 @@ export const broodApi = {
         cols: String(cols),
         rows: String(rows),
         ...(root && { root }),
-        ...(terminalAgent && { agent: terminalAgent }),
-        ...(mother && { mother: '1' }),
+        ...(terminalAgent && { terminalAgent }),
       }
       return `${socketBase()}/api/terminal?${query(params)}`
     }, handlers),

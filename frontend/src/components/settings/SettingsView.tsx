@@ -10,7 +10,6 @@ import { isRepoRoot, repoOf, worktreeBranchOf } from '@/types/Doc'
 import { cx } from '@/utils/Cx'
 import { TerminalAgentsPanel } from './TerminalAgentsPanel'
 import { GeneralPanel } from './GeneralPanel'
-import { MotherPanel } from './MotherPanel'
 import { ProjectPanel } from './ProjectPanel'
 import { RepoPanel, repoSectionId } from './RepoPanel'
 import { WorktreesPanel } from './WorktreesPanel'
@@ -47,15 +46,6 @@ const SECTIONS: Section[] = [
     shown: (workspace) => workspace.profile !== null,
     subject: (workspace) => workspace.profile?.name ?? '',
     panel: () => <TerminalAgentsPanel />,
-  },
-  {
-    id: 'mother',
-    label: 'Mother',
-    icon: 'crown',
-    group: 'Workflow',
-    shown: (workspace) => workspace.profile !== null,
-    subject: (workspace) => workspace.profile?.name ?? '',
-    panel: () => <MotherPanel />,
   },
   {
     id: 'worktrees',

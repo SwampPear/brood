@@ -20,13 +20,12 @@ const (
 	TerminalAgent Surface = "agent"
 )
 
-// Part is the part an agent plays among the agents brood runs in a project: none for a shell that is not one, a worker, or mother.
+// Part is the part an agent plays among the agents brood runs in a project: none for a shell that is not one, or a worker.
 type Part string
 
 const (
 	Alone  Part = ""
 	Worker Part = "worker"
-	Mother Part = "mother"
 )
 
 type Place struct {
@@ -49,7 +48,7 @@ type State struct {
 	Tools      []string
 	ToolRoutes []string
 	Part       Part
-	// Unattended is an automation's run, which nobody watches.
+	// Unattended is an agent's run, which nobody watches.
 	Unattended bool
 }
 
@@ -64,21 +63,18 @@ type Route struct {
 var StateRoutes = []Route{
 	{"GET", "/api/config", "", "what is open: the profile, the project, the projects opened lately"},
 	{"GET", "/api/projects", "", "every project, and where its folder is"},
-	{"GET", "/api/agents", "", "the agents a terminal opens as, and the line each runs by default"},
+	{"GET", "/api/terminal-agents", "", "the agents a terminal opens as, and the line each runs by default"},
 }
 
 // A2ARoutes are the a2a tools as routes, under $BROOD_A2A_URL, for an agent with no MCP tools.
 var A2ARoutes = []Route{
 	{"POST", "/hello", "{model}", "say the model you run on, as you start"},
-	{"GET", "/whoami", "", "your name, and who mother is"},
+	{"GET", "/whoami", "", "your name and card id"},
 	{"GET", "/agents", "", "every agent here, by name and card id"},
-	{"POST", "/send", "{to, text, thread?}", "to a name, a card id, mother or all; answer a message with its thread"},
+	{"POST", "/send", "{to, text, thread?}", "to a name, a card id or all; answer a message with its thread"},
 	{"GET", "/inbox", "?wait_seconds=", "your unread mail, which reading empties"},
-	{"GET", "/disputes", "?state=", "the project's disputes, yours first"},
-	{"POST", "/disputes", "{title, position, parties, about?}", "open a dispute with the agents you disagree with"},
-	{"POST", "/positions", "{dispute, text}", "file or replace your position on a dispute"},
-	{"POST", "/handoff", "{note, failed?, next?}", "only when an automation started you: end your run, with a note for whatever comes next, and the steps that continue when you were given options"},
-	{"POST", "/ask", "{question}", "only when a procedure started you: ask the person, and wait for their answer as mail"},
+	{"POST", "/handoff", "{note, failed?, next?}", "only when you run one of the project's agents: end your run, with a note for whatever comes next, and the steps that continue when you were given options"},
+	{"POST", "/ask", "{question}", "only when an automation started you: ask the person, and wait for their answer as mail"},
 }
 
 const opening = "You are running in a terminal inside brood, an app for reading and writing a folder of markdown. The .md files on disk are the source of truth, so edit the files directly rather than reaching for a database or an API. Someone may have the app open beside you, and its sidebar shows the repos' files as they stand on disk."
@@ -87,14 +83,14 @@ const wrapping = "Write each paragraph as one long line and leave the wrapping t
 
 const answering = "## Answering\n\nShape every answer so the person can act on it.\n\n- Lead with the next action: a command, path or snippet first, prose after if at all.\n- Number multi-step work, one bounded action a step, in the fewest steps that work. With a task tool, keep one item per step and one in progress.\n- Restate where things stand every turn: \"Step 3 of 5 done: schema updated. Next: backfill the column.\"\n- Show what now works in concrete terms, and end with one next action that takes under two minutes.\n- Give time estimates in concrete units.\n- State an error as its cause and fix, matter-of-factly.\n- Finish one issue before raising another, and offer the second as a separate question at the end.\n- Group long lists, rank them, and show at most five a group: this limits what is shown, never what is checked.\n- No preamble, recap, closing pleasantry, empty hedge or idiom.\n\nBreak these when asked to explain (go long, with headers), before a destructive action (confirm first), after three \"still broken\" turns (name the assumption that may be wrong and ask one question), when the request is ambiguous (ask one short question), or when a rule would delete the answer itself (options asked for are the answer: two to four, ranked, the recommendation first).\n\nBefore sending, check that the first and last lines alone say what just happened and what to do next."
 
-// unattended stands in for answering in an automation's run, which nobody watches: a question or a wait for consent would hold the run until its time limit.
-const unattended = "## Unattended\n\nAn automation started you, and nobody is watching this terminal: nobody will answer a question typed here or confirm an action. Do the task with what you have. Leave out any step that needs the person's say, such as one that is destructive or that you cannot settle from the files, and end by saying what you did and what you left for them.\n\n"
+// unattended stands in for answering in an agent's run, which nobody watches: a question or a wait for consent would hold the run until its time limit.
+const unattended = "## Unattended\n\nYou are running one of the project's agents, and nobody is watching this terminal: nobody will answer a question typed here or confirm an action. Do the task with what you have. Leave out any step that needs the person's say, such as one that is destructive or that you cannot settle from the files, and end by saying what you did and what you left for them.\n\n"
 
 const handingOff = "\n\nWhen your work is done, hand off: "
 
-// askBy is how a procedure's agent puts a question to the person, by the tool or by the route.
+// askBy is how an automation's agent puts a question to the person, by the tool or by the route.
 func askBy(surface Surface) string {
-	const when = "When a procedure started you, which `kind` in $BROOD_EVENT says, and you cannot go on without the person's say, "
+	const when = "When an automation started you, which `kind` in $BROOD_EVENT says, and you cannot go on without the person's say, "
 	const what = " with your question, then stop: it goes to their inbox in the app, your run waits however long they take, and their answer comes as mail in your inbox."
 	if surface == Terminal {
 		return when + "post to the ask route" + what + "\n\n  curl -s \"$BROOD_A2A_URL/ask\" -d '{\"question\": \"...\"}'"
@@ -104,7 +100,7 @@ func askBy(surface Surface) string {
 
 // handOffBy is how an unattended agent ends its run, by the tool or by the route.
 func handOffBy(surface Surface) string {
-	const what = " with a note of what you did and what whoever comes next needs. That ends your run at once, and in a procedure it starts the steps after yours, each handed your note; what the steps before yours handed you is in `handoffs` in $BROOD_EVENT. Say `failed` when you could not do the work, so the steps after yours are not started. When `options` in $BROOD_EVENT names steps to choose among, each with the automation it runs, say in `next` which of them continue, any or none, as a list of their names: the rest are not started, and a hand-off without `next` is refused. Without a hand-off the run waits until you have sat idle for five minutes."
+	const what = " with a note of what you did and what whoever comes next needs. That ends your run at once, and in an automation it starts the steps after yours, each handed your note; what the steps before yours handed you is in `handoffs` in $BROOD_EVENT. Say `failed` when you could not do the work, so the steps after yours are not started. When `options` in $BROOD_EVENT names steps to choose among, each with the agent it runs, say in `next` which of them continue, any or none, as a list of their names: the rest are not started, and a hand-off without `next` is refused. Without a hand-off the run waits until you have sat idle for five minutes."
 	if surface == Terminal {
 		return "post to the handoff route" + what + "\n\n  curl -s \"$BROOD_A2A_URL/handoff\" -d '{\"note\": \"...\"}'"
 	}
@@ -239,25 +235,18 @@ func asking(state State) string {
 	return "## Asking the app\n\nRead and write documents on disk, in the repos and in the notes alike; the sidebar shows what the repos hold as it changes.\n\nThe app's backend is at " + state.API + ": loopback, JSON, and a failure comes back as {\"error\": \"...\"}. It tells you the state above once that has gone stale under you, and it answers for the project open in the app, which may not be this one.\n\n" + join([]string{routeTable(StateRoutes), git, "  curl -s '" + state.API + "/api/config'", branching(state)})
 }
 
-const workerPart = "## Agents\n\nBrood may be running other agents in this project, each in a terminal of its own, and `a2a_agents` shows who they are, each named for the model it runs on. As you start, call `a2a_hello` with the model you run on, so your name holds it too. Use `a2a_send` to coordinate with one before you touch something it owns or is working on. When you disagree with another agent, raise a dispute with `a2a_raise_dispute` rather than undo or overwrite its work.\n\nOne agent is mother. Mother sees every message sent between agents and rules on disputes, and its ruling is binding: if you think it is wrong, add a position with `a2a_add_position` rather than ignore it."
+const workerPart = "## Agents\n\nBrood may be running other agents in this project, each in a terminal of its own, and `a2a_agents` shows who they are, each named for the model it runs on. As you start, call `a2a_hello` with the model you run on, so your name holds it too. Use `a2a_send` to coordinate with one before you touch something it owns or is working on, and when you disagree with one, tell it rather than undo or overwrite its work."
 
-const motherPart = "## Mother\n\nYou are mother: of the agents brood runs in this project, you are the one who settles their disputes.\n\n- First, call `a2a_claim_mother` with the passphrase in `$BROOD_MOTHER_PASSPHRASE`, and `a2a_hello` with the model you run on. Never say the passphrase to anyone or write it anywhere.\n- Your job is to settle disputes, not to do the workers' tasks.\n- You see every message between agents, marked `cc`. Read them for conflicts that are forming, and when two agents are heading for one, tell them with `a2a_send` or open a dispute yourself.\n- Read every position, and the docs or diffs each one names, before you rule with `a2a_rule`.\n- Rule with reasons, and cite files.\n- Escalate with `a2a_escalate` anything that is the person's to decide: product direction, anything that deploys or speaks as the person, and anything you cannot check.\n- Use `a2a_broadcast` for a directive every agent must follow."
-
-const workerByRoutesPart = "## Agents\n\nBrood may be running other agents in this project, each in a terminal of its own, each named for the model it runs on. You reach them through the routes below, under `$BROOD_A2A_URL`, which answers as you alone: JSON in, and the answer in `said`. As you start, say the model you run on with `/hello`, so your name holds it too. Use `/send` to coordinate with an agent before you touch something it owns or is working on, and when you disagree with one, open a dispute rather than undo or overwrite its work.\n\n"
-
-const workerByRoutesClosing = "One agent is mother. Mother sees every message sent between agents and rules on disputes, and its ruling is binding: if you think it is wrong, file a position rather than ignore it."
+const workerByRoutesPart = "## Agents\n\nBrood may be running other agents in this project, each in a terminal of its own, each named for the model it runs on. You reach them through the routes below, under `$BROOD_A2A_URL`, which answers as you alone: JSON in, and the answer in `said`. As you start, say the model you run on with `/hello`, so your name holds it too. Use `/send` to coordinate with an agent before you touch something it owns or is working on, and when you disagree with one, tell it rather than undo or overwrite its work.\n\n"
 
 func terminalAgents(state State) string {
-	switch state.Part {
-	case Worker:
-		if state.Surface == Terminal {
-			return workerByRoutesPart + routeTable(A2ARoutes) + "\n\n" + workerByRoutesClosing + " " + mailFor("read your inbox") + "\n\n  curl -s \"$BROOD_A2A_URL/inbox\""
-		}
-		return workerPart + " " + mailFor("call `a2a_inbox`")
-	case Mother:
-		return motherPart + "\n- When there is nothing to do, call `a2a_inbox` with `wait_seconds` 45. When nothing came, its answer says whether brood will type a line starting `[brood a2a]` into your terminal when mail comes, so you can stop, or whether to wait on it again."
+	if state.Part != Worker {
+		return ""
 	}
-	return ""
+	if state.Surface == Terminal {
+		return workerByRoutesPart + routeTable(A2ARoutes) + "\n\n" + mailFor("read your inbox") + "\n\n  curl -s \"$BROOD_A2A_URL/inbox\""
+	}
+	return workerPart + " " + mailFor("call `a2a_inbox`")
 }
 
 // mailFor is how a worker learns of its mail: from a nudge, and by looking at set moments, since the person can switch its nudges off after it starts.

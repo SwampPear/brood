@@ -65,9 +65,12 @@ func AssertProject(project string) error {
 	return apperr.Invalidf("%s is not a brood project: it has no %s folder.", project, ReposFolder)
 }
 
-// Prepare gives a project the folder brood keeps its context in.
+// Prepare gives a project the folder brood keeps its context in, and lays out one kept before automations became agents as brood keeps it now.
 func Prepare(project string) error {
-	return os.MkdirAll(filepath.Join(project, ContextFolder), 0o755)
+	if err := os.MkdirAll(filepath.Join(project, ContextFolder), 0o755); err != nil {
+		return err
+	}
+	return MoveFromBeforeRename(project)
 }
 
 // Repos is the name of every repo in the project.

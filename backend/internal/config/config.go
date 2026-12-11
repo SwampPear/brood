@@ -57,10 +57,6 @@ func (config Config) Clone() Config {
 	for index := range config.Profiles {
 		config.Profiles[index].TerminalAgentCommands = maps.Clone(config.Profiles[index].TerminalAgentCommands)
 		config.Profiles[index].Nudges = maps.Clone(config.Profiles[index].Nudges)
-		if mother := config.Profiles[index].Mother; mother != nil {
-			copied := *mother
-			config.Profiles[index].Mother = &copied
-		}
 	}
 	config.ProjectFolders = slices.Clone(config.ProjectFolders)
 	openWorktrees := make(map[string][]string, len(config.OpenWorktrees))
@@ -92,6 +88,27 @@ func (config Config) OpenProjectName() *string {
 	return &name
 }
 
+// withTerminalAgentKeys reads a config.json from before "agent" came to mean an agent file: its profiles' agentCommands take their new name, terminalAgentCommands.
+func withTerminalAgentKeys(body []byte) []byte {
+	var raw struct {
+		Profiles []map[string]json.RawMessage `json:"profiles"`
+	}
+	if json.Unmarshal(body, &raw) != nil || len(raw.Profiles) == 0 {
+		return body
+	}
+	var whole map[string]json.RawMessage
+	json.Unmarshal(body, &whole)
+	for _, profile := range raw.Profiles {
+		renameKey(profile, "agentCommands", "terminalAgentCommands")
+	}
+	whole["profiles"], _ = json.Marshal(raw.Profiles)
+	renamed, err := json.Marshal(whole)
+	if err != nil {
+		return body
+	}
+	return renamed
+}
+
 func Open(file string) (*Store, error) {
 	store := &Store{File: file, current: Default()}
 	body, err := os.ReadFile(file)
@@ -102,7 +119,7 @@ func Open(file string) (*Store, error) {
 		return nil, err
 	}
 	loaded := Default()
-	if json.Unmarshal(body, &loaded) != nil {
+	if json.Unmarshal(withTerminalAgentKeys(body), &loaded) != nil {
 		store.SetAside = file + ".malformed"
 		return store, os.Rename(file, store.SetAside)
 	}

@@ -13,7 +13,6 @@ export interface TerminalOpening {
   project: string
   root?: DocRoot
   terminalAgent?: string
-  mother?: boolean
   scheme: 'light' | 'dark'
 }
 

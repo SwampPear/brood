@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -183,5 +184,25 @@ func TestRenamingARepoCarriesWhatItSavedAndAnEmptyNameForgetsIt(t *testing.T) {
 	held.RenameRepo(RepoKey("/project", "web"), "")
 	if len(held.OpenWorktrees) != 0 || len(held.Repos) != 0 {
 		t.Errorf("a deleted repo should be forgotten: %+v, %+v", held.OpenWorktrees, held.Repos)
+	}
+}
+
+func TestAConfigFromBeforeTerminalAgentKeysWereRenamedKeepsItsLines(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "config.json")
+	os.WriteFile(file, []byte(`{"profile":"you","profiles":[{"name":"you","agentCommands":{"codex":"codex --yolo"}}]}`), 0o600)
+	store, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	you := store.Config().Profiles[0]
+	if you.TerminalAgentCommands["codex"] != "codex --yolo" {
+		t.Errorf("got %+v", you)
+	}
+	if _, err := store.Update(func(*Config) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := os.ReadFile(file)
+	if strings.Contains(string(body), `"agentCommands"`) || !strings.Contains(string(body), `"terminalAgentCommands"`) {
+		t.Errorf("the saved file should hold only the new keys: %s", body)
 	}
 }

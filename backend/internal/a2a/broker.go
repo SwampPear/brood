@@ -1,10 +1,9 @@
-// Package a2a lets the agents brood launches reach each other, and one of them, mother, see all of it and settle their disputes.
+// Package a2a lets the agents brood launches reach each other.
 package a2a
 
 import (
 	"context"
 	"fmt"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,21 +13,13 @@ import (
 	"github.com/SwampPear/brood/backend/internal/apperr"
 )
 
-type Role string
-
-const (
-	Worker Role = "worker"
-	Mother Role = "mother"
-)
-
 // Card is one shell brood opened. Agent is empty for a plain shell, which is not in A2A.
 type Card struct {
 	ID            string    `json:"id"`
-	TerminalAgent string    `json:"agent"`
+	TerminalAgent string    `json:"terminalAgent"`
 	Profile       string    `json:"profile"`
 	Project       string    `json:"project"`
 	Dir           string    `json:"-"`
-	Role          Role      `json:"role"`
 	Since         time.Time `json:"since"`
 	// Model is what the agent said it runs on, and Number is given when the card is filed, so a name stays unique and still reaches the card after the model is said.
 	Model  string `json:"model"`
@@ -48,23 +39,16 @@ func (card Card) Name() string {
 
 // Hooks are how the broker reaches the rest of the app.
 type Hooks struct {
-	Alive           func(id string) bool
-	CheckPassphrase func(profile, passphrase string) bool
-	NudgesOn        func(profile, terminalAgent string) bool
-	Nudge           func(id, line string, stillWanted func() bool)
+	Alive    func(id string) bool
+	NudgesOn func(profile, terminalAgent string) bool
+	Nudge    func(id, line string, stillWanted func() bool)
 }
 
 type Kind string
 
 const (
-	Message   Kind = "message"
-	Cc        Kind = "cc"
-	Broadcast Kind = "broadcast"
-	Raised    Kind = "dispute"
-	Position  Kind = "position"
-	Escalated Kind = "escalated"
-	Ruling    Kind = "ruling"
-	Notice    Kind = "notice"
+	Message Kind = "message"
+	Notice  Kind = "notice"
 )
 
 type Entry struct {
@@ -75,7 +59,6 @@ type Entry struct {
 	// FromName is the sender's name as it was when it sent, shown in place of its card id.
 	FromName string
 	To       string
-	Dispute  string
 	Text     string
 	At       time.Time
 }
@@ -91,12 +74,7 @@ type held struct {
 	inbox   []Entry
 	arrived chan struct{}
 	nudging nudging
-	// wrongClaim is when this card last gave a wrong passphrase, so it cannot guess at the rate a passphrase check allows.
-	wrongClaim time.Time
 }
-
-// claimPause is how long a card that gave a wrong passphrase waits before it may try again.
-const claimPause = 10 * time.Second
 
 type Broker struct {
 	hooks Hooks
@@ -104,12 +82,11 @@ type Broker struct {
 	// nudgeEvery is how long a card goes between nudges, so a burst of mail becomes one line.
 	nudgeEvery time.Duration
 
-	// mutex guards the cards and their inboxes, and is held only for moments, since every agent's tool call asks it who is calling. disputes keeps two changes to the dispute files from crossing, and is taken before mutex, never inside it.
+	// mutex guards the cards and their inboxes, and is held only for moments, since every agent's tool call asks it who is calling.
 	mutex    sync.Mutex
 	byToken  map[string]*held
 	messages int
 	filed    int
-	disputes sync.Mutex
 }
 
 func NewBroker(hooks Hooks) *Broker {
@@ -129,7 +106,6 @@ func (broker *Broker) File(token string, card Card) {
 		}
 	}
 	broker.filed++
-	card.Role = Worker
 	card.Since = broker.now()
 	card.Number = broker.filed
 	broker.byToken[token] = &held{Card: card, arrived: make(chan struct{})}
@@ -164,7 +140,7 @@ func (broker *Broker) forget(token string, one *held) {
 	}
 }
 
-// RenameProfile moves the cards of a renamed profile onto its new name, so their mother passphrase and nudges are still found.
+// RenameProfile moves the cards of a renamed profile onto its new name, so their nudges are still found.
 func (broker *Broker) RenameProfile(from, to string) {
 	broker.mutex.Lock()
 	defer broker.mutex.Unlock()
@@ -185,15 +161,6 @@ func (broker *Broker) inProject(dir string) []*held {
 	}
 	slices.SortFunc(cards, func(a, b *held) int { return a.Since.Compare(b.Since) })
 	return cards
-}
-
-func (broker *Broker) motherOf(dir string) *held {
-	for _, one := range broker.inProject(dir) {
-		if one.Role == Mother {
-			return one
-		}
-	}
-	return nil
 }
 
 // byID is the card an agent named, by its card id or its name. A name's model may be the agent's own, as it was before the agent said its model, so a name said early still reaches it; any other mismatch reaches nobody.
@@ -262,19 +229,8 @@ func (seat Seat) caller() (*held, error) {
 	return one, nil
 }
 
-func (seat Seat) asMother() (*held, error) {
-	one, err := seat.caller()
-	if err != nil {
-		return nil, err
-	}
-	if one.Role != Mother {
-		return nil, apperr.Invalidf("Only mother can do that, and you are not mother.")
-	}
-	return one, nil
-}
-
 func describe(card Card) string {
-	return fmt.Sprintf("%s  %s  %s", card.Name(), card.ID, card.Role)
+	return card.Name() + "  " + card.ID
 }
 
 func (seat Seat) Whoami() (string, error) {
@@ -284,17 +240,9 @@ func (seat Seat) Whoami() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	said := fmt.Sprintf("You are %s (card %s), a %s, in project %s.", one.Name(), one.ID, one.Role, one.Project)
+	said := fmt.Sprintf("You are %s (card %s), in project %s.", one.Name(), one.ID, one.Project)
 	if one.Model == "" {
 		said += "\nSay the model you run on with a2a_hello, so the others see it in your name."
-	}
-	switch mother := seat.broker.motherOf(one.Dir); {
-	case mother == nil:
-		said += "\nThere is no mother in this project right now."
-	case mother == one:
-		said += "\nYou are this project's mother."
-	default:
-		said += "\nMother is " + mother.Name() + "."
 	}
 	return said, nil
 }
@@ -306,7 +254,7 @@ func (seat Seat) TerminalAgents() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	lines := []string{"name  id  role"}
+	lines := []string{"name  id"}
 	for _, other := range seat.broker.inProject(one.Dir) {
 		line := describe(other.Card)
 		if other == one {
@@ -353,7 +301,7 @@ func modelName(model string) string {
 	return name
 }
 
-// Send hands a message to a card, to mother or to every agent, and a copy to mother when mother is not among them.
+// Send hands a message to a card or to every agent.
 func (seat Seat) Send(to, text, thread string) (string, error) {
 	seat.broker.mutex.Lock()
 	defer seat.broker.mutex.Unlock()
@@ -376,27 +324,12 @@ func (seat Seat) Send(to, text, thread string) (string, error) {
 	for _, recipient := range recipients {
 		seat.broker.deliver(recipient, entry)
 	}
-	if mother := seat.broker.motherOf(from.Dir); mother != nil && mother != from && !slices.Contains(recipients, mother) {
-		cc := entry
-		cc.Kind = Cc
-		seat.broker.deliver(mother, cc)
-	}
 	return "sent " + id + " in thread " + thread, nil
 }
 
 func (broker *Broker) recipients(from *held, to string) ([]*held, error) {
-	switch to {
-	case "all":
+	if to == "all" {
 		return slices.DeleteFunc(broker.inProject(from.Dir), func(one *held) bool { return one == from }), nil
-	case "mother":
-		mother := broker.motherOf(from.Dir)
-		if mother == nil {
-			return nil, apperr.NotFoundf("There is no mother in this project right now.")
-		}
-		if mother == from {
-			return nil, apperr.Invalidf("You are mother: send to a card id or to all.")
-		}
-		return []*held{mother}, nil
 	}
 	recipient := broker.byID(from.Dir, to)
 	if recipient == nil {
@@ -404,7 +337,7 @@ func (broker *Broker) recipients(from *held, to string) ([]*held, error) {
 		for _, one := range broker.inProject(from.Dir) {
 			ids = append(ids, one.Name())
 		}
-		return nil, apperr.NotFoundf("There is no agent %s in this project. Send to mother, to all, or to one of: %s", to, strings.Join(ids, ", "))
+		return nil, apperr.NotFoundf("There is no agent %s in this project. Send to all, or to one of: %s", to, strings.Join(ids, ", "))
 	}
 	if recipient == from {
 		return nil, apperr.Invalidf("That is you.")
@@ -465,80 +398,8 @@ func inboxText(entries []Entry) string {
 
 func (entry Entry) String() string {
 	stamp := entry.At.Format("15:04:05")
-	from := entry.From
-	if entry.FromName != "" {
-		from = entry.FromName
-	}
-	switch entry.Kind {
-	case Message, Cc:
-		return fmt.Sprintf("[%s %s %s, thread %s] from %s to %s:\n%s", stamp, entry.Kind, entry.ID, entry.Thread, from, entry.To, entry.Text)
-	case Broadcast:
-		return fmt.Sprintf("[%s broadcast] from mother %s:\n%s", stamp, from, entry.Text)
-	case Notice:
+	if entry.Kind == Notice {
 		return fmt.Sprintf("[%s notice] %s", stamp, entry.Text)
 	}
-	return fmt.Sprintf("[%s %s %s] from %s:\n%s", stamp, entry.Kind, entry.Dispute, from, entry.Text)
-}
-
-// ClaimMother turns the caller into its project's mother when the passphrase is right, taking the role from whoever held it. The passphrase is checked outside the lock, since a check takes long enough to hold up every other agent.
-func (seat Seat) ClaimMother(passphrase string) (string, error) {
-	seat.broker.mutex.Lock()
-	one, err := seat.caller()
-	profile := ""
-	if err == nil {
-		profile = one.Profile
-		if seat.broker.now().Sub(one.wrongClaim) < claimPause {
-			err = apperr.Invalidf("That card gave a wrong passphrase a moment ago; try again in %d seconds.", int(claimPause.Seconds()))
-		}
-	}
-	seat.broker.mutex.Unlock()
-	if err != nil {
-		return "", err
-	}
-	right := seat.broker.hooks.CheckPassphrase(profile, passphrase)
-
-	seat.broker.mutex.Lock()
-	defer seat.broker.mutex.Unlock()
-	if one, err = seat.caller(); err != nil {
-		return "", err
-	}
-	mother := seat.broker.motherOf(one.Dir)
-	if !right {
-		one.wrongClaim = seat.broker.now()
-		fmt.Fprintf(os.Stderr, "brood: %s (%s) gave a wrong passphrase for mother in %s\n", one.ID, one.TerminalAgent, one.Project)
-		if mother != nil && mother != one {
-			seat.broker.deliver(mother, Entry{Kind: Notice, From: one.ID, Text: one.Name() + " tried to claim the mother role with a wrong passphrase."})
-		}
-		return "", apperr.Invalidf("That is not mother's passphrase.")
-	}
-	if mother == one {
-		return "You are already this project's mother.", nil
-	}
-	if mother != nil {
-		mother.Role = Worker
-		seat.broker.deliver(mother, Entry{Kind: Notice, From: one.ID, Text: one.Name() + " claimed the mother role, so you are no longer mother."})
-	}
-	one.Role = Mother
-	return "You are this project's mother.", nil
-}
-
-// Broadcast is mother's directive to every agent in the project.
-func (seat Seat) Broadcast(text string) (string, error) {
-	seat.broker.mutex.Lock()
-	defer seat.broker.mutex.Unlock()
-	mother, err := seat.asMother()
-	if err != nil {
-		return "", err
-	}
-	if strings.TrimSpace(text) == "" {
-		return "", apperr.Invalidf("Say something: the broadcast is empty.")
-	}
-	sent := 0
-	for _, one := range seat.broker.inProject(mother.Dir) {
-		if one != mother {
-			seat.broker.deliver(one, Entry{Kind: Broadcast, From: mother.ID, FromName: mother.Name(), To: "all", Text: text})
-			sent++
-		}
-	}
-	return fmt.Sprintf("broadcast to %d agents", sent), nil
+	return fmt.Sprintf("[%s %s %s, thread %s] from %s to %s:\n%s", stamp, entry.Kind, entry.ID, entry.Thread, entry.FromName, entry.To, entry.Text)
 }

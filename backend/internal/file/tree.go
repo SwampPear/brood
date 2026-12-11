@@ -1,4 +1,4 @@
-// Package file is the app's dealings with files: a folder read as the sidebar draws it and changed as the sidebar asks, confined to that folder; JSON files written in one step; and the system's own dialog for selecting a folder.
+// Package file is the app's dealings with a project's files: a folder read as the sidebar draws it and changed as the sidebar asks, confined to that folder; and a folder of markdown files, each an item named by its file.
 package file
 
 import (
@@ -185,7 +185,7 @@ func Remove(dir, entryPath string) error {
 	})
 }
 
-func ReadText(dir, entryPath string) (string, error) {
+func ReadForAgent(dir, entryPath string) (string, error) {
 	if err := checkPathInside(entryPath); err != nil {
 		return "", err
 	}
@@ -205,7 +205,7 @@ func ReadText(dir, entryPath string) (string, error) {
 	return text, err
 }
 
-func WriteText(dir, entryPath, text string) error {
+func WriteForAgent(dir, entryPath, text string) error {
 	if err := checkPathInside(entryPath); err != nil {
 		return err
 	}
@@ -277,7 +277,7 @@ func SearchTree(dir, query string, limit int, skipped func(folder string) bool) 
 // The largest file opened as text; an open document is re-read every second while it is shown.
 const MaxTextBytes = 4 << 20
 
-func ReadFile(dir, entryPath string) (string, error) {
+func OpenForEditor(dir, entryPath string) (string, error) {
 	if err := checkPathInside(entryPath); err != nil {
 		return "", err
 	}
@@ -347,8 +347,8 @@ func ReadImage(dir, entryPath string) ([]byte, string, error) {
 	return content, mimeType, err
 }
 
-// WriteFile replaces a file's text in one step, through a hidden file beside it that is renamed over it, so a reader never sees it half written and a failed write leaves it as it was. It refuses a file that is gone rather than making it again: a save still in flight when the file was moved or deleted would otherwise bring it back.
-func WriteFile(dir, entryPath, text string) error {
+// SaveForEditor replaces a file's text in one step, through a hidden file beside it that is renamed over it, so a reader never sees it half written and a failed write leaves it as it was. It refuses a file that is gone rather than making it again: a save still in flight when the file was moved or deleted would otherwise bring it back.
+func SaveForEditor(dir, entryPath, text string) error {
 	if err := checkPathInside(entryPath); err != nil {
 		return err
 	}

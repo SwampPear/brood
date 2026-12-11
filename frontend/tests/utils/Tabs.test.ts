@@ -8,13 +8,12 @@ import {
   newTerminalTab,
   withRepoTabsRenamed,
   withDocOpened,
-  withAutomationOpened,
-  withAutomationRenamed,
+  withAgentOpened,
+  withAgentRenamed,
   withInboxOpened,
   withNamedTabOpened,
   withNamedTabRenamed,
   withDocsMoved,
-  motherTabOf,
   parseStoredTabs,
   withScopeRenamed,
   withScopesRemoved,
@@ -111,18 +110,6 @@ describe('tabs', () => {
     expect(parseStoredTabs(JSON.stringify(stored)).tabsByScope.p).toEqual(docs)
   })
 
-  it('keeps a mother tab as one and finds it among the rest', () => {
-    const motherTab: Tab = { kind: 'terminal', id: 'terminal:4', agent: 'claude', mother: true }
-    const stored = {
-      tabsByScope: { p: [terminal('terminal:1'), motherTab, { kind: 'terminal', id: 'terminal:5', mother: 'yes' }] },
-      activeByScope: {},
-    }
-    const open = parseStoredTabs(JSON.stringify(stored)).tabsByScope.p!
-    expect(open).toEqual([terminal('terminal:1'), motherTab])
-    expect(motherTabOf(open)).toEqual(motherTab)
-    expect(motherTabOf([terminal('terminal:1')])).toBeUndefined()
-  })
-
   it('opens a document once, numbered rather than named for its path', () => {
     const opened = withDocOpened(three, 'p', { root: 'repo:api', path: 'a.md' })
     const again = withDocOpened(withTabPicked(opened, 'p', 'terminal:1'), 'p', { root: 'repo:api', path: 'a.md' })
@@ -130,19 +117,19 @@ describe('tabs', () => {
     expect(again.activeByScope.p).toBe('doc:1')
   })
 
-  it('follows a renamed automation, keeping its tab and the one on show', () => {
-    const opened = withAutomationOpened(three, 'p', 'Untitled')
-    const renamed = withAutomationRenamed(opened, 'p', 'Untitled', 'triage')
-    expect(renamed.tabsByScope.p?.at(-1)).toEqual({ kind: 'automation', id: 'automation:1', name: 'triage' })
-    expect(renamed.activeByScope.p).toBe('automation:1')
+  it('follows a renamed agent, keeping its tab and the one on show', () => {
+    const opened = withAgentOpened(three, 'p', 'Untitled')
+    const renamed = withAgentRenamed(opened, 'p', 'Untitled', 'triage')
+    expect(renamed.tabsByScope.p?.at(-1)).toEqual({ kind: 'agent', id: 'agent:1', name: 'triage' })
+    expect(renamed.activeByScope.p).toBe('agent:1')
   })
 
-  it('opens a procedure once, follows it when renamed, and shows it whichever checkout is on show', () => {
-    const opened = withNamedTabOpened(withNamedTabOpened(three, 'p', 'procedure', 'nightly'), 'p', 'procedure', 'nightly')
-    const renamed = withNamedTabRenamed(opened, 'p', 'procedure', 'nightly', 'daily')
-    expect(renamed.tabsByScope.p?.at(-1)).toEqual({ kind: 'procedure', id: 'procedure:1', name: 'daily' })
+  it('opens an automation once, follows it when renamed, and shows it whichever checkout is on show', () => {
+    const opened = withNamedTabOpened(withNamedTabOpened(three, 'p', 'automation', 'nightly'), 'p', 'automation', 'nightly')
+    const renamed = withNamedTabRenamed(opened, 'p', 'automation', 'nightly', 'daily')
+    expect(renamed.tabsByScope.p?.at(-1)).toEqual({ kind: 'automation', id: 'automation:1', name: 'daily' })
     expect(renamed.tabsByScope.p).toHaveLength(4)
-    expect(tabsShownIn(renamed.tabsByScope.p ?? [], 'repo:other').map((tab) => tab.id)).toContain('procedure:1')
+    expect(tabsShownIn(renamed.tabsByScope.p ?? [], 'repo:other').map((tab) => tab.id)).toContain('automation:1')
   })
 
   it('opens the inbox once, and shows it whichever checkout is on show', () => {
@@ -227,9 +214,9 @@ describe('tabs', () => {
   })
 
   it("chooses, for tabs saved before a checkout was chosen, the active tab's checkout, else the last one's that has one", () => {
-    const mother: Tab = { kind: 'terminal', id: 'terminal:9', mother: true }
+    const rootless: Tab = { kind: 'terminal', id: 'terminal:9' }
     const doc: Tab = { kind: 'doc', id: 'doc:1', root: 'repo:api:feature', path: 'a.md' }
-    const stored = { tabsByScope: { p: [mother, doc] }, activeByScope: { p: 'terminal:9' } }
+    const stored = { tabsByScope: { p: [rootless, doc] }, activeByScope: { p: 'terminal:9' } }
     expect(parseStoredTabs(JSON.stringify(stored)).rootByScope).toEqual({ p: 'repo:api:feature' })
     const closed = withTabsClosed(
       { ...parseStoredTabs(JSON.stringify(stored)), activeByScope: { p: 'doc:1' } },
@@ -243,21 +230,21 @@ describe('tabs', () => {
   describe('scoped to a checkout', () => {
     const doc = (id: string, root: Tab['root']): Tab => ({ kind: 'doc', id, root: root!, path: 'a.md' })
     const shell = (id: string, root: Tab['root']): Tab => ({ kind: 'terminal', id, root })
-    const mother: Tab = { kind: 'terminal', id: 'terminal:9', agent: 'claude', mother: true }
+    const rootless: Tab = { kind: 'terminal', id: 'terminal:9', agent: 'claude' }
     const opened = [
       shell('terminal:1', 'repo:api'),
       doc('doc:1', 'repo:api:feature'),
       shell('terminal:2', 'repo:api:feature'),
-      mother,
+      rootless,
       doc('doc:2', 'project'),
     ].reduce((tabs, tab) => withTabOpened(tabs, 'p', tab), NO_TABS)
 
-    it("shows a checkout's own tabs and mother's, and the project's notes as a checkout of their own", () => {
+    it("shows a checkout's own tabs and those of no checkout, and the project's notes as a checkout of their own", () => {
       expect(ids(tabsShownIn(opened.tabsByScope.p!, 'repo:api:feature'))).toEqual(['doc:1', 'terminal:2', 'terminal:9'])
       expect(ids(tabsShownIn(opened.tabsByScope.p!, 'project'))).toEqual(['terminal:9', 'doc:2'])
     })
 
-    it('chooses the checkout of the tab last opened or picked, but not for mother', () => {
+    it('chooses the checkout of the tab last opened or picked, but not for a terminal of no checkout', () => {
       expect(selectedRootOf(opened, 'p')).toBe('project')
       expect(selectedRootOf(withTabPicked(opened, 'p', 'terminal:9'), 'p')).toBe('project')
       expect(selectedRootOf(withTabPicked(opened, 'p', 'terminal:1'), 'p')).toBe('repo:api')

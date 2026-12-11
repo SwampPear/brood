@@ -520,21 +520,21 @@ func TestAProfileKeepsOnlyTheTerminalAgentLinesItWrote(t *testing.T) {
 	c := newClient(t)
 	c.ok("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
 	commandsOf := func() map[string]any {
-		return c.ok("GET", "/api/profiles", "")["profiles"].([]any)[0].(map[string]any)["agentCommands"].(map[string]any)
+		return c.ok("GET", "/api/profiles", "")["profiles"].([]any)[0].(map[string]any)["terminalAgentCommands"].(map[string]any)
 	}
 	if written := commandsOf(); len(written) != 0 {
 		t.Errorf("a new profile wrote %v", written)
 	}
 
-	c.ok("PUT", "/api/profiles", `{"from":"you","agentCommands":{"claude":"  claude --model opus  ","muse":"muse"}}`)
+	c.ok("PUT", "/api/profiles", `{"from":"you","terminalAgentCommands":{"claude":"  claude --model opus  ","muse":"muse"}}`)
 	if written := commandsOf(); written["claude"] != "claude --model opus" || written["muse"] != "muse" {
 		t.Errorf("got %v", written)
 	}
-	c.ok("PUT", "/api/profiles", `{"from":"you","agentCommands":{"muse":""}}`)
+	c.ok("PUT", "/api/profiles", `{"from":"you","terminalAgentCommands":{"muse":""}}`)
 	if written := commandsOf(); len(written) != 1 || written["claude"] != "claude --model opus" {
 		t.Errorf("an empty line should put muse back on its default and leave claude: %v", written)
 	}
-	c.refused("PUT", "/api/profiles", `{"from":"you","agentCommands":{"nobody":"x"}}`, http.StatusBadRequest)
+	c.refused("PUT", "/api/profiles", `{"from":"you","terminalAgentCommands":{"nobody":"x"}}`, http.StatusBadRequest)
 }
 
 func TestAProfileKeepsOnlyTheTerminalAgentsItSwitchedNudgesOffFor(t *testing.T) {
@@ -574,7 +574,7 @@ func TestAProjectsTreeShowsItsDotNamesButNotItsReposOrBroodsFolder(t *testing.T)
 
 func TestTheTerminalAgentsAreListedWithTheirDefaults(t *testing.T) {
 	c := newClient(t)
-	terminalAgents := c.ok("GET", "/api/agents", "")["agents"].([]any)
+	terminalAgents := c.ok("GET", "/api/terminal-agents", "")["terminalAgents"].([]any)
 	ids := []any{}
 	for _, terminalAgent := range terminalAgents {
 		ids = append(ids, terminalAgent.(map[string]any)["id"])
