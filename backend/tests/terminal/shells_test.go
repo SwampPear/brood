@@ -284,7 +284,7 @@ func TestAnAgentRunsOnceAndLeavesAShellBehindThatResumingDoesNotRestart(t *testi
 func TestAnAgentIsTypedOnlyOnceTheStartupFilesHaveFinishedPrinting(t *testing.T) {
 	shells, dir := newShells(t)
 	profile := filepath.Join(dir, ".profile")
-	if err := os.WriteFile(profile, []byte("echo startup-first\nsleep 0.1\necho startup-$((1+1))-done\n"), 0o600); err != nil {
+	if err := os.WriteFile(profile, []byte("PS1='$ '\necho startup-first\nsleep 0.1\necho startup-$((1+1))-done\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("ENV", profile)
