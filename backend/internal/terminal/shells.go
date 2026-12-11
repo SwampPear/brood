@@ -41,6 +41,9 @@ const promptSettles = 250 * time.Millisecond
 
 const scrollback = 256 * 1024
 
+// endedKept is how many ended shells' words are kept, each at most a scrollback.
+const endedKept = 32
+
 // A nudge waits this long after the person's last keystroke, so it does not land in the middle of what they are typing.
 const typingPause = 5 * time.Second
 
@@ -132,6 +135,8 @@ type shell struct {
 	backlog    []byte
 	watcher    Watcher
 	detachedAt time.Time
+	// started is a shell brood started for its own work, which is the only kind watched, and whose words are kept once it ends.
+	started bool
 	// The agent's command until it is typed, then any nudge waiting, and the wait for the shell's output to settle before typing either.
 	agentCommand string
 	nudge        string
@@ -161,8 +166,15 @@ type Shells struct {
 	reaper       chan struct{}
 	stateChanged []func(session string, state State)
 	exited       []func(session string, code int)
+	// What the last shells brood started had said when they ended, oldest first, for whoever comes to watch one too late.
+	ended []endedShell
 	// Held while a change is worked out and told, so a shell's last state is never told after its end.
 	telling sync.Mutex
+}
+
+type endedShell struct {
+	id   string
+	said string
 }
 
 func NewShells() *Shells {
@@ -289,11 +301,13 @@ func (shells *Shells) Attach(watcher Watcher, request Request) (id string, resum
 func (shells *Shells) Start(request Request) error {
 	shells.mutex.Lock()
 	defer shells.mutex.Unlock()
-	if one := shells.spawn(request, request.Session); one.startErr != nil {
+	one := shells.spawn(request, request.Session)
+	if one.startErr != nil {
 		delete(shells.held, request.Session)
 		one.pty.Close()
 		return one.startErr
 	}
+	one.started = true
 	return nil
 }
 
@@ -370,6 +384,53 @@ func (shells *Shells) Detach(id string, watcher Watcher) {
 	}
 	one.watcher = nil
 	one.detachedAt = shells.now()
+}
+
+// Watch hands a watcher a running shell brood started and what it has said so far, and answers false when there is none: no shell is made to be watched, and one a page opened is its page's alone. Whoever held it before is told it was taken.
+func (shells *Shells) Watch(watcher Watcher, id string) (missed string, found bool) {
+	shells.mutex.Lock()
+	one := shells.held[id]
+	if one != nil && !one.started {
+		one = nil
+	}
+	shells.mutex.Unlock()
+	if one == nil {
+		return "", false
+	}
+	one.mutex.Lock()
+	previous := one.watcher
+	one.watcher = watcher
+	missed = string(one.backlog)
+	one.mutex.Unlock()
+	if previous != nil && previous != watcher {
+		previous.Close(Taken)
+	}
+	return missed, true
+}
+
+// Unwatch lets go of a shell that was only watched, which is not then waited on to be come back for, as one a page held is.
+func (shells *Shells) Unwatch(id string, watcher Watcher) {
+	one := shells.shell(id)
+	if one == nil {
+		return
+	}
+	one.mutex.Lock()
+	defer one.mutex.Unlock()
+	if one.watcher == watcher {
+		one.watcher = nil
+	}
+}
+
+// Said is what a shell brood started had said when it ended, for as long as it is kept: the last few are, until the server stops.
+func (shells *Shells) Said(id string) (said string, kept bool) {
+	shells.mutex.Lock()
+	defer shells.mutex.Unlock()
+	for _, one := range shells.ended {
+		if one.id == id {
+			return one.said, true
+		}
+	}
+	return "", false
 }
 
 // Finish ends a shell somebody is done with, and answers whether there was one: it may have exited a moment before.
@@ -555,6 +616,12 @@ func (shells *Shells) forget(one *shell) bool {
 		return false
 	}
 	delete(shells.held, one.id)
+	if one.started {
+		one.mutex.Lock()
+		shells.ended = append(shells.ended, endedShell{id: one.id, said: string(one.backlog)})
+		one.mutex.Unlock()
+		shells.ended = shells.ended[max(0, len(shells.ended)-endedKept):]
+	}
 	listeners := shells.stateChanged
 	shells.mutex.Unlock()
 	for _, listener := range listeners {

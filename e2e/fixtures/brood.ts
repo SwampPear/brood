@@ -135,6 +135,7 @@ export const test = base.extend<{ sandbox: Sandbox; backend: Backend; api: Brood
             BROOD_PORT: apiPort,
             BROOD_WEB_ORIGINS: webOrigin,
             BROOD_USER_DATA_DIR: sandbox.userDataDir,
+            BROOD_CLAUDE_STATE_FILE: join(sandbox.root, 'claude.json'),
             GIT_CONFIG_GLOBAL: sandbox.gitConfig,
             GIT_CONFIG_NOSYSTEM: '1',
           },

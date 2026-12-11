@@ -46,7 +46,8 @@ func (entry Entry) MarshalJSON() ([]byte, error) {
 	}{entry.Kind, entry.Path, entry.Name, append([]Entry{}, entry.Children...)})
 }
 
-func hidden(name string) bool { return strings.HasPrefix(name, ".") }
+// hidden is what no tree shows: git's own folder, and the file Finder leaves in each folder it opens. Every other dot name is shown.
+func hidden(name string) bool { return name == ".git" || name == ".DS_Store" }
 
 func Read(dir string) ([]Entry, error) {
 	return ReadWithout(dir, func(string) bool { return false })
@@ -224,7 +225,12 @@ func Flatten(entries []Entry) []Entry {
 
 // Search finds the lines that mention query, matched without case, in the files the sidebar draws, stopping at limit.
 func Search(dir, query string, limit int) ([]Match, error) {
-	entries, err := Read(dir)
+	return SearchWithout(dir, query, limit, func(string) bool { return false })
+}
+
+// SearchWithout searches as Search does, leaving out each folder ReadWithout would.
+func SearchWithout(dir, query string, limit int, skipped func(folder string) bool) ([]Match, error) {
+	entries, err := ReadWithout(dir, skipped)
 	if err != nil {
 		return nil, err
 	}

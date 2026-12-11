@@ -62,7 +62,7 @@ test('a repo made through the API shows with its README, and folders open and sh
   await expect(row(screen, 'README.md')).toBeHidden()
 })
 
-test('what is on disk before the page loads shows folders first, by name, with dot names hidden', async ({ app, screen, sandbox }) => {
+test('what is on disk before the page loads shows folders first, by name, with dot names shown and the .git folder hidden', async ({ app, screen, sandbox }) => {
   await writeIntoRepo(sandbox.projectsDir, {
     'b.md': 'b',
     'a.md': 'a',
@@ -76,8 +76,7 @@ test('what is on disk before the page loads shows folders first, by name, with d
   await row(screen, 'alpha').click()
 
   await expect(row(screen, 'inner.md')).toBeVisible()
-  expect(await treeNames(screen)).toEqual(['r', 'alpha', 'inner.md', 'zeta', 'a.md', 'b.md', 'README.md'])
-  await expect(row(screen, '.hidden')).toBeHidden()
+  expect(await treeNames(screen)).toEqual(['r', 'alpha', 'inner.md', 'zeta', '.hidden', 'a.md', 'b.md', 'README.md'])
   await expect(row(screen, '.git')).toBeHidden()
 })
 

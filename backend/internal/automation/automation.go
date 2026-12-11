@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 
@@ -25,6 +26,8 @@ type Automation struct {
 	Name   string `json:"name"`
 	Active bool   `json:"active"`
 	Agent  string `json:"agent"`
+	// Model is the model the agent starts on, as its --model takes it, and empty for the agent's own.
+	Model string `json:"model,omitempty"`
 	// Triggers are the ways an active automation starts on its own, any one of which starts it; none runs it only when asked.
 	Triggers     []Trigger `json:"triggers"`
 	Instructions string    `json:"instructions"`
@@ -36,6 +39,7 @@ type Automation struct {
 type header struct {
 	Active   bool      `yaml:"active"`
 	Agent    string    `yaml:"agent"`
+	Model    string    `yaml:"model,omitempty"`
 	Triggers []Trigger `yaml:"triggers"`
 	Every    string    `yaml:"every,omitempty"`
 }
@@ -56,7 +60,7 @@ func Parse(name, text string) Automation {
 		automation.Problem = "Its frontmatter does not read: " + err.Error()
 		return automation
 	}
-	automation.Active, automation.Agent = read.Active, read.Agent
+	automation.Active, automation.Agent, automation.Model = read.Active, read.Agent, read.Model
 	if read.Triggers != nil {
 		automation.Triggers = read.Triggers
 	} else if read.Every != "" {
@@ -69,6 +73,9 @@ func Parse(name, text string) Automation {
 func problemOf(automation Automation) string {
 	if _, known := config.AgentByID(automation.Agent); !known {
 		return "Its agent " + strconv.Quote(automation.Agent) + " is not one brood runs."
+	}
+	if strings.ContainsFunc(automation.Model, unicode.IsSpace) {
+		return "Its model " + strconv.Quote(automation.Model) + " has a space in it: name one model."
 	}
 	if automation.Instructions == "" {
 		return "It has no instructions."
@@ -89,7 +96,7 @@ func Format(automation Automation) (string, error) {
 	if triggers == nil {
 		triggers = []Trigger{}
 	}
-	if err := encoder.Encode(header{Active: automation.Active, Agent: automation.Agent, Triggers: triggers}); err != nil {
+	if err := encoder.Encode(header{Active: automation.Active, Agent: automation.Agent, Model: automation.Model, Triggers: triggers}); err != nil {
 		return "", err
 	}
 	return "---\n" + written.String() + "---\n\n" + strings.TrimSpace(automation.Instructions) + "\n", nil

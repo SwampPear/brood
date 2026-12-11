@@ -13,6 +13,8 @@ import {
   parseStoredTabs,
   withAutomationOpened,
   withAutomationRenamed,
+  withNamedTabOpened,
+  withNamedTabRenamed,
   withDocOpened,
   withDocsMoved,
   withRepoTabsRenamed,
@@ -88,6 +90,12 @@ export function useTabsState(
     },
     renameAutomation(from: string, to: string) {
       if (scope !== null) setOpenTabs((current) => withAutomationRenamed(current, scope, from, to))
+    },
+    openProcedure(name: string) {
+      if (scope !== null) setOpenTabs((current) => withNamedTabOpened(current, scope, 'procedure', name))
+    },
+    renameProcedure(from: string, to: string) {
+      if (scope !== null) setOpenTabs((current) => withNamedTabRenamed(current, scope, 'procedure', from, to))
     },
     pick(id: string) {
       if (scope !== null) setOpenTabs((current) => withTabPicked(current, scope, id))

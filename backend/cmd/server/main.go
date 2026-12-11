@@ -83,6 +83,9 @@ func run() error {
 	shells := terminal.NewShells()
 	defer shells.Close()
 	workspace.WorkingFolders = shells.WorkingFolders
+	if workspace.ClaudeStateFile, err = folderFromEnv("BROOD_CLAUDE_STATE_FILE", func() (string, error) { return "", nil }); err != nil {
+		return err
+	}
 	events := watch.NewHub()
 	watcher := watch.Start(events, func() watch.Target {
 		project, checkouts := workspace.Watched()

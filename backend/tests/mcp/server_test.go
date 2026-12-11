@@ -127,6 +127,11 @@ func TestTheToolsListedAreTheOnesTheBriefNames(t *testing.T) {
 	}
 }
 
+func TestHandingOffIsRefusedForAnAgentNoAutomationStarted(t *testing.T) {
+	tools := newTools(t)
+	tools.refused("hand_off", map[string]any{"note": "done"}, "No automation started you")
+}
+
 func TestDocumentsAreWrittenReadEditedMovedAndDeleted(t *testing.T) {
 	tools := newTools(t)
 	r := "repo:r"

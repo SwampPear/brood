@@ -5,6 +5,7 @@ import { broodApi } from '@/api/BroodApi'
 import type { IconName } from '@/components/core/icon/Icon'
 import { AutomationView } from '@/components/automations/AutomationView'
 import { DocView } from '@/components/doc/DocView'
+import { ProcedureView } from '@/components/procedures/ProcedureView'
 import { displayName, iconFor } from '@/components/explorer/Files'
 import { agentLookOf } from '@/components/terminal/AgentLooks'
 import { TerminalSession } from '@/components/terminal/TerminalSession'
@@ -58,6 +59,12 @@ const TAB_KINDS: TabKinds = {
     label: (tab) => tab.name,
     icon: () => 'bolt',
     Pane: ({ tab, project, drop }) => <AutomationView project={project} name={tab.name} drop={drop} />,
+    closed: () => {},
+  },
+  procedure: {
+    label: (tab) => tab.name,
+    icon: () => 'workflow',
+    Pane: ({ tab, project, drop }) => <ProcedureView project={project} name={tab.name} drop={drop} />,
     closed: () => {},
   },
 }

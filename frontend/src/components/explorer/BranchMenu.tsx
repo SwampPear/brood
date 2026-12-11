@@ -5,14 +5,12 @@ import { Confirm } from '@/components/core/dialog/Confirm'
 import { NamePrompt } from '@/components/core/dialog/NamePrompt'
 import { Icon } from '@/components/core/icon/Icon'
 import { Menu, type MenuAction, type MenuSection } from '@/components/core/menu/Menu'
+import { COMPACT_FIELD } from '@/components/core/menu/Select'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Branch, BranchList } from '@/types/Branch'
 import { repoOf, repoRoot, worktreeRoot, type DocRoot } from '@/types/Doc'
 import { daysSince, idleFor } from '@/utils/Sleep'
-
-const ANCHOR =
-  'flex h-row min-w-0 max-w-56 shrink cursor-default items-center gap-[0.35rem] rounded-sm border border-ink/10 px-[0.5rem] text-xs font-medium text-ink/60 hover:border-ink/20 hover:bg-raised hover:text-ink data-[state=open]:border-ink/20 data-[state=open]:bg-raised data-[state=open]:text-ink'
 
 function marksOf(branch: Branch): string[] {
   return [branch.detached && 'detached', branch.locked && 'locked', branch.outside && 'outside', branch.prunable && 'missing'].filter(
@@ -131,7 +129,7 @@ export function BranchMenu({ root, branch }: BranchMenuProps) {
         label="Branches"
         align="end"
         anchorLabel={`Branch ${branch || 'detached'}`}
-        anchorClass={ANCHOR}
+        anchorClass={COMPACT_FIELD}
         sections={sections}
         onOpenChange={(open) => {
           if (open) void load()

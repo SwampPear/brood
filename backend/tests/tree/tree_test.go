@@ -9,17 +9,21 @@ import (
 	"testing"
 )
 
-func TestReadPutsFoldersFirstAndHidesDotNames(t *testing.T) {
+func TestReadPutsFoldersFirstAndShowsDotNamesButGitsFolderAndFindersFile(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "notes", "empty"), 0o755)
 	os.MkdirAll(filepath.Join(dir, ".git"), 0o755)
+	os.MkdirAll(filepath.Join(dir, ".agents"), 0o755)
+	os.WriteFile(filepath.Join(dir, ".agents", "review.md"), nil, 0o644)
+	os.WriteFile(filepath.Join(dir, ".env"), nil, 0o644)
+	os.WriteFile(filepath.Join(dir, ".DS_Store"), nil, 0o644)
 	os.WriteFile(filepath.Join(dir, "a.md"), nil, 0o644)
 	entries, err := Read(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	body, _ := json.Marshal(entries)
-	want := `[{"kind":"dir","path":"notes","name":"notes","children":[{"kind":"dir","path":"notes/empty","name":"empty","children":[]}]},{"kind":"file","path":"a.md","name":"a.md"}]`
+	want := `[{"kind":"dir","path":".agents","name":".agents","children":[{"kind":"file","path":".agents/review.md","name":"review.md"}]},{"kind":"dir","path":"notes","name":"notes","children":[{"kind":"dir","path":"notes/empty","name":"empty","children":[]}]},{"kind":"file","path":".env","name":".env"},{"kind":"file","path":"a.md","name":"a.md"}]`
 	if string(body) != want {
 		t.Errorf("got %s", body)
 	}

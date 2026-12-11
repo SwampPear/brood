@@ -105,6 +105,49 @@ func TestALineTheProfileWroteWithoutTheBriefStillTakesTheInstructions(t *testing
 	}
 }
 
+func (server terminalServer) runOnModel(line, model string) string {
+	server.t.Helper()
+	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
+	if line != "" {
+		body, _ := json.Marshal(map[string]any{"from": "you", "agentCommands": map[string]string{"codex": line}})
+		server.do("PUT", "/api/profiles", string(body))
+	}
+	server.do("POST", "/api/projects", server.newProject("p"))
+	if response := server.do("PUT", "/api/automations", `{"name":"a","agent":"codex","model":"`+model+`","instructions":"Say hi."}`); response.StatusCode != http.StatusOK {
+		server.t.Fatalf("saving answered %d", response.StatusCode)
+	}
+	server.do("POST", "/api/automations/run", `{"name":"a"}`)
+	return waitForFile(server.t, filepath.Join(server.projectsDir, "p", "ran.txt"))
+}
+
+func TestAnAutomationThatNamesAModelStartsItsAgentOnItBeforeTheInstructionsAndLogsItOnTheRun(t *testing.T) {
+	bin := t.TempDir()
+	os.WriteFile(filepath.Join(bin, "codex"), []byte("#!/bin/sh\nfor last; do third=$second; second=$first; first=$last; done\nprintf '%s %s %s' \"$third\" \"$second\" \"$first\" > arguments.txt\nmv arguments.txt ran.txt\n"), 0o755)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	server := newTerminalServer(t)
+	if said := server.runOnModel("", "gpt-fast"); !strings.HasSuffix(said, "gpt-fast -- Say hi.") {
+		t.Errorf("codex was started with %q", said)
+	}
+	response := server.do("GET", "/api/automations", "")
+	defer response.Body.Close()
+	var listed struct {
+		Runs []struct {
+			Model string `json:"model"`
+		} `json:"runs"`
+	}
+	json.NewDecoder(response.Body).Decode(&listed)
+	if len(listed.Runs) != 1 || listed.Runs[0].Model != "gpt-fast" {
+		t.Errorf("logged %+v", listed.Runs)
+	}
+}
+
+func TestALineThatNamesTheModelTakesItThereAndIsNotGivenTheOption(t *testing.T) {
+	server := newTerminalServer(t)
+	if said := server.runOnModel(`sh -c 'printf "%s|%s" "$BROOD_MODEL" "$*" > ran.txt' agent`, "gpt-fast"); said != "gpt-fast|-- Say hi." {
+		t.Errorf("the line was handed %q", said)
+	}
+}
+
 func TestARunWhoseAgentFailsIsLoggedAsFailed(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
@@ -127,6 +170,9 @@ func TestAnAutomationThatCannotRunIsRefused(t *testing.T) {
 	server.do("POST", "/api/projects", server.newProject("p"))
 	if response := server.do("PUT", "/api/automations", `{"name":"a","agent":"nobody","instructions":"hi"}`); response.StatusCode != http.StatusBadRequest {
 		t.Errorf("saving an unknown agent answered %d", response.StatusCode)
+	}
+	if response := server.do("PUT", "/api/automations", `{"name":"a","agent":"claude","model":"opus sonnet","instructions":"hi"}`); response.StatusCode != http.StatusBadRequest {
+		t.Errorf("saving a model with a space in it answered %d", response.StatusCode)
 	}
 	if response := server.do("POST", "/api/automations/run", `{"name":"missing"}`); response.StatusCode != http.StatusNotFound {
 		t.Errorf("running a missing automation answered %d", response.StatusCode)

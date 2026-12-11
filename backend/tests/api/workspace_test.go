@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -559,6 +560,21 @@ func TestAProfileKeepsOnlyTheAgentsItSwitchedNudgesOffFor(t *testing.T) {
 	c.refused("PUT", "/api/profiles", `{"from":"you","nudges":{"nobody":false}}`, http.StatusBadRequest)
 }
 
+func TestAProjectsTreeShowsItsDotNamesButNotItsReposOrBroodsFolder(t *testing.T) {
+	c := newClient(t)
+	c.ok("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
+	project := filepath.Join(c.projectsDir, "p")
+	c.ok("POST", "/api/projects", c.newProject("p"))
+	os.MkdirAll(filepath.Join(project, ".agents"), 0o755)
+	os.WriteFile(filepath.Join(project, ".agents", "review.md"), []byte("review\n"), 0o644)
+	os.WriteFile(filepath.Join(project, ".brood", "kept.md"), []byte("kept\n"), 0o644)
+
+	listed, _ := json.Marshal(c.ok("GET", "/api/tree", "")["roots"].([]any)[0])
+	if said := string(listed); !strings.Contains(said, `".agents/review.md"`) || strings.Contains(said, ".repos") || strings.Contains(said, ".brood") {
+		t.Errorf("the project's tree is %s", said)
+	}
+}
+
 func TestTheAgentsAreListedWithTheirDefaults(t *testing.T) {
 	c := newClient(t)
 	agents := c.ok("GET", "/api/agents", "")["agents"].([]any)
@@ -571,6 +587,12 @@ func TestTheAgentsAreListedWithTheirDefaults(t *testing.T) {
 	}
 	if line := agents[0].(map[string]any)["defaultCommand"]; line != `claude --dangerously-skip-permissions --mcp-config "$BROOD_MCP_CONFIG" --append-system-prompt "$BROOD_BRIEF"` {
 		t.Errorf("got %v", line)
+	}
+	if models := agents[0].(map[string]any)["models"].([]any); !slices.Contains(models, any("opus")) {
+		t.Errorf("claude is offered the models %v", models)
+	}
+	if models, listed := agents[2].(map[string]any)["models"].([]any); !listed || len(models) != 0 {
+		t.Errorf("codex is offered the models %v", agents[2].(map[string]any)["models"])
 	}
 }
 

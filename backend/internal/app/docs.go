@@ -38,8 +38,13 @@ type Docs struct {
 	dir  string
 }
 
+// notNotes are the folders of a project that are not its notes: the repos are roots of their own, and brood's folder holds every worktree.
+func notNotes(folder string) bool {
+	return folder == home.ReposFolder || folder == home.ContextFolder
+}
+
 func (docs Docs) Tree() ([]RepoTree, error) {
-	entries, err := tree.Read(docs.dir)
+	entries, err := tree.ReadWithout(docs.dir, notNotes)
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +180,11 @@ func (docs Docs) SearchDocs(root, query string, limit int) ([]DocMatch, error) {
 		if err != nil {
 			return nil, err
 		}
-		matches, err := tree.Search(dir, query, limit-len(found))
+		skipped := func(string) bool { return false }
+		if each == ProjectRoot {
+			skipped = notNotes
+		}
+		matches, err := tree.SearchWithout(dir, query, limit-len(found), skipped)
 		if err != nil {
 			return nil, err
 		}

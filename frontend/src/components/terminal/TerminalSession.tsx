@@ -9,7 +9,7 @@ import { TERMINAL_ENDED, TERMINAL_TAKEN } from '@/types/Terminal'
 import { isShellExpected, forgetShell, rememberShell } from '@/utils/KnownShells'
 import { SAND, terminalThemeOf, themeOf } from '@/utils/Themes'
 
-const FONT_FAMILY = "ui-monospace, 'SF Mono', Menlo, monospace"
+export const FONT_FAMILY = "ui-monospace, 'SF Mono', Menlo, monospace"
 
 interface TerminalHandle {
   fit: () => void
@@ -30,7 +30,7 @@ interface TerminalSessionProps {
   onExit: () => void
 }
 
-const dim = (line: string) => `\r\n\x1b[2m— ${line} —\x1b[0m\r\n`
+export const dim = (line: string) => `\r\n\x1b[2m— ${line} —\x1b[0m\r\n`
 
 export function TerminalSession({ name, project, root, agent, mother, active, onExit }: TerminalSessionProps) {
   const theme = themeOf(useWorkspace().profile?.theme ?? SAND.id)

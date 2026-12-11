@@ -5,10 +5,14 @@ export type Tab =
   | { kind: 'terminal'; id: string; agent?: string; root?: DocRoot; mother?: boolean }
   | ({ kind: 'doc'; id: string } & DocRef)
   | { kind: 'automation'; id: string; name: string; root?: undefined }
+  | { kind: 'procedure'; id: string; name: string; root?: undefined }
 
 export type DocTab = Extract<Tab, { kind: 'doc' }>
 
 export type TabKindName = Tab['kind']
+
+// A tab named for a file of the project's that it edits, rather than for a path.
+export type NamedTabKind = 'automation' | 'procedure'
 
 export interface OpenTabs {
   tabsByScope: Record<string, Tab[]>

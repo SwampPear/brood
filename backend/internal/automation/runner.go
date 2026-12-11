@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -29,6 +30,9 @@ const TimeLimit = time.Hour
 // IdleLimit is how long a run's agent sits idle, once it has worked, before brood takes it to be done and ends the run: an interactive agent waits for more rather than exiting.
 const IdleLimit = 5 * time.Minute
 
+// NoteLimit is the most bytes a hand-off note holds: the steps after it are handed every note before them in one environment variable, which the system caps.
+const NoteLimit = 8 * 1024
+
 type Outcome string
 
 const (
@@ -45,10 +49,13 @@ type Run struct {
 	Session    string     `json:"session"`
 	Event      Event      `json:"event"`
 	Agent      string     `json:"agent"`
+	Model      string     `json:"model,omitempty"`
 	StartedAt  time.Time  `json:"startedAt"`
 	EndedAt    *time.Time `json:"endedAt"`
 	Outcome    Outcome    `json:"outcome"`
 	Error      string     `json:"error,omitempty"`
+	// Note is what the agent handed off as it ended the run.
+	Note string `json:"note,omitempty"`
 }
 
 // Launch opens an automation's agent in a shell of the named project under the session given, handed the automation's instructions and the event that started it.
@@ -67,11 +74,19 @@ type Hooks struct {
 
 type inFlight struct {
 	projectDir string
-	limit      *time.Timer
-	idle       *time.Timer
-	worked     bool
-	timedOut   bool
-	exitCode   int
+	// run is the run as it started, which the outcome is put on as it ends.
+	run Run
+	// onEnd is told the run as it ended, once it has been logged.
+	onEnd    func(Run)
+	limit    *time.Timer
+	idle     *time.Timer
+	worked   bool
+	timedOut bool
+	exitCode int
+	// handedOff is a run its agent ended with a note, and saidFailed one it said it could not do.
+	handedOff  bool
+	note       string
+	saidFailed bool
 }
 
 type Runner struct {
@@ -81,6 +96,8 @@ type Runner struct {
 
 	mutex   sync.Mutex
 	running map[string]*inFlight
+	// armings are what else triggers start, beside automations.
+	armings []Arming
 	// stopping is a server on its way down, whose shells end with it: their runs are interrupted rather than ended.
 	stopping bool
 }
@@ -160,26 +177,44 @@ func (runner *Runner) failed(err error) {
 
 // Run starts an automation now. The run is logged and followed before its shell starts, so nothing the shell does is missed, and the launch itself, which can be slow, runs without the mutex, so the states of every other shell are not held up. A failed launch is logged as well as answered, so a triggered one that fails shows on the page and waits for its trigger to fire again.
 func (runner *Runner) Run(project, projectDir, name string, event Event) (Run, error) {
-	automation, run, err := runner.begin(projectDir, name, event)
+	return runner.RunThen(project, projectDir, name, event, nil)
+}
+
+// RunThen runs an automation as Run does, and tells onEnd the run once it has ended; a launch that fails is answered and not told.
+func (runner *Runner) RunThen(project, projectDir, name string, event Event, onEnd func(Run)) (Run, error) {
+	automation, run, err := runner.begin(projectDir, name, event, onEnd)
 	if err != nil {
 		return Run{}, err
 	}
-	if err := runner.hooks.Launch(project, run.Session, automation, event); err != nil {
-		runner.mutex.Lock()
-		defer runner.mutex.Unlock()
-		if one := runner.running[run.Session]; one != nil {
-			delete(runner.running, run.Session)
-			one.limit.Stop()
-		}
-		ended := runner.now()
-		run.EndedAt, run.Outcome, run.Error = &ended, Failed, err.Error()
-		return run, errors.Join(err, runner.updateRun(projectDir, run.Session, func(logged *Run) { *logged = run }))
+	return runner.launch(project, projectDir, automation, run)
+}
+
+func (runner *Runner) launch(project, projectDir string, automation Automation, run Run) (Run, error) {
+	err := runner.hooks.Launch(project, run.Session, automation, run.Event)
+	if err == nil {
+		return run, nil
 	}
-	return run, nil
+	runner.mutex.Lock()
+	defer runner.mutex.Unlock()
+	if one := runner.running[run.Session]; one != nil {
+		delete(runner.running, run.Session)
+		one.limit.Stop()
+	}
+	ended := runner.now()
+	run.EndedAt, run.Outcome, run.Error = &ended, Failed, err.Error()
+	return run, errors.Join(err, runner.updateRun(projectDir, run.Session, func(logged *Run) { *logged = run }))
+}
+
+// follow starts following a run before its shell starts. Called with the mutex held.
+func (runner *Runner) follow(projectDir string, automation Automation, event Event, onEnd func(Run)) Run {
+	session := "automation-" + rand.Text()
+	run := Run{Automation: automation.Name, Session: session, Event: event, Agent: automation.Agent, Model: automation.Model, StartedAt: runner.now(), Outcome: Running}
+	runner.running[session] = &inFlight{projectDir: projectDir, run: run, onEnd: onEnd, limit: time.AfterFunc(runner.timeLimit, func() { runner.end(session, true) })}
+	return run
 }
 
 // begin reads the automation under the mutex, so a rename cannot slip between the read and the run it logs.
-func (runner *Runner) begin(projectDir, name string, event Event) (Automation, Run, error) {
+func (runner *Runner) begin(projectDir, name string, event Event, onEnd func(Run)) (Automation, Run, error) {
 	runner.mutex.Lock()
 	defer runner.mutex.Unlock()
 	automation, err := Read(projectDir, name)
@@ -196,12 +231,11 @@ func (runner *Runner) begin(projectDir, name string, event Event) (Automation, R
 	if slices.ContainsFunc(runs, func(run Run) bool { return run.Automation == automation.Name && run.Outcome == Running }) {
 		return Automation{}, Run{}, apperr.Takenf("%s is already running.", automation.Name)
 	}
-	session := "automation-" + rand.Text()
-	run := Run{Automation: automation.Name, Session: session, Event: event, Agent: automation.Agent, StartedAt: runner.now(), Outcome: Running}
+	run := runner.follow(projectDir, automation, event, onEnd)
 	if err := writeRuns(projectDir, append([]Run{run}, runs...)); err != nil {
+		delete(runner.running, run.Session)
 		return Automation{}, Run{}, err
 	}
-	runner.running[session] = &inFlight{projectDir: projectDir, limit: time.AfterFunc(runner.timeLimit, func() { runner.end(session, true) })}
 	runner.changed()
 	return automation, run, nil
 }
@@ -244,6 +278,33 @@ func (runner *Runner) StateChanged(session string, state terminal.State) {
 	}
 }
 
+// HandOff ends a run on its agent's word, with the note it hands to whatever comes next; an agent that says it failed fails the run. The shell is ended once this has answered, so the agent hears that it was taken.
+func (runner *Runner) HandOff(session, note string, failed bool) error {
+	note = strings.TrimSpace(note)
+	if note == "" {
+		return apperr.Invalidf("Say in note what you did and what whoever comes next needs.")
+	}
+	if len(note) > NoteLimit {
+		return apperr.Invalidf("A note is at most %d bytes and this one is %d: write the rest to a file and name it in the note.", NoteLimit, len(note))
+	}
+	runner.mutex.Lock()
+	one := runner.running[session]
+	if one != nil {
+		one.handedOff, one.note, one.saidFailed = true, note, failed
+	}
+	runner.mutex.Unlock()
+	if one == nil {
+		return apperr.NotFoundf("No automation started you, so there is nothing to hand off.")
+	}
+	go runner.end(session, false)
+	return nil
+}
+
+// Finish ends a run's shell on somebody's word, as closing its terminal does.
+func (runner *Runner) Finish(session string) {
+	runner.end(session, false)
+}
+
 func (runner *Runner) end(session string, timedOut bool) {
 	runner.mutex.Lock()
 	one := runner.running[session]
@@ -259,11 +320,19 @@ func (runner *Runner) end(session string, timedOut bool) {
 
 // Ended records the end of a run's shell; a session that is no run is passed over. An agent that exits with an error, one that could not start among them, fails its run.
 func (runner *Runner) Ended(session string) {
+	ended, onEnd := runner.endRun(session)
+	// Not under the mutex: what onEnd does next may start another run.
+	if onEnd != nil {
+		onEnd(ended)
+	}
+}
+
+func (runner *Runner) endRun(session string) (Run, func(Run)) {
 	runner.mutex.Lock()
 	defer runner.mutex.Unlock()
 	one := runner.running[session]
 	if one == nil {
-		return
+		return Run{}, nil
 	}
 	delete(runner.running, session)
 	one.limit.Stop()
@@ -271,17 +340,23 @@ func (runner *Runner) Ended(session string) {
 		one.idle.Stop()
 	}
 	ended := runner.now()
-	runner.failed(runner.updateRun(one.projectDir, session, func(run *Run) {
-		run.EndedAt, run.Outcome = &ended, Ended
+	finish := func(run *Run) {
+		run.EndedAt, run.Outcome, run.Note = &ended, Ended, one.note
 		switch {
 		case runner.stopping:
 			run.Outcome = Interrupted
 		case one.timedOut:
 			run.Outcome = TimedOut
+		case one.saidFailed:
+			run.Outcome, run.Error = Failed, "Its agent said it could not do the work."
+		case one.handedOff:
 		case one.exitCode != 0:
 			run.Outcome, run.Error = Failed, fmt.Sprintf("The agent exited with status %d.", one.exitCode)
 		}
-	}))
+	}
+	finish(&one.run)
+	runner.failed(runner.updateRun(one.projectDir, session, finish))
+	return one.run, one.onEnd
 }
 
 func (runner *Runner) changed() {

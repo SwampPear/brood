@@ -10,6 +10,7 @@ import { useTabs } from '@/hooks/tabs/useTabs'
 import { useTerminals } from '@/hooks/terminal/useTerminals'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import { AUTOMATIONS_FOLDER } from '@/types/Automation'
+import { PROCEDURES_FOLDER } from '@/types/Procedure'
 import { PROJECT_ROOT, repoOf, type DocRef, type TreeRoot } from '@/types/Doc'
 import { panelKindsOf, panelSessionsOf } from '@/utils/PanelShells'
 import { basename } from '@/utils/Path'
@@ -17,9 +18,11 @@ import { rootStatuses } from '@/utils/TerminalStates'
 import { CreateRepoDialog } from './CreateRepoDialog'
 import { Explorer, type TreeCommand } from './Explorer'
 
-// The project's automations have a folder of their own above the tree.
+const FOLDERS_SHOWN_APART = [AUTOMATIONS_FOLDER, PROCEDURES_FOLDER]
+
+// The project's automations and procedures have folders of their own above the tree.
 const withoutAutomations = (tree: TreeRoot): TreeRoot =>
-  tree.root === PROJECT_ROOT ? { ...tree, entries: tree.entries.filter((entry) => entry.path !== AUTOMATIONS_FOLDER) } : tree
+  tree.root === PROJECT_ROOT ? { ...tree, entries: tree.entries.filter((entry) => !FOLDERS_SHOWN_APART.includes(entry.path)) } : tree
 
 export function WorkspaceTree() {
   const workspace = useWorkspace()

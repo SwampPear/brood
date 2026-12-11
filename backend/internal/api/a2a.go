@@ -7,6 +7,9 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/app"
+	"github.com/SwampPear/brood/backend/internal/apperr"
+	"github.com/SwampPear/brood/backend/internal/automation"
+	"github.com/SwampPear/brood/backend/internal/mcp"
 )
 
 type said struct {
@@ -35,8 +38,27 @@ type positioning struct {
 	Text    string `json:"text"`
 }
 
+type handingOff struct {
+	Note   string `json:"note"`
+	Failed bool   `json:"failed"`
+}
+
+// handOffOf ends the run of the shell a token names on its agent's word: an automation's shell is filed under its run's session.
+func handOffOf(broker *a2a.Broker, automations *automation.Runner) mcp.HandOff {
+	return func(token, note string, failed bool) (string, error) {
+		card, live := broker.Card(token)
+		if !live {
+			return "", apperr.NotFoundf("This shell is gone.")
+		}
+		if err := automations.HandOff(card.ID, note, failed); err != nil {
+			return "", err
+		}
+		return "Handed off. Your run is over, and brood is closing this terminal.", nil
+	}
+}
+
 // a2aRoutes are the a2a tools as routes, for an agent on a line the profile wrote, which has no MCP tools; each answers as the card its token names. Mother's own tools stay MCP's, since mother runs on its default line.
-func a2aRoutes(mux *http.ServeMux, workspace *app.Workspace, broker *a2a.Broker) {
+func a2aRoutes(mux *http.ServeMux, workspace *app.Workspace, broker *a2a.Broker, handOff mcp.HandOff) {
 	seatOf := func(request *http.Request) a2a.Seat { return broker.As(request.PathValue("token")) }
 	route := func(pattern string, handle http.HandlerFunc) {
 		mux.Handle(pattern, onlyAgents(workspace, broker, handle))
@@ -61,6 +83,11 @@ func a2aRoutes(mux *http.ServeMux, workspace *app.Workspace, broker *a2a.Broker)
 	route("POST /a2a/{token}/{project}/disputes", func(writer http.ResponseWriter, request *http.Request) {
 		withBody(func(body raising) (said, error) {
 			return saying(seatOf(request).RaiseDispute(body.Title, body.Position, body.Parties, body.About))
+		})(writer, request)
+	})
+	route("POST /a2a/{token}/{project}/handoff", func(writer http.ResponseWriter, request *http.Request) {
+		withBody(func(body handingOff) (said, error) {
+			return saying(handOff(request.PathValue("token"), body.Note, body.Failed))
 		})(writer, request)
 	})
 	route("POST /a2a/{token}/{project}/positions", func(writer http.ResponseWriter, request *http.Request) {

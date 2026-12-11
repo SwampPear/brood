@@ -12,7 +12,7 @@ import {
   type DocTreeChange,
   type TreeRoot,
 } from '@/types/Doc'
-import type { DocTab, OpenTabs, Tab, TabKindName } from '@/types/Tab'
+import type { DocTab, NamedTabKind, OpenTabs, Tab, TabKindName } from '@/types/Tab'
 import { isInsideFolder, rebasePath } from './Path'
 import { isRecord } from './Records'
 import { isProjectScope, withoutScopes, withScopeKeysRenamed } from './Scopes'
@@ -20,7 +20,7 @@ import { parseStored } from './Stored'
 
 export const NO_TABS: OpenTabs = { tabsByScope: {}, activeByScope: {}, rootByScope: {}, activeByRoot: {} }
 
-const TAB_KIND_NAMES: TabKindName[] = ['terminal', 'doc', 'automation']
+const TAB_KIND_NAMES: TabKindName[] = ['terminal', 'doc', 'automation', 'procedure']
 
 const numberOf = (id: string) => Number(id.split(':')[1]) || 0
 
@@ -60,26 +60,34 @@ export function withDocOpened(tabs: OpenTabs, scope: string, ref: DocRef): OpenT
   return withTabOpened(tabs, scope, open ?? { kind: 'doc', id: nextIdOf(tabs, 'doc'), root: ref.root, path: ref.path })
 }
 
-// An automation open already is gone back to, as a document is.
-export function withAutomationOpened(tabs: OpenTabs, scope: string, name: string): OpenTabs {
-  const open = (tabs.tabsByScope[scope] ?? []).find((tab) => tab.kind === 'automation' && tab.name === name)
-  return withTabOpened(tabs, scope, open ?? { kind: 'automation', id: nextIdOf(tabs, 'automation'), name })
+const isNamedTab = (tab: Tab, kind: NamedTabKind, name: string) => tab.kind === kind && tab.name === name
+
+// An automation or procedure open already is gone back to, as a document is.
+export function withNamedTabOpened(tabs: OpenTabs, scope: string, kind: NamedTabKind, name: string): OpenTabs {
+  const open = (tabs.tabsByScope[scope] ?? []).find((tab) => isNamedTab(tab, kind, name))
+  return withTabOpened(tabs, scope, open ?? { kind, id: nextIdOf(tabs, kind), name })
 }
 
-// A renamed automation's tab follows it, keeping its place and anything drafted in it.
-export const withAutomationRenamed = (tabs: OpenTabs, scope: string, from: string, to: string): OpenTabs => ({
+// A renamed automation's or procedure's tab follows it, keeping its place and anything drafted in it.
+export const withNamedTabRenamed = (tabs: OpenTabs, scope: string, kind: NamedTabKind, from: string, to: string): OpenTabs => ({
   ...tabs,
   tabsByScope: {
     ...tabs.tabsByScope,
-    [scope]: (tabs.tabsByScope[scope] ?? []).map((tab) => (tab.kind === 'automation' && tab.name === from ? { ...tab, name: to } : tab)),
+    [scope]: (tabs.tabsByScope[scope] ?? []).map((tab) => (isNamedTab(tab, kind, from) ? { ...tab, name: to } : tab)),
   },
 })
+
+export const withAutomationOpened = (tabs: OpenTabs, scope: string, name: string) => withNamedTabOpened(tabs, scope, 'automation', name)
+
+export const withAutomationRenamed = (tabs: OpenTabs, scope: string, from: string, to: string) =>
+  withNamedTabRenamed(tabs, scope, 'automation', from, to)
 
 // A tab of no root is the project's own, as a project note's is.
 const tabRootOf = (tab: Tab): DocRoot => tab.root ?? PROJECT_ROOT
 
-// Mother and the automations serve the whole project, so their tabs are on show whichever checkout is, as is a terminal of no checkout: one in a project with no repo, or one saved before terminals had a checkout.
-const servesEveryRoot = (tab: Tab) => tab.kind === 'automation' || (tab.kind === 'terminal' && (tab.mother === true || tab.root === undefined))
+// Mother, the automations and the procedures serve the whole project, so their tabs are on show whichever checkout is, as is a terminal of no checkout: one in a project with no repo, or one saved before terminals had a checkout.
+const servesEveryRoot = (tab: Tab) =>
+  tab.kind === 'automation' || tab.kind === 'procedure' || (tab.kind === 'terminal' && (tab.mother === true || tab.root === undefined))
 
 // A tab whose checkout the tree no longer shows, as one removed, renamed or detached from a terminal, is on show whichever checkout is, so it can still be reached and closed. Nothing is closed for it: a checkout can leave the tree for a moment, and closing a terminal ends its shell.
 export const tabsShownIn = (open: Tab[], root: DocRoot, knownRoots: DocRoot[] = []) =>
@@ -217,7 +225,7 @@ function isTab(value: unknown): value is Tab {
   const tab = value as Tab
   if (!TAB_KIND_NAMES.includes(tab.kind) || typeof tab.id !== 'string') return false
   if (tab.kind === 'doc') return isRoot(tab.root) && typeof tab.path === 'string'
-  if (tab.kind === 'automation') return typeof tab.name === 'string'
+  if (tab.kind === 'automation' || tab.kind === 'procedure') return typeof tab.name === 'string'
   return (
     (tab.agent === undefined || typeof tab.agent === 'string') &&
     (tab.root === undefined || typeof tab.root === 'string') &&

@@ -58,6 +58,7 @@ function ProjectAutomation({ project, name, drop }: AutomationViewProps) {
               return refusal
             }}
             onRun={automations.run}
+            onStop={automations.stop}
             onDelete={async () => {
               const refusal = saved === undefined ? null : await automations.remove(name)
               if (refusal === null) drop()
