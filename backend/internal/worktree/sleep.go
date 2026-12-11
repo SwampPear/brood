@@ -81,7 +81,7 @@ func Sleepable(repo Repo, branch Branch, busy []string) (blocker string, keep []
 	}
 	checkout := repo.path(branch.Folder)
 	for _, folder := range busy {
-		if _, inside := within(checkout, folder); inside {
+		if _, inside := Within(checkout, folder); inside {
 			return "has a terminal working in it", nil, nil
 		}
 	}
@@ -430,10 +430,4 @@ func Discard(repo Repo, name string) error {
 		return apperr.NotFoundf("Nothing is set aside for %s.", name)
 	}
 	return os.RemoveAll(target)
-}
-
-// within answers where path is relative to folder, and whether it is inside it at all.
-func within(folder, path string) (string, bool) {
-	relative, err := filepath.Rel(folder, path)
-	return relative, err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }

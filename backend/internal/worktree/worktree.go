@@ -93,16 +93,15 @@ func asBranch(checkout git.Worktree, repo Repo) Branch {
 
 // List is every checkout first, the primary leading, then every branch with none, local or only on origin.
 func List(repo Repo) ([]Branch, error) {
-	checkouts, err := git.Worktrees(repo.primary())
+	branches, err := checkoutsOf(repo)
 	if err != nil {
 		return nil, err
 	}
-	branches := []Branch{}
 	taken := map[string]bool{}
-	for _, checkout := range checkouts {
-		branch := asBranch(checkout, repo)
-		branches = append(branches, branch)
-		taken[checkout.Branch] = true
+	for _, branch := range branches {
+		if !branch.Detached {
+			taken[branch.Name] = true
+		}
 	}
 	slices.SortStableFunc(branches, func(a, b Branch) int {
 		if a.Primary != b.Primary {
@@ -113,25 +112,16 @@ func List(repo Repo) ([]Branch, error) {
 		}
 		return 0
 	})
-	refs, err := git.Run(repo.primary(), "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes/origin")
+	refs, err := git.Run(repo.primary(), "for-each-ref", "--sort=refname", "--format=%(refname)", "refs/heads", "refs/remotes/origin")
 	if err != nil {
 		return nil, err
-	}
-	local := map[string]bool{}
-	for _, ref := range strings.Fields(refs.Stdout) {
-		if name, isLocal := strings.CutPrefix(ref, "refs/heads/"); isLocal {
-			local[name] = true
-		}
 	}
 	for _, ref := range strings.Fields(refs.Stdout) {
 		name, isLocal := strings.CutPrefix(ref, "refs/heads/")
 		if !isLocal {
 			name = strings.TrimPrefix(ref, "refs/remotes/origin/")
-			if name == "HEAD" || local[name] {
-				continue
-			}
 		}
-		if taken[name] {
+		if name == "HEAD" && !isLocal || taken[name] {
 			continue
 		}
 		taken[name] = true
@@ -252,7 +242,7 @@ func Create(repo Repo, from, name string) (Branch, error) {
 	if err := assertBranchName(primary, name); err != nil {
 		return Branch{}, err
 	}
-	if _, err := git.Run(primary, "rev-parse", "--verify", "--quiet", "refs/heads/"+name); err == nil {
+	if HasBranch(repo, name) {
 		return Branch{}, apperr.Takenf("The branch %s already exists.", name)
 	}
 	startPoint, err := startPointOf(primary, from)
