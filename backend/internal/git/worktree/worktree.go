@@ -210,7 +210,7 @@ func Create(repo Repo, from, name string) (Branch, error) {
 	if err := assertFolderFree(repo, repo.folderFor(name)); err != nil {
 		return Branch{}, err
 	}
-	if err := addWorktreeOnNewBranch(primary, repo.path(repo.folderFor(name)), name, startPoint); err != nil {
+	if err := git.Exec(primary, "worktree", "add", "-b", name, repo.path(repo.folderFor(name)), startPoint); err != nil {
 		return Branch{}, err
 	}
 	branch, _, err := Find(repo, name)
@@ -242,7 +242,7 @@ func Open(repo Repo, name string) (Branch, error) {
 	}
 	primary := repo.primary()
 	if exists {
-		if err := pruneWorktrees(primary); err != nil {
+		if err := git.Exec(primary, "worktree", "prune"); err != nil {
 			return Branch{}, err
 		}
 	}
@@ -253,7 +253,7 @@ func Open(repo Repo, name string) (Branch, error) {
 		return Branch{}, err
 	}
 	git.FetchFromOrigin(primary, name)
-	if err := addWorktree(primary, repo.path(repo.folderFor(name)), name); err != nil {
+	if err := git.Exec(primary, "worktree", "add", repo.path(repo.folderFor(name)), name); err != nil {
 		return Branch{}, err
 	}
 	branch, _, err := Find(repo, name)
@@ -273,9 +273,9 @@ func Remove(repo Repo, name string) (Branch, error) {
 	case found.Outside:
 		return Branch{}, apperr.Invalidf("%s was made outside the project, at %s, and is left where it is.", name, found.Folder)
 	case found.Prunable:
-		err = pruneWorktrees(repo.primary())
+		err = git.Exec(repo.primary(), "worktree", "prune")
 	default:
-		err = removeWorktree(repo.primary(), repo.path(found.Folder))
+		err = git.Exec(repo.primary(), "worktree", "remove", repo.path(found.Folder))
 	}
 	return found, err
 }
@@ -394,30 +394,6 @@ func ParseWorktrees(stdout string) []GitWorktree {
 	return worktrees
 }
 
-// addWorktree checks out an existing branch, or any commit, in a new worktree at path.
-func addWorktree(dir, path, commitish string) error {
-	_, err := git.Run(dir, "worktree", "add", path, commitish)
-	return err
-}
-
-// addWorktreeOnNewBranch cuts a new branch off startPoint and checks it out in a new worktree at path.
-func addWorktreeOnNewBranch(dir, path, branch, startPoint string) error {
-	_, err := git.Run(dir, "worktree", "add", "-b", branch, path, startPoint)
-	return err
-}
-
-// removeWorktree deletes a worktree, refusing one with changes or a lock in git's own words.
-func removeWorktree(dir, path string) error {
-	_, err := git.Run(dir, "worktree", "remove", path)
-	return err
-}
-
-// pruneWorktrees forgets every worktree whose folder is gone.
-func pruneWorktrees(dir string) error {
-	_, err := git.Run(dir, "worktree", "prune")
-	return err
-}
-
 // repairWorktrees tells git, from a repository's primary checkout, where each of its worktrees now is. A path that holds no checkout is left out: git refuses the whole repair for one path it cannot use.
 func repairWorktrees(dir string, paths []string) error {
 	present := slices.DeleteFunc(slices.Clone(paths), func(path string) bool {
@@ -427,6 +403,5 @@ func repairWorktrees(dir string, paths []string) error {
 	if len(present) == 0 {
 		return nil
 	}
-	_, err := git.Run(dir, append([]string{"worktree", "repair"}, present...)...)
-	return err
+	return git.Exec(dir, append([]string{"worktree", "repair"}, present...)...)
 }

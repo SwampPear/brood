@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/SwampPear/brood/backend/internal/git"
 	"github.com/SwampPear/brood/backend/internal/jsonfile"
@@ -69,8 +68,8 @@ func Claude(stateFile, dir string) error {
 // foldersOf is the paths Claude Code may file a folder's trust under: its repository's root, or the folder itself outside one, each as it is named and as it is once its links are followed.
 func foldersOf(dir string) []string {
 	folder := dir
-	if result, err := git.Run(dir, "rev-parse", "--show-toplevel"); err == nil && strings.TrimSpace(result.Stdout) != "" {
-		folder = strings.TrimSpace(result.Stdout)
+	if root, err := git.Output(dir, "rev-parse", "--show-toplevel"); err == nil && root != "" {
+		folder = root
 	}
 	folders := []string{folder}
 	if followed, err := filepath.EvalSymlinks(folder); err == nil && followed != folder {

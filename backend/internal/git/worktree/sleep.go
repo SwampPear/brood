@@ -158,7 +158,7 @@ func PutToSleep(repo Repo, name string, busy []string, now time.Time) (Slept, er
 	if err != nil {
 		return Slept{}, putBack(target, checkout, err)
 	}
-	if removeErr := removeWorktree(repo.primary(), checkout); removeErr != nil {
+	if removeErr := git.Exec(repo.primary(), "worktree", "remove", checkout); removeErr != nil {
 		return Slept{}, afterRefusedRemove(repo, name, checkout, target, record, removeErr)
 	}
 	return Slept{Branch: name, FreedBytes: freed}, nil

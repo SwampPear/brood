@@ -99,7 +99,7 @@ func fillRepo(project, checkout string, request RepoCreate) error {
 	}
 	steps = append(steps, []string{"add", "README.md"}, []string{"commit", "-m", "brood: create repo " + name})
 	for _, args := range steps {
-		if _, err := git.Run(checkout, args...); err != nil {
+		if err := git.Exec(checkout, args...); err != nil {
 			return err
 		}
 	}
@@ -177,8 +177,8 @@ func (workspace *Workspace) RepoDetails(name string) (RepoDetails, error) {
 	if !details.IsRepository {
 		return details, nil
 	}
-	if origin, err := git.Run(checkout, "remote", "get-url", "origin"); err == nil {
-		details.RemoteURL = strings.TrimSpace(origin.Stdout)
+	if origin, err := git.Output(checkout, "remote", "get-url", "origin"); err == nil {
+		details.RemoteURL = origin
 	}
 	details.DefaultBranch = defaultBranchOf(workspace.Store.Config(), worktree.Repo{Project: project, Name: name})
 	return details, nil

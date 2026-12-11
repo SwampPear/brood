@@ -55,14 +55,23 @@ func RunFor(timeout time.Duration, dir string, args ...string) (Result, error) {
 	return run(timeout, dir, "", args)
 }
 
+// Exec runs git for what it does, answering only whether it worked.
+func Exec(dir string, args ...string) error {
+	_, err := Run(dir, args...)
+	return err
+}
+
+// Output is what git printed, trimmed.
+func Output(dir string, args ...string) (string, error) {
+	result, err := Run(dir, args...)
+	return strings.TrimSpace(result.Stdout), err
+}
+
 // Identity is the name and email git signs commits with, empty where the machine has not set one.
 func Identity(dir string) (name, email string) {
 	read := func(key string) string {
-		result, err := Run(dir, "config", "--get", key)
-		if err != nil {
-			return ""
-		}
-		return strings.TrimSpace(result.Stdout)
+		value, _ := Output(dir, "config", "--get", key)
+		return value
 	}
 	return read("user.name"), read("user.email")
 }
@@ -71,13 +80,12 @@ const fetchTimeout = 30 * time.Second
 
 // HasRef answers whether a full ref, such as refs/heads/main, names a commit.
 func HasRef(dir, ref string) bool {
-	_, err := Run(dir, "rev-parse", "--verify", "--quiet", ref)
-	return err == nil
+	return Exec(dir, "rev-parse", "--verify", "--quiet", ref) == nil
 }
 
 // CheckBranchName refuses a name git does not take for a branch, and one starting with a dash, which git would read as an option.
 func CheckBranchName(dir, name string) error {
-	if _, err := Run(dir, "check-ref-format", "--branch", name); err != nil || strings.HasPrefix(name, "-") {
+	if Exec(dir, "check-ref-format", "--branch", name) != nil || strings.HasPrefix(name, "-") {
 		return apperr.Invalidf("%q is not a name git takes for a branch.", name)
 	}
 	return nil
@@ -94,11 +102,8 @@ func Refs(dir string, patterns ...string) ([]string, error) {
 
 // OriginHead is the branch origin's HEAD names, without the origin/ prefix.
 func OriginHead(dir string) (string, error) {
-	result, err := Run(dir, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimPrefix(strings.TrimSpace(result.Stdout), "origin/"), nil
+	head, err := Output(dir, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
+	return strings.TrimPrefix(head, "origin/"), err
 }
 
 // FetchFromOrigin fetches one branch from origin, and gives up after fetchTimeout.

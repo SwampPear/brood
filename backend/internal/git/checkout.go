@@ -8,24 +8,22 @@ import (
 
 // GitDir is a checkout's own git folder: .git in a primary checkout, and the folder its .git file points to in a linked worktree.
 func GitDir(checkout string) (string, error) {
-	result, err := Run(checkout, "rev-parse", "--absolute-git-dir")
-	return strings.TrimSpace(result.Stdout), err
+	return Output(checkout, "rev-parse", "--absolute-git-dir")
 }
 
 // CommonDir is the git folder a checkout shares with every worktree of its repository.
 func CommonDir(checkout string) (string, error) {
-	result, err := Run(checkout, "rev-parse", "--path-format=absolute", "--git-common-dir")
-	return strings.TrimSpace(result.Stdout), err
+	return Output(checkout, "rev-parse", "--path-format=absolute", "--git-common-dir")
 }
 
 // LastCommitTime is when the commit at a checkout's HEAD was made.
 func LastCommitTime(checkout string) (time.Time, error) {
-	result, err := Run(checkout, "log", "-1", "--format=%ct", "HEAD")
+	committed, err := Output(checkout, "log", "-1", "--format=%ct", "HEAD")
 	if err != nil {
 		return time.Time{}, err
 	}
 	var seconds int64
-	if _, err := fmt.Sscan(result.Stdout, &seconds); err != nil {
+	if _, err := fmt.Sscan(committed, &seconds); err != nil {
 		return time.Time{}, err
 	}
 	return time.Unix(seconds, 0), nil
