@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/SwampPear/brood/backend/internal/jsonfile"
+	"github.com/SwampPear/brood/backend/internal/files"
 )
 
 type held[Run any] struct {
@@ -76,7 +76,7 @@ func (log *Log[Run]) Write(projectDir string, runs []Run) error {
 	}
 	runs = log.copies(runs[:min(len(runs), log.keptRuns)])
 	delete(log.held, projectDir)
-	if err := jsonfile.WriteWithoutSync(file, runs); err != nil {
+	if err := files.WriteJSONWithoutSync(file, runs); err != nil {
 		return err
 	}
 	if info, err := os.Stat(file); err == nil {

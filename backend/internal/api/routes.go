@@ -8,12 +8,11 @@ import (
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/automation"
-	"github.com/SwampPear/brood/backend/internal/chooser"
 	"github.com/SwampPear/brood/backend/internal/config"
+	"github.com/SwampPear/brood/backend/internal/files"
 	"github.com/SwampPear/brood/backend/internal/mcp"
 	"github.com/SwampPear/brood/backend/internal/terminal"
 	"github.com/SwampPear/brood/backend/internal/terminalagent"
-	"github.com/SwampPear/brood/backend/internal/tree"
 	"github.com/SwampPear/brood/backend/internal/watch"
 )
 
@@ -59,9 +58,9 @@ type profileUpdate struct {
 }
 
 type docCreate struct {
-	Root string    `json:"root"`
-	Path string    `json:"path"`
-	Kind tree.Kind `json:"kind"`
+	Root string     `json:"root"`
+	Path string     `json:"path"`
+	Kind files.Kind `json:"kind"`
 }
 
 type docWrite struct {
@@ -138,7 +137,7 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		if err != nil {
 			return chosen{}, err
 		}
-		path, err := chooser.Folder(request.Context(), userHome)
+		path, err := files.ChooseFolder(request.Context(), userHome)
 		if path == "" {
 			return chosen{}, err
 		}

@@ -1,9 +1,9 @@
 //go:build !windows
 
-package tree_test
+package files_test
 
 import (
-	. "github.com/SwampPear/brood/backend/internal/tree"
+	. "github.com/SwampPear/brood/backend/internal/files"
 
 	"path/filepath"
 	"syscall"

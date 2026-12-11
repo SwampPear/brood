@@ -1,7 +1,7 @@
-package chooser_test
+package files_test
 
 import (
-	. "github.com/SwampPear/brood/backend/internal/chooser"
+	. "github.com/SwampPear/brood/backend/internal/files"
 
 	"context"
 	"errors"
@@ -26,7 +26,7 @@ func onPath(t *testing.T, programs map[string]string) {
 
 func pick(t *testing.T, goos string) (string, error) {
 	t.Helper()
-	return FolderOn(context.Background(), goos, "/start")
+	return ChooseFolderOn(context.Background(), goos, "/start")
 }
 
 func TestMacOSAnswersWithThePickAndCancelsOnItsErrorNumber(t *testing.T) {

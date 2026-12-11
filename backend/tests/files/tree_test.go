@@ -1,13 +1,15 @@
-package tree_test
+package files_test
 
 import (
-	. "github.com/SwampPear/brood/backend/internal/tree"
+	. "github.com/SwampPear/brood/backend/internal/files"
 
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func skipNothing(string) bool { return false }
 
 func TestReadPutsFoldersFirstAndShowsDotNamesButGitsFolderAndFindersFile(t *testing.T) {
 	dir := t.TempDir()
@@ -18,7 +20,7 @@ func TestReadPutsFoldersFirstAndShowsDotNamesButGitsFolderAndFindersFile(t *test
 	os.WriteFile(filepath.Join(dir, ".env"), nil, 0o644)
 	os.WriteFile(filepath.Join(dir, ".DS_Store"), nil, 0o644)
 	os.WriteFile(filepath.Join(dir, "a.md"), nil, 0o644)
-	entries, err := Read(dir)
+	entries, err := ReadTree(dir, skipNothing)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +79,7 @@ func TestSearchFindsLinesWithoutCaseAndStopsAtTheLimit(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, ".git", "hidden.md"), []byte("sync\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, "blob.bin"), []byte("sync\x00"), 0o644)
 
-	found, err := Search(dir, "SYNC", 10)
+	found, err := SearchTree(dir, "SYNC", 10, skipNothing)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +87,7 @@ func TestSearchFindsLinesWithoutCaseAndStopsAtTheLimit(t *testing.T) {
 	if len(found) != 2 || found[0] != want[0] || found[1] != want[1] {
 		t.Errorf("got %+v", found)
 	}
-	if limited, _ := Search(dir, "sync", 1); len(limited) != 1 {
+	if limited, _ := SearchTree(dir, "sync", 1, skipNothing); len(limited) != 1 {
 		t.Errorf("got %+v", limited)
 	}
 }
@@ -143,13 +145,13 @@ func TestWriteFileLeavesNoSavingFileBehind(t *testing.T) {
 	}
 }
 
-func TestReadWithoutLeavesOutTheFoldersItIsTold(t *testing.T) {
+func TestReadTreeLeavesOutTheFoldersItIsTold(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "src", "build"), 0o755)
 	os.WriteFile(filepath.Join(dir, "src", "build", "out.js"), nil, 0o644)
 	os.WriteFile(filepath.Join(dir, "src", "main.md"), nil, 0o644)
 	asked := []string{}
-	entries, err := ReadWithout(dir, func(folder string) bool {
+	entries, err := ReadTree(dir, func(folder string) bool {
 		asked = append(asked, folder)
 		return folder == "src/build"
 	})

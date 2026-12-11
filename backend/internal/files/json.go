@@ -1,5 +1,4 @@
-// Package jsonfile writes a value as an indented JSON file in one step, so a reader never finds it half written.
-package jsonfile
+package files
 
 import (
 	"bytes"
@@ -9,17 +8,17 @@ import (
 	"path/filepath"
 )
 
-// Write writes a value as indented JSON in one step, so a reader never finds the file half written.
-func Write(file string, value any) error {
-	return write(file, value, true)
+// WriteJSON goes through a temporary file renamed over the target, so a reader never finds it half written.
+func WriteJSON(file string, value any) error {
+	return writeJSON(file, value, true)
 }
 
-// WriteWithoutSync writes as Write does without waiting for the disk, for a file rewritten often that a power cut may leave stale or empty.
-func WriteWithoutSync(file string, value any) error {
-	return write(file, value, false)
+// WriteJSONWithoutSync writes as WriteJSON does without waiting for the disk, for a file rewritten often that a power cut may leave stale or empty.
+func WriteJSONWithoutSync(file string, value any) error {
+	return writeJSON(file, value, false)
 }
 
-func write(file string, value any, waitForTheDisk bool) error {
+func writeJSON(file string, value any, waitForTheDisk bool) error {
 	var body bytes.Buffer
 	encoder := json.NewEncoder(&body)
 	encoder.SetEscapeHTML(false)

@@ -1,5 +1,4 @@
-// Package chooser asks the person at the machine to pick something with the system's own dialog.
-package chooser
+package files
 
 import (
 	"bytes"
@@ -13,15 +12,15 @@ import (
 	"github.com/SwampPear/brood/backend/internal/apperr"
 )
 
-const prompt = "Choose a folder"
+const chooseFolderPrompt = "Choose a folder"
 
-// startEnv carries the starting folder to a dialog that reads it from its environment, so no path is ever spliced into a script.
-const startEnv = "BROOD_FOLDER_START"
+// chooseFolderStartEnv carries the starting folder to a dialog that reads it from its environment, so no path is ever spliced into a script.
+const chooseFolderStartEnv = "BROOD_FOLDER_START"
 
 // activate brings osascript's dialog in front of the browser that asked for it; the starting folder comes in as an argument.
 const appleScript = `on run argv
 	activate
-	POSIX path of (choose folder with prompt "` + prompt + `" default location (POSIX file (item 1 of argv)))
+	POSIX path of (choose folder with prompt "` + chooseFolderPrompt + `" default location (POSIX file (item 1 of argv)))
 end run`
 
 // Windows PowerShell writes redirected output in the OEM code page unless told otherwise, and a path is read back as UTF-8 without a byte-order mark. The owner form is topmost so the dialog opens in front of the browser rather than behind it.
@@ -29,8 +28,8 @@ const powerShellScript = `[Console]::OutputEncoding = New-Object System.Text.UTF
 Add-Type -AssemblyName System.Windows.Forms
 $owner = New-Object System.Windows.Forms.Form -Property @{TopMost = $true}
 $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-$dialog.Description = '` + prompt + `'
-$dialog.SelectedPath = $env:` + startEnv + `
+$dialog.Description = '` + chooseFolderPrompt + `'
+$dialog.SelectedPath = $env:` + chooseFolderStartEnv + `
 if ($dialog.ShowDialog($owner) -eq 'OK') { $dialog.SelectedPath }`
 
 type dialog struct {
@@ -60,26 +59,25 @@ func dialogsFor(goos, startIn string) ([]dialog, string) {
 		}}, "PowerShell"
 	default:
 		return []dialog{
-			{program: "zenity", args: []string{"--file-selection", "--directory", "--title=" + prompt, "--filename=" + startIn + "/"}, cancelled: exitedOne},
-			{program: "kdialog", args: []string{"--title", prompt, "--getexistingdirectory", startIn}, cancelled: exitedOne},
+			{program: "zenity", args: []string{"--file-selection", "--directory", "--title=" + chooseFolderPrompt, "--filename=" + startIn + "/"}, cancelled: exitedOne},
+			{program: "kdialog", args: []string{"--title", chooseFolderPrompt, "--getexistingdirectory", startIn}, cancelled: exitedOne},
 		}, "zenity or kdialog"
 	}
 }
 
-// Folder answers with the absolute path of the folder picked, starting in startIn, or "" when the dialog was cancelled.
-func Folder(ctx context.Context, startIn string) (string, error) {
-	return FolderOn(ctx, runtime.GOOS, startIn)
+// ChooseFolder answers with the absolute path of the folder picked, starting in startIn, or "" when the dialog was cancelled.
+func ChooseFolder(ctx context.Context, startIn string) (string, error) {
+	return ChooseFolderOn(ctx, runtime.GOOS, startIn)
 }
 
-// FolderOn is Folder with the dialogs of the system named by goos, as runtime.GOOS names them.
-func FolderOn(ctx context.Context, goos, startIn string) (string, error) {
+func ChooseFolderOn(ctx context.Context, goos, startIn string) (string, error) {
 	// zenity exits 1 both when cancelled and when it cannot open a display, so a session with no display is refused before either can be mistaken for the other.
 	if goos != "darwin" && goos != "windows" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
 		return "", apperr.Invalidf("Choosing a folder needs a desktop session, and neither DISPLAY nor WAYLAND_DISPLAY is set.")
 	}
 	dialogs, needs := dialogsFor(goos, startIn)
 	for _, one := range dialogs {
-		path, err := run(ctx, one, startIn)
+		path, err := runDialog(ctx, one, startIn)
 		if errors.Is(err, exec.ErrNotFound) {
 			continue
 		}
@@ -88,10 +86,10 @@ func FolderOn(ctx context.Context, goos, startIn string) (string, error) {
 	return "", apperr.Invalidf("Choosing a folder needs %s.", needs)
 }
 
-func run(ctx context.Context, one dialog, startIn string) (string, error) {
+func runDialog(ctx context.Context, one dialog, startIn string) (string, error) {
 	var stderr bytes.Buffer
 	command := exec.CommandContext(ctx, one.program, one.args...)
-	command.Env = append(os.Environ(), startEnv+"="+startIn)
+	command.Env = append(os.Environ(), chooseFolderStartEnv+"="+startIn)
 	command.Stderr = &stderr
 	out, err := command.Output()
 	var exit *exec.ExitError

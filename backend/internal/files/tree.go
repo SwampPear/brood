@@ -1,5 +1,5 @@
-// Package tree reads a folder as the sidebar draws it and makes the changes the sidebar asks for, confined to that folder.
-package tree
+// Package files is the app's dealings with files: a folder read as the sidebar draws it and changed as the sidebar asks, confined to that folder; JSON files written in one step; and the system's own dialog for choosing a folder.
+package files
 
 import (
 	"bytes"
@@ -46,26 +46,22 @@ func (entry Entry) MarshalJSON() ([]byte, error) {
 	}{entry.Kind, entry.Path, entry.Name, append([]Entry{}, entry.Children...)})
 }
 
-// hidden is what no tree shows: git's own folder, and the file Finder leaves in each folder it opens. Every other dot name is shown.
-func hidden(name string) bool { return name == ".git" || name == ".DS_Store" }
+// hiddenFromTree is git's own folder and the file Finder leaves in each folder it opens; every other dot name is shown.
+func hiddenFromTree(name string) bool { return name == ".git" || name == ".DS_Store" }
 
-func Read(dir string) ([]Entry, error) {
-	return ReadWithout(dir, func(string) bool { return false })
+// ReadTree leaves out, without reading inside, each folder skipped answers true for by its path.
+func ReadTree(dir string, skipped func(folder string) bool) ([]Entry, error) {
+	return readFolder(os.DirFS(dir), ".", skipped)
 }
 
-// ReadWithout leaves out, without reading inside, each folder skipped answers true for by its path.
-func ReadWithout(dir string, skipped func(folder string) bool) ([]Entry, error) {
-	return read(os.DirFS(dir), ".", skipped)
-}
-
-func read(fsys fs.FS, folder string, skipped func(folder string) bool) ([]Entry, error) {
+func readFolder(fsys fs.FS, folder string, skipped func(folder string) bool) ([]Entry, error) {
 	found, err := fs.ReadDir(fsys, folder)
 	if err != nil {
 		return nil, err
 	}
 	entries := []Entry{}
 	for _, item := range found {
-		if hidden(item.Name()) {
+		if hiddenFromTree(item.Name()) {
 			continue
 		}
 		entryPath := path.Join(folder, item.Name())
@@ -76,7 +72,7 @@ func read(fsys fs.FS, folder string, skipped func(folder string) bool) ([]Entry,
 		if skipped(entryPath) {
 			continue
 		}
-		children, err := read(fsys, entryPath, skipped)
+		children, err := readFolder(fsys, entryPath, skipped)
 		if err != nil {
 			return nil, err
 		}
@@ -94,7 +90,7 @@ func read(fsys fs.FS, folder string, skipped func(folder string) bool) ([]Entry,
 	return entries, nil
 }
 
-func checkPath(entryPath string) error {
+func checkPathInside(entryPath string) error {
 	if entryPath == "" || !fs.ValidPath(entryPath) || entryPath == "." {
 		return apperr.Invalidf("%q is not a path inside the repo.", entryPath)
 	}
@@ -106,7 +102,27 @@ func exists(confined *os.Root, entryPath string) bool {
 	return err == nil
 }
 
-func within(dir string, change func(confined *os.Root) error) error {
+// statInside tells a path that is not there from one that cannot be read.
+func statInside(confined *os.Root, entryPath string) (fs.FileInfo, error) {
+	info, err := confined.Stat(entryPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, apperr.NotFoundf("%s is not here.", entryPath)
+	}
+	return info, err
+}
+
+// openableAsText refuses a folder, and a pipe or device, which would block a read or write rather than fail it.
+func openableAsText(info fs.FileInfo, entryPath string) error {
+	if info.IsDir() {
+		return apperr.Invalidf("%s is a folder.", path.Base(entryPath))
+	}
+	if !info.Mode().IsRegular() {
+		return apperr.Invalidf("%s is not a file that can be opened as text.", path.Base(entryPath))
+	}
+	return nil
+}
+
+func withinFolder(dir string, change func(confined *os.Root) error) error {
 	confined, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
@@ -119,10 +135,10 @@ func Create(dir, entryPath string, kind Kind) error {
 	if kind != File && kind != Folder {
 		return apperr.Invalidf("A document is a %s or a %s.", File, Folder)
 	}
-	if err := checkPath(entryPath); err != nil {
+	if err := checkPathInside(entryPath); err != nil {
 		return err
 	}
-	return within(dir, func(confined *os.Root) error {
+	return withinFolder(dir, func(confined *os.Root) error {
 		if exists(confined, entryPath) {
 			return apperr.Takenf("%s is already here.", path.Base(entryPath))
 		}
@@ -137,13 +153,13 @@ func Create(dir, entryPath string, kind Kind) error {
 }
 
 func Move(dir, from, to string) error {
-	if err := errors.Join(checkPath(from), checkPath(to)); err != nil {
+	if err := errors.Join(checkPathInside(from), checkPathInside(to)); err != nil {
 		return err
 	}
 	if to == from || strings.HasPrefix(to, from+"/") {
 		return apperr.Invalidf("%s cannot move into itself.", path.Base(from))
 	}
-	return within(dir, func(confined *os.Root) error {
+	return withinFolder(dir, func(confined *os.Root) error {
 		if !exists(confined, from) {
 			return apperr.NotFoundf("%s is not here.", from)
 		}
@@ -155,10 +171,10 @@ func Move(dir, from, to string) error {
 }
 
 func Remove(dir, entryPath string) error {
-	if err := checkPath(entryPath); err != nil {
+	if err := checkPathInside(entryPath); err != nil {
 		return err
 	}
-	return within(dir, func(confined *os.Root) error {
+	return withinFolder(dir, func(confined *os.Root) error {
 		if !exists(confined, entryPath) {
 			return apperr.NotFoundf("%s is not here.", entryPath)
 		}
@@ -167,15 +183,12 @@ func Remove(dir, entryPath string) error {
 }
 
 func ReadText(dir, entryPath string) (string, error) {
-	if err := checkPath(entryPath); err != nil {
+	if err := checkPathInside(entryPath); err != nil {
 		return "", err
 	}
 	var text string
-	err := within(dir, func(confined *os.Root) error {
-		info, err := confined.Stat(entryPath)
-		if errors.Is(err, fs.ErrNotExist) {
-			return apperr.NotFoundf("%s is not here.", entryPath)
-		}
+	err := withinFolder(dir, func(confined *os.Root) error {
+		info, err := statInside(confined, entryPath)
 		if err != nil {
 			return err
 		}
@@ -190,10 +203,10 @@ func ReadText(dir, entryPath string) (string, error) {
 }
 
 func WriteText(dir, entryPath, text string) error {
-	if err := checkPath(entryPath); err != nil {
+	if err := checkPathInside(entryPath); err != nil {
 		return err
 	}
-	return within(dir, func(confined *os.Root) error {
+	return withinFolder(dir, func(confined *os.Root) error {
 		if info, err := confined.Stat(entryPath); err == nil && info.IsDir() {
 			return apperr.Invalidf("%s is a folder.", entryPath)
 		}
@@ -210,10 +223,10 @@ type Match struct {
 	Text string
 }
 
-// largestSearched skips what is too big to be a document somebody wrote.
-const largestSearched = 1 << 20
+// largestSearchedBytes skips what is too big to be a document somebody wrote.
+const largestSearchedBytes = 1 << 20
 
-// Flatten is every entry under entries, each folder before what it holds.
+// Flatten puts each folder before what it holds.
 func Flatten(entries []Entry) []Entry {
 	flat := []Entry{}
 	for _, entry := range entries {
@@ -223,26 +236,21 @@ func Flatten(entries []Entry) []Entry {
 	return flat
 }
 
-// Search finds the lines that mention query, matched without case, in the files the sidebar draws, stopping at limit.
-func Search(dir, query string, limit int) ([]Match, error) {
-	return SearchWithout(dir, query, limit, func(string) bool { return false })
-}
-
-// SearchWithout searches as Search does, leaving out each folder ReadWithout would.
-func SearchWithout(dir, query string, limit int, skipped func(folder string) bool) ([]Match, error) {
-	entries, err := ReadWithout(dir, skipped)
+// SearchTree matches query without case, line by line, in the files ReadTree gives, stopping at limit.
+func SearchTree(dir, query string, limit int, skipped func(folder string) bool) ([]Match, error) {
+	entries, err := ReadTree(dir, skipped)
 	if err != nil {
 		return nil, err
 	}
 	wanted := strings.ToLower(query)
 	found := []Match{}
-	err = within(dir, func(confined *os.Root) error {
+	err = withinFolder(dir, func(confined *os.Root) error {
 		for _, entry := range Flatten(entries) {
 			file := entry.Path
 			if entry.Kind != File {
 				continue
 			}
-			if info, err := confined.Stat(file); err != nil || info.Size() > largestSearched {
+			if info, err := confined.Stat(file); err != nil || info.Size() > largestSearchedBytes {
 				continue
 			}
 			body, err := confined.ReadFile(file)
@@ -267,20 +275,17 @@ func SearchWithout(dir, query string, limit int, skipped func(folder string) boo
 const MaxTextBytes = 4 << 20
 
 func ReadFile(dir, entryPath string) (string, error) {
-	if err := checkPath(entryPath); err != nil {
+	if err := checkPathInside(entryPath); err != nil {
 		return "", err
 	}
 	var text string
-	err := within(dir, func(confined *os.Root) error {
-		info, err := confined.Stat(entryPath)
+	err := withinFolder(dir, func(confined *os.Root) error {
+		info, err := statInside(confined, entryPath)
 		if err != nil {
-			return apperr.NotFoundf("%s is not here.", entryPath)
+			return err
 		}
-		if info.IsDir() {
-			return apperr.Invalidf("%s is a folder.", path.Base(entryPath))
-		}
-		if !info.Mode().IsRegular() {
-			return apperr.Invalidf("%s is not a file that can be opened as text.", path.Base(entryPath))
+		if err := openableAsText(info, entryPath); err != nil {
+			return err
 		}
 		if info.Size() > MaxTextBytes {
 			return apperr.Invalidf("%s is too large to open.", path.Base(entryPath))
@@ -312,9 +317,9 @@ var imageTypes = map[string]string{
 	".svg":  "image/svg+xml",
 }
 
-// ReadImage gives an image file's bytes and MIME type, taken from its extension.
+// ReadImage takes the MIME type from the extension.
 func ReadImage(dir, entryPath string) ([]byte, string, error) {
-	if err := checkPath(entryPath); err != nil {
+	if err := checkPathInside(entryPath); err != nil {
 		return nil, "", err
 	}
 	mimeType, known := imageTypes[strings.ToLower(path.Ext(entryPath))]
@@ -322,10 +327,10 @@ func ReadImage(dir, entryPath string) ([]byte, string, error) {
 		return nil, "", apperr.Invalidf("%s is not an image.", path.Base(entryPath))
 	}
 	var content []byte
-	err := within(dir, func(confined *os.Root) error {
-		info, err := confined.Stat(entryPath)
+	err := withinFolder(dir, func(confined *os.Root) error {
+		info, err := statInside(confined, entryPath)
 		if err != nil {
-			return apperr.NotFoundf("%s is not here.", entryPath)
+			return err
 		}
 		if !info.Mode().IsRegular() {
 			return apperr.Invalidf("%s is not a file.", path.Base(entryPath))
@@ -341,19 +346,16 @@ func ReadImage(dir, entryPath string) ([]byte, string, error) {
 
 // WriteFile replaces a file's text in one step, through a hidden file beside it that is renamed over it, so a reader never sees it half written and a failed write leaves it as it was. It refuses a file that is gone rather than making it again: a save still in flight when the file was moved or deleted would otherwise bring it back.
 func WriteFile(dir, entryPath, text string) error {
-	if err := checkPath(entryPath); err != nil {
+	if err := checkPathInside(entryPath); err != nil {
 		return err
 	}
-	return within(dir, func(confined *os.Root) error {
-		info, err := confined.Stat(entryPath)
+	return withinFolder(dir, func(confined *os.Root) error {
+		info, err := statInside(confined, entryPath)
 		if err != nil {
-			return apperr.NotFoundf("%s is not here.", entryPath)
+			return err
 		}
-		if info.IsDir() {
-			return apperr.Invalidf("%s is a folder.", path.Base(entryPath))
-		}
-		if !info.Mode().IsRegular() {
-			return apperr.Invalidf("%s is not a file that can be opened as text.", path.Base(entryPath))
+		if err := openableAsText(info, entryPath); err != nil {
+			return err
 		}
 		saving := path.Join(path.Dir(entryPath), "."+path.Base(entryPath)+"."+rand.Text()+".saving")
 		file, err := confined.OpenFile(saving, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm())
