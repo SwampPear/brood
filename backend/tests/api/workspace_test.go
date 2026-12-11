@@ -21,6 +21,7 @@ type client struct {
 	// projectsDir is the folder the tests make their projects in.
 	projectsDir string
 	workspace   *app.Workspace
+	userDataDir string
 }
 
 func newClient(t *testing.T) client {
@@ -29,8 +30,8 @@ func newClient(t *testing.T) client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workspace, shells := app.New(store), terminal.NewShells()
-	return client{t: t, handler: routesOf(workspace, shells), projectsDir: resolved(t, t.TempDir()), workspace: workspace}
+	workspace, shells, userDataDir := app.New(store), terminal.NewShells(), t.TempDir()
+	return client{t: t, handler: routesOf(workspace, shells, userDataDir), projectsDir: resolved(t, t.TempDir()), workspace: workspace, userDataDir: userDataDir}
 }
 
 // newClientWithProfile is a client with the profile you open.

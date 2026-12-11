@@ -19,13 +19,14 @@ import (
 const DefaultPort = 4242
 
 type Options struct {
-	Port       int
-	WebOrigins []string
-	SiteDir    string
-	Workspace  *app.Workspace
-	Shells     *terminal.Shells
-	Broker     *a2a.Broker
-	Events     *watch.Hub
+	Port        int
+	WebOrigins  []string
+	SiteDir     string
+	Workspace   *app.Workspace
+	Shells      *terminal.Shells
+	Broker      *a2a.Broker
+	Events      *watch.Hub
+	UserDataDir string
 }
 
 type Server struct {
@@ -53,7 +54,7 @@ func Start(options Options) (*Server, error) {
 	if options.SiteDir != "" {
 		webOrigins = append(slices.Clone(webOrigins), url, fmt.Sprintf("http://localhost:%d", listener.Addr().(*net.TCPAddr).Port))
 	}
-	handler := Routes(options.Workspace, options.Shells, options.Events, options.Broker, agents, automations, webOrigins)
+	handler := Routes(options.Workspace, options.Shells, options.Events, options.Broker, agents, automations, webOrigins, options.UserDataDir)
 	if options.SiteDir != "" {
 		handler = ServingSite(options.SiteDir, handler)
 	}

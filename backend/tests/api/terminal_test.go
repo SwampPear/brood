@@ -43,10 +43,10 @@ func brokerOf(workspace *app.Workspace, shells *terminal.Shells) *a2a.Broker {
 	return a2a.NewBroker(a2a.Hooks{Alive: shells.Holds, NudgesOn: workspace.NudgesOn, Nudge: shells.Nudge})
 }
 
-func routesOf(workspace *app.Workspace, shells *terminal.Shells) http.Handler {
+func routesOf(workspace *app.Workspace, shells *terminal.Shells, userDataDir string) http.Handler {
 	events, broker := watch.NewHub(), brokerOf(workspace, shells)
 	agents := NewAgents(workspace, shells, broker, events, "http://127.0.0.1")
-	return Routes(workspace, shells, events, broker, agents, NewAutomations(agents, events), []string{"http://site.test"})
+	return Routes(workspace, shells, events, broker, agents, NewAutomations(agents, events), []string{"http://site.test"}, userDataDir)
 }
 
 func newTerminalServer(t *testing.T) terminalServer {
@@ -66,7 +66,7 @@ func newTerminalServer(t *testing.T) terminalServer {
 	broker := brokerOf(workspace, shells)
 	PublishTerminalStates(shells, events)
 	agents := NewAgents(workspace, shells, broker, events, "http://127.0.0.1")
-	server := httptest.NewServer(Routes(workspace, shells, events, broker, agents, NewAutomations(agents, events), []string{"http://site.test"}))
+	server := httptest.NewServer(Routes(workspace, shells, events, broker, agents, NewAutomations(agents, events), []string{"http://site.test"}, t.TempDir()))
 	t.Cleanup(server.Close)
 	return terminalServer{t: t, url: server.URL, projectsDir: resolved(t, t.TempDir()), shells: shells, workspace: workspace, events: events, broker: broker}
 }
