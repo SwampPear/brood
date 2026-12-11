@@ -111,6 +111,7 @@ export const broodApi = {
   readDoc: (project: string, root: DocRoot, path: DocPath) =>
     request<{ text: string }>('GET', `/api/doc?${query({ project, root, path })}`).then((answer) => answer.text),
   imageUrl: (project: string, root: DocRoot, path: DocPath) => `${BASE_URL}/api/doc/image?${query({ project, root, path })}`,
+  extensionFileUrl: (extension: { baseUrl: string }, entry: string) => `${BASE_URL || window.location.origin}${extension.baseUrl}${entry}`,
   writeDoc: (project: string, root: DocRoot, path: DocPath, text: string, asPageCloses = false) =>
     request<{ ok: true }>('PUT', '/api/doc', { project, root, path, text }, asPageCloses),
 

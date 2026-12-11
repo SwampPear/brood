@@ -1,0 +1,99 @@
+import type { RefObject } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useExtensionBridge } from '@/hooks/extensions/useExtensionBridge'
+import type { WorkspaceEvent } from '@/types/Event'
+import type { ExtensionPermission } from '@/types/Extension'
+import type { ExtensionHost } from '@/utils/extensions/ExtensionMethods'
+import { renderHook } from '../renderHook'
+
+vi.mock('react', async (original) => ({ ...(await original<object>()), ...(await import('../renderHook')).fakeHooks }))
+
+const page = { postMessage: vi.fn() }
+const frame = { current: { contentWindow: page } } as unknown as RefObject<HTMLIFrameElement | null>
+let heard: ((event: WorkspaceEvent) => void) | null = null
+const closeEvents = vi.fn()
+
+const host: ExtensionHost = {
+  project: 'notes',
+  theme: 'light',
+  extension: 'word-count',
+  view: 'main',
+  api: {
+    tree: vi.fn(),
+    readDoc: vi.fn(),
+    writeDoc: vi.fn(),
+    events: vi.fn((handlers) => {
+      heard = handlers.onMessage
+      return { send: vi.fn(), close: closeEvents }
+    }),
+  },
+  openDoc: vi.fn(),
+}
+
+const send = (data: unknown, source: unknown = page) => window.dispatchEvent(Object.assign(new Event('message'), { data, source }))
+const settled = () => new Promise((resolve) => setTimeout(resolve))
+const bridge = (granted: ExtensionPermission[]) => renderHook(() => useExtensionBridge(frame, granted, host))
+
+describe('useExtensionBridge', () => {
+  beforeEach(() => vi.stubGlobal('window', new EventTarget()))
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.clearAllMocks()
+    heard = null
+  })
+
+  it("answers a message from its own frame, posting back to the frame's window", async () => {
+    bridge([])
+    send({ brood: 1, id: 1, method: 'context', params: [] })
+    await settled()
+    expect(page.postMessage).toHaveBeenCalledWith(
+      { brood: 1, id: 1, result: { project: 'notes', root: undefined, theme: 'light', extension: 'word-count', view: 'main' } },
+      '*',
+    )
+  })
+
+  it('ignores a message from another window, and one not marked brood 1', async () => {
+    bridge(['docs:read'])
+    send({ brood: 1, id: 1, method: 'docs.list', params: [] }, { postMessage: vi.fn() })
+    send({ brood: 1, id: 2, method: 'docs.list', params: [] }, null)
+    send({ id: 3, method: 'docs.list', params: [] })
+    send({ brood: 2, id: 4, method: 'docs.list', params: [] })
+    await settled()
+    expect(host.api.tree).not.toHaveBeenCalled()
+    expect(page.postMessage).not.toHaveBeenCalled()
+  })
+
+  it('forwards tree events only after a subscribe', async () => {
+    bridge(['events'])
+    expect(host.api.events).not.toHaveBeenCalled()
+    send({ brood: 1, id: 1, method: 'events.subscribe', params: ['tree'] })
+    await settled()
+    expect(page.postMessage).toHaveBeenCalledWith({ brood: 1, id: 1, result: undefined }, '*')
+    heard?.({ type: 'automations' })
+    heard?.({ type: 'tree', root: 'repo:brood' })
+    expect(page.postMessage).toHaveBeenLastCalledWith({ brood: 1, event: 'tree', payload: { root: 'repo:brood' } }, '*')
+    expect(page.postMessage).toHaveBeenCalledTimes(2)
+  })
+
+  it('forwards no events without the grant', async () => {
+    bridge(['docs:read'])
+    send({ brood: 1, id: 1, method: 'events.subscribe', params: ['tree'] })
+    await settled()
+    expect(host.api.events).not.toHaveBeenCalled()
+    expect(page.postMessage).toHaveBeenCalledWith(
+      { brood: 1, id: 1, error: 'events.subscribe needs the events permission, which this extension was not granted.' },
+      '*',
+    )
+  })
+
+  it('stops listening and forwarding when the pane unmounts', async () => {
+    const view = bridge(['events', 'docs:read'])
+    send({ brood: 1, id: 1, method: 'events.subscribe', params: ['tree'] })
+    await settled()
+    view.unmount()
+    expect(closeEvents).toHaveBeenCalled()
+    send({ brood: 1, id: 2, method: 'docs.list', params: [] })
+    await settled()
+    expect(host.api.tree).not.toHaveBeenCalled()
+  })
+})

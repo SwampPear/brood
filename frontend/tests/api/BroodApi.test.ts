@@ -18,4 +18,28 @@ describe('BroodApi', () => {
       'POST /api/automations/stop answered 404 with nothing brood wrote: the backend may be older than this page and need restarting.',
     )
   })
+
+  describe('extensionFileUrl', () => {
+    const extension = { baseUrl: '/extensions/user/word-count/' }
+    const apiAt = async (url: string | undefined) => {
+      vi.stubEnv('NEXT_PUBLIC_API_URL', url)
+      vi.resetModules()
+      return (await import('@/api/BroodApi')).broodApi
+    }
+    afterEach(() => vi.unstubAllEnvs())
+
+    it("puts the backend's address before the extension's path", async () => {
+      expect((await apiAt('http://127.0.0.1:5151')).extensionFileUrl(extension, 'index.html')).toBe(
+        'http://127.0.0.1:5151/extensions/user/word-count/index.html',
+      )
+      expect((await apiAt(undefined)).extensionFileUrl(extension, 'index.html')).toBe('http://127.0.0.1:4242/extensions/user/word-count/index.html')
+    })
+
+    it("uses the page's own origin when the backend serves the page", async () => {
+      vi.stubGlobal('window', { location: { origin: 'http://127.0.0.1:4242' } })
+      expect((await apiAt('')).extensionFileUrl(extension, 'pages/main.html')).toBe(
+        'http://127.0.0.1:4242/extensions/user/word-count/pages/main.html',
+      )
+    })
+  })
 })
