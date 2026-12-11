@@ -1,6 +1,17 @@
+'use client'
+
+import { Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { SettingsView } from '@/components/settings/SettingsView'
 
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ section?: string }> }) {
-  const { section } = await searchParams
-  return <SettingsView section={section ?? null} />
+function SettingsFromAddress() {
+  return <SettingsView section={useSearchParams().get('section')} />
+}
+
+export default function SettingsPage() {
+  return (
+    <Suspense>
+      <SettingsFromAddress />
+    </Suspense>
+  )
 }

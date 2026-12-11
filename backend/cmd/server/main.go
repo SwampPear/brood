@@ -86,6 +86,10 @@ func run() error {
 	if workspace.ClaudeStateFile, err = folderFromEnv("BROOD_CLAUDE_STATE_FILE", func() (string, error) { return "", nil }); err != nil {
 		return err
 	}
+	siteDir, err := folderFromEnv("BROOD_SITE_DIR", func() (string, error) { return "", nil })
+	if err != nil {
+		return err
+	}
 	events := watch.NewHub()
 	watcher := watch.Start(events, func() watch.Target {
 		project, checkouts := workspace.Watched()
@@ -94,7 +98,7 @@ func run() error {
 	defer watcher.Close()
 	broker := a2a.NewBroker(a2a.Hooks{Alive: shells.Holds, CheckPassphrase: workspace.CheckMotherPassphrase, NudgesOn: workspace.NudgesOn, Nudge: shells.Nudge})
 	go settleRulingsOnChange(events, broker)
-	server, err := api.Start(api.Options{Port: chosen, WebOrigins: webOrigins(), Workspace: workspace, Shells: shells, Broker: broker, Events: events})
+	server, err := api.Start(api.Options{Port: chosen, WebOrigins: webOrigins(), SiteDir: siteDir, Workspace: workspace, Shells: shells, Broker: broker, Events: events})
 	if err != nil {
 		return err
 	}

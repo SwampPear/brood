@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"slices"
 
 	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/app"
@@ -19,6 +20,7 @@ const DefaultPort = 4242
 type Options struct {
 	Port       int
 	WebOrigins []string
+	SiteDir    string
 	Workspace  *app.Workspace
 	Shells     *terminal.Shells
 	Broker     *a2a.Broker
@@ -44,11 +46,19 @@ func Start(options Options) (*Server, error) {
 	requests, cancelRequests := context.WithCancel(context.Background())
 	url := "http://" + listener.Addr().String()
 	automations := NewAutomations(options.Workspace, options.Shells, options.Broker, options.Events, url)
+	webOrigins := options.WebOrigins
+	if options.SiteDir != "" {
+		webOrigins = append(slices.Clone(webOrigins), url)
+	}
+	handler := Routes(options.Workspace, options.Shells, options.Events, options.Broker, automations, webOrigins)
+	if options.SiteDir != "" {
+		handler = ServingSite(options.SiteDir, handler)
+	}
 	server := &Server{
 		URL:         url,
 		Automations: automations,
 		http: &http.Server{
-			Handler:     Routes(options.Workspace, options.Shells, options.Events, options.Broker, automations, options.WebOrigins),
+			Handler:     handler,
 			BaseContext: func(net.Listener) context.Context { return requests },
 		},
 	}
