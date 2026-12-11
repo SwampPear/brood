@@ -19,6 +19,7 @@ This context is short on purpose. Simplicity and elegance win.
 7. **No comments**: write zero comments or docblocks unless the code genuinely cannot say it: a non-obvious constraint, a workaround with its reason, or a spec reference.
 8. **Read before you write**: find the closest existing example in the repo and follow its layout, naming, error handling, import order, and test style. If there is no precedent, say so before inventing one.
 9. **TypeScript**: no semicolons, and prefer interfaces.
+10. **Go**: order a file as constants, then private types and functions, then public functions last, each public one under a one-line doc comment. `backend/internal/utils/fs/select.go` is the model.
 
 ## Tests
 
