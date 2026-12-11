@@ -8,43 +8,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/git"
 	"github.com/SwampPear/brood/backend/internal/home"
 )
-
-// Branch is a branch, a checkout, or both. Folder is where its checkout is or would be made: a path inside the project, or an absolute path for a worktree made elsewhere. A detached checkout is named by its folder.
-type Branch struct {
-	Name       string `json:"name"`
-	Folder     string `json:"folder"`
-	CheckedOut bool   `json:"checkedOut"`
-	Primary    bool   `json:"primary"`
-	Outside    bool   `json:"outside"`
-	Detached   bool   `json:"detached"`
-	Locked     bool   `json:"locked"`
-	Prunable   bool   `json:"prunable"`
-	// RemoteOnly is a branch on origin with no local branch yet; opening it makes one that tracks it.
-	RemoteOnly bool `json:"remoteOnly"`
-	// Asleep is a worktree taken off disk to be woken by opening it. Gone is one asleep whose branch has since been deleted.
-	Asleep  bool       `json:"asleep,omitempty"`
-	SleptAt *time.Time `json:"sleptAt,omitempty"`
-	Gone    bool       `json:"gone,omitempty"`
-	// SetAside is the files kept for it that are not in its checkout: an asleep branch's, or a woken one's that could not go back. SleepProblem is what git said when it cut a sleep short, and they stay until discarded.
-	SetAside     []string `json:"setAside,omitempty"`
-	SleepProblem string   `json:"sleepProblem,omitempty"`
-	// LastActivity, Dormant and Blocked are a checkout's as a candidate for sleep; Blocked is why it cannot sleep.
-	LastActivity *time.Time `json:"lastActivity,omitempty"`
-	Dormant      bool       `json:"dormant,omitempty"`
-	Blocked      string     `json:"blocked,omitempty"`
-}
-
-// Repo is a repository of a project, named by its folder in .repos.
-type Repo struct {
-	Project string
-	Name    string
-}
 
 func (repo Repo) primary() string {
 	return home.PrimaryOf(repo.Project, repo.Name)
@@ -366,4 +334,41 @@ func Rename(repo Repo, to string) error {
 		return os.Rename(repo.path(repo.asleep()), renamed.path(renamed.asleep()))
 	}
 	return nil
+}
+
+// Relocated tells git where every checkout of a project went when its folder moved: each one that was inside the old folder is at the same place in the new one, and one made outside it stays where it is. from is the old folder with its links resolved, as git recorded it.
+func Relocated(from, to string) error {
+	to = home.Real(to)
+	repos, err := home.Repos(to)
+	if err != nil {
+		return err
+	}
+	for _, name := range repos {
+		primary := home.PrimaryOf(to, name)
+		if !isDir(filepath.Join(primary, ".git")) {
+			continue
+		}
+		checkouts, err := git.Worktrees(primary)
+		if err != nil {
+			return err
+		}
+		linked := []string{}
+		for _, checkout := range checkouts[1:] {
+			if relative, inside := Within(from, checkout.Path); inside {
+				linked = append(linked, filepath.Join(to, relative))
+			} else if !checkout.Prunable {
+				linked = append(linked, checkout.Path)
+			}
+		}
+		if err := git.RepairWorktrees(primary, linked); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Within answers where path is relative to folder, and whether it is inside it at all.
+func Within(folder, path string) (string, bool) {
+	relative, err := filepath.Rel(folder, path)
+	return relative, err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }

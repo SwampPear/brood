@@ -29,28 +29,6 @@ const (
 	filesFolder = "files"
 )
 
-// Sleep is what is recorded beside the ignored files set aside from a worktree put to sleep. Failed is what git said when it removed part of the worktree and could not finish.
-type Sleep struct {
-	SleptAt time.Time `json:"sleptAt"`
-	Failed  string    `json:"failed,omitempty"`
-}
-
-// Blocked is a worktree that cannot be put to sleep, and why, said so it follows the branch's name.
-type Blocked struct {
-	Branch string `json:"name"`
-	Reason string `json:"reason"`
-}
-
-func (blocked *Blocked) Error() string {
-	return fmt.Sprintf("%s cannot sleep: it %s.", blocked.Branch, blocked.Reason)
-}
-
-// Slept is a worktree put to sleep and the disk its checkout held.
-type Slept struct {
-	Branch     string
-	FreedBytes int64
-}
-
 func (repo Repo) asleep() string {
 	return filepath.Join(home.ContextFolder, home.AsleepFolder, repo.Name)
 }
@@ -305,13 +283,6 @@ func readSleep(target string) Sleep {
 		json.Unmarshal(body, &sleep)
 	}
 	return sleep
-}
-
-// setAsideRecord is a branch's record of sleep, with the files kept for it.
-type setAsideRecord struct {
-	Sleep
-	Branch string
-	Files  []string
 }
 
 // setAsides is every folder in the repo's asleep folder: branches asleep, branches woken with files that could not go back, and anything a sleep cut short left, so none of it is ever kept out of sight.
