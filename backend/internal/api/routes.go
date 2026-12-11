@@ -249,5 +249,5 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 	a2aRoutes(mux, workspace, broker, handOffOf(broker, agents), askPersonOf(broker, agents))
 	agentRoutes(mux, workspace, agents)
 	automationRoutes(mux, workspace, broker, automations)
-	return onlyLoopback(allowOrigins(webOrigins, refreshingWatches(events, mux)))
+	return onlyLoopback(onlyKnownOrigins(webOrigins, allowOrigins(webOrigins, refreshingWatches(events, mux))))
 }
