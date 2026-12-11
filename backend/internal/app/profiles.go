@@ -8,6 +8,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/home"
+	"github.com/SwampPear/brood/backend/internal/terminalagent"
 )
 
 var (
@@ -66,7 +67,7 @@ func apply(field *string, change *string) {
 
 func applyTerminalAgentCommands(commands map[string]string, changes map[string]string) error {
 	for id, line := range changes {
-		if _, known := config.TerminalAgentByID(id); !known {
+		if _, known := terminalagent.ByID(id); !known {
 			return apperr.Invalidf("There is no agent named %s.", id)
 		}
 		if line = strings.TrimSpace(line); line == "" {
@@ -166,7 +167,7 @@ func (workspace *Workspace) TerminalAgentCommand(terminalAgentID string) (string
 	if terminalAgentID == "" {
 		return "", nil
 	}
-	terminalAgent, known := config.TerminalAgentByID(terminalAgentID)
+	terminalAgent, known := terminalagent.ByID(terminalAgentID)
 	if !known {
 		return "", apperr.NotFoundf("There is no agent named %s.", terminalAgentID)
 	}

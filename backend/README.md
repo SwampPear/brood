@@ -113,6 +113,7 @@ internal/home/     A project folder's layout: .repos, .brood, and repos as folde
 internal/jsonfile/ JSON files written in one step, so a reader never finds one half written
 internal/mcp/      brood's MCP tools, and the routes the api tool may call
 internal/runlog/   A project's log of runs: the file, and the copy held in memory between writes
+internal/terminalagent/ The programs a terminal can open as, and the line each runs by default
 internal/terminal/ Login shells in ptys that outlive the sockets watching them
 internal/tree/     A repo's files as the sidebar draws them, and changes to them
 internal/watch/    The open project's files and git state, watched, and the changes sent to the page

@@ -12,6 +12,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/mcp"
 	"github.com/SwampPear/brood/backend/internal/terminal"
+	"github.com/SwampPear/brood/backend/internal/terminalagent"
 	"github.com/SwampPear/brood/backend/internal/tree"
 	"github.com/SwampPear/brood/backend/internal/watch"
 )
@@ -233,8 +234,8 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		return workspace.DiscardSetAside(query.Get("root"), query.Get("name"))
 	}))
 
-	mux.HandleFunc("GET /api/agents", answer(func(*http.Request) (map[string][]config.TerminalAgent, error) {
-		return map[string][]config.TerminalAgent{"agents": config.TerminalAgents}, nil
+	mux.HandleFunc("GET /api/agents", answer(func(*http.Request) (map[string][]terminalagent.TerminalAgent, error) {
+		return map[string][]terminalagent.TerminalAgent{"agents": terminalagent.All}, nil
 	}))
 	mux.HandleFunc("GET /api/terminals", answer(func(*http.Request) (map[string][]terminalState, error) {
 		return map[string][]terminalState{"terminals": terminalStates(shells)}, nil

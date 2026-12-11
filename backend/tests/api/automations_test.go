@@ -59,7 +59,7 @@ func TestRunningAnAutomationHandsItsTerminalAgentTheInstructionsAndLogsTheRunUnt
 	}
 }
 
-// fakeAgent puts a program on the PATH that writes the last two arguments it was given, one per line, to prompt.txt.
+// fakeTerminalAgent puts a program on the PATH that writes the last two arguments it was given, one per line, to prompt.txt.
 func fakeTerminalAgent(t *testing.T, name string) {
 	t.Helper()
 	bin := t.TempDir()

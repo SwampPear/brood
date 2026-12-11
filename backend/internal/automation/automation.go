@@ -15,7 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
-	"github.com/SwampPear/brood/backend/internal/config"
+	"github.com/SwampPear/brood/backend/internal/terminalagent"
 )
 
 const Dir = "automations"
@@ -71,7 +71,7 @@ func Parse(name, text string) Automation {
 }
 
 func problemOf(automation Automation) string {
-	if _, known := config.TerminalAgentByID(automation.TerminalAgent); !known {
+	if _, known := terminalagent.ByID(automation.TerminalAgent); !known {
 		return "Its agent " + strconv.Quote(automation.TerminalAgent) + " is not one brood runs."
 	}
 	if strings.ContainsFunc(automation.Model, unicode.IsSpace) {

@@ -308,7 +308,7 @@ func TestADarkShellIsToldItsGroundIsDark(t *testing.T) {
 	waitFor(t, watcher, "[15;0]")
 }
 
-// catAsAgent is a shell whose agent is cat, which holds the terminal and says back each line typed to it.
+// catAsTerminalAgent is a shell whose agent is cat, which holds the terminal and says back each line typed to it.
 func catAsTerminalAgent(t *testing.T) (*Shells, string, *recorder) {
 	t.Helper()
 	shells, dir := newShells(t)

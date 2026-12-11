@@ -13,6 +13,7 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
+	"github.com/SwampPear/brood/backend/internal/terminalagent"
 )
 
 const (
@@ -92,7 +93,7 @@ func applyMother(profile *config.Profile, changes *MotherChanges) (string, error
 		profile.Mother = &config.Mother{TerminalAgent: defaultMotherTerminalAgent}
 	}
 	if changes.TerminalAgent != nil {
-		if _, known := config.TerminalAgentByID(*changes.TerminalAgent); !known {
+		if _, known := terminalagent.ByID(*changes.TerminalAgent); !known {
 			return "", apperr.Invalidf("There is no agent named %s.", *changes.TerminalAgent)
 		}
 		profile.Mother.TerminalAgent = *changes.TerminalAgent
@@ -116,7 +117,7 @@ func applyMother(profile *config.Profile, changes *MotherChanges) (string, error
 
 func applyNudges(nudges map[string]bool, changes map[string]bool) error {
 	for id, on := range changes {
-		if _, known := config.TerminalAgentByID(id); !known {
+		if _, known := terminalagent.ByID(id); !known {
 			return apperr.Invalidf("There is no agent named %s.", id)
 		}
 		if on {

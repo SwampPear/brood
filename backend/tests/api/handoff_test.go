@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// waitingAgent stands in for an agent that works and then waits, as an interactive one does: it leaves the event it was handed and its route to brood under its task's name, and stays.
+// waitingTerminalAgent stands in for an agent that works and then waits, as an interactive one does: it leaves the event it was handed and its route to brood under its task's name, and stays.
 const waitingTerminalAgent = `printf '%s' "$BROOD_EVENT" > "event-$BROOD_TASK.txt"; printf '%s' "$BROOD_A2A_URL" > "url-$BROOD_TASK.txt.part"; mv "url-$BROOD_TASK.txt.part" "url-$BROOD_TASK.txt"; sleep 60`
 
 func (server terminalServer) withWaitingTerminalAgent() {

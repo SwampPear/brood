@@ -9,35 +9,15 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sync"
 
 	"github.com/SwampPear/brood/backend/internal/jsonfile"
+	"github.com/SwampPear/brood/backend/internal/terminalagent"
 )
 
 const DefaultTheme = "sand"
 
 // DefaultSleepAfterDays is how long a worktree goes without activity before the sweep puts it to sleep, for a profile that has not chosen.
 const DefaultSleepAfterDays = 14
-
-type Profile struct {
-	Name  string `json:"name"`
-	Color string `json:"color"`
-	Theme string `json:"theme"`
-	// TerminalAgentCommands holds only the lines this profile has written; an agent missing from it runs its default.
-	TerminalAgentCommands map[string]string `json:"agentCommands"`
-	// Nudges holds only the agents this profile has switched nudges off for, each as false; brood types a nudge into every other agent's terminal when it has mail.
-	Nudges map[string]bool `json:"nudges"`
-	Mother *Mother         `json:"mother"`
-	// SleepAfterDays is how many days a worktree goes without activity before the sweep puts it to sleep; 0 turns the sweep off.
-	SleepAfterDays *int `json:"sleepAfterDays"`
-}
-
-// Mother is the agent that settles the others' disputes, and the hash of the passphrase it proves its role with; the passphrase itself is never written down, and the page is shown neither.
-type Mother struct {
-	TerminalAgent  string `json:"agent"`
-	PassphraseHash string `json:"passphraseHash"`
-	PassphraseSalt string `json:"passphraseSalt"`
-}
 
 func (profile Profile) NudgesOn(terminalAgentID string) bool {
 	on, said := profile.Nudges[terminalAgentID]
@@ -51,14 +31,14 @@ func (profile Profile) WithDefaults() Profile {
 	}
 	commands := map[string]string{}
 	for id, command := range profile.TerminalAgentCommands {
-		if _, known := TerminalAgentByID(id); known {
+		if _, known := terminalagent.ByID(id); known {
 			commands[id] = command
 		}
 	}
 	profile.TerminalAgentCommands = commands
 	nudges := map[string]bool{}
 	for id, on := range profile.Nudges {
-		if _, known := TerminalAgentByID(id); known && !on {
+		if _, known := terminalagent.ByID(id); known && !on {
 			nudges[id] = false
 		}
 	}
@@ -68,24 +48,6 @@ func (profile Profile) WithDefaults() Profile {
 		profile.SleepAfterDays = &days
 	}
 	return profile
-}
-
-type Config struct {
-	Profile  *string   `json:"profile"`
-	Profiles []Profile `json:"profiles"`
-	// OpenProject is the open project's folder; projects belong to no profile, so it stays open when another profile opens.
-	OpenProject *string `json:"openProject"`
-	// ProjectFolders is every project folder brood has opened, most recently opened first.
-	ProjectFolders []string `json:"projectFolders"`
-	// OpenWorktrees is the branches opened in brood for each repo, in the order they were opened, keyed <project folder>#<repo>. The tree shows every checkout git has and only puts these first.
-	OpenWorktrees map[string][]string `json:"openWorktrees"`
-	// Repos is what each repo's settings set, keyed as OpenWorktrees is.
-	Repos map[string]RepoSettings `json:"repos"`
-}
-
-type RepoSettings struct {
-	// DefaultBranch is the branch new branches are cut from and whose checkout leads its repo; empty leaves it to origin.
-	DefaultBranch string `json:"defaultBranch,omitempty"`
 }
 
 func RepoKey(projectDir, repo string) string { return projectDir + "#" + repo }
@@ -130,15 +92,6 @@ func (config Config) OpenProjectName() *string {
 	}
 	name := filepath.Base(*config.OpenProject)
 	return &name
-}
-
-type Store struct {
-	File string
-	// SetAside is where a config.json that would not parse was moved, so the app can start on the defaults without the next save destroying it; empty when nothing was.
-	SetAside string
-
-	mutex   sync.Mutex
-	current Config
 }
 
 func Open(file string) (*Store, error) {
@@ -196,4 +149,33 @@ func (store *Store) Update(change func(config *Config) error) (Config, error) {
 	}
 	store.current = next
 	return next.Clone(), nil
+}
+
+func DefaultUserDataDir() (string, error) {
+	config, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(config, "brood"), nil
+}
+
+func EnsureUserDataDir(dir string) (UserDataDir, error) {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return UserDataDir{}, err
+	}
+	user := filepath.Join(dir, "User")
+	if err := os.MkdirAll(user, 0o700); err != nil {
+		return UserDataDir{}, err
+	}
+	userData := UserDataDir{Dir: dir, SettingsFile: filepath.Join(user, "settings.json"), ConfigFile: filepath.Join(dir, "config.json")}
+	file, err := os.OpenFile(userData.SettingsFile, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return userData, nil
+	}
+	if err != nil {
+		return UserDataDir{}, err
+	}
+	_, writeErr := file.WriteString("{}\n")
+	return userData, errors.Join(writeErr, file.Close())
 }

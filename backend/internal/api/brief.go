@@ -8,9 +8,9 @@ import (
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/brief"
 	"github.com/SwampPear/brood/backend/internal/catalog"
-	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/home"
 	"github.com/SwampPear/brood/backend/internal/mcp"
+	"github.com/SwampPear/brood/backend/internal/terminalagent"
 )
 
 // shellPlace is where a new shell stands: the project it opened in and that project's folder, the folder the shell works in, which is a checkout's when it opened in one, and the token its MCP URL carries.
@@ -48,7 +48,7 @@ func shellEnv(workspace *app.Workspace, place shellPlace, surface brief.Surface,
 
 // partOf is the part a new shell plays among the agents: any agent is a worker, whatever line it runs, and mother only on its default line, which connects the tools mother's work needs.
 func partOf(terminalAgentID, terminalAgentCommand string, mother bool) brief.Part {
-	terminalAgent, known := config.TerminalAgentByID(terminalAgentID)
+	terminalAgent, known := terminalagent.ByID(terminalAgentID)
 	switch {
 	case !known:
 		return brief.Alone
@@ -62,7 +62,7 @@ func partOf(terminalAgentID, terminalAgentCommand string, mother bool) brief.Par
 
 // surfaceOf is how a new shell reaches brood: by the MCP tools when it runs an agent's default line, which connects them, and by the routes otherwise.
 func surfaceOf(terminalAgentID, terminalAgentCommand string) brief.Surface {
-	if terminalAgent, known := config.TerminalAgentByID(terminalAgentID); known && terminalAgentCommand == terminalAgent.DefaultCommand {
+	if terminalAgent, known := terminalagent.ByID(terminalAgentID); known && terminalAgentCommand == terminalAgent.DefaultCommand {
 		return brief.TerminalAgent
 	}
 	return brief.Terminal

@@ -13,7 +13,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/mcp"
 )
 
-// fakeAgents puts stand-ins for every agent first on the PATH, each writing the arguments it was given, NUL-separated, into <agent>.args in the folder it runs in.
+// fakeTerminalAgents puts stand-ins for every agent first on the PATH, each writing the arguments it was given, NUL-separated, into <agent>.args in the folder it runs in.
 func fakeTerminalAgents(t *testing.T) {
 	t.Helper()
 	bin := t.TempDir()
