@@ -15,6 +15,9 @@ import { openReconnectingSocket, type SocketHandlers } from './ReconnectingSocke
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://127.0.0.1:4242'
 
+// An empty NEXT_PUBLIC_API_URL means the backend serves this site, so its sockets open on the page's own origin.
+const socketBase = () => (BASE_URL || window.location.origin).replace(/^http/, 'ws')
+
 const REFUSING_STATUSES = new Set([400, 404, 409])
 
 // A request the server turned down for a reason it wrote for the person, as opposed to one that failed.
@@ -150,16 +153,15 @@ export const broodApi = {
         ...(agent && { agent }),
         ...(mother && { mother: '1' }),
       }
-      return `${BASE_URL.replace(/^http/, 'ws')}/api/terminal?${query(params)}`
+      return `${socketBase()}/api/terminal?${query(params)}`
     }, handlers),
   // A shell already running, shown without being typed into; one that is gone is closed for good and none is made in its place.
   watchTerminal: (session: string, size: () => TerminalSize, handlers: SocketHandlers<TerminalServerMessage>) =>
     openReconnectingSocket<TerminalClientMessage, TerminalServerMessage>(() => {
       const { cols, rows } = size()
-      return `${BASE_URL.replace(/^http/, 'ws')}/api/terminal?${query({ session, watch: '1', cols: String(cols), rows: String(rows) })}`
+      return `${socketBase()}/api/terminal?${query({ session, watch: '1', cols: String(cols), rows: String(rows) })}`
     }, handlers),
-  events: (handlers: SocketHandlers<WorkspaceEvent>) =>
-    openReconnectingSocket<never, WorkspaceEvent>(() => `${BASE_URL.replace(/^http/, 'ws')}/api/events`, handlers),
+  events: (handlers: SocketHandlers<WorkspaceEvent>) => openReconnectingSocket<never, WorkspaceEvent>(() => `${socketBase()}/api/events`, handlers),
   terminalStates: () => request<{ terminals: TerminalStateOf[] }>('GET', '/api/terminals').then((answer) => answer.terminals),
   closeTerminal: (session: string) => request<{ closed: boolean }>('DELETE', `/api/terminal?${query({ session })}`),
 }
