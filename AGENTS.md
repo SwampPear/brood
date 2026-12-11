@@ -24,6 +24,8 @@ This context is short on purpose. Simplicity and elegance win.
 
 Write an end-to-end test in `e2e/tests/` for any change a user can see or that reaches the disk, following `e2e/AGENTS.md`. Add to the file for that area, or start one for a new area. Never overwrite or delete a test that is already there to make room for a change: change one of its assertions only when the behaviour it checks changed on purpose, and say so in the commit.
 
+Run the full `make e2e` sparingly: it takes about six minutes. While working, run only the file you changed, with `make e2e ARGS="tests/<file>.e2e.ts"`, and run the whole suite once, when the change is finished, before merging.
+
 ## Commits
 
 Write the subject as `{fix|feat|update}({branch}): {what it is}`, where `{branch}` is the branch you commit on: `feat` is a new capability, `fix` is something wrong made right, `update` is everything else. Put the reasoning in the body. Commits older than this rule do not follow it, and nobody rewrites them.
