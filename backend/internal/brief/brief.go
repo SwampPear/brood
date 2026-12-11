@@ -79,6 +79,7 @@ var A2ARoutes = []Route{
 	{"POST", "/disputes", "{title, position, parties, about?}", "open a dispute with the agents you disagree with"},
 	{"POST", "/positions", "{dispute, text}", "file or replace your position on a dispute"},
 	{"POST", "/handoff", "{note, failed?, next?}", "only when an automation started you: end your run, with a note for whatever comes next, and the steps that continue when you were given options"},
+	{"POST", "/ask", "{question}", "only when a procedure started you: ask the person, and wait for their answer as mail"},
 }
 
 const opening = "You are running in a terminal inside brood, an app for reading and writing a folder of markdown. The .md files on disk are the source of truth, so edit the files directly rather than reaching for a database or an API. Someone may have the app open beside you, and its sidebar shows the repos' files as they stand on disk."
@@ -88,7 +89,19 @@ const wrapping = "Write each paragraph as one long line and leave the wrapping t
 const answering = "## Answering\n\nShape every answer so the person can act on it.\n\n- Lead with the next action: a command, path or snippet first, prose after if at all.\n- Number multi-step work, one bounded action a step, in the fewest steps that work. With a task tool, keep one item per step and one in progress.\n- Restate where things stand every turn: \"Step 3 of 5 done: schema updated. Next: backfill the column.\"\n- Show what now works in concrete terms, and end with one next action that takes under two minutes.\n- Give time estimates in concrete units.\n- State an error as its cause and fix, matter-of-factly.\n- Finish one issue before raising another, and offer the second as a separate question at the end.\n- Group long lists, rank them, and show at most five a group: this limits what is shown, never what is checked.\n- No preamble, recap, closing pleasantry, empty hedge or idiom.\n\nBreak these when asked to explain (go long, with headers), before a destructive action (confirm first), after three \"still broken\" turns (name the assumption that may be wrong and ask one question), when the request is ambiguous (ask one short question), or when a rule would delete the answer itself (options asked for are the answer: two to four, ranked, the recommendation first).\n\nBefore sending, check that the first and last lines alone say what just happened and what to do next."
 
 // unattended stands in for answering in an automation's run, which nobody watches: a question or a wait for consent would hold the run until its time limit.
-const unattended = "## Unattended\n\nAn automation started you, and nobody is watching this terminal: nobody will answer a question or confirm an action. Do the task with what you have. Leave out any step that needs the person's say, such as one that is destructive or that you cannot settle from the files, and end by saying what you did and what you left for them.\n\nWhen your work is done, hand off: "
+const unattended = "## Unattended\n\nAn automation started you, and nobody is watching this terminal: nobody will answer a question typed here or confirm an action. Do the task with what you have. Leave out any step that needs the person's say, such as one that is destructive or that you cannot settle from the files, and end by saying what you did and what you left for them.\n\n"
+
+const handingOff = "\n\nWhen your work is done, hand off: "
+
+// askBy is how a procedure's agent puts a question to the person, by the tool or by the route.
+func askBy(surface Surface) string {
+	const when = "When a procedure started you, which `kind` in $BROOD_EVENT says, and you cannot go on without the person's say, "
+	const what = " with your question, then stop: it goes to their inbox in the app, your run waits however long they take, and their answer comes as mail in your inbox."
+	if surface == Terminal {
+		return when + "post to the ask route" + what + "\n\n  curl -s \"$BROOD_A2A_URL/ask\" -d '{\"question\": \"...\"}'"
+	}
+	return when + "call `ask_person`" + what
+}
 
 // handOffBy is how an unattended agent ends its run, by the tool or by the route.
 func handOffBy(surface Surface) string {
@@ -122,7 +135,7 @@ func Write(state State) string {
 
 func answeringOf(state State) string {
 	if state.Unattended {
-		return unattended + handOffBy(state.Surface)
+		return unattended + askBy(state.Surface) + handingOff + handOffBy(state.Surface)
 	}
 	return answering
 }

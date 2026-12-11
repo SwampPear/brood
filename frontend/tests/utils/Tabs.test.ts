@@ -10,6 +10,7 @@ import {
   withDocOpened,
   withAutomationOpened,
   withAutomationRenamed,
+  withInboxOpened,
   withNamedTabOpened,
   withNamedTabRenamed,
   withDocsMoved,
@@ -142,6 +143,14 @@ describe('tabs', () => {
     expect(renamed.tabsByScope.p?.at(-1)).toEqual({ kind: 'procedure', id: 'procedure:1', name: 'daily' })
     expect(renamed.tabsByScope.p).toHaveLength(4)
     expect(tabsShownIn(renamed.tabsByScope.p ?? [], 'repo:other').map((tab) => tab.id)).toContain('procedure:1')
+  })
+
+  it('opens the inbox once, and shows it whichever checkout is on show', () => {
+    const opened = withInboxOpened(withInboxOpened(three, 'p'), 'p')
+    expect(opened.tabsByScope.p?.at(-1)).toEqual({ kind: 'inbox', id: 'inbox:1' })
+    expect(opened.tabsByScope.p).toHaveLength(4)
+    expect(opened.activeByScope.p).toBe('inbox:1')
+    expect(tabsShownIn(opened.tabsByScope.p ?? [], 'repo:other').map((tab) => tab.id)).toContain('inbox:1')
   })
 
   it('follows a document moved, or the folder it is in, and keeps its tab', () => {

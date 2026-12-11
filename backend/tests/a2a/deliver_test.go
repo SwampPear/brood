@@ -1,6 +1,8 @@
 package a2a_test
 
 import (
+	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -95,5 +97,29 @@ func TestANudgeIsNotWantedOnceItsMailIsRead(t *testing.T) {
 	inbox(t, muse)
 	if waiting.stillWanted() {
 		t.Error("a nudge was still wanted for mail already read")
+	}
+}
+
+func TestAnAgentThatAskedThePersonIsNudgedWithTheirAnswerEvenWithNudgesOffAndOneThatDidNotIsNot(t *testing.T) {
+	held := newAgents(t)
+	held.quieted["muse"] = true
+	muse := held.open("b2", "muse")
+	if err := held.broker.Tell(held.dir, "b2", "Carry on.", false); err != nil {
+		t.Fatal(err)
+	}
+	if got, found := held.nextNudge(); found {
+		t.Errorf("an agent that asked nothing was nudged with its nudges off: %q", got.line)
+	}
+	if err := held.broker.Tell(held.dir, "b2", "Yes, drop it.", true); err != nil {
+		t.Fatal(err)
+	}
+	if got, found := held.nextNudge(); !found || got.id != "b2" || got.line != line || !got.stillWanted() {
+		t.Errorf("an agent that asked was nudged %+v, %v", got, found)
+	}
+	if got := ok(t)(muse.Inbox(context.Background(), 0)); !strings.Contains(got, "The person answers you:\nCarry on.") || !strings.Contains(got, "The person answers you:\nYes, drop it.") {
+		t.Errorf("its inbox held %q", got)
+	}
+	if err := held.broker.Tell(held.dir, "gone", "Hello?", true); err == nil {
+		t.Error("an agent whose shell is gone was told")
 	}
 }

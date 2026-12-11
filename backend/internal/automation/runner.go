@@ -82,14 +82,27 @@ type Hooks struct {
 	Failed func(err error)
 }
 
+// Told is what whoever started a run hears of it.
+type Told struct {
+	// Asked is told the question the run's agent asks the person. A run started with none has nobody to ask.
+	Asked func(question string)
+	// Ended is told the run as it ended, once it has been logged.
+	Ended func(Run)
+}
+
 type inFlight struct {
 	projectDir string
 	// run is the run as it started, which the outcome is put on as it ends.
-	run Run
-	// onEnd is told the run as it ended, once it has been logged.
-	onEnd    func(Run)
-	limit    *time.Timer
-	idle     *time.Timer
+	run   Run
+	told  Told
+	limit *time.Timer
+	// limitLeft is how much of the time limit was left at limitFrom, when its clock last started.
+	limitLeft time.Duration
+	limitFrom time.Time
+	idle      *time.Timer
+	state     terminal.State
+	// asking is a run whose agent waits on the person's answer, with its clocks stopped until it comes.
+	asking   bool
 	worked   bool
 	timedOut bool
 	exitCode int
@@ -190,12 +203,12 @@ func (runner *Runner) failed(err error) {
 
 // Run starts an automation now. The run is logged and followed before its shell starts, so nothing the shell does is missed, and the launch itself, which can be slow, runs without the mutex, so the states of every other shell are not held up. A failed launch is logged as well as answered, so a triggered one that fails shows on the page and waits for its trigger to fire again.
 func (runner *Runner) Run(project, projectDir, name string, event Event) (Run, error) {
-	return runner.RunThen(project, projectDir, name, event, nil)
+	return runner.RunThen(project, projectDir, name, event, Told{})
 }
 
-// RunThen runs an automation as Run does, and tells onEnd the run once it has ended; a launch that fails is answered and not told.
-func (runner *Runner) RunThen(project, projectDir, name string, event Event, onEnd func(Run)) (Run, error) {
-	automation, run, err := runner.begin(projectDir, name, event, onEnd)
+// RunThen runs an automation as Run does, and tells whoever started it what its agent asks and the run once it has ended; a launch that fails is answered and not told.
+func (runner *Runner) RunThen(project, projectDir, name string, event Event, told Told) (Run, error) {
+	automation, run, err := runner.begin(projectDir, name, event, told)
 	if err != nil {
 		return Run{}, err
 	}
@@ -219,15 +232,19 @@ func (runner *Runner) launch(project, projectDir string, automation Automation, 
 }
 
 // follow starts following a run before its shell starts. Called with the mutex held.
-func (runner *Runner) follow(projectDir string, automation Automation, event Event, onEnd func(Run)) Run {
+func (runner *Runner) follow(projectDir string, automation Automation, event Event, told Told) Run {
 	session := "automation-" + rand.Text()
 	run := Run{Automation: automation.Name, Session: session, Event: event, Agent: automation.Agent, Model: automation.Model, StartedAt: runner.now(), Outcome: Running}
-	runner.running[session] = &inFlight{projectDir: projectDir, run: run, onEnd: onEnd, limit: time.AfterFunc(runner.timeLimit, func() { runner.end(session, true) })}
+	runner.running[session] = &inFlight{projectDir: projectDir, run: run, told: told, limit: runner.limit(session, runner.timeLimit), limitLeft: runner.timeLimit, limitFrom: run.StartedAt}
 	return run
 }
 
+func (runner *Runner) limit(session string, left time.Duration) *time.Timer {
+	return time.AfterFunc(left, func() { runner.end(session, true) })
+}
+
 // begin reads the automation under the mutex, so a rename cannot slip between the read and the run it logs.
-func (runner *Runner) begin(projectDir, name string, event Event, onEnd func(Run)) (Automation, Run, error) {
+func (runner *Runner) begin(projectDir, name string, event Event, told Told) (Automation, Run, error) {
 	runner.mutex.Lock()
 	defer runner.mutex.Unlock()
 	automation, err := Read(projectDir, name)
@@ -244,7 +261,7 @@ func (runner *Runner) begin(projectDir, name string, event Event, onEnd func(Run
 	if slices.ContainsFunc(runs, func(run Run) bool { return run.Automation == automation.Name && run.Outcome == Running }) {
 		return Automation{}, Run{}, apperr.Takenf("%s is already running.", automation.Name)
 	}
-	run := runner.follow(projectDir, automation, event, onEnd)
+	run := runner.follow(projectDir, automation, event, told)
 	if err := writeRuns(projectDir, append([]Run{run}, runs...)); err != nil {
 		delete(runner.running, run.Session)
 		return Automation{}, Run{}, err
@@ -269,7 +286,7 @@ func (runner *Runner) Stop() {
 	runner.stopping = true
 }
 
-// StateChanged follows a run's shell: it ends with its shell, and once its agent has worked and then sat idle past the idle limit. An agent waiting on the person is left for the time limit, so they can answer it.
+// StateChanged follows a run's shell: it ends with its shell, and once its agent has worked and then sat idle past the idle limit. An agent whose terminal calls for the person is left for the time limit, so they can answer it.
 func (runner *Runner) StateChanged(session string, state terminal.State) {
 	if state == terminal.Gone {
 		runner.Ended(session)
@@ -281,14 +298,64 @@ func (runner *Runner) StateChanged(session string, state terminal.State) {
 	if one == nil {
 		return
 	}
+	one.state, one.worked = state, one.worked || state == terminal.Working
+	runner.rest(session, one)
+}
+
+// rest starts the idle clock of a run whose agent has worked and now sits idle, unless it waits on the person's answer. Called with the mutex held.
+func (runner *Runner) rest(session string, one *inFlight) {
 	if one.idle != nil {
 		one.idle.Stop()
 		one.idle = nil
 	}
-	one.worked = one.worked || state == terminal.Working
-	if state == terminal.Idle && one.worked {
+	if one.state == terminal.Idle && one.worked && !one.asking {
 		one.idle = time.AfterFunc(runner.idleLimit, func() { runner.end(session, false) })
 	}
+}
+
+// Ask has a run wait on the person's answer to its agent's question, which whoever started the run is told. Both clocks stop until Answered, since the person may be long in answering.
+func (runner *Runner) Ask(session, question string) error {
+	question = strings.TrimSpace(question)
+	if question == "" {
+		return apperr.Invalidf("Say in question what you need the person to decide.")
+	}
+	if len(question) > NoteLimit {
+		return apperr.Invalidf("A question is at most %d bytes and this one is %d: write the rest to a file and name it in the question.", NoteLimit, len(question))
+	}
+	runner.mutex.Lock()
+	one := runner.running[session]
+	var err error
+	switch {
+	case one == nil || one.told.Asked == nil:
+		err = apperr.NotFoundf("No procedure started you, so the person has no inbox to hear you in: do the work with what you have.")
+	case one.asking:
+		err = apperr.Takenf("Your last question still waits on the person: stop until their answer comes.")
+	default:
+		one.asking = true
+		one.limit.Stop()
+		one.limitLeft -= runner.now().Sub(one.limitFrom)
+		runner.rest(session, one)
+	}
+	runner.mutex.Unlock()
+	if err != nil {
+		return err
+	}
+	// Not under the mutex: whoever is told logs the question, which may take a while.
+	one.told.Asked(question)
+	return nil
+}
+
+// Answered starts the clocks of a run that waited on the person again, from where they stopped; a run that asked nothing is passed over.
+func (runner *Runner) Answered(session string) {
+	runner.mutex.Lock()
+	defer runner.mutex.Unlock()
+	one := runner.running[session]
+	if one == nil || !one.asking {
+		return
+	}
+	one.asking, one.limitFrom = false, runner.now()
+	one.limit = runner.limit(session, one.limitLeft)
+	runner.rest(session, one)
 }
 
 // HandOff ends a run on its agent's word, with the note it hands to whatever comes next; an agent that says it failed fails the run, and one given options says which of them continue. The shell is ended once this has answered, so the agent hears that it was taken.
@@ -414,7 +481,7 @@ func (runner *Runner) endRun(session string) (Run, func(Run)) {
 	}
 	finish(&one.run)
 	runner.failed(runner.updateRun(one.projectDir, session, finish))
-	return one.run, one.onEnd
+	return one.run, one.told.Ended
 }
 
 func (runner *Runner) changed() {

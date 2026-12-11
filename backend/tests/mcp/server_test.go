@@ -132,6 +132,11 @@ func TestHandingOffIsRefusedForAnAgentNoAutomationStarted(t *testing.T) {
 	tools.refused("hand_off", map[string]any{"note": "done"}, "No automation started you")
 }
 
+func TestAskingThePersonIsRefusedForAnAgentNoProcedureStarted(t *testing.T) {
+	tools := newTools(t)
+	tools.refused("ask_person", map[string]any{"question": "Drop the old table?"}, "No procedure started you")
+}
+
 func TestDocumentsAreWrittenReadEditedMovedAndDeleted(t *testing.T) {
 	tools := newTools(t)
 	r := "repo:r"

@@ -132,6 +132,8 @@ export const broodApi = {
   renameProcedure: (from: string, to: string) => request<{ ok: true }>('POST', '/api/procedures/rename', { from, to }),
   runProcedure: (name: string) => request<ProcedureRun>('POST', '/api/procedures/run', { name }),
   stopProcedure: (name: string) => request<{ ok: true }>('POST', '/api/procedures/stop', { name }),
+  answerProcedureStep: (procedure: string, node: string, question: string, answer: string) =>
+    request<{ ok: true }>('POST', '/api/procedures/answer', { procedure, node, question, answer }),
 
   // The opening and size are asked for on each reconnect, since either may have changed while the socket was away.
   terminal: (session: string, opening: () => TerminalOpening, size: () => TerminalSize, handlers: SocketHandlers<TerminalServerMessage>) =>

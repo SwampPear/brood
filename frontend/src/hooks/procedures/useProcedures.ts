@@ -41,5 +41,8 @@ export function useProcedures(project: string, heard: number) {
     rename: (from: string, to: string): Promise<Refusal> => refusalOf(broodApi.renameProcedure(from, to).then(load)),
     run: (name: string): Promise<Refusal> => refusalOf(broodApi.runProcedure(name).then(load)),
     stop: (name: string): Promise<Refusal> => refusalOf(broodApi.stopProcedure(name).then(load)),
+    // The question answered is sent with the answer, empty for an agent that stopped without asking, so an answer to one no longer waiting is refused.
+    answer: (procedure: string, node: string, question: string, answer: string): Promise<Refusal> =>
+      refusalOf(broodApi.answerProcedureStep(procedure, node, question, answer).then(load)),
   }
 }

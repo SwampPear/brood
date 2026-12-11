@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/automation"
 	"github.com/SwampPear/brood/backend/internal/procedure"
@@ -24,7 +25,15 @@ type proceduresView struct {
 	Runs       []procedure.Run       `json:"runs"`
 }
 
-func procedureRoutes(mux *http.ServeMux, workspace *app.Workspace, runner *procedure.Runner) {
+type answering struct {
+	Procedure string `json:"procedure"`
+	Node      string `json:"node"`
+	// Question is the question answered, as the step asked it, or empty for an agent that stopped to wait without asking.
+	Question string `json:"question"`
+	Answer   string `json:"answer"`
+}
+
+func procedureRoutes(mux *http.ServeMux, workspace *app.Workspace, broker *a2a.Broker, runner *procedure.Runner) {
 	mux.HandleFunc("GET /api/procedures", answer(func(*http.Request) (proceduresView, error) {
 		_, dir, err := openProjectOf(workspace)
 		if err != nil {
@@ -78,5 +87,14 @@ func procedureRoutes(mux *http.ServeMux, workspace *app.Workspace, runner *proce
 			return done{}, err
 		}
 		return done{Ok: true}, runner.Stop(dir, body.Name)
+	}))
+	mux.HandleFunc("POST /api/procedures/answer", withBody(func(body answering) (done, error) {
+		_, dir, err := openProjectOf(workspace)
+		if err != nil {
+			return done{}, err
+		}
+		return done{Ok: true}, runner.Answer(dir, body.Procedure, body.Node, body.Question, body.Answer, func(session string) error {
+			return broker.Tell(dir, session, body.Answer, body.Question != "")
+		})
 	}))
 }

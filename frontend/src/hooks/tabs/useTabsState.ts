@@ -12,6 +12,7 @@ import {
   tabsShownIn,
   parseStoredTabs,
   withAutomationOpened,
+  withInboxOpened,
   withAutomationRenamed,
   withNamedTabOpened,
   withNamedTabRenamed,
@@ -96,6 +97,9 @@ export function useTabsState(
     },
     renameProcedure(from: string, to: string) {
       if (scope !== null) setOpenTabs((current) => withNamedTabRenamed(current, scope, 'procedure', from, to))
+    },
+    openInbox() {
+      if (scope !== null) setOpenTabs((current) => withInboxOpened(current, scope))
     },
     pick(id: string) {
       if (scope !== null) setOpenTabs((current) => withTabPicked(current, scope, id))

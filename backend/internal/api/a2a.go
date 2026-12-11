@@ -58,8 +58,26 @@ func handOffOf(broker *a2a.Broker, automations *automation.Runner) mcp.HandOff {
 	}
 }
 
+type askingPerson struct {
+	Question string `json:"question"`
+}
+
+// askPersonOf puts a question from the agent of the shell a token names to the person, through the run that started it.
+func askPersonOf(broker *a2a.Broker, automations *automation.Runner) mcp.AskPerson {
+	return func(token, question string) (string, error) {
+		card, live := broker.Card(token)
+		if !live {
+			return "", apperr.NotFoundf("This shell is gone.")
+		}
+		if err := automations.Ask(card.ID, question); err != nil {
+			return "", err
+		}
+		return "Asked: your question is in the person's inbox, and your run waits for them. Stop now. Brood types a line starting [brood a2a] into your terminal when they answer, and the answer is in your inbox; if you run as a program brood cannot type to, wait on your inbox instead.", nil
+	}
+}
+
 // a2aRoutes are the a2a tools as routes, for an agent on a line the profile wrote, which has no MCP tools; each answers as the card its token names. Mother's own tools stay MCP's, since mother runs on its default line.
-func a2aRoutes(mux *http.ServeMux, workspace *app.Workspace, broker *a2a.Broker, handOff mcp.HandOff) {
+func a2aRoutes(mux *http.ServeMux, workspace *app.Workspace, broker *a2a.Broker, handOff mcp.HandOff, askPerson mcp.AskPerson) {
 	seatOf := func(request *http.Request) a2a.Seat { return broker.As(request.PathValue("token")) }
 	route := func(pattern string, handle http.HandlerFunc) {
 		mux.Handle(pattern, onlyAgents(workspace, broker, handle))
@@ -89,6 +107,11 @@ func a2aRoutes(mux *http.ServeMux, workspace *app.Workspace, broker *a2a.Broker,
 	route("POST /a2a/{token}/{project}/handoff", func(writer http.ResponseWriter, request *http.Request) {
 		withBody(func(body handingOff) (said, error) {
 			return saying(handOff(request.PathValue("token"), automation.HandingOff{Note: body.Note, Failed: body.Failed, Next: body.Next}))
+		})(writer, request)
+	})
+	route("POST /a2a/{token}/{project}/ask", func(writer http.ResponseWriter, request *http.Request) {
+		withBody(func(body askingPerson) (said, error) {
+			return saying(askPerson(request.PathValue("token"), body.Question))
 		})(writer, request)
 	})
 	route("POST /a2a/{token}/{project}/positions", func(writer http.ResponseWriter, request *http.Request) {

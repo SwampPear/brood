@@ -221,6 +221,27 @@ func (broker *Broker) deliver(to *held, entry Entry) {
 	broker.nudge(to)
 }
 
+// Tell puts the person's words in the inbox of the agent a card id names. An agent that asked them stopped to wait for this, so it is nudged whatever its nudges are set to; any other is nudged as its mail is.
+func (broker *Broker) Tell(dir, id, text string, asked bool) error {
+	broker.mutex.Lock()
+	one := broker.byID(dir, id)
+	if one == nil {
+		broker.mutex.Unlock()
+		return apperr.NotFoundf("That agent's shell is gone.")
+	}
+	broker.deliver(one, Entry{Kind: Notice, Text: "The person answers you:\n" + text})
+	profile, agent := one.Profile, one.Agent
+	broker.mutex.Unlock()
+	if asked && !broker.hooks.NudgesOn(profile, agent) {
+		broker.hooks.Nudge(one.ID, nudgeLine, func() bool {
+			broker.mutex.Lock()
+			defer broker.mutex.Unlock()
+			return len(one.inbox) > 0
+		})
+	}
+	return nil
+}
+
 // Seat is the broker as one card sees it: every tool an agent calls goes through the seat its token names.
 type Seat struct {
 	broker *Broker

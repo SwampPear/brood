@@ -255,6 +255,83 @@ func TestARunEndsOnceItsAgentSitsIdleAfterWorkingButNotWhileItWaitsOnThePerson(t
 	waitForOutcome(t, runner, project, Ended)
 }
 
+func startAsking(t *testing.T, runner *Runner, project string) (string, chan string) {
+	t.Helper()
+	Write(project, Automation{Name: "a", Agent: "claude", Instructions: "hi"})
+	asked := make(chan string, 1)
+	run, err := runner.RunThen("p", project, "a", ManualEvent, Told{Asked: func(question string) { asked <- question }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return run.Session, asked
+}
+
+func TestARunWhoseAgentAsksThePersonIsNotEndedForSittingIdleUntilTheyAnswer(t *testing.T) {
+	runner, _, project := newRunner(t, time.Hour, 50*time.Millisecond)
+	session, asked := startAsking(t, runner, project)
+	runner.StateChanged(session, terminal.Working)
+	if err := runner.Ask(session, "  Drop the old table?  "); err != nil {
+		t.Fatal(err)
+	}
+	if question := <-asked; question != "Drop the old table?" {
+		t.Errorf("whoever started the run was told %q", question)
+	}
+	if err := runner.Ask(session, "And the new one?"); err == nil {
+		t.Error("a second question was taken while the first waited")
+	}
+	runner.StateChanged(session, terminal.Idle)
+	time.Sleep(150 * time.Millisecond)
+	if outcome := outcomeOf(t, runner, project); outcome != Running {
+		t.Fatalf("a run waiting on the person's answer became %s", outcome)
+	}
+	runner.Answered(session)
+	waitForOutcome(t, runner, project, Ended)
+}
+
+func TestARunWhoseAgentAsksThePersonIsNotTimedOutUntilTheyAnswer(t *testing.T) {
+	runner, _, project := newRunner(t, 50*time.Millisecond, time.Hour)
+	session, _ := startAsking(t, runner, project)
+	if err := runner.Ask(session, "Drop the old table?"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(150 * time.Millisecond)
+	if outcome := outcomeOf(t, runner, project); outcome != Running {
+		t.Fatalf("a run waiting on the person's answer became %s", outcome)
+	}
+	runner.Answered(session)
+	waitForOutcome(t, runner, project, TimedOut)
+}
+
+func TestARunAnsweredGoesOnFromWhatWasLeftOfItsTimeLimit(t *testing.T) {
+	runner, _, project, clock := newClockedRunner(t, 2*time.Second, time.Hour)
+	session, _ := startAsking(t, runner, project)
+	clock.pass(2*time.Second - 50*time.Millisecond)
+	if err := runner.Ask(session, "Drop the old table?"); err != nil {
+		t.Fatal(err)
+	}
+	runner.Answered(session)
+	time.Sleep(500 * time.Millisecond)
+	if outcome := outcomeOf(t, runner, project); outcome != TimedOut {
+		t.Errorf("a run with 50ms of its limit left when it asked was %s half a second after its answer", outcome)
+	}
+}
+
+func TestAskingIsRefusedWithNoQuestionAndForARunNobodyCanAnswerFor(t *testing.T) {
+	runner, _, project := newRunner(t, time.Hour, time.Hour)
+	session := startOne(t, runner, project)
+	if err := runner.Ask(session, "Drop the old table?"); err == nil || !strings.Contains(err.Error(), "No procedure started you") {
+		t.Errorf("a run started with nobody to ask answered %v", err)
+	}
+	runner.Ended(session)
+	asking, _ := startAsking(t, runner, project)
+	if err := runner.Ask(asking, "  "); err == nil {
+		t.Error("an empty question was taken")
+	}
+	if err := runner.Ask(asking, strings.Repeat("a", NoteLimit+1)); err == nil {
+		t.Error("a question past the limit was taken")
+	}
+}
+
 func TestARunLeftByAServerThatCrashedIsInterrupted(t *testing.T) {
 	runner, _, project := newRunner(t, time.Hour, time.Hour)
 	startOne(t, runner, project)
