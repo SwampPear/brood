@@ -38,6 +38,7 @@ const comparableNode = (node: ProcedureNode) => ({
   after: node.after,
   trigger: node.trigger ? { kind: node.trigger.kind, config: node.trigger.config ?? null } : null,
   automation: node.automation ?? null,
+  choose: node.choose ?? false,
 })
 
 const comparable = (one: Procedure) => JSON.stringify({ active: one.active, nodes: one.nodes.map(comparableNode), notes: one.notes.trim() })

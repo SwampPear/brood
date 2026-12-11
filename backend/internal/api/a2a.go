@@ -39,18 +39,19 @@ type positioning struct {
 }
 
 type handingOff struct {
-	Note   string `json:"note"`
-	Failed bool   `json:"failed"`
+	Note   string   `json:"note"`
+	Failed bool     `json:"failed"`
+	Next   []string `json:"next"`
 }
 
 // handOffOf ends the run of the shell a token names on its agent's word: an automation's shell is filed under its run's session.
 func handOffOf(broker *a2a.Broker, automations *automation.Runner) mcp.HandOff {
-	return func(token, note string, failed bool) (string, error) {
+	return func(token string, said automation.HandingOff) (string, error) {
 		card, live := broker.Card(token)
 		if !live {
 			return "", apperr.NotFoundf("This shell is gone.")
 		}
-		if err := automations.HandOff(card.ID, note, failed); err != nil {
+		if err := automations.HandOff(card.ID, said); err != nil {
 			return "", err
 		}
 		return "Handed off. Your run is over, and brood is closing this terminal.", nil
@@ -105,7 +106,7 @@ func a2aRoutes(mux *http.ServeMux, workspace *app.Workspace, broker *a2a.Broker,
 	})
 	route("POST /a2a/{token}/{project}/handoff", func(writer http.ResponseWriter, request *http.Request) {
 		withBody(func(body handingOff) (said, error) {
-			return saying(handOff(request.PathValue("token"), body.Note, body.Failed))
+			return saying(handOff(request.PathValue("token"), automation.HandingOff{Note: body.Note, Failed: body.Failed, Next: body.Next}))
 		})(writer, request)
 	})
 	route("POST /a2a/{token}/{project}/ask", func(writer http.ResponseWriter, request *http.Request) {

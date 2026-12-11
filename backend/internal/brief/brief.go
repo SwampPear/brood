@@ -78,7 +78,7 @@ var A2ARoutes = []Route{
 	{"GET", "/disputes", "?state=", "the project's disputes, yours first"},
 	{"POST", "/disputes", "{title, position, parties, about?}", "open a dispute with the agents you disagree with"},
 	{"POST", "/positions", "{dispute, text}", "file or replace your position on a dispute"},
-	{"POST", "/handoff", "{note, failed?}", "only when an automation started you: end your run, with a note for whatever comes next"},
+	{"POST", "/handoff", "{note, failed?, next?}", "only when an automation started you: end your run, with a note for whatever comes next, and the steps that continue when you were given options"},
 	{"POST", "/ask", "{question}", "only when a procedure started you: ask the person, and wait for their answer as mail"},
 }
 
@@ -105,7 +105,7 @@ func askBy(surface Surface) string {
 
 // handOffBy is how an unattended agent ends its run, by the tool or by the route.
 func handOffBy(surface Surface) string {
-	const what = " with a note of what you did and what whoever comes next needs. That ends your run at once, and in a procedure it starts the steps after yours, each handed your note; what the steps before yours handed you is in `handoffs` in $BROOD_EVENT. Say `failed` when you could not do the work, so the steps after yours are not started. Without it the run waits until you have sat idle for five minutes."
+	const what = " with a note of what you did and what whoever comes next needs. That ends your run at once, and in a procedure it starts the steps after yours, each handed your note; what the steps before yours handed you is in `handoffs` in $BROOD_EVENT. Say `failed` when you could not do the work, so the steps after yours are not started. When `options` in $BROOD_EVENT names steps to choose among, each with the automation it runs, say in `next` which of them continue, any or none, as a list of their names: the rest are not started, and a hand-off without `next` is refused. Without a hand-off the run waits until you have sat idle for five minutes."
 	if surface == Terminal {
 		return "post to the handoff route" + what + "\n\n  curl -s \"$BROOD_A2A_URL/handoff\" -d '{\"note\": \"...\"}'"
 	}

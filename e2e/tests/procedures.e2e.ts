@@ -474,3 +474,51 @@ test("a step whose agent hands off starts the next at once, and the Agents pane 
   );
   await expect(panel.getByRole("button", "Run")).toBeVisible();
 });
+
+test("a step set on its card to choose what continues is written to the file, and running it starts only the step its agent chose", async ({
+  app,
+  screen,
+  api,
+  sandbox,
+  disk,
+}) => {
+  // The choosing step's hand-off names two; a step given nothing to choose is refused that one and takes the plain one after it.
+  await api.request("PUT", "/api/profiles", {
+    from: "tester",
+    agentCommands: {
+      claude: `curl -s "$BROOD_A2A_URL/handoff" -d "{\\"note\\": \\"done with $BROOD_TASK\\", \\"next\\": [\\"two\\"]}"; curl -s "$BROOD_A2A_URL/handoff" -d "{\\"note\\": \\"done with $BROOD_TASK\\"}"; sleep 60`,
+    },
+  });
+  await writeProcedure(
+    sandbox.projectsDir,
+    "nightly",
+    "---\nactive: false\nnodes:\n  one: {automation: first}\n  two: {after: [one], automation: second}\n  three: {after: [one], automation: second}\n---\n",
+  );
+
+  await app.open("/");
+  await screen.getByRole("button", "Procedures").tap();
+  await screen.getByRole("option", "nightly").tap();
+  const panel = screen.getByRole("tabpanel", "nightly");
+  const choose = panel
+    .getByLabel("one node")
+    .getByRole("button", "Choose What Continues");
+  await expect(choose).toHaveAttribute("aria-pressed", "false");
+  await choose.tap();
+  await expect(choose).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .poll(() => disk.read("projects/p/procedures/nightly.md"))
+    .toBe(
+      "---\nactive: false\nnodes:\n  one: {automation: first, choose: true}\n  two: {after: [one], automation: second}\n  three: {after: [one], automation: second}\n---\n",
+    );
+
+  await panel.getByRole("button", "Run").tap();
+  await expect(panel.getByLabel("three node, not chosen")).toBeVisible();
+  await expect(panel.getByLabel("two node, ended")).toBeVisible();
+  const { runs } = await api.request("GET", "/api/procedures");
+  expect(runs[0].outcome).toBe("ended");
+  expect(runs[0].steps[0].chose).toEqual(["two"]);
+
+  await panel.getByRole("button", "Agents").tap();
+  await panel.getByRole("tab", "one").tap();
+  await expect(panel.getByLabel("one chose")).toHaveText("Continues with two");
+});

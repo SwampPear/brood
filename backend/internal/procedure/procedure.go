@@ -34,6 +34,8 @@ type Node struct {
 	After      []string            `json:"after"`
 	Trigger    *automation.Trigger `json:"trigger,omitempty"`
 	Automation string              `json:"automation,omitempty"`
+	// Choose is a step whose agent chooses which of the steps after it continue.
+	Choose bool `json:"choose,omitempty"`
 }
 
 func (node Node) kinds() []Kind {
@@ -75,6 +77,7 @@ type nodeFields struct {
 	After      []string  `yaml:"after"`
 	Trigger    yaml.Node `yaml:"trigger"`
 	Automation string    `yaml:"automation"`
+	Choose     bool      `yaml:"choose"`
 }
 
 var frontmatter = regexp.MustCompile(`(?s)\A---\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\z)`)
@@ -118,7 +121,7 @@ func nodesOf(mapping yaml.Node) ([]Node, error) {
 		if err := mapping.Content[index+1].Decode(&fields); err != nil {
 			return nil, errors.New("Its node " + strconv.Quote(name) + " does not read: " + err.Error())
 		}
-		node := Node{Name: name, After: fields.After, Automation: fields.Automation}
+		node := Node{Name: name, After: fields.After, Automation: fields.Automation, Choose: fields.Choose}
 		if node.After == nil {
 			node.After = []string{}
 		}
@@ -176,6 +179,9 @@ func nodeProblemOf(node Node) string {
 	case TriggerNode:
 		if len(node.After) > 0 {
 			return "The trigger " + quoted + " comes after other nodes: a trigger starts a procedure, so it comes after none."
+		}
+		if node.Choose {
+			return "The trigger " + quoted + " is set to choose: only a step's agent chooses which steps continue."
 		}
 		if err := automation.CheckTrigger(*node.Trigger); err != nil {
 			return "The trigger " + quoted + ": " + err.Error()
@@ -271,6 +277,9 @@ func nodeOf(node Node) *yaml.Node {
 	}
 	if node.Automation != "" {
 		add("automation", scalar(node.Automation))
+	}
+	if node.Choose {
+		add("choose", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"})
 	}
 	return fields
 }

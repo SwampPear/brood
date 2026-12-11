@@ -61,6 +61,7 @@ const OUTCOME_LOOKS: Record<StepOutcome, string> = {
   'timed out': 'border-danger bg-danger/10',
   interrupted: 'border-opal-gold bg-opal-gold/15',
   skipped: 'border-dashed border-ink/20 opacity-60',
+  'not chosen': 'border-dashed border-ink/20 opacity-60',
 }
 
 function iconOf(node: ProcedureNode): IconName {
@@ -111,6 +112,18 @@ function ProcedureNodeCard({ data, selected }: NodeProps<DiagramNode>) {
           onBlur={takeName}
           onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
         />
+        {nodeKindOf(node) === 'automation' && (
+          <button
+            type="button"
+            aria-label="Choose What Continues"
+            title={node.choose ? 'Its agent chooses which steps after it continue' : 'Every step after it continues'}
+            aria-pressed={node.choose ?? false}
+            className={cx(ICON_BUTTON, 'nodrag cursor-pointer aria-pressed:bg-ink/9 aria-pressed:text-ink')}
+            onClick={() => change({ choose: !node.choose })}
+          >
+            <Icon name="branch" size={12} />
+          </button>
+        )}
         <button
           type="button"
           aria-label="Remove Node"
@@ -148,6 +161,9 @@ function ProcedureNodeCard({ data, selected }: NodeProps<DiagramNode>) {
 const NODE_TYPES = { procedure: ProcedureNodeCard }
 
 const edgeIdOf = (from: string, to: string) => JSON.stringify([from, to])
+
+// A link out of a choosing step is dashed, since its step may not continue.
+const CHOSEN_LINK = { strokeDasharray: '6 4' }
 
 const ADD_NODE =
   'grid size-7 cursor-pointer place-items-center rounded-sm border border-ink/15 bg-raised text-ink/60 shadow-sm transition-colors hover:border-ink/25 hover:text-ink focus-visible:outline-none data-[state=open]:border-ink/25 data-[state=open]:text-ink'
@@ -220,6 +236,7 @@ export function ProcedureDiagram({
       source: from,
       target: node.name,
       selected: edgeIdOf(from, node.name) === selectedEdge,
+      style: nodes.some((one) => one.name === from && one.choose) ? CHOSEN_LINK : undefined,
     })),
   )
 

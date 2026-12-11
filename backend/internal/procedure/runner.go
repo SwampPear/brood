@@ -27,6 +27,8 @@ const (
 	Pending automation.Outcome = "pending"
 	// Skipped is a node that did not run: a trigger that did not fire, or a step after one that did not end well.
 	Skipped automation.Outcome = "skipped"
+	// NotChosen is a step that did not run because no step before it chose it, and a step after only such steps.
+	NotChosen automation.Outcome = "not chosen"
 )
 
 // EventKind is the event a procedure's step is started by.
@@ -44,6 +46,8 @@ type StepRun struct {
 	// Question is what the step's agent last asked the person, and Answer what they said; a question with no answer holds the step until one comes.
 	Question string `json:"question,omitempty"`
 	Answer   string `json:"answer,omitempty"`
+	// Chose is the steps after it that a choosing step's agent said continue.
+	Chose []string `json:"chose,omitempty"`
 }
 
 type Run struct {
@@ -275,7 +279,7 @@ func (runner *Runner) Answer(projectDir, name, node, question, answer string, te
 	return nil
 }
 
-// advance makes a change to a run in flight, then skips each step after one that did not end well, starts each step whose nodes before it have all ended, and ends the run once no step is left to wait on.
+// advance makes a change to a run in flight, then settles it, starts each step made ready, and ends the run once no step is left to wait on.
 func (runner *Runner) advance(id string, change func(run *Run)) {
 	runner.mutex.Lock()
 	one := runner.running[id]
@@ -292,9 +296,14 @@ func (runner *Runner) advance(id string, change func(run *Run)) {
 		one.run.EndedAt, one.run.Outcome = &ended, outcomeOf(one.run)
 		delete(runner.running, id)
 	}
+	startedBy := map[string][]string{}
 	handoffs := map[string][]automation.Handoff{}
 	for _, node := range ready {
 		for _, after := range node.After {
+			if one.run.step(after).Outcome != automation.Ended || !continues(one.procedure.Nodes, one.run, after, node.Name) {
+				continue
+			}
+			startedBy[node.Name] = append(startedBy[node.Name], after)
 			if note := one.run.step(after).Note; note != "" {
 				handoffs[node.Name] = append(handoffs[node.Name], automation.Handoff{Step: after, Note: note})
 			}
@@ -303,10 +312,11 @@ func (runner *Runner) advance(id string, change func(run *Run)) {
 	runner.log(one)
 	runner.mutex.Unlock()
 	for _, node := range ready {
-		runner.start(one, node, handoffs[node.Name])
+		runner.start(one, node, startedBy[node.Name], handoffs[node.Name])
 	}
 }
 
+// settle moves each pending step as far as the nodes before it allow, and answers the steps made ready to start. A step after a node that did not end well is skipped at once. Otherwise it waits for every node before it, then starts when one of them ended and let it continue, and is not chosen when none did.
 func settle(run *Run, nodes []Node, now time.Time) []Node {
 	ready := []Node{}
 	for settling := true; settling; {
@@ -316,26 +326,51 @@ func settle(run *Run, nodes []Node, now time.Time) []Node {
 			if step.Outcome != Pending {
 				continue
 			}
-			allEnded := true
+			waiting, chosen := false, len(node.After) == 0
 			for _, after := range node.After {
 				switch run.step(after).Outcome {
 				case automation.Ended:
+					chosen = chosen || continues(nodes, *run, after, node.Name)
+				case NotChosen:
 				case Pending, automation.Running:
-					allEnded = false
+					waiting = true
 				default:
-					step.Outcome, settling = Skipped, true
-				}
-				if step.Outcome == Skipped {
-					break
+					step.Outcome = Skipped
 				}
 			}
-			if step.Outcome == Pending && allEnded {
+			switch {
+			case step.Outcome == Skipped:
+				settling = true
+			case waiting:
+			case chosen:
 				step.Outcome, step.StartedAt = automation.Running, &now
 				ready = append(ready, node)
+			default:
+				step.Outcome, settling = NotChosen, true
 			}
 		}
 	}
 	return ready
+}
+
+// continues says whether a node that ended lets a step after it continue: a step that chose lets only the steps it chose, and any other node every step after it.
+func continues(nodes []Node, run Run, ended, next string) bool {
+	chooses := slices.ContainsFunc(nodes, func(node Node) bool { return node.Name == ended && len(optionsOf(nodes, node)) > 0 })
+	return !chooses || slices.Contains(run.step(ended).Chose, next)
+}
+
+// optionsOf is the steps a choosing step chooses among, those that come after it, and none for a step that does not choose.
+func optionsOf(nodes []Node, node Node) []automation.Option {
+	options := []automation.Option{}
+	if !node.Choose {
+		return options
+	}
+	for _, next := range nodes {
+		if slices.Contains(next.After, node.Name) {
+			options = append(options, automation.Option{Step: next.Name, Automation: next.Automation})
+		}
+	}
+	return options
 }
 
 func finished(run Run) bool {
@@ -358,8 +393,8 @@ func outcomeOf(run Run) automation.Outcome {
 }
 
 // start runs one step, the automation it names, told what the steps before it handed off. A step that cannot start fails, which skips the steps after it.
-func (runner *Runner) start(one *flight, node Node, handoffs []automation.Handoff) {
-	event := automation.Event{Kind: EventKind, Subject: subjectOf(one.procedure.Name, node), Handoffs: handoffs}
+func (runner *Runner) start(one *flight, node Node, startedBy []string, handoffs []automation.Handoff) {
+	event := automation.Event{Kind: EventKind, Subject: subjectOf(one.procedure.Name, node, startedBy), Handoffs: handoffs, Options: optionsOf(one.procedure.Nodes, node)}
 	told := automation.Told{
 		Asked: func(question string) {
 			runner.advance(one.run.ID, func(run *Run) {
@@ -370,7 +405,7 @@ func (runner *Runner) start(one *flight, node Node, handoffs []automation.Handof
 		Ended: func(ended automation.Run) {
 			runner.advance(one.run.ID, func(run *Run) {
 				step := run.step(node.Name)
-				step.Session, step.EndedAt, step.Outcome, step.Error, step.Note = ended.Session, ended.EndedAt, ended.Outcome, ended.Error, ended.Note
+				step.Session, step.EndedAt, step.Outcome, step.Error, step.Note, step.Chose = ended.Session, ended.EndedAt, ended.Outcome, ended.Error, ended.Note, ended.Chose
 			})
 		},
 	}
@@ -390,11 +425,11 @@ func (runner *Runner) start(one *flight, node Node, handoffs []automation.Handof
 	}
 }
 
-// subjectOf tells a step where it stands: which procedure, and the steps before it, every one of which ended.
-func subjectOf(procedure string, node Node) string {
+// subjectOf tells a step where it stands: which procedure, and the nodes before it that started it, every one of which ended. A step before it that was not chosen is left out.
+func subjectOf(procedure string, node Node, startedBy []string) string {
 	subject := "procedure " + procedure + ", step " + node.Name
-	if len(node.After) > 0 {
-		subject += ", after " + strings.Join(node.After, ", ") + ", each ended"
+	if len(startedBy) > 0 {
+		subject += ", after " + strings.Join(startedBy, ", ") + ", each ended"
 	}
 	return subject
 }

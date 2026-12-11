@@ -58,7 +58,7 @@ Brood may be running other agents in this project, each in a terminal of its own
   GET    /disputes   ?state=                             the project's disputes, yours first
   POST   /disputes   {title, position, parties, about?}  open a dispute with the agents you disagree with
   POST   /positions  {dispute, text}                     file or replace your position on a dispute
-  POST   /handoff    {note, failed?}                     only when an automation started you: end your run, with a note for whatever comes next
+  POST   /handoff    {note, failed?, next?}              only when an automation started you: end your run, with a note for whatever comes next, and the steps that continue when you were given options
   POST   /ask        {question}                          only when a procedure started you: ask the person, and wait for their answer as mail
 
 One agent is mother. Mother sees every message sent between agents and rules on disputes, and its ruling is binding: if you think it is wrong, file a position rather than ignore it. When a line starting `[brood a2a]` appears in your terminal, it is brood telling you there is mail: read your inbox. If your nudges are off no line comes, so read your inbox as well when you start a task, before you touch shared code, and when you finish a step.
