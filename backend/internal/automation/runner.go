@@ -2,19 +2,17 @@ package automation
 
 import (
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
-	"github.com/SwampPear/brood/backend/internal/config"
+	"github.com/SwampPear/brood/backend/internal/runlog"
 	"github.com/SwampPear/brood/backend/internal/terminal"
 )
 
@@ -122,6 +120,7 @@ type Runner struct {
 
 	mutex   sync.Mutex
 	running map[string]*inFlight
+	runs    *runlog.Log[Run]
 	// armings are what else triggers start, beside automations.
 	armings []Arming
 	// stopping is a server on its way down, whose shells end with it: their runs are interrupted rather than ended.
@@ -132,33 +131,10 @@ func NewRunner(hooks Hooks, timeLimit, idleLimit time.Duration) *Runner {
 	if hooks.Now == nil {
 		hooks.Now = time.Now
 	}
-	return &Runner{hooks: hooks, timeLimit: timeLimit, idleLimit: idleLimit, running: map[string]*inFlight{}}
+	return &Runner{hooks: hooks, timeLimit: timeLimit, idleLimit: idleLimit, running: map[string]*inFlight{}, runs: runlog.New(runsFile, keptRuns, func(run Run) Run { return run })}
 }
 
 func (runner *Runner) now() time.Time { return runner.hooks.Now() }
-
-func readRuns(projectDir string) ([]Run, error) {
-	body, err := os.ReadFile(filepath.Join(projectDir, runsFile))
-	if errors.Is(err, fs.ErrNotExist) {
-		return []Run{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	runs := []Run{}
-	if err := json.Unmarshal(body, &runs); err != nil {
-		return nil, err
-	}
-	return runs, nil
-}
-
-func writeRuns(projectDir string, runs []Run) error {
-	file := filepath.Join(projectDir, runsFile)
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		return err
-	}
-	return config.WriteJSON(file, runs[:min(len(runs), keptRuns)])
-}
 
 // Runs is a project's runs, newest first. A run left running by a server that has since stopped is told as interrupted.
 func (runner *Runner) Runs(projectDir string) ([]Run, error) {
@@ -168,7 +144,7 @@ func (runner *Runner) Runs(projectDir string) ([]Run, error) {
 }
 
 func (runner *Runner) runsOf(projectDir string) ([]Run, error) {
-	runs, err := readRuns(projectDir)
+	runs, err := runner.runs.Read(projectDir)
 	for index, run := range runs {
 		if run.Outcome == Running && runner.running[run.Session] == nil {
 			runs[index].Outcome = Interrupted
@@ -179,7 +155,7 @@ func (runner *Runner) runsOf(projectDir string) ([]Run, error) {
 
 // updateRun rewrites one run of a project's log. Called with the mutex held.
 func (runner *Runner) updateRun(projectDir, session string, change func(run *Run)) error {
-	runs, err := readRuns(projectDir)
+	runs, err := runner.runs.Read(projectDir)
 	if err != nil {
 		return fmt.Errorf("logging run %s: %w", session, err)
 	}
@@ -188,7 +164,7 @@ func (runner *Runner) updateRun(projectDir, session string, change func(run *Run
 		return fmt.Errorf("logging run %s: it is no longer in the log", session)
 	}
 	change(&runs[index])
-	if err := writeRuns(projectDir, runs); err != nil {
+	if err := runner.runs.Write(projectDir, runs); err != nil {
 		return fmt.Errorf("logging run %s: %w", session, err)
 	}
 	runner.changed()
@@ -234,7 +210,8 @@ func (runner *Runner) launch(project, projectDir string, automation Automation, 
 // follow starts following a run before its shell starts. Called with the mutex held.
 func (runner *Runner) follow(projectDir string, automation Automation, event Event, told Told) Run {
 	session := "automation-" + rand.Text()
-	run := Run{Automation: automation.Name, Session: session, Event: event, Agent: automation.Agent, Model: automation.Model, StartedAt: runner.now(), Outcome: Running}
+	// Round(0) drops the monotonic reading, as a run read from the file has none: with it, a schedule measured from this start would not count the time the machine slept.
+	run := Run{Automation: automation.Name, Session: session, Event: event, Agent: automation.Agent, Model: automation.Model, StartedAt: runner.now().Round(0), Outcome: Running}
 	runner.running[session] = &inFlight{projectDir: projectDir, run: run, told: told, limit: runner.limit(session, runner.timeLimit), limitLeft: runner.timeLimit, limitFrom: run.StartedAt}
 	return run
 }
@@ -262,7 +239,7 @@ func (runner *Runner) begin(projectDir, name string, event Event, told Told) (Au
 		return Automation{}, Run{}, apperr.Takenf("%s is already running.", automation.Name)
 	}
 	run := runner.follow(projectDir, automation, event, told)
-	if err := writeRuns(projectDir, append([]Run{run}, runs...)); err != nil {
+	if err := runner.runs.Write(projectDir, append([]Run{run}, runs...)); err != nil {
 		delete(runner.running, run.Session)
 		return Automation{}, Run{}, err
 	}
@@ -520,7 +497,7 @@ func (runner *Runner) Rename(projectDir, from, to string) error {
 	if slices.ContainsFunc(runs, func(run Run) bool { return run.Automation == from && run.Outcome == Running }) {
 		return apperr.Takenf("%s is running: rename it once its run ends.", from)
 	}
-	logged, err := readRuns(projectDir)
+	logged, err := runner.runs.Read(projectDir)
 	if err != nil {
 		return err
 	}
@@ -533,7 +510,7 @@ func (runner *Runner) Rename(projectDir, from, to string) error {
 		return err
 	}
 	// The file goes back to its name if its runs cannot follow it, so the two never disagree.
-	if err := writeRuns(projectDir, logged); err != nil {
+	if err := runner.runs.Write(projectDir, logged); err != nil {
 		return errors.Join(err, os.Rename(toFile, fromFile))
 	}
 	runner.changed()

@@ -2,12 +2,10 @@ package procedure
 
 import (
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -15,7 +13,7 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/automation"
-	"github.com/SwampPear/brood/backend/internal/config"
+	"github.com/SwampPear/brood/backend/internal/runlog"
 )
 
 const runsFile = ".brood/procedures/runs.json"
@@ -88,6 +86,19 @@ type Runner struct {
 
 	mutex   sync.Mutex
 	running map[string]*flight
+	runs    *runlog.Log[Run]
+}
+
+type starting struct {
+	node      Node
+	startedBy []string
+	handoffs  []automation.Handoff
+}
+
+// copyOf is a run whose steps are its own, since a run in flight goes on changing the steps it holds.
+func copyOf(run Run) Run {
+	run.Steps = slices.Clone(run.Steps)
+	return run
 }
 
 // NewRunner runs procedures' steps through the automations' runner, and arms their triggers beside the automations'.
@@ -95,32 +106,9 @@ func NewRunner(automations *automation.Runner, changed func(), failed func(err e
 	if now == nil {
 		now = time.Now
 	}
-	runner := &Runner{automations: automations, changed: changed, failed: failed, now: now, running: map[string]*flight{}}
+	runner := &Runner{automations: automations, changed: changed, failed: failed, now: now, running: map[string]*flight{}, runs: runlog.New(runsFile, keptRuns, copyOf)}
 	automations.Arm(runner.Armed)
 	return runner
-}
-
-func readRuns(projectDir string) ([]Run, error) {
-	body, err := os.ReadFile(filepath.Join(projectDir, runsFile))
-	if errors.Is(err, fs.ErrNotExist) {
-		return []Run{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	runs := []Run{}
-	if err := json.Unmarshal(body, &runs); err != nil {
-		return nil, err
-	}
-	return runs, nil
-}
-
-func writeRuns(projectDir string, runs []Run) error {
-	file := filepath.Join(projectDir, runsFile)
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		return err
-	}
-	return config.WriteJSON(file, runs[:min(len(runs), keptRuns)])
 }
 
 // Runs is a project's procedure runs, newest first. A run left running by a server that has since stopped is told as interrupted, with the steps it had not finished.
@@ -131,7 +119,7 @@ func (runner *Runner) Runs(projectDir string) ([]Run, error) {
 }
 
 func (runner *Runner) runsOf(projectDir string) ([]Run, error) {
-	runs, err := readRuns(projectDir)
+	runs, err := runner.runs.Read(projectDir)
 	for index := range runs {
 		run := &runs[index]
 		if run.Outcome != automation.Running || runner.running[run.ID] != nil {
@@ -152,14 +140,14 @@ func (runner *Runner) runsOf(projectDir string) ([]Run, error) {
 
 // log writes a run in flight into its project's log. Called with the mutex held.
 func (runner *Runner) log(one *flight) {
-	runs, err := readRuns(one.projectDir)
+	runs, err := runner.runs.Read(one.projectDir)
 	if err == nil {
 		if index := slices.IndexFunc(runs, func(run Run) bool { return run.ID == one.run.ID }); index >= 0 {
 			runs[index] = one.run
 		} else {
 			runs = append([]Run{one.run}, runs...)
 		}
-		err = writeRuns(one.projectDir, runs)
+		err = runner.runs.Write(one.projectDir, runs)
 	}
 	if err != nil && runner.failed != nil {
 		runner.failed(fmt.Errorf("logging procedure run %s: %w", one.run.ID, err))
@@ -187,8 +175,9 @@ func (runner *Runner) Run(project, projectDir, name string, event automation.Eve
 		runner.mutex.Unlock()
 		return Run{}, err
 	}
-	now := runner.now()
-	run := Run{Procedure: name, ID: "procedure-" + rand.Text(), Event: event, StartedAt: now, Outcome: automation.Running, Steps: []StepRun{}}
+	// Round(0) drops the monotonic reading, as a run read from the file has none: with it, a schedule measured from this start would not count the time the machine slept.
+	now := runner.now().Round(0)
+	one := &flight{project: project, projectDir: projectDir, procedure: procedure, run: Run{Procedure: name, ID: "procedure-" + rand.Text(), Event: event, StartedAt: now, Outcome: automation.Running, Steps: []StepRun{}}}
 	for _, node := range procedure.Nodes {
 		step := StepRun{Node: node.Name, Outcome: Pending}
 		if node.Kind() == TriggerNode {
@@ -197,16 +186,24 @@ func (runner *Runner) Run(project, projectDir, name string, event automation.Eve
 				step.Outcome, step.StartedAt, step.EndedAt = automation.Ended, &now, &now
 			}
 		}
-		run.Steps = append(run.Steps, step)
+		one.run.Steps = append(one.run.Steps, step)
 	}
-	if err := writeRuns(projectDir, append([]Run{run}, runs...)); err != nil {
+	runner.running[one.run.ID] = one
+	starts := runner.settled(one)
+	if err := runner.runs.Write(projectDir, append([]Run{one.run}, runs...)); err != nil {
+		delete(runner.running, one.run.ID)
 		runner.mutex.Unlock()
 		return Run{}, err
 	}
-	runner.running[run.ID] = &flight{project: project, projectDir: projectDir, procedure: procedure, run: run}
+	if runner.changed != nil {
+		runner.changed()
+	}
+	started := copyOf(one.run)
 	runner.mutex.Unlock()
-	runner.advance(run.ID, nil)
-	return run, nil
+	for _, start := range starts {
+		runner.start(one, start.node, start.startedBy, start.handoffs)
+	}
+	return started, nil
 }
 
 // Stop ends a procedure's run in flight: each step not yet started is skipped, and each one going has its shell ended, as stopping an automation's run does.
@@ -279,7 +276,7 @@ func (runner *Runner) Answer(projectDir, name, node, question, answer string, te
 	return nil
 }
 
-// advance makes a change to a run in flight, then settles it, starts each step made ready, and ends the run once no step is left to wait on.
+// advance makes a change to a run in flight, then settles and logs it, and starts each step made ready.
 func (runner *Runner) advance(id string, change func(run *Run)) {
 	runner.mutex.Lock()
 	one := runner.running[id]
@@ -290,30 +287,37 @@ func (runner *Runner) advance(id string, change func(run *Run)) {
 	if change != nil {
 		change(&one.run)
 	}
+	starts := runner.settled(one)
+	runner.log(one)
+	runner.mutex.Unlock()
+	for _, start := range starts {
+		runner.start(one, start.node, start.startedBy, start.handoffs)
+	}
+}
+
+// settled settles a run in flight, ends it once no step is left to wait on, and answers the steps made ready with what starts each. Called with the mutex held.
+func (runner *Runner) settled(one *flight) []starting {
 	ready := settle(&one.run, one.procedure.Nodes, runner.now())
 	if finished(one.run) {
 		ended := runner.now()
 		one.run.EndedAt, one.run.Outcome = &ended, outcomeOf(one.run)
-		delete(runner.running, id)
+		delete(runner.running, one.run.ID)
 	}
-	startedBy := map[string][]string{}
-	handoffs := map[string][]automation.Handoff{}
+	starts := []starting{}
 	for _, node := range ready {
+		start := starting{node: node}
 		for _, after := range node.After {
 			if one.run.step(after).Outcome != automation.Ended || !continues(one.procedure.Nodes, one.run, after, node.Name) {
 				continue
 			}
-			startedBy[node.Name] = append(startedBy[node.Name], after)
+			start.startedBy = append(start.startedBy, after)
 			if note := one.run.step(after).Note; note != "" {
-				handoffs[node.Name] = append(handoffs[node.Name], automation.Handoff{Step: after, Note: note})
+				start.handoffs = append(start.handoffs, automation.Handoff{Step: after, Note: note})
 			}
 		}
+		starts = append(starts, start)
 	}
-	runner.log(one)
-	runner.mutex.Unlock()
-	for _, node := range ready {
-		runner.start(one, node, startedBy[node.Name], handoffs[node.Name])
-	}
+	return starts
 }
 
 // settle moves each pending step as far as the nodes before it allow, and answers the steps made ready to start. A step after a node that did not end well is skipped at once. Otherwise it waits for every node before it, then starts when one of them ended and let it continue, and is not chosen when none did.
@@ -498,7 +502,7 @@ func (runner *Runner) Rename(projectDir, from, to string) error {
 	if slices.ContainsFunc(runs, func(run Run) bool { return run.Procedure == from && run.Outcome == automation.Running }) {
 		return apperr.Takenf("%s is running: rename it once its run ends.", from)
 	}
-	logged, err := readRuns(projectDir)
+	logged, err := runner.runs.Read(projectDir)
 	if err != nil {
 		return err
 	}
@@ -510,7 +514,7 @@ func (runner *Runner) Rename(projectDir, from, to string) error {
 	if err := os.Rename(fromFile, toFile); err != nil {
 		return err
 	}
-	if err := writeRuns(projectDir, logged); err != nil {
+	if err := runner.runs.Write(projectDir, logged); err != nil {
 		return errors.Join(err, os.Rename(toFile, fromFile))
 	}
 	if runner.changed != nil {

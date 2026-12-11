@@ -1,4 +1,4 @@
-.PHONY: dev build start vet test clean
+.PHONY: dev build start vet test bench clean
 
 dev:
 	go run ./cmd/server
@@ -14,6 +14,9 @@ vet:
 
 test:
 	go test ./...
+
+bench:
+	go test -run '^$$' -bench . -benchmem ./tests/automation ./tests/procedure
 
 clean:
 	rm -rf bin
