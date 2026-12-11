@@ -21,9 +21,9 @@ import { Menu, type MenuSection } from '@/components/core/menu/Menu'
 import { Select } from '@/components/core/menu/Select'
 import { ICON_BUTTON } from '@/components/core/surface/IconButton'
 import { ScheduleField } from './ScheduleField'
-import { nodeKindOf, type AutomationNode, type AutomationRun, type StepOutcome } from '@/types/Automation'
-import { cx } from '@/utils/Cx'
-import { layoutOf, NODE_HEIGHT, NODE_WIDTH, type Point } from '@/utils/AutomationGraph'
+import type { AutomationNode, AutomationRun, StepOutcome } from '@/types/Automation'
+import { cx } from '@/utils/core/Cx'
+import { layoutOf, NODE_HEIGHT, NODE_WIDTH, nodeKindOf, type Point } from '@/utils/automations/AutomationGraph'
 
 interface AutomationDiagramProps {
   nodes: AutomationNode[]

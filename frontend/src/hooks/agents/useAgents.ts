@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { broodApi, refusalOf } from '@/api/BroodApi'
 import type { Agent, AgentList } from '@/types/Agent'
 import type { Refusal } from '@/types/Refusal'
-import { messageOf } from '@/utils/Errors'
+import { messageOf } from '@/utils/core/Errors'
 
 const NOTHING_LISTED: AgentList = { agents: [], runs: [] }
 

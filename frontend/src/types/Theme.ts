@@ -17,9 +17,11 @@ export type ThemeSlot =
   | 'opal-rose'
   | 'danger'
 
+export type ColorScheme = 'light' | 'dark'
+
 export interface Theme {
   id: string
   name: string
-  scheme: 'light' | 'dark'
+  scheme: ColorScheme
   colors: Record<ThemeSlot, string>
 }

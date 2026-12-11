@@ -6,8 +6,8 @@ import { NotebookView } from '@/components/notebook/NotebookView'
 import { useDocText } from '@/hooks/doc/useDocText'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { DocRef } from '@/types/Doc'
-import { extensionOf, isImagePath } from '@/utils/Path'
-import { SAND } from '@/utils/Themes'
+import { extensionOf, isImagePath } from '@/utils/core/Path'
+import { SAND } from '@/utils/core/Themes'
 import { ImageView } from './ImageView'
 
 export function DocView(props: DocRef & { project: string; shown: boolean }) {

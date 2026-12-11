@@ -4,7 +4,7 @@ import DOMPurify from 'dompurify'
 import { Marked } from 'marked'
 import { useMemo, useRef } from 'react'
 import type { CellAttachments } from '@/types/Notebook'
-import { textOf } from '@/utils/Notebook'
+import { textOf } from '@/utils/notebook/Notebook'
 
 let purifier: ReturnType<typeof DOMPurify> | null = null
 let imageSourceOf: (source: string) => string = (source) => source

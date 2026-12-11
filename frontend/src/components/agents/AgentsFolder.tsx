@@ -9,8 +9,8 @@ import { ROW } from '@/components/core/surface/Row'
 import { useAgents } from '@/hooks/agents/useAgents'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import { untitledAgentName } from '@/utils/AgentNames'
-import { cx } from '@/utils/Cx'
+import { untitledAgentName } from '@/utils/agents/AgentNames'
+import { cx } from '@/utils/core/Cx'
 
 // The project's agents folder, shown above its notes: a row for each agent, opened in a tab as a note is.
 export function AgentsFolder({ project }: { project: string }) {

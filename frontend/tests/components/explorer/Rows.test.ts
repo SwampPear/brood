@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { flatten, folderKeys, groupKey, withCheckoutOpened } from '@/components/explorer/Rows'
-import { refKey, type TreeRoot } from '@/types/Doc'
-import { treeOf } from '@/utils/Tree'
+import type { TreeRoot } from '@/types/Tree'
+import { refKey } from '@/utils/doc/Roots'
+import { treeOf } from '@/utils/explorer/Tree'
 
 const roots = [{ root: 'repo:handbook' as const, label: 'handbook', entries: treeOf(['notes/deep/a.md', 'top.md']) }]
 

@@ -10,10 +10,10 @@ import { AutomationView } from '@/components/automations/AutomationView'
 import { displayName, iconFor } from '@/components/explorer/Files'
 import { terminalAgentLookOf } from '@/components/terminal/TerminalAgentLooks'
 import { TerminalSession } from '@/components/terminal/TerminalSession'
-import { worktreeBranchOf } from '@/types/Doc'
+import { worktreeBranchOf } from '@/utils/doc/Roots'
 import type { Tab, TabKindName } from '@/types/Tab'
-import { forgetShell } from '@/utils/KnownShells'
-import { basename } from '@/utils/Path'
+import { forgetShell } from '@/utils/terminal/KnownShells'
+import { basename } from '@/utils/core/Path'
 
 interface TabKind<KindTab extends Tab> {
   label: (tab: KindTab) => string

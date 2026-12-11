@@ -5,7 +5,7 @@ import { Menu, type MenuBranch, type MenuSection } from '@/components/core/menu/
 import { ICON_BUTTON_ANCHOR } from '@/components/core/surface/IconButton'
 import { ROW_LAYOUT } from '@/components/core/surface/Row'
 import type { ProjectSummary } from '@/types/Project'
-import { cx } from '@/utils/Cx'
+import { cx } from '@/utils/core/Cx'
 
 interface ProjectMenuProps {
   projects: ProjectSummary[]

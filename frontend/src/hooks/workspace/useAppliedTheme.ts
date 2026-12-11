@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
-import { cssVariablesOf, SAND, themeOf } from '@/utils/Themes'
+import { cssVariablesOf, SAND, themeOf } from '@/utils/core/Themes'
 
 export function useAppliedTheme(themeId: string | null) {
   useEffect(() => {

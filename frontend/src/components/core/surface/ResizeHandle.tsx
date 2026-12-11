@@ -1,8 +1,8 @@
 'use client'
 
 import type { KeyboardEvent, PointerEvent } from 'react'
-import { clampPanelSize } from '@/utils/PanelSizes'
-import { cx } from '@/utils/Cx'
+import { clampPanelSize } from '@/utils/core/PanelSizes'
+import { cx } from '@/utils/core/Cx'
 
 const STEP = 16
 const LARGE_STEP = 64

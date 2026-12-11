@@ -9,8 +9,8 @@ import { ROW } from '@/components/core/surface/Row'
 import { useAutomations } from '@/hooks/automations/useAutomations'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import { untitledAgentName } from '@/utils/AgentNames'
-import { cx } from '@/utils/Cx'
+import { untitledAgentName } from '@/utils/agents/AgentNames'
+import { cx } from '@/utils/core/Cx'
 
 // The project's automations folder, shown above its notes: a row for each automation, opened in a tab as a note is.
 export function AutomationsFolder({ project }: { project: string }) {

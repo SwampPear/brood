@@ -6,8 +6,10 @@ import { Menu, type MenuBranch, type MenuSection } from '@/components/core/menu/
 import { PANEL } from '@/components/core/surface/Panel'
 import { ICON_BUTTON_ANCHOR } from '@/components/core/surface/IconButton'
 import { ROW_LAYOUT } from '@/components/core/surface/Row'
-import { initialOf, type Profile } from '@/types/Profile'
-import { cx } from '@/utils/Cx'
+import type { Profile } from '@/types/Profile'
+import { cx } from '@/utils/core/Cx'
+
+const initialOf = (name: string) => name.trim().charAt(0).toUpperCase() || '?'
 
 interface ProfileMenuProps {
   profile: Profile | null

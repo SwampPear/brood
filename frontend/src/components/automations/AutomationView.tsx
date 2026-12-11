@@ -6,7 +6,7 @@ import { useAutomations } from '@/hooks/automations/useAutomations'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Automation } from '@/types/Automation'
-import { isAgentNameTaken } from '@/utils/AgentNames'
+import { isAgentNameTaken } from '@/utils/agents/AgentNames'
 import { AutomationEditor } from './AutomationEditor'
 
 interface AutomationViewProps {

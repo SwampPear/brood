@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { broodApi } from '@/api/BroodApi'
 import { usePersistedState } from '@/hooks/core/usePersistedState'
-import { isRootRemovedBy, PROJECT_ROOT, type DocChange, type DocRoot } from '@/types/Doc'
+import { PROJECT_ROOT, type DocChange, type DocRoot } from '@/types/Doc'
+import { isRootRemovedBy } from '@/utils/doc/Roots'
 import type { ScopeChange } from '@/types/Project'
-import { forgetShell } from '@/utils/KnownShells'
+import { forgetShell } from '@/utils/terminal/KnownShells'
 import {
   checkoutsOf,
   newPanelShell,
@@ -16,9 +17,9 @@ import {
   withCheckoutsRenamed,
   withoutCheckouts,
   type ByCheckout,
-} from '@/utils/PanelShells'
-import { parseStoredPanelSize, TERMINAL_HEIGHT } from '@/utils/PanelSizes'
-import { keysWithin, withoutScopes, withScopeKeysRenamed } from '@/utils/Scopes'
+} from '@/utils/terminal/PanelShells'
+import { parseStoredPanelSize, TERMINAL_HEIGHT } from '@/utils/core/PanelSizes'
+import { keysWithin, withoutScopes, withScopeKeysRenamed } from '@/utils/core/Scopes'
 
 const PANEL_SHELLS_KEY = 'brood.terminal.panels'
 

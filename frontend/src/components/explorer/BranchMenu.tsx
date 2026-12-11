@@ -9,8 +9,9 @@ import { COMPACT_FIELD } from '@/components/core/menu/Select'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Branch, BranchList } from '@/types/Branch'
-import { repoOf, repoRoot, worktreeRoot, type DocRoot } from '@/types/Doc'
-import { daysSince, idleFor } from '@/utils/Sleep'
+import type { DocRoot } from '@/types/Doc'
+import { repoOf, repoRoot, worktreeRoot } from '@/utils/doc/Roots'
+import { daysSince, idleFor } from '@/utils/explorer/BranchSleep'
 
 function marksOf(branch: Branch): string[] {
   return [branch.detached && 'detached', branch.locked && 'locked', branch.outside && 'outside', branch.prunable && 'missing'].filter(

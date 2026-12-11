@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react'
 import { broodApi } from '@/api/BroodApi'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import { TERMINAL_ENDED, TERMINAL_TAKEN } from '@/types/Terminal'
-import { SAND, terminalThemeOf, themeOf } from '@/utils/Themes'
+import { SAND, terminalThemeOf, themeOf } from '@/utils/core/Themes'
 import { dim, FONT_FAMILY } from './TerminalSession'
 
 interface TerminalWatchProps {

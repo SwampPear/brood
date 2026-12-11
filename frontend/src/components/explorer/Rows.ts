@@ -1,15 +1,6 @@
-import {
-  isRepoRoot,
-  refKey,
-  repoOf,
-  repoRoot,
-  worktreeBranchOf,
-  type DocPath,
-  type DocRoot,
-  type GitChange,
-  type TreeEntry,
-  type TreeRoot,
-} from '@/types/Doc'
+import type { DocPath, DocRoot } from '@/types/Doc'
+import type { GitChange, TreeEntry, TreeRoot } from '@/types/Tree'
+import { isRepoRoot, refKey, repoOf, repoRoot, worktreeBranchOf } from '@/utils/doc/Roots'
 
 export interface Row {
   entry: TreeEntry

@@ -1,7 +1,7 @@
 import type { IconName } from '@/components/core/icon/Icon'
 import type { MenuEntry } from '@/components/core/menu/Menu'
 import type { Trigger, TriggerKind } from '@/types/Automation'
-import { everyOf, SCHEDULE_UNITS } from '@/utils/Schedule'
+import { everyOf, SCHEDULE_UNITS } from '@/utils/automations/Schedule'
 
 export const TRIGGER_KIND_LABELS: Record<TriggerKind, string> = {
   manual: 'Manual',

@@ -5,7 +5,7 @@ import { useAgents } from '@/hooks/agents/useAgents'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Agent } from '@/types/Agent'
-import { isAgentNameTaken } from '@/utils/AgentNames'
+import { isAgentNameTaken } from '@/utils/agents/AgentNames'
 import { AgentForm } from './AgentForm'
 
 const PAGE = 'flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-6 pt-12 pb-24 text-xs text-ink'

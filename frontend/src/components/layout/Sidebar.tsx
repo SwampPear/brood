@@ -11,8 +11,8 @@ import { ProjectSwitcher } from '@/components/project/ProjectSwitcher'
 import { useParentSize } from '@/hooks/core/useParentSize'
 import { usePersistedState } from '@/hooks/core/usePersistedState'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import { cx } from '@/utils/Cx'
-import { clampPanelSize, MAIN_MIN_WIDTH, panelMaxWithin, parseStoredPanelSize, SIDEBAR_WIDTH } from '@/utils/PanelSizes'
+import { cx } from '@/utils/core/Cx'
+import { clampPanelSize, MAIN_MIN_WIDTH, panelMaxWithin, parseStoredPanelSize, SIDEBAR_WIDTH } from '@/utils/core/PanelSizes'
 
 const parseStoredWidth = (stored: string | null) => parseStoredPanelSize(stored, SIDEBAR_WIDTH)
 

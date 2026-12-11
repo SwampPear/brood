@@ -4,21 +4,12 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { ContextMenu } from '@/components/core/menu/ContextMenu'
 import type { MenuAction, MenuSection } from '@/components/core/menu/Menu'
 import { useTreeDrag } from '@/hooks/explorer/useTreeDrag'
-import {
-  isRepoRoot,
-  PROJECT_ROOT,
-  refKey,
-  repoOf,
-  sameRef,
-  type CreateKind,
-  type DocPath,
-  type DocRef,
-  type DocRoot,
-  type TreeRoot,
-} from '@/types/Doc'
+import { PROJECT_ROOT, type DocPath, type DocRef, type DocRoot } from '@/types/Doc'
+import type { CreateKind, TreeRoot } from '@/types/Tree'
+import { isRepoRoot, refKey, repoOf, sameRef } from '@/utils/doc/Roots'
 import type { Refusal } from '@/types/Refusal'
-import { ancestorsOf, joinPath, parentOf, rebasePath } from '@/utils/Path'
-import type { RootStatus } from '@/utils/TerminalStates'
+import { ancestorsOf, joinPath, parentOf, rebasePath } from '@/utils/core/Path'
+import type { RootStatus } from '@/utils/terminal/TerminalStates'
 import { flatten, folderKeys, groupKey, rowKey, withCheckoutOpened, type Row } from './Rows'
 import { TreeRow, type TreeCommand } from './TreeRow'
 

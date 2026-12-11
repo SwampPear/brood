@@ -2,7 +2,7 @@ import { shikiToMonaco, textmateThemeToMonacoTheme } from '@shikijs/monaco'
 import type * as Monaco from 'monaco-editor'
 import { bundledLanguages, createHighlighter, type Highlighter } from 'shiki'
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
-import { editorPaintOf, THEMES } from '@/utils/Themes'
+import { editorPaintOf, THEMES } from '@/utils/core/Themes'
 import { PLAIN, shikiIdFor } from './Languages'
 import type { MonacoApi } from './Monaco'
 

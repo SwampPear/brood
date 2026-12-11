@@ -1,11 +1,16 @@
 // The folder under the project's notes that holds its agents.
 export const AGENTS_FOLDER = 'agents'
 
+export interface Handoff {
+  step: string
+  note: string
+}
+
 // What started a run: manual, an automation's trigger's kind and what about it fired, or automation for an automation's step, with the notes the steps before it handed off.
 export interface RunEvent {
   kind: string
   subject?: string
-  handoffs?: { step: string; note: string }[]
+  handoffs?: Handoff[]
 }
 
 // An agent is a markdown file under the project's agents/ folder, run by hand or as an automation's step.

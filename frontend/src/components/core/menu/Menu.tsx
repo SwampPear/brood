@@ -7,7 +7,7 @@ import { Icon, type IconName } from '@/components/core/icon/Icon'
 import { FLOATING, PANEL } from '@/components/core/surface/Panel'
 import { useHoverOpen } from '@/hooks/core/useHoverOpen'
 import { useTwoGestures } from '@/hooks/core/useTwoGestures'
-import { cx } from '@/utils/Cx'
+import { cx } from '@/utils/core/Cx'
 
 export interface MenuBadge {
   text: string

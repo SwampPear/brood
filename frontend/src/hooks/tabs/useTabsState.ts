@@ -2,7 +2,8 @@
 
 import { useEffect } from 'react'
 import { usePersistedState } from '@/hooks/core/usePersistedState'
-import { isRootRemovedBy, PROJECT_ROOT, type DocChange, type DocRef, type DocRoot } from '@/types/Doc'
+import { PROJECT_ROOT, type DocChange, type DocRef, type DocRoot } from '@/types/Doc'
+import { isRootRemovedBy } from '@/utils/doc/Roots'
 import type { ScopeChange } from '@/types/Project'
 import type { OpenTabs, Tab } from '@/types/Tab'
 import {
@@ -26,8 +27,8 @@ import {
   withTabOpened,
   withTabPicked,
   withTabsClosed,
-} from '@/utils/Tabs'
-import { keysWithin } from '@/utils/Scopes'
+} from '@/utils/tabs/Tabs'
+import { keysWithin } from '@/utils/core/Scopes'
 
 const TABS_KEY = 'brood.tabs'
 

@@ -2,36 +2,24 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { broodApi, refusalOf } from '@/api/BroodApi'
-import type { TerminalAgentInfo } from '@/types/TerminalAgent'
+import type { TerminalAgentInfo } from '@/types/Terminal'
 import type { SleepResult } from '@/types/Branch'
 import type { Config } from '@/types/Config'
-import {
-  PROJECT_ROOT,
-  repoOf,
-  repoRoot,
-  worktreeBranchOf,
-  worktreeRoot,
-  type CreateKind,
-  type DocChange,
-  type DocPath,
-  type DocTreeChange,
-  type DocRef,
-  type DocRoot,
-  type TreeEntry,
-  type TreeRoot,
-} from '@/types/Doc'
+import { PROJECT_ROOT, type DocChange, type DocPath, type DocTreeChange, type DocRef, type DocRoot } from '@/types/Doc'
+import type { CreateKind, TreeEntry, TreeRoot } from '@/types/Tree'
+import { repoOf, repoRoot, worktreeBranchOf, worktreeRoot } from '@/utils/doc/Roots'
 import type { Profile, ProfileChanges } from '@/types/Profile'
 import type { Project, ScopeChange } from '@/types/Project'
 import type { Refusal } from '@/types/Refusal'
 import type { RepoCreate } from '@/types/Repo'
 import type { WorkspaceEvent } from '@/types/Event'
 import type { TerminalState } from '@/types/Terminal'
-import { messageOf } from '@/utils/Errors'
-import { OPAL_HUES } from '@/utils/Opal'
-import { basename, joinPath, parentOf } from '@/utils/Path'
-import { sleptNotice } from '@/utils/Sleep'
-import { withTerminalChange } from '@/utils/TerminalStates'
-import { folderOf, isNameTaken, untitledIn } from '@/utils/Tree'
+import { messageOf } from '@/utils/core/Errors'
+import { basename, joinPath, parentOf } from '@/utils/core/Path'
+import { OPAL_HUES } from '@/utils/core/Themes'
+import { sleptNotice } from '@/utils/explorer/BranchSleep'
+import { withTerminalChange } from '@/utils/terminal/TerminalStates'
+import { folderOf, isNameTaken, untitledIn } from '@/utils/explorer/Tree'
 
 type TerminalEvent = Extract<WorkspaceEvent, { type: 'terminal' }>
 

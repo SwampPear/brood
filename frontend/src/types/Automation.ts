@@ -66,5 +66,3 @@ export interface AutomationList {
   automations: Automation[]
   runs: AutomationRun[]
 }
-
-export const nodeKindOf = (node: AutomationNode): AutomationNodeKind | null => (node.trigger ? 'trigger' : node.agent !== undefined ? 'agent' : null)

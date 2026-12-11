@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { broodApi, refusalOf } from '@/api/BroodApi'
 import type { Automation, AutomationList } from '@/types/Automation'
 import type { Refusal } from '@/types/Refusal'
-import { messageOf } from '@/utils/Errors'
+import { messageOf } from '@/utils/core/Errors'
 
 const NOTHING_LISTED: AutomationList = { automations: [], runs: [] }
 

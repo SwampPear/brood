@@ -6,7 +6,7 @@ import { Icon } from '@/components/core/icon/Icon'
 import { ICON_BUTTON } from '@/components/core/surface/IconButton'
 import { FLOATING, PANEL } from '@/components/core/surface/Panel'
 import { ROW_LAYOUT } from '@/components/core/surface/Row'
-import { cx } from '@/utils/Cx'
+import { cx } from '@/utils/core/Cx'
 
 const WIDTH = { small: 'w-96', medium: 'w-[32rem]', large: 'w-[44rem]' }
 

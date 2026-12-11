@@ -1,6 +1,6 @@
 import { Icon } from '@/components/core/icon/Icon'
 import { ICON_BUTTON } from '@/components/core/surface/IconButton'
-import { cx } from '@/utils/Cx'
+import { cx } from '@/utils/core/Cx'
 
 export function Notice({ message, onDismiss, className }: { message: string | null; onDismiss: () => void; className?: string }) {
   return (

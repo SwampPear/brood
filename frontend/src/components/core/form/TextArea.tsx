@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react'
 import type { Refusal } from '@/types/Refusal'
-import { cx } from '@/utils/Cx'
+import { cx } from '@/utils/core/Cx'
 import { Failure } from './Failure'
 
 interface TextAreaProps {

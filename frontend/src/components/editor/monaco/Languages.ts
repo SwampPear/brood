@@ -1,4 +1,4 @@
-import { basename, extensionOf } from '@/utils/Path'
+import { basename, extensionOf } from '@/utils/core/Path'
 import type { MonacoApi } from './Monaco'
 
 export const PLAIN = 'plaintext'

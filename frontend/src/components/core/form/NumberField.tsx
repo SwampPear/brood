@@ -1,5 +1,5 @@
 import { Icon, type IconName } from '@/components/core/icon/Icon'
-import { cx } from '@/utils/Cx'
+import { cx } from '@/utils/core/Cx'
 
 interface NumberFieldProps {
   label: string

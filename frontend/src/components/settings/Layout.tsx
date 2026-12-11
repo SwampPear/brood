@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { cx } from '@/utils/Cx'
+import { cx } from '@/utils/core/Cx'
 
 export function Panel({ children }: { children: ReactNode }) {
   return <div className="flex flex-col gap-5 [&>button]:self-start">{children}</div>

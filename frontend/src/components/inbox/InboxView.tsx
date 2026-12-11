@@ -8,8 +8,8 @@ import { useInbox } from '@/hooks/inbox/useInbox'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Refusal } from '@/types/Refusal'
-import { messageOf } from '@/utils/Errors'
-import type { InboxItem } from '@/utils/Inbox'
+import { messageOf } from '@/utils/core/Errors'
+import type { InboxItem } from '@/utils/inbox/Inbox'
 
 // The server answers for the project open, so a tab kept for another project shows nothing until its project is open again, and then mounts afresh.
 export function InboxView({ project }: { project: string }) {

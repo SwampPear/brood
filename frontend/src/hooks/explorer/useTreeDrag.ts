@@ -2,8 +2,10 @@
 
 import { useRef, useState, type DragEvent } from 'react'
 import { useTimeout } from '@/hooks/core/useTimeout'
-import { refKey, type DocPath, type DocRef, type DocRoot, type TreeEntry } from '@/types/Doc'
-import { dropFolder, landingPath, movable } from '@/utils/Moves'
+import type { DocPath, DocRef, DocRoot } from '@/types/Doc'
+import type { TreeEntry } from '@/types/Tree'
+import { refKey } from '@/utils/doc/Roots'
+import { dropFolder, landingPath, movable } from '@/utils/explorer/Moves'
 
 const SPRING_MS = 600
 

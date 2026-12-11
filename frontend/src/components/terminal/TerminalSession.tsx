@@ -6,8 +6,8 @@ import { broodApi } from '@/api/BroodApi'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { DocRoot } from '@/types/Doc'
 import { TERMINAL_ENDED, TERMINAL_TAKEN } from '@/types/Terminal'
-import { isShellExpected, forgetShell, rememberShell } from '@/utils/KnownShells'
-import { SAND, terminalThemeOf, themeOf } from '@/utils/Themes'
+import { isShellExpected, forgetShell, rememberShell } from '@/utils/terminal/KnownShells'
+import { SAND, terminalThemeOf, themeOf } from '@/utils/core/Themes'
 
 export const FONT_FAMILY = "ui-monospace, 'SF Mono', Menlo, monospace"
 

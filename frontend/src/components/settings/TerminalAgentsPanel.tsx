@@ -8,7 +8,7 @@ import { OptionsMenu } from '@/components/core/menu/OptionsMenu'
 import { terminalAgentLookOf } from '@/components/terminal/TerminalAgentLooks'
 import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import type { TerminalAgentInfo } from '@/types/TerminalAgent'
+import type { TerminalAgentInfo } from '@/types/Terminal'
 import { Caption, Panel } from './Layout'
 import { PanelRow, PanelTable } from './PanelTable'
 

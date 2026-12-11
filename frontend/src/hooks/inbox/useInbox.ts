@@ -2,7 +2,7 @@
 
 import { useAutomations } from '@/hooks/automations/useAutomations'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import { inboxItemsOf } from '@/utils/Inbox'
+import { inboxItemsOf } from '@/utils/inbox/Inbox'
 
 // The agents of the project's automations that wait on the person, and how one is answered.
 export function useInbox(project: string) {

@@ -16,7 +16,7 @@ import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Agent, AgentRun } from '@/types/Agent'
 import type { Refusal } from '@/types/Refusal'
-import { cx } from '@/utils/Cx'
+import { cx } from '@/utils/core/Cx'
 
 interface AgentFormProps {
   agent: Agent

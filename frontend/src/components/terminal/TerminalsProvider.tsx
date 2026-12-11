@@ -6,7 +6,7 @@ import { TerminalsContext } from '@/hooks/terminal/useTerminals'
 import { useTerminalsState } from '@/hooks/terminal/useTerminalsState'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import { PROJECT_ROOT } from '@/types/Doc'
-import { terminalRootOf } from '@/utils/Tabs'
+import { terminalRootOf } from '@/utils/tabs/Tabs'
 
 export function TerminalsProvider({ children }: { children: ReactNode }) {
   const workspace = useWorkspace()

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { broodApi } from '@/api/BroodApi'
 import { Failure } from '@/components/core/form/Failure'
 import type { DocRef } from '@/types/Doc'
-import { basename } from '@/utils/Path'
+import { basename } from '@/utils/core/Path'
 
 export function ImageView({ project, root, path, shown }: DocRef & { project: string; shown: boolean }) {
   const [shownAt, setShownAt] = useState<number | null>(null)

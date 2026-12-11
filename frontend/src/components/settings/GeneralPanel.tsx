@@ -13,9 +13,8 @@ import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { ProfileChanges } from '@/types/Profile'
 import type { Theme } from '@/types/Theme'
-import { cx } from '@/utils/Cx'
-import { OPAL_HUES } from '@/utils/Opal'
-import { THEMES } from '@/utils/Themes'
+import { cx } from '@/utils/core/Cx'
+import { OPAL_HUES, THEMES } from '@/utils/core/Themes'
 import { Caption, Group, Hint, Panel } from './Layout'
 
 // A theme shown as a small window drawn in it, since what is chosen between is how the app looks rather than five hexes.

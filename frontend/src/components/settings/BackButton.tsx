@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { Icon } from '@/components/core/icon/Icon'
 import { ICON_BUTTON } from '@/components/core/surface/IconButton'
-import { cx } from '@/utils/Cx'
+import { cx } from '@/utils/core/Cx'
 
 export function BackButton() {
   return (

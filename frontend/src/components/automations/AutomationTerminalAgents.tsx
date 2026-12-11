@@ -4,8 +4,8 @@ import { useState } from 'react'
 import { Icon } from '@/components/core/icon/Icon'
 import { TerminalWatch } from '@/components/terminal/TerminalWatch'
 import type { AutomationRun } from '@/types/Automation'
-import { cx } from '@/utils/Cx'
-import { hasOpenQuestion } from '@/utils/Inbox'
+import { cx } from '@/utils/core/Cx'
+import { hasOpenQuestion } from '@/utils/inbox/Inbox'
 
 interface AutomationTerminalAgentsProps {
   latestRun: AutomationRun | null

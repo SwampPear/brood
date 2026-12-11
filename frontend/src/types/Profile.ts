@@ -12,5 +12,3 @@ export interface Profile {
 }
 
 export type ProfileChanges = Partial<Profile>
-
-export const initialOf = (name: string) => name.trim().charAt(0).toUpperCase() || '?'

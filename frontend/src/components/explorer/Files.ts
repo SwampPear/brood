@@ -1,5 +1,5 @@
 import type { IconName } from '@/components/core/icon/Icon'
-import { extensionOf, isImagePath } from '@/utils/Path'
+import { extensionOf, isImagePath } from '@/utils/core/Path'
 
 export function iconFor(path: string): IconName {
   const extension = extensionOf(path)

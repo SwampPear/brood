@@ -2,7 +2,7 @@
 
 import { Icon } from '@/components/core/icon/Icon'
 import { ICON_BUTTON_ANCHOR } from '@/components/core/surface/IconButton'
-import { cx } from '@/utils/Cx'
+import { cx } from '@/utils/core/Cx'
 import { Menu, type MenuSection } from './Menu'
 
 // The ⋮ at the end of a row, holding what can be done to the thing the row names.
