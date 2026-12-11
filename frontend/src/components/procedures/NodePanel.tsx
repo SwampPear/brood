@@ -2,18 +2,16 @@
 
 import { useState } from 'react'
 import { Button } from '@/components/core/form/Button'
-import { TriggerField } from '@/components/automations/TriggerField'
+import { TRIGGER_BOX, TRIGGER_ROW, TriggerSummary } from '@/components/automations/TriggerList'
 import { NameField } from '@/components/core/form/NameField'
 import { Select } from '@/components/core/menu/Select'
 import { Caption, Hint } from '@/components/settings/Layout'
-import { nodeKindOf, type ProcedureNode, type StepRun } from '@/types/Procedure'
+import { nodeKindOf, type ProcedureNode } from '@/types/Procedure'
 import { linkRefusalOf, withLink, withNodeRenamed, withoutLink } from '@/utils/ProcedureGraph'
 
 interface NodePanelProps {
   node: ProcedureNode
   nodes: ProcedureNode[]
-  // How the node did in the procedure's latest run, if it was in it.
-  step: StepRun | null
   automations: string[]
   onChange: (change: (nodes: ProcedureNode[]) => ProcedureNode[]) => void
   onRenamed: (name: string) => void
@@ -26,7 +24,7 @@ function nameRefusalOf(nodes: ProcedureNode[], current: string, name: string): s
   return null
 }
 
-export function NodePanel({ node, nodes, step, automations, onChange, onRenamed, onRemove }: NodePanelProps) {
+export function NodePanel({ node, nodes, automations, onChange, onRenamed, onRemove }: NodePanelProps) {
   // The name is typed apart and taken only once it is sound, since links are by name.
   const [typedName, setTypedName] = useState(node.name)
   // Another node chosen, or this one renamed elsewhere, shows its own name.
@@ -49,14 +47,18 @@ export function NodePanel({ node, nodes, step, automations, onChange, onRenamed,
   }
 
   return (
-    <aside className="flex w-80 shrink-0 flex-col gap-4 overflow-auto rounded-md border border-ink/15 bg-raised p-4" aria-label="Node">
+    <aside className="flex w-96 shrink-0 flex-col gap-4 overflow-auto rounded-md border border-ink/15 bg-raised p-4" aria-label="Node">
       <Caption name="Name">
         <NameField label="Node name" labelHidden value={typedName} onChange={rename} refusal={nameRefusal} placeholder="triage" autoFocus={false} />
       </Caption>
 
       {kind === 'trigger' && node.trigger && (
         <Caption name="Trigger">
-          <TriggerField trigger={node.trigger} kindLabel="Trigger kind" everyLabel="Schedule" onChange={(trigger) => change({ trigger })} />
+          <div className={TRIGGER_BOX}>
+            <div className={TRIGGER_ROW}>
+              <TriggerSummary trigger={node.trigger} label="Schedule" onChange={(trigger) => change({ trigger })} />
+            </div>
+          </div>
         </Caption>
       )}
 
@@ -98,15 +100,6 @@ export function NodePanel({ node, nodes, step, automations, onChange, onRenamed,
               )
             })}
           </ul>
-        </Caption>
-      )}
-
-      {step && (
-        <Caption name="Latest run">
-          <p className="m-0 font-normal" aria-label="Step outcome">
-            {step.outcome}
-            {step.error ? `: ${step.error}` : ''}
-          </p>
         </Caption>
       )}
 

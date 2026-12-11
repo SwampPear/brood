@@ -1,16 +1,21 @@
 'use client'
 
 import { useState } from 'react'
-import { Confirm } from '@/components/core/dialog/Confirm'
+import { DeleteConfirm } from '@/components/core/dialog/DeleteConfirm'
+import { addTriggerSections } from '@/components/automations/TriggerList'
 import { Button } from '@/components/core/form/Button'
 import { EditableTitle } from '@/components/core/form/EditableTitle'
 import { Failure } from '@/components/core/form/Failure'
 import { Notice } from '@/components/core/form/Notice'
 import { Switch } from '@/components/core/form/Switch'
 import { Icon } from '@/components/core/icon/Icon'
+import { Menu } from '@/components/core/menu/Menu'
+import { ICON_BUTTON } from '@/components/core/surface/IconButton'
+import { useAutosave } from '@/hooks/core/useAutosave'
 import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import type { Procedure, ProcedureNode, ProcedureRun } from '@/types/Procedure'
 import type { Refusal } from '@/types/Refusal'
+import { cx } from '@/utils/Cx'
 import { linkRefusalOf, unusedNodeName, withLink, withoutLink, withoutNode } from '@/utils/ProcedureGraph'
 import { NodePanel } from './NodePanel'
 import { ProcedureDiagram } from './ProcedureDiagram'
@@ -25,8 +30,13 @@ interface ProcedureEditorProps {
   onSave: (procedure: Procedure) => Promise<Refusal>
   onRename: (name: string) => Promise<Refusal>
   onRun: (name: string) => Promise<Refusal>
+  onStop: (name: string) => Promise<Refusal>
   onDelete: (name: string) => Promise<Refusal>
 }
+
+// Drawn as the Button beside it is.
+const ADD_TRIGGER =
+  'inline-flex w-fit cursor-pointer items-center gap-1 self-start rounded-sm border border-current/10 px-[0.55rem] py-[0.22rem] text-[0.8rem] transition-colors hover:border-current/20 focus-visible:outline-none data-[state=open]:border-current/20'
 
 // The server writes a node's fields in an order of its own and leaves out those empty, so nodes are compared field by field.
 const comparableNode = (node: ProcedureNode) => ({
@@ -38,24 +48,31 @@ const comparableNode = (node: ProcedureNode) => ({
 
 const comparable = (one: Procedure) => JSON.stringify({ active: one.active, nodes: one.nodes.map(comparableNode), notes: one.notes.trim() })
 
-export function ProcedureEditor({ procedure, saved, latestRun, automations, onSave, onRename, onRun, onDelete }: ProcedureEditorProps) {
+export function ProcedureEditor({ procedure, saved, latestRun, automations, onSave, onRename, onRun, onStop, onDelete }: ProcedureEditorProps) {
   const [drafted, setDraft] = useState(procedure)
   // The saved procedure the draft began from, so a change to its file made elsewhere can be told from one made here.
   const [base, setBase] = useState(procedure)
   const [changedElsewhere, setChangedElsewhere] = useState(false)
+  // The draft last sent to be saved, so one refused is not sent again as it stands, and the file changing to it is not taken for a change made elsewhere.
+  const [sent, setSent] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const form = useRefusableSubmit()
   // The name is renamed apart from the draft, at once, so the draft takes whatever it is now.
   const draft = { ...drafted, name: procedure.name }
-  const changed = !saved || comparable(draft) !== comparable(procedure)
+  const edited = comparable(draft) !== comparable(procedure)
+  const save = () => {
+    setSent(comparable(draft))
+    return onSave(draft)
+  }
+  const autosave = useAutosave(edited && !form.busy && comparable(draft) !== sent ? comparable(draft) : null, () => void form.run(save))
 
-  // A file changed elsewhere, by hand or by an agent, is taken into a draft with nothing unsaved; a draft with changes of its own keeps them and is warned that saving writes over the file.
+  // A file changed elsewhere, by hand or by an agent, is taken into a draft with nothing unsaved; a draft with changes of its own keeps them and is warned that its next save writes over the file.
   if (comparable(procedure) !== comparable(base)) {
     setBase(procedure)
     const adopt = comparable(drafted) === comparable(base) || comparable(drafted) === comparable(procedure)
     if (adopt) setDraft(procedure)
-    setChangedElsewhere(!adopt)
+    setChangedElsewhere(!adopt && comparable(procedure) !== sent)
   }
 
   const changeNodes = form.changing((change: (nodes: ProcedureNode[]) => ProcedureNode[]) =>
@@ -81,41 +98,48 @@ export function ProcedureEditor({ procedure, saved, latestRun, automations, onSa
 
   return (
     <>
-      <form className="flex min-h-0 flex-1 flex-col gap-3" onSubmit={form.onFormSubmit(() => onSave(draft))}>
-        <div className="flex flex-wrap items-start gap-4">
-          <div className="flex flex-col gap-2">
-            <EditableTitle value={procedure.name} label="Procedure" onRename={onRename} />
-            <Switch label="Active" checked={draft.active} onChange={changeActive} />
-          </div>
-          <div className="ml-auto flex gap-2">
-            <Button submit disabled={!changed || form.busy}>
-              Save
-            </Button>
-            <Button
-              disabled={running || form.busy}
-              onClick={() => form.run(async () => (changed ? await onSave(draft) : null) ?? (await onRun(draft.name)))}
+      <form className="flex min-h-0 flex-1 flex-col gap-3" onSubmit={form.onFormSubmit(save)}>
+        <div className="flex flex-wrap items-center gap-4">
+          <EditableTitle value={procedure.name} label="Procedure" onRename={onRename} />
+          <div className="ml-auto flex items-center gap-3">
+            <Switch label="Active" labelHidden checked={draft.active} onChange={changeActive} />
+            <button
+              type="button"
+              aria-label={running ? 'Stop' : 'Run'}
+              title={running ? 'Stop' : 'Run'}
+              disabled={form.busy}
+              className={cx(ICON_BUTTON, 'ml-0! cursor-pointer text-ink/50 hover:text-ink disabled:cursor-default disabled:opacity-50')}
+              onClick={() =>
+                form.run(async () => (running ? await onStop(draft.name) : ((!saved || edited ? await save() : null) ?? (await onRun(draft.name)))))
+              }
             >
-              Run Now
-            </Button>
-            <Button danger onClick={() => setConfirmingDelete(true)}>
-              Delete…
-            </Button>
+              <Icon name={running ? 'stop' : 'play'} size={14} />
+            </button>
+            <button
+              type="button"
+              aria-label="Delete Procedure"
+              title="Delete Procedure"
+              className={cx(ICON_BUTTON, 'ml-0! cursor-pointer text-danger/70 hover:bg-danger/10 hover:text-danger')}
+              onClick={() => setConfirmingDelete(true)}
+            >
+              <Icon name="trash" size={14} />
+            </button>
           </div>
         </div>
         {procedure.problem && <Failure message={procedure.problem} />}
         <Notice
-          message={changedElsewhere ? "This procedure's file changed since you began editing it. Saving writes your version over it." : null}
+          message={
+            changedElsewhere ? "This procedure's file changed since you began editing it. Your next change writes your version over it." : null
+          }
           onDismiss={() => setChangedElsewhere(false)}
         />
         <Failure message={form.refusal} />
 
         <div className="flex gap-2">
-          <Button onClick={() => add('trigger', { trigger: { kind: 'manual', config: null } }, false)}>
-            <span className="inline-flex items-center gap-1">
-              <Icon name="plus" size={12} />
-              Add Trigger
-            </span>
-          </Button>
+          <Menu label="Add Trigger" anchorClass={ADD_TRIGGER} sections={addTriggerSections((trigger) => add('trigger', { trigger }, false))}>
+            <Icon name="plus" size={12} />
+            Add Trigger
+          </Menu>
           <Button onClick={() => add('automation', { automation: automations[0] ?? '' }, true)}>
             <span className="inline-flex items-center gap-1">
               <Icon name="plus" size={12} />
@@ -124,7 +148,7 @@ export function ProcedureEditor({ procedure, saved, latestRun, automations, onSa
           </Button>
         </div>
 
-        <div className="flex min-h-[24rem] flex-1 gap-3">
+        <div className="flex min-h-[24rem] flex-1 gap-gutter">
           <ProcedureDiagram
             nodes={draft.nodes}
             latestRun={latestRun}
@@ -141,7 +165,6 @@ export function ProcedureEditor({ procedure, saved, latestRun, automations, onSa
             <NodePanel
               node={selectedNode}
               nodes={draft.nodes}
-              step={latestRun?.steps.find((step) => step.node === selectedNode.name) ?? null}
               automations={automations}
               onChange={(change) => changeNodes(change)}
               onRenamed={setSelected}
@@ -155,10 +178,15 @@ export function ProcedureEditor({ procedure, saved, latestRun, automations, onSa
       </form>
 
       {confirmingDelete && (
-        <Confirm
+        <DeleteConfirm
           title={`Delete ${procedure.name}?`}
+          description={saved ? `Removes procedures/${procedure.name}.md.` : 'This procedure is not saved yet.'}
           confirmLabel="Delete Procedure"
-          onConfirm={() => void form.run(() => onDelete(procedure.name))}
+          phraseToType={procedure.name}
+          onConfirm={() => {
+            autosave.cancel()
+            void form.run(() => onDelete(procedure.name))
+          }}
           onClose={() => setConfirmingDelete(false)}
         />
       )}

@@ -15,7 +15,7 @@ import {
 } from '@xyflow/react'
 import { useEffect, useRef, useState } from 'react'
 import { useParentSize } from '@/hooks/core/useParentSize'
-import { TRIGGER_KIND_LABELS } from '@/components/automations/TriggerField'
+import { TRIGGER_KIND_LABELS } from '@/components/automations/TriggerList'
 import { Icon, type IconName } from '@/components/core/icon/Icon'
 import { nodeKindOf, type ProcedureNode, type ProcedureRun, type StepOutcome } from '@/types/Procedure'
 import { cx } from '@/utils/Cx'

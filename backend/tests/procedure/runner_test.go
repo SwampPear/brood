@@ -166,6 +166,31 @@ func TestAFailedStepStopsEverythingAfterItButNotAnIndependentBranch(t *testing.T
 	}
 }
 
+func TestStoppingARunSkipsTheStepsNotStartedAndEndsTheShellsOfThoseGoing(t *testing.T) {
+	runner, fake, project := newRunner(t)
+	write(t, project, Procedure{Name: "p", Nodes: []Node{step("going"), step("waiting", "going")}})
+	runner.Run("p", project, "p", automation.ManualEvent, nil)
+	if err := runner.Stop(project, "p"); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for latestOf(t, runner, project).Outcome == automation.Running {
+		if time.Now().After(deadline) {
+			t.Fatal("the run never ended")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if outcomes := outcomesOf(latestOf(t, runner, project)); outcomes["going"] == automation.Running || outcomes["waiting"] != Skipped {
+		t.Errorf("outcomes %v", outcomes)
+	}
+	if names := fake.names(); !slices.Equal(names, []string{"going"}) {
+		t.Errorf("launched %v", names)
+	}
+	if err := runner.Stop(project, "p"); err == nil {
+		t.Error("stopping a procedure that is not running was not refused")
+	}
+}
+
 func mapsEqual(a, b map[string]automation.Outcome) bool {
 	if len(a) != len(b) {
 		return false

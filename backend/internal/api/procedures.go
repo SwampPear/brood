@@ -72,4 +72,11 @@ func procedureRoutes(mux *http.ServeMux, workspace *app.Workspace, runner *proce
 		}
 		return runner.Run(project, dir, body.Name, automation.ManualEvent, nil)
 	}))
+	mux.HandleFunc("POST /api/procedures/stop", withBody(func(body named) (done, error) {
+		_, dir, err := openProjectOf(workspace)
+		if err != nil {
+			return done{}, err
+		}
+		return done{Ok: true}, runner.Stop(dir, body.Name)
+	}))
 }

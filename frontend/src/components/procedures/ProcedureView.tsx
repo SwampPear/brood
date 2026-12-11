@@ -52,6 +52,7 @@ function ProjectProcedure({ project, name, drop }: ProcedureViewProps) {
             return refusal
           }}
           onRun={procedures.run}
+          onStop={procedures.stop}
           onDelete={async () => {
             const refusal = saved === undefined ? null : await procedures.remove(name)
             if (refusal === null) drop()

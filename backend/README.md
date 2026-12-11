@@ -62,6 +62,7 @@ PUT    /api/procedures      {name, active, nodes, notes}   writes procedures/<na
 DELETE /api/procedures      ?name=          removes its file; its runs stay in the log
 POST   /api/procedures/rename {from, to}  moves procedures/<from>.md to <to>.md and files its past runs under the new name; refused while it runs and onto a name taken
 POST   /api/procedures/run  {name}          runs it now from every trigger, answering the run; refused while it is already running
+POST   /api/procedures/stop {name}          stops its run: skips each step not yet started and ends the shell of each one going; refused when it is not running
 *      /mcp/<token>/<project>          brood's MCP tools for one project, over streamable HTTP, for the shell the token was made for
 *      /a2a/<token>/<project>/...      the a2a tools as routes, for an agent on a line the profile wrote: POST hello {model}, GET whoami, GET agents, POST send {to, text, thread?}, GET inbox ?wait_seconds=, GET disputes ?state=, POST disputes {title, position, parties, about?}, POST positions {dispute, text}, each answering {said}
 ```

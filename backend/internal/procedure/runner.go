@@ -65,6 +65,8 @@ type flight struct {
 	projectDir string
 	procedure  Procedure
 	run        Run
+	// stopped is a run somebody stopped, so a step whose shell opens after that is ended at once.
+	stopped bool
 }
 
 type Runner struct {
@@ -198,6 +200,38 @@ func (runner *Runner) Run(project, projectDir, name string, event automation.Eve
 	return run, nil
 }
 
+// Stop ends a procedure's run in flight: each step not yet started is skipped, and each one going has its shell ended, as stopping an automation's run does.
+func (runner *Runner) Stop(projectDir, name string) error {
+	runner.mutex.Lock()
+	id := ""
+	for one, flight := range runner.running {
+		if flight.projectDir == projectDir && flight.procedure.Name == name {
+			id, flight.stopped = one, true
+		}
+	}
+	runner.mutex.Unlock()
+	if id == "" {
+		return apperr.NotFoundf("%s is not running.", name)
+	}
+	sessions := []string{}
+	runner.advance(id, func(run *Run) {
+		for index := range run.Steps {
+			switch step := &run.Steps[index]; step.Outcome {
+			case Pending:
+				step.Outcome = Skipped
+			case automation.Running:
+				if step.Session != "" {
+					sessions = append(sessions, step.Session)
+				}
+			}
+		}
+	})
+	for _, session := range sessions {
+		runner.automations.Finish(session)
+	}
+	return nil
+}
+
 // advance makes a change to a run in flight, then skips each step after one that did not end well, starts each step whose nodes before it have all ended, and ends the run once no step is left to wait on.
 func (runner *Runner) advance(id string, change func(run *Run)) {
 	runner.mutex.Lock()
@@ -282,15 +316,19 @@ func (runner *Runner) start(one *flight, node Node) {
 		})
 	}
 	started, err := runner.automations.RunThen(one.project, one.projectDir, node.Automation, event, onEnd)
+	stopped := false
 	runner.advance(one.run.ID, func(run *Run) {
 		step := run.step(node.Name)
 		if err != nil {
 			ended := runner.now()
 			step.EndedAt, step.Outcome, step.Error = &ended, automation.Failed, err.Error()
 		} else if step.Session == "" {
-			step.Session = started.Session
+			step.Session, stopped = started.Session, one.stopped
 		}
 	})
+	if stopped {
+		runner.automations.Finish(started.Session)
+	}
 }
 
 // subjectOf tells a step where it stands: which procedure, and the steps before it, every one of which ended.

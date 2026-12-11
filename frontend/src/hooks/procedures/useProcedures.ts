@@ -40,5 +40,6 @@ export function useProcedures(project: string, heard: number) {
     remove: (name: string): Promise<Refusal> => refusalOf(broodApi.deleteProcedure(name).then(load)),
     rename: (from: string, to: string): Promise<Refusal> => refusalOf(broodApi.renameProcedure(from, to).then(load)),
     run: (name: string): Promise<Refusal> => refusalOf(broodApi.runProcedure(name).then(load)),
+    stop: (name: string): Promise<Refusal> => refusalOf(broodApi.stopProcedure(name).then(load)),
   }
 }

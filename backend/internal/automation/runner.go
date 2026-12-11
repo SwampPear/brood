@@ -267,6 +267,11 @@ func (runner *Runner) StateChanged(session string, state terminal.State) {
 	}
 }
 
+// Finish ends a run's shell on somebody's word, as closing its terminal does.
+func (runner *Runner) Finish(session string) {
+	runner.end(session, false)
+}
+
 func (runner *Runner) end(session string, timedOut bool) {
 	runner.mutex.Lock()
 	one := runner.running[session]
