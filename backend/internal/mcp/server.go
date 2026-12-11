@@ -15,7 +15,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/automation"
-	"github.com/SwampPear/brood/backend/internal/files"
+	"github.com/SwampPear/brood/backend/internal/file"
 )
 
 // Call reaches one of the server's own routes in process: GET and DELETE carry params in the query string, POST and PUT as a JSON body. It answers the body, or an error saying why the route refused.
@@ -176,7 +176,7 @@ func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat, handOff 
 				continue
 			}
 			lines = append(lines, repo.Root)
-			for _, entry := range files.Flatten(repo.Entries) {
+			for _, entry := range file.Flatten(repo.Entries) {
 				lines = append(lines, "  "+entry.Path)
 			}
 		}

@@ -1,5 +1,5 @@
 // Package files is the app's dealings with files: a folder read as the sidebar draws it and changed as the sidebar asks, confined to that folder; JSON files written in one step; and the system's own dialog for choosing a folder.
-package files
+package file
 
 import (
 	"bytes"

@@ -1,7 +1,7 @@
-package files_test
+package file_test
 
 import (
-	. "github.com/SwampPear/brood/backend/internal/files"
+	. "github.com/SwampPear/brood/backend/internal/file"
 
 	"context"
 	"errors"

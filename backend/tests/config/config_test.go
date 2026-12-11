@@ -157,23 +157,6 @@ func TestDefaultSitsInTheUserConfigDir(t *testing.T) {
 	}
 }
 
-func TestMotherMatchesOnlyThePassphraseItWasSet(t *testing.T) {
-	mother := &Mother{TerminalAgent: "claude"}
-	if err := mother.SetPassphrase("correct horse battery"); err != nil {
-		t.Fatal(err)
-	}
-	if mother.PassphraseHash == "" || mother.PassphraseHash == "correct horse battery" || mother.PassphraseSalt == "" {
-		t.Errorf("the passphrase should be kept only as a salted hash: %+v", mother)
-	}
-	if !mother.PassphraseMatches("correct horse battery") || mother.PassphraseMatches("wrong horse battery") {
-		t.Errorf("only the passphrase set should match")
-	}
-	var unset *Mother
-	if unset.PassphraseMatches("correct horse battery") || (&Mother{}).PassphraseMatches("") {
-		t.Errorf("a mother not set up should match nothing")
-	}
-}
-
 func TestMovingAProjectCarriesWhatEachOfItsReposSavedAndLeavesOtherProjectsAlone(t *testing.T) {
 	held := Default()
 	held.OpenWorktrees[RepoKey("/old", "site")] = []string{"main"}

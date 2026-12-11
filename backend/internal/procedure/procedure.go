@@ -11,12 +11,12 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/automation"
-	"github.com/SwampPear/brood/backend/internal/files"
+	"github.com/SwampPear/brood/backend/internal/file"
 )
 
 const Dir = "procedures"
 
-var store = files.Named[Procedure]{Dir: Dir, Noun: "procedure", NounWithArticle: "a procedure", Parse: Parse}
+var store = file.Named[Procedure]{Dir: Dir, Noun: "procedure", NounWithArticle: "a procedure", Parse: Parse}
 
 type Kind string
 
@@ -79,7 +79,7 @@ type nodeFields struct {
 
 func Parse(name, text string) Procedure {
 	procedure := Procedure{Name: name, Nodes: []Node{}}
-	found := files.Frontmatter.FindStringSubmatch(text)
+	found := file.Frontmatter.FindStringSubmatch(text)
 	if found == nil {
 		procedure.Problem = "It has no frontmatter: start it with --- lines holding its nodes."
 		procedure.Notes = strings.TrimSpace(text)

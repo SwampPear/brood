@@ -5,16 +5,16 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/SwampPear/brood/backend/internal/files"
+	"github.com/SwampPear/brood/backend/internal/file"
 	"github.com/SwampPear/brood/backend/internal/git"
 	"github.com/SwampPear/brood/backend/internal/git/worktree"
 	"github.com/SwampPear/brood/backend/internal/project"
 )
 
 type RepoTree struct {
-	Root    string        `json:"root"`
-	Label   string        `json:"label,omitempty"`
-	Entries []files.Entry `json:"entries"`
+	Root    string       `json:"root"`
+	Label   string       `json:"label,omitempty"`
+	Entries []file.Entry `json:"entries"`
 	// Changes and Ignored are a repository's, by path; a folder of no repository has neither.
 	Changes map[string]git.Change `json:"changes,omitempty"`
 	Ignored []string              `json:"ignored,omitempty"`
@@ -40,7 +40,7 @@ func repoTree(root, label, dir string) (RepoTree, error) {
 			}
 		}
 	}
-	entries, err := files.ReadTree(dir, func(folder string) bool { return ignoredFolders[folder] })
+	entries, err := file.ReadTree(dir, func(folder string) bool { return ignoredFolders[folder] })
 	repo.Entries = entries
 	return repo, err
 }

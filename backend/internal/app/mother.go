@@ -9,6 +9,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/terminalagent"
+	"github.com/SwampPear/brood/backend/internal/utils/hash"
 )
 
 const shortestPassphrase = 12
@@ -79,9 +80,11 @@ func applyMother(profile *config.Profile, changes *MotherChanges) (string, error
 	if utf8.RuneCountInString(passphrase) < shortestPassphrase {
 		return "", apperr.Invalidf("Mother's passphrase needs at least %d characters.", shortestPassphrase)
 	}
-	if err := profile.Mother.SetPassphrase(passphrase); err != nil {
+	passphraseHash, passphraseSalt, err := hash.Passphrase(passphrase)
+	if err != nil {
 		return "", err
 	}
+	profile.Mother.PassphraseHash, profile.Mother.PassphraseSalt = passphraseHash, passphraseSalt
 	return passphrase, nil
 }
 
@@ -148,7 +151,7 @@ func (workspace *Workspace) UnlockMother(passphrase string) error {
 		return apperr.NotFoundf("Mother is not set up: choose its agent and passphrase in Settings.")
 	}
 	passphrase = strings.TrimSpace(passphrase)
-	if !profile.Mother.PassphraseMatches(passphrase) {
+	if !hash.PassphraseMatches(passphrase, profile.Mother.PassphraseHash, profile.Mother.PassphraseSalt) {
 		return apperr.Invalidf("That is not mother's passphrase.")
 	}
 	workspace.passphrases.hold(name, passphrase)
@@ -158,7 +161,7 @@ func (workspace *Workspace) UnlockMother(passphrase string) error {
 // CheckMotherPassphrase is whether a passphrase is the profile's mother's.
 func (workspace *Workspace) CheckMotherPassphrase(profileName, passphrase string) bool {
 	profile, err := workspace.profileNamed(profileName)
-	return err == nil && profile.Mother.PassphraseMatches(strings.TrimSpace(passphrase))
+	return err == nil && profile.Mother != nil && hash.PassphraseMatches(strings.TrimSpace(passphrase), profile.Mother.PassphraseHash, profile.Mother.PassphraseSalt)
 }
 
 // MotherOf is the agent a profile's mother runs as and the passphrase its shell is handed, refused when it is not set up or is locked.

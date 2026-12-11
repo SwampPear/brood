@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/SwampPear/brood/backend/internal/files"
+	"github.com/SwampPear/brood/backend/internal/file"
 	"github.com/SwampPear/brood/backend/internal/terminalagent"
 )
 
@@ -143,7 +143,7 @@ func (store *Store) Update(change func(config *Config) error) (Config, error) {
 	if err := change(&next); err != nil {
 		return Config{}, err
 	}
-	if err := files.WriteJSON(store.File, next); err != nil {
+	if err := file.WriteJSON(store.File, next); err != nil {
 		return Config{}, err
 	}
 	store.current = next

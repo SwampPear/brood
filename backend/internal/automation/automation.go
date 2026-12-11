@@ -9,13 +9,13 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
-	"github.com/SwampPear/brood/backend/internal/files"
+	"github.com/SwampPear/brood/backend/internal/file"
 	"github.com/SwampPear/brood/backend/internal/terminalagent"
 )
 
 const Dir = "automations"
 
-var store = files.Named[Automation]{Dir: Dir, Noun: "automation", NounWithArticle: "an automation", Parse: Parse}
+var store = file.Named[Automation]{Dir: Dir, Noun: "automation", NounWithArticle: "an automation", Parse: Parse}
 
 type Automation struct {
 	Name          string `json:"name"`
@@ -41,7 +41,7 @@ type header struct {
 
 func Parse(name, text string) Automation {
 	automation := Automation{Name: name, Triggers: []Trigger{}}
-	found := files.Frontmatter.FindStringSubmatch(text)
+	found := file.Frontmatter.FindStringSubmatch(text)
 	if found == nil {
 		automation.Problem = "It has no frontmatter: start it with --- lines naming its agent."
 		automation.Instructions = strings.TrimSpace(text)

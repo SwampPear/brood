@@ -5,7 +5,7 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
-	"github.com/SwampPear/brood/backend/internal/files"
+	"github.com/SwampPear/brood/backend/internal/file"
 	"github.com/SwampPear/brood/backend/internal/git/worktree"
 	"github.com/SwampPear/brood/backend/internal/project"
 )
@@ -44,7 +44,7 @@ func notNotes(folder string) bool {
 }
 
 func (docs Docs) Tree() ([]RepoTree, error) {
-	entries, err := files.ReadTree(docs.dir, notNotes)
+	entries, err := file.ReadTree(docs.dir, notNotes)
 	if err != nil {
 		return nil, err
 	}
@@ -113,12 +113,12 @@ func (docs Docs) rootDir(root string) (string, error) {
 	return checkoutOf(docs.dir, name, branch)
 }
 
-func (docs Docs) CreateDoc(root, docPath string, kind files.Kind) error {
+func (docs Docs) CreateDoc(root, docPath string, kind file.Kind) error {
 	dir, err := docs.rootDir(root)
 	if err != nil {
 		return err
 	}
-	return files.Create(dir, docPath, kind)
+	return file.Create(dir, docPath, kind)
 }
 
 func (docs Docs) MoveDoc(root, from, to string) error {
@@ -126,7 +126,7 @@ func (docs Docs) MoveDoc(root, from, to string) error {
 	if err != nil {
 		return err
 	}
-	return files.Move(dir, from, to)
+	return file.Move(dir, from, to)
 }
 
 func (docs Docs) DeleteDoc(root, docPath string) error {
@@ -134,7 +134,7 @@ func (docs Docs) DeleteDoc(root, docPath string) error {
 	if err != nil {
 		return err
 	}
-	return files.Remove(dir, docPath)
+	return file.Remove(dir, docPath)
 }
 
 func (docs Docs) ReadDoc(root, docPath string) (string, error) {
@@ -142,7 +142,7 @@ func (docs Docs) ReadDoc(root, docPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return files.ReadText(dir, docPath)
+	return file.ReadText(dir, docPath)
 }
 
 func (docs Docs) WriteDoc(root, docPath, text string) error {
@@ -150,12 +150,12 @@ func (docs Docs) WriteDoc(root, docPath, text string) error {
 	if err != nil {
 		return err
 	}
-	return files.WriteText(dir, docPath, text)
+	return file.WriteText(dir, docPath, text)
 }
 
 type DocMatch struct {
 	Root string
-	files.Match
+	file.Match
 }
 
 // SearchDocs looks through one repo, or through every repo when root is empty, stopping at limit matches.
@@ -184,7 +184,7 @@ func (docs Docs) SearchDocs(root, query string, limit int) ([]DocMatch, error) {
 		if each == ProjectRoot {
 			skipped = notNotes
 		}
-		matches, err := files.SearchTree(dir, query, limit-len(found), skipped)
+		matches, err := file.SearchTree(dir, query, limit-len(found), skipped)
 		if err != nil {
 			return nil, err
 		}
@@ -204,7 +204,7 @@ func (docs Docs) OpenText(root, docPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return files.ReadFile(dir, docPath)
+	return file.ReadFile(dir, docPath)
 }
 
 func (docs Docs) OpenImage(root, docPath string) ([]byte, string, error) {
@@ -212,7 +212,7 @@ func (docs Docs) OpenImage(root, docPath string) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	return files.ReadImage(dir, docPath)
+	return file.ReadImage(dir, docPath)
 }
 
 func (docs Docs) SaveText(root, docPath, text string) error {
@@ -220,5 +220,5 @@ func (docs Docs) SaveText(root, docPath, text string) error {
 	if err != nil {
 		return err
 	}
-	return files.WriteFile(dir, docPath, text)
+	return file.WriteFile(dir, docPath, text)
 }

@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
-	"github.com/SwampPear/brood/backend/internal/files"
+	"github.com/SwampPear/brood/backend/internal/file"
 	"github.com/SwampPear/brood/backend/internal/git"
 	"github.com/SwampPear/brood/backend/internal/project"
 )
@@ -212,7 +212,7 @@ func putBack(target, checkout string, cause error) error {
 }
 
 func writeSleep(target string, sleep Sleep) error {
-	return files.WriteJSON(filepath.Join(target, sleepFile), sleep)
+	return file.WriteJSON(filepath.Join(target, sleepFile), sleep)
 }
 
 // Wake puts a woken worktree's set-aside files back into its checkout. A path the checkout already holds, one the branch has since begun to track, is left set aside and answered, never written over, and its record of sleep goes.
