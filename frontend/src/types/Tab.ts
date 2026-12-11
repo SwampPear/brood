@@ -6,6 +6,7 @@ export type Tab =
   | ({ kind: 'doc'; id: string } & DocRef)
   | { kind: 'automation'; id: string; name: string; root?: undefined }
   | { kind: 'procedure'; id: string; name: string; root?: undefined }
+  | { kind: 'inbox'; id: string; root?: undefined }
 
 export type DocTab = Extract<Tab, { kind: 'doc' }>
 

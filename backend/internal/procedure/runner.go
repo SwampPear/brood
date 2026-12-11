@@ -41,6 +41,9 @@ type StepRun struct {
 	Error     string             `json:"error,omitempty"`
 	// Note is what the step's agent handed off, which the steps after it are told.
 	Note string `json:"note,omitempty"`
+	// Question is what the step's agent last asked the person, and Answer what they said; a question with no answer holds the step until one comes.
+	Question string `json:"question,omitempty"`
+	Answer   string `json:"answer,omitempty"`
 }
 
 type Run struct {
@@ -234,6 +237,44 @@ func (runner *Runner) Stop(projectDir, name string) error {
 	return nil
 }
 
+// Answer hands what the person says to a step's agent through tell, which is given the agent's session. An answer to the question named is logged on the step once told, and starts the run's clocks again; it is refused when that question is no longer the one waiting, as when another window answered it first. An answer naming no question is for an agent that stopped to wait without asking: it is told and nothing else changes.
+func (runner *Runner) Answer(projectDir, name, node, question, answer string, tell func(session string) error) error {
+	answer = strings.TrimSpace(answer)
+	if answer == "" {
+		return apperr.Invalidf("Say something: the answer is empty.")
+	}
+	runner.mutex.Lock()
+	id, session, waiting := "", "", ""
+	for one, flight := range runner.running {
+		if flight.projectDir != projectDir || flight.procedure.Name != name {
+			continue
+		}
+		if step := flight.run.step(node); step != nil && step.Outcome == automation.Running {
+			id, session = one, step.Session
+			if step.Answer == "" {
+				waiting = step.Question
+			}
+		}
+	}
+	runner.mutex.Unlock()
+	if session == "" {
+		return apperr.NotFoundf("%s has no agent at work on %s to answer.", name, node)
+	}
+	if question != waiting {
+		return apperr.Takenf("That is no longer what %s waits on: the inbox shows what is.", node)
+	}
+	if err := tell(session); err != nil || question == "" {
+		return err
+	}
+	runner.advance(id, func(run *Run) {
+		if step := run.step(node); step.Question == question && step.Answer == "" {
+			step.Answer = answer
+		}
+	})
+	runner.automations.Answered(session)
+	return nil
+}
+
 // advance makes a change to a run in flight, then skips each step after one that did not end well, starts each step whose nodes before it have all ended, and ends the run once no step is left to wait on.
 func (runner *Runner) advance(id string, change func(run *Run)) {
 	runner.mutex.Lock()
@@ -319,13 +360,21 @@ func outcomeOf(run Run) automation.Outcome {
 // start runs one step, the automation it names, told what the steps before it handed off. A step that cannot start fails, which skips the steps after it.
 func (runner *Runner) start(one *flight, node Node, handoffs []automation.Handoff) {
 	event := automation.Event{Kind: EventKind, Subject: subjectOf(one.procedure.Name, node), Handoffs: handoffs}
-	onEnd := func(ended automation.Run) {
-		runner.advance(one.run.ID, func(run *Run) {
-			step := run.step(node.Name)
-			step.Session, step.EndedAt, step.Outcome, step.Error, step.Note = ended.Session, ended.EndedAt, ended.Outcome, ended.Error, ended.Note
-		})
+	told := automation.Told{
+		Asked: func(question string) {
+			runner.advance(one.run.ID, func(run *Run) {
+				step := run.step(node.Name)
+				step.Question, step.Answer = question, ""
+			})
+		},
+		Ended: func(ended automation.Run) {
+			runner.advance(one.run.ID, func(run *Run) {
+				step := run.step(node.Name)
+				step.Session, step.EndedAt, step.Outcome, step.Error, step.Note = ended.Session, ended.EndedAt, ended.Outcome, ended.Error, ended.Note
+			})
+		},
 	}
-	started, err := runner.automations.RunThen(one.project, one.projectDir, node.Automation, event, onEnd)
+	started, err := runner.automations.RunThen(one.project, one.projectDir, node.Automation, event, told)
 	stopped := false
 	runner.advance(one.run.ID, func(run *Run) {
 		step := run.step(node.Name)

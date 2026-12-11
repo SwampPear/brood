@@ -34,6 +34,9 @@ export interface StepRun {
   error?: string
   // What the step's agent handed off as it ended, which the steps after it are told.
   note?: string
+  // What the step's agent last asked the person, and what they said. A question with no answer holds the step until one comes.
+  question?: string
+  answer?: string
 }
 
 export interface ProcedureRun {

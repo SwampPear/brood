@@ -5,6 +5,7 @@ import { Icon } from '@/components/core/icon/Icon'
 import { TerminalWatch } from '@/components/terminal/TerminalWatch'
 import type { ProcedureRun } from '@/types/Procedure'
 import { cx } from '@/utils/Cx'
+import { hasOpenQuestion } from '@/utils/Inbox'
 
 interface ProcedureAgentsProps {
   latestRun: ProcedureRun | null
@@ -37,7 +38,13 @@ export function ProcedureAgents({ latestRun }: ProcedureAgentsProps) {
               >
                 <Icon name="terminal" size={12} className="shrink-0" />
                 <span className="min-w-0 truncate">{step.node}</span>
-                <span className={cx('size-1.5 shrink-0 rounded-full', step.outcome === 'running' ? 'bg-opal-gold' : 'bg-ink/25')} aria-hidden />
+                <span
+                  className={cx(
+                    'size-1.5 shrink-0 rounded-full',
+                    step.outcome !== 'running' ? 'bg-ink/25' : hasOpenQuestion(step) ? 'bg-danger' : 'bg-opal-gold',
+                  )}
+                  aria-hidden
+                />
               </button>
             ))}
           </div>

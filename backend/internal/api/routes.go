@@ -259,9 +259,9 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		}
 		return map[string]bool{"closed": shells.Finish(session)}, nil
 	}))
-	mux.Handle("/mcp/{token}/{project}", onlyAgents(workspace, broker, mcp.Handler(workspace, broker, inProcess(mux), handOffOf(broker, automations))))
-	a2aRoutes(mux, workspace, broker, handOffOf(broker, automations))
+	mux.Handle("/mcp/{token}/{project}", onlyAgents(workspace, broker, mcp.Handler(workspace, broker, inProcess(mux), handOffOf(broker, automations), askPersonOf(broker, automations))))
+	a2aRoutes(mux, workspace, broker, handOffOf(broker, automations), askPersonOf(broker, automations))
 	automationRoutes(mux, workspace, automations)
-	procedureRoutes(mux, workspace, NewProcedures(automations, events))
+	procedureRoutes(mux, workspace, broker, NewProcedures(automations, events))
 	return onlyLoopback(allowOrigins(webOrigins, refreshingWatches(events, mux)))
 }

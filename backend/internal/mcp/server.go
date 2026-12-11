@@ -116,6 +116,10 @@ type handingOff struct {
 	Failed bool   `json:"failed,omitempty" jsonschema:"true when you could not do the work, so the steps after yours are not started"`
 }
 
+type asking struct {
+	Question string `json:"question" jsonschema:"what you need the person to decide, with what they need to know to decide it"`
+}
+
 type broadcasting struct {
 	Text string `json:"text" jsonschema:"the directive every agent in the project gets"`
 }
@@ -155,8 +159,8 @@ func waitingTool(server *sdk.Server, name, description string, run func(context.
 	})
 }
 
-// NewServer is the MCP server for one project, the one the agent's shell opened in: the document tools reach its repos however the app moves, api reaches the allowed routes through call, the a2a tools reach the other agents as the seat's card, and handOff ends the run that started the agent.
-func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat, handOff func(note string, failed bool) (string, error)) *sdk.Server {
+// NewServer is the MCP server for one project, the one the agent's shell opened in: the document tools reach its repos however the app moves, api reaches the allowed routes through call, the a2a tools reach the other agents as the seat's card, handOff ends the run that started the agent, and askPerson puts its question to the person.
+func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat, handOff func(note string, failed bool) (string, error), askPerson func(question string) (string, error)) *sdk.Server {
 	server := sdk.NewServer(&sdk.Implementation{Name: "brood", Version: "1"}, nil)
 
 	tool(server, "list_tree", "The files and folders of project "+project+": its own notes under the project root, where it keeps any, and each repo's under repo:<name>. Start here when you do not already know what a root holds.", func(input listing) (string, error) {
@@ -275,6 +279,9 @@ func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat, handOff 
 	tool(server, "hand_off", "Only when an automation started you: end your run once your work is done, with a note of what you did and what whoever comes next needs. In a procedure the steps after yours start at once and are handed the note. Say failed when you could not do the work, so they are not started. Brood closes your terminal once you have called it.", func(input handingOff) (string, error) {
 		return handOff(input.Note, input.Failed)
 	})
+	tool(server, "ask_person", "Only when a procedure started you: ask the person a question you cannot go on without an answer to, such as leave for something destructive or a choice the files do not settle. It goes to their inbox in the app and your run waits, however long they take. Stop once you have called it: their answer comes as mail in your inbox.", func(input asking) (string, error) {
+		return askPerson(input.Question)
+	})
 
 	return server
 }
@@ -283,14 +290,17 @@ func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat, handOff 
 var ToolNames = []string{
 	"list_tree", "read_doc", "search_docs", "edit_doc", "write_doc", "move_doc", "delete_doc", "api",
 	"a2a_hello", "a2a_whoami", "a2a_agents", "a2a_send", "a2a_inbox", "a2a_raise_dispute", "a2a_add_position", "a2a_disputes",
-	"a2a_claim_mother", "a2a_rule", "a2a_escalate", "a2a_broadcast", "hand_off",
+	"a2a_claim_mother", "a2a_rule", "a2a_escalate", "a2a_broadcast", "hand_off", "ask_person",
 }
 
 // HandOff ends the run of the shell a token names on its agent's word, answering what the agent is told.
 type HandOff func(token, note string, failed bool) (string, error)
 
+// AskPerson puts a question from the agent of the shell a token names to the person, answering what the agent is told.
+type AskPerson func(token, question string) (string, error)
+
 // Handler serves a server per project named in the request's path over streamable HTTP, as the card its token names. Stateless, because every tool is one request and one answer, so there is no session to keep.
-func Handler(workspace *app.Workspace, broker *a2a.Broker, call Call, handOff HandOff) http.Handler {
+func Handler(workspace *app.Workspace, broker *a2a.Broker, call Call, handOff HandOff, askPerson AskPerson) http.Handler {
 	return sdk.NewStreamableHTTPHandler(func(request *http.Request) *sdk.Server {
 		project := request.PathValue("project")
 		docs, err := workspace.DocsOf(project)
@@ -298,6 +308,6 @@ func Handler(workspace *app.Workspace, broker *a2a.Broker, call Call, handOff Ha
 			return nil
 		}
 		token := request.PathValue("token")
-		return NewServer(project, docs, call, broker.As(token), func(note string, failed bool) (string, error) { return handOff(token, note, failed) })
+		return NewServer(project, docs, call, broker.As(token), func(note string, failed bool) (string, error) { return handOff(token, note, failed) }, func(question string) (string, error) { return askPerson(token, question) })
 	}, &sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 }

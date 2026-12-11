@@ -20,7 +20,7 @@ import { parseStored } from './Stored'
 
 export const NO_TABS: OpenTabs = { tabsByScope: {}, activeByScope: {}, rootByScope: {}, activeByRoot: {} }
 
-const TAB_KIND_NAMES: TabKindName[] = ['terminal', 'doc', 'automation', 'procedure']
+const TAB_KIND_NAMES: TabKindName[] = ['terminal', 'doc', 'automation', 'procedure', 'inbox']
 
 const numberOf = (id: string) => Number(id.split(':')[1]) || 0
 
@@ -77,6 +77,12 @@ export const withNamedTabRenamed = (tabs: OpenTabs, scope: string, kind: NamedTa
   },
 })
 
+// A project has one inbox, gone back to when it is open already.
+export function withInboxOpened(tabs: OpenTabs, scope: string): OpenTabs {
+  const open = (tabs.tabsByScope[scope] ?? []).find((tab) => tab.kind === 'inbox')
+  return withTabOpened(tabs, scope, open ?? { kind: 'inbox', id: nextIdOf(tabs, 'inbox') })
+}
+
 export const withAutomationOpened = (tabs: OpenTabs, scope: string, name: string) => withNamedTabOpened(tabs, scope, 'automation', name)
 
 export const withAutomationRenamed = (tabs: OpenTabs, scope: string, from: string, to: string) =>
@@ -85,9 +91,12 @@ export const withAutomationRenamed = (tabs: OpenTabs, scope: string, from: strin
 // A tab of no root is the project's own, as a project note's is.
 const tabRootOf = (tab: Tab): DocRoot => tab.root ?? PROJECT_ROOT
 
-// Mother, the automations and the procedures serve the whole project, so their tabs are on show whichever checkout is, as is a terminal of no checkout: one in a project with no repo, or one saved before terminals had a checkout.
+// Mother, the automations, the procedures and the inbox serve the whole project, so their tabs are on show whichever checkout is, as is a terminal of no checkout: one in a project with no repo, or one saved before terminals had a checkout.
 const servesEveryRoot = (tab: Tab) =>
-  tab.kind === 'automation' || tab.kind === 'procedure' || (tab.kind === 'terminal' && (tab.mother === true || tab.root === undefined))
+  tab.kind === 'automation' ||
+  tab.kind === 'procedure' ||
+  tab.kind === 'inbox' ||
+  (tab.kind === 'terminal' && (tab.mother === true || tab.root === undefined))
 
 // A tab whose checkout the tree no longer shows, as one removed, renamed or detached from a terminal, is on show whichever checkout is, so it can still be reached and closed. Nothing is closed for it: a checkout can leave the tree for a moment, and closing a terminal ends its shell.
 export const tabsShownIn = (open: Tab[], root: DocRoot, knownRoots: DocRoot[] = []) =>
@@ -226,6 +235,7 @@ function isTab(value: unknown): value is Tab {
   if (!TAB_KIND_NAMES.includes(tab.kind) || typeof tab.id !== 'string') return false
   if (tab.kind === 'doc') return isRoot(tab.root) && typeof tab.path === 'string'
   if (tab.kind === 'automation' || tab.kind === 'procedure') return typeof tab.name === 'string'
+  if (tab.kind === 'inbox') return true
   return (
     (tab.agent === undefined || typeof tab.agent === 'string') &&
     (tab.root === undefined || typeof tab.root === 'string') &&
