@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect } from "e2e";
 import { test } from "../fixtures/brood.ts";
@@ -460,42 +460,4 @@ test("a model chosen for an agent is written to its file and handed to its termi
     .poll(() => disk.read("projects/p/agents/triage.md"))
     .toBe("---\nterminalAgent: codex\n---\n\nSort the tickets.\n");
   await expect(panel.getByRole("button", "Model")).toHaveCount(0);
-});
-
-test("a project from before the renames has its automations moved to agents and its procedures to automations when brood starts, and both open on the page", async ({
-  app,
-  screen,
-  sandbox,
-  disk,
-  backend,
-}) => {
-  const project = join(sandbox.projectsDir, "p");
-  await mkdir(join(project, "automations"), { recursive: true });
-  await writeFile(
-    join(project, "automations", "triage.md"),
-    "---\nagent: claude\n---\nSort the tickets.\n",
-  );
-  await mkdir(join(project, "procedures"), { recursive: true });
-  await writeFile(
-    join(project, "procedures", "nightly.md"),
-    "---\nactive: false\nnodes:\n  start: { trigger: manual }\n  sort: { after: [start], automation: triage }\n---\n",
-  );
-  await rm(join(project, ".brood", "agents"), { recursive: true, force: true });
-  await backend.restart();
-
-  await app.open("/");
-  await screen.getByRole("button", "Agents").tap();
-  await screen.getByRole("option", "triage").tap();
-  await expect(
-    screen.getByRole("tabpanel", "triage").getByLabel("Instructions"),
-  ).toHaveValue("Sort the tickets.");
-  await screen.getByRole("button", "Automations").tap();
-  await screen.getByRole("option", "nightly").tap();
-  await expect(screen.getByRole("tab", "nightly")).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-  expect(await disk.exists("projects/p/agents/triage.md")).toBe(true);
-  expect(await disk.exists("projects/p/automations/nightly.md")).toBe(true);
-  expect(await disk.exists("projects/p/procedures")).toBe(false);
 });

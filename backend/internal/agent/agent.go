@@ -2,7 +2,6 @@
 package agent
 
 import (
-	"cmp"
 	"errors"
 	"slices"
 	"strconv"
@@ -30,13 +29,12 @@ type Agent struct {
 	Problem string `json:"problem"`
 }
 
-// header is an agent's frontmatter. Triggers and Every are how a file from before automations held every schedule said its own, read to say so and never written, and AgentBeforeRename is terminalAgent as a file from before the rename named it, read and never written.
+// header is an agent's frontmatter. Triggers and Every are how a file from before automations held every schedule said its own, read to say so and never written.
 type header struct {
-	TerminalAgent     string      `yaml:"terminalAgent"`
-	AgentBeforeRename string      `yaml:"agent,omitempty"`
-	Model             string      `yaml:"model,omitempty"`
-	Triggers          []yaml.Node `yaml:"triggers,omitempty"`
-	Every             string      `yaml:"every,omitempty"`
+	TerminalAgent string      `yaml:"terminalAgent"`
+	Model         string      `yaml:"model,omitempty"`
+	Triggers      []yaml.Node `yaml:"triggers,omitempty"`
+	Every         string      `yaml:"every,omitempty"`
 }
 
 const scheduledProblem = "Its file gives it a schedule, which only an automation has now: make an automation whose trigger starts it, then save it here to take the schedule out of its file."
@@ -60,7 +58,7 @@ func Parse(name, text string) Agent {
 		agent.Problem = err.Error()
 		return agent
 	}
-	agent.TerminalAgent, agent.Model = cmp.Or(read.TerminalAgent, read.AgentBeforeRename), read.Model
+	agent.TerminalAgent, agent.Model = read.TerminalAgent, read.Model
 	agent.Problem = problemOf(agent)
 	if agent.Problem == "" && read.isScheduled() {
 		agent.Problem = scheduledProblem

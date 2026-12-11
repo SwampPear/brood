@@ -2,7 +2,6 @@
 package automation
 
 import (
-	"cmp"
 	"errors"
 	"slices"
 	"strconv"
@@ -70,13 +69,11 @@ type header struct {
 	Nodes  yaml.Node `yaml:"nodes"`
 }
 
-// nodeFields is a node as its file holds it. AgentBeforeRename is agent as a file from before agents were renamed from automations named it, read and never written.
 type nodeFields struct {
-	After             []string  `yaml:"after"`
-	Trigger           yaml.Node `yaml:"trigger"`
-	Agent             string    `yaml:"agent"`
-	AgentBeforeRename string    `yaml:"automation"`
-	Choose            bool      `yaml:"choose"`
+	After   []string  `yaml:"after"`
+	Trigger yaml.Node `yaml:"trigger"`
+	Agent   string    `yaml:"agent"`
+	Choose  bool      `yaml:"choose"`
 }
 
 func Parse(name, text string) Automation {
@@ -117,7 +114,7 @@ func nodesOf(mapping yaml.Node) ([]Node, error) {
 		if err := mapping.Content[index+1].Decode(&fields); err != nil {
 			return nil, errors.New("Its node " + strconv.Quote(name) + " does not read: " + err.Error())
 		}
-		node := Node{Name: name, After: fields.After, Agent: cmp.Or(fields.Agent, fields.AgentBeforeRename), Choose: fields.Choose}
+		node := Node{Name: name, After: fields.After, Agent: fields.Agent, Choose: fields.Choose}
 		if node.After == nil {
 			node.After = []string{}
 		}

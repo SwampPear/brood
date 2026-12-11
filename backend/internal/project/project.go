@@ -20,24 +20,6 @@ const (
 	AsleepFolder    = ContextFolder + "/asleep"
 )
 
-// folders are listed by their spelling on disk, which is the only spelling a name is matched against: a case-insensitive disk would otherwise answer to "FOO" for "Foo" and the config would keep both.
-func folders(dir string) ([]string, error) {
-	found, err := os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return []string{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	names := []string{}
-	for _, item := range found {
-		if item.IsDir() && !strings.HasPrefix(item.Name(), ".") {
-			names = append(names, item.Name())
-		}
-	}
-	return names, nil
-}
-
 // AssertName refuses a name that cannot be a folder's of its own, or that brood would hide.
 func AssertName(what, name string) error {
 	switch {
@@ -65,17 +47,27 @@ func AssertProject(project string) error {
 	return apperr.Invalidf("%s is not a brood project: it has no %s folder.", project, ReposFolder)
 }
 
-// Prepare gives a project the folder brood keeps its context in, and lays out one kept before automations became agents as brood keeps it now.
+// Prepare gives a project the folder brood keeps its context in.
 func Prepare(project string) error {
-	if err := os.MkdirAll(filepath.Join(project, ContextFolder), 0o755); err != nil {
-		return err
-	}
-	return MoveFromBeforeRename(project)
+	return os.MkdirAll(filepath.Join(project, ContextFolder), 0o755)
 }
 
-// Repos is the name of every repo in the project.
+// Repos is the name of every repo in the project, by its spelling on disk, which is the only spelling a name is matched against: a case-insensitive disk would otherwise answer to "FOO" for "Foo" and the config would keep both.
 func Repos(project string) ([]string, error) {
-	return folders(filepath.Join(project, ReposFolder))
+	found, err := os.ReadDir(filepath.Join(project, ReposFolder))
+	if errors.Is(err, fs.ErrNotExist) {
+		return []string{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	names := []string{}
+	for _, item := range found {
+		if item.IsDir() && !strings.HasPrefix(item.Name(), ".") {
+			names = append(names, item.Name())
+		}
+	}
+	return names, nil
 }
 
 // PrimaryOf is the folder holding a repo's own files, unchecked: .repos/<name>.
