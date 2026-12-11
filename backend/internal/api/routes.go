@@ -169,6 +169,24 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		text, err := docs.OpenText(query.Get("root"), query.Get("path"))
 		return docText{Text: text}, err
 	}))
+	mux.HandleFunc("GET /api/doc/image", func(writer http.ResponseWriter, request *http.Request) {
+		if !fromBroodPage(request, webOrigins) {
+			write(writer, http.StatusForbidden, map[string]string{"error": "Another site cannot load brood's images."})
+			return
+		}
+		query := request.URL.Query()
+		docs, err := workspace.DocsOf(query.Get("project"))
+		if err != nil {
+			writeFailure(writer, err)
+			return
+		}
+		content, mimeType, err := docs.OpenImage(query.Get("root"), query.Get("path"))
+		if err != nil {
+			writeFailure(writer, err)
+			return
+		}
+		writeImage(writer, content, mimeType)
+	})
 	mux.HandleFunc("PUT /api/doc", withBody(func(body docWrite) (done, error) {
 		docs, err := workspace.DocsOf(body.Project)
 		if err != nil {

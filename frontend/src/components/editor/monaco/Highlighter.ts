@@ -25,17 +25,29 @@ function named(shiki: Highlighter): Highlighter {
   return shiki
 }
 
+// Loads a language's grammar into Shiki the first time, and says whether Shiki has one.
+async function loadGrammar(shiki: Highlighter, languageId: string): Promise<boolean> {
+  const shikiId = shikiIdFor(languageId)
+  if (languageId === PLAIN || !(shikiId in bundledLanguages)) return false
+  if (!loaded.has(shikiId)) {
+    await shiki.loadLanguage(shikiId as keyof typeof bundledLanguages)
+    loaded.add(shikiId)
+  }
+  return true
+}
+
+export async function highlightToHtml(code: string, languageId: string, themeId: string): Promise<string> {
+  const shiki = await highlighter()
+  const known = await loadGrammar(shiki, languageId)
+  return shiki.codeToHtml(code, { lang: known ? shikiIdFor(languageId) : 'text', theme: themeId })
+}
+
 // Binds a language's grammar, loading it the first time. The theme is set last because shikiToMonaco resets Monaco's one global theme to the first Shiki loaded.
 export async function loadLanguage(monaco: MonacoApi, languageId: string, themeId: string): Promise<boolean> {
   const shiki = await highlighter()
-  const shikiId = shikiIdFor(languageId)
-  const known = languageId !== PLAIN && shikiId in bundledLanguages
+  const known = await loadGrammar(shiki, languageId)
 
   if (known) {
-    if (!loaded.has(shikiId)) {
-      await shiki.loadLanguage(shikiId as keyof typeof bundledLanguages)
-      loaded.add(shikiId)
-    }
     if (!monaco.languages.getLanguages().some((one) => one.id === languageId)) monaco.languages.register({ id: languageId })
     shikiToMonaco(shiki, monaco as never)
   }

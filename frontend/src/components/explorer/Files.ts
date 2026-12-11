@@ -1,11 +1,10 @@
 import type { IconName } from '@/components/core/icon/Icon'
-import { extensionOf } from '@/utils/Path'
-
-const IMAGE = ['png', 'webp', 'jpg', 'jpeg', 'gif', 'bmp', 'svg', 'avif']
+import { extensionOf, isImagePath } from '@/utils/Path'
 
 export function iconFor(path: string): IconName {
   const extension = extensionOf(path)
-  if (IMAGE.includes(extension)) return 'image'
+  if (isImagePath(path)) return 'image'
+  if (extension === 'ipynb') return 'notebook'
   return extension === 'md' || extension === 'pdf' ? 'file-text' : 'file'
 }
 

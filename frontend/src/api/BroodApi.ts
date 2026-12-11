@@ -86,6 +86,8 @@ export const broodApi = {
 
   readDoc: (project: string, root: DocRoot, path: DocPath) =>
     request<{ text: string }>('GET', `/api/doc?${query({ project, root, path })}`).then((answer) => answer.text),
+  // An address rather than a request, for an <img> to load.
+  imageUrl: (project: string, root: DocRoot, path: DocPath) => `${BASE_URL}/api/doc/image?${query({ project, root, path })}`,
   writeDoc: (project: string, root: DocRoot, path: DocPath, text: string, keepalive = false) =>
     request<{ ok: true }>('PUT', '/api/doc', { project, root, path, text }, keepalive),
 
