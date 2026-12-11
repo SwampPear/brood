@@ -18,8 +18,8 @@ import (
 	"github.com/SwampPear/brood/backend/internal/file"
 )
 
-// Call reaches one of the server's own routes in process: GET and DELETE carry params in the query string, POST and PUT as a JSON body. It answers the body, or an error saying why the route refused.
-type Call func(method, route string, params map[string]any) (string, error)
+// Call GETs one of the server's own routes in process, with params in the query string. It answers the body, or an error saying why the route refused.
+type Call func(route string, params map[string]any) (string, error)
 
 const (
 	// largestAnswer is how much of a document or an answer is worth handing a model whole.
@@ -91,10 +91,6 @@ type asking struct {
 	Question string `json:"question" jsonschema:"what you need the person to decide, with what they need to know to decide it"`
 }
 
-func said(text string) *sdk.CallToolResult {
-	return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: text}}}
-}
-
 func cut(text string) string {
 	if len(text) <= largestAnswer {
 		return text
@@ -106,31 +102,21 @@ func cut(text string) string {
 	return text[:end] + "\n\n[…cut after " + strconv.Itoa(end) + " of " + strconv.Itoa(len(text)) + " bytes]"
 }
 
-func tool[In any](server *sdk.Server, name, description string, run func(In) (string, error)) {
-	sdk.AddTool(server, &sdk.Tool{Name: name, Description: description}, func(_ context.Context, _ *sdk.CallToolRequest, input In) (*sdk.CallToolResult, any, error) {
-		text, err := run(input)
-		if err != nil {
-			return nil, nil, err
-		}
-		return said(text), nil, nil
-	})
-}
-
-func waitingTool(server *sdk.Server, name, description string, run func(context.Context, waiting) (string, error)) {
-	sdk.AddTool(server, &sdk.Tool{Name: name, Description: description}, func(ctx context.Context, _ *sdk.CallToolRequest, input waiting) (*sdk.CallToolResult, any, error) {
+func tool[In any](server *sdk.Server, name, description string, run func(context.Context, In) (string, error)) {
+	sdk.AddTool(server, &sdk.Tool{Name: name, Description: description}, func(ctx context.Context, _ *sdk.CallToolRequest, input In) (*sdk.CallToolResult, any, error) {
 		text, err := run(ctx, input)
 		if err != nil {
 			return nil, nil, err
 		}
-		return said(text), nil, nil
+		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: text}}}, nil, nil
 	})
 }
 
-// NewServer is the MCP server for one project, the one the agent's shell opened in: the document tools reach its repos however the app moves, api reaches the allowed routes through call, the a2a tools reach the other agents as the seat's card, handOff ends the run that started the agent, and askPerson puts its question to the person.
-func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat, handOff func(said agent.HandingOff) (string, error), askPerson func(question string) (string, error)) *sdk.Server {
+// newServer is the MCP server for one project, the one the agent's shell opened in: the document tools reach its repos however the app moves, api reaches the allowed routes through call, the a2a tools reach the other agents as the seat's card, handOff ends the run that started the agent, and askPerson puts its question to the person.
+func newServer(project string, docs app.Docs, call Call, seat a2a.Seat, handOff func(said agent.HandingOff) (string, error), askPerson func(question string) (string, error)) *sdk.Server {
 	server := sdk.NewServer(&sdk.Implementation{Name: "brood", Version: "1"}, nil)
 
-	tool(server, "list_tree", "The files and folders of project "+project+": its own notes under the project root, where it keeps any, and each repo's under repo:<name>. Start here when you do not already know what a root holds.", func(input listing) (string, error) {
+	tool(server, "list_tree", "The files and folders of project "+project+": its own notes under the project root, where it keeps any, and each repo's under repo:<name>. Start here when you do not already know what a root holds.", func(_ context.Context, input listing) (string, error) {
 		trees, err := docs.Tree()
 		if err != nil {
 			return "", err
@@ -157,7 +143,7 @@ func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat, handOff 
 		return strings.Join(lines, "\n"), nil
 	})
 
-	tool(server, "read_doc", "A document's text as it is on disk, whole. One too long to hand over whole is refused, so a document is never written back with its end missing.", func(input rooted) (string, error) {
+	tool(server, "read_doc", "A document's text as it is on disk, whole. One too long to hand over whole is refused, so a document is never written back with its end missing.", func(_ context.Context, input rooted) (string, error) {
 		text, err := docs.ReadDoc(input.Root, input.Path)
 		if err == nil && len(text) > largestAnswer {
 			return "", fmt.Errorf("%s is %d bytes, more than read_doc hands over (%d); find what you need with search_docs and change it with edit_doc", input.Path, len(text), largestAnswer)
@@ -165,7 +151,7 @@ func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat, handOff 
 		return text, err
 	})
 
-	tool(server, "search_docs", "Which documents in the repos mention something, with the lines they mention it on, up to 40.", func(input searching) (string, error) {
+	tool(server, "search_docs", "Which documents in the repos mention something, with the lines they mention it on, up to 40.", func(_ context.Context, input searching) (string, error) {
 		matches, err := docs.SearchDocs(input.Root, input.Query, mostMatches)
 		if err != nil {
 			return "", err
@@ -180,7 +166,7 @@ func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat, handOff 
 		return strings.Join(lines, "\n"), nil
 	})
 
-	tool(server, "edit_doc", "Replace one exact stretch of a document. find has to appear exactly once, so include enough around it to be sure. Prefer this to write_doc for a change to part of a document.", func(input editing) (string, error) {
+	tool(server, "edit_doc", "Replace one exact stretch of a document. find has to appear exactly once, so include enough around it to be sure. Prefer this to write_doc for a change to part of a document.", func(_ context.Context, input editing) (string, error) {
 		text, err := docs.ReadDoc(input.Root, input.Path)
 		if err != nil {
 			return "", err
@@ -197,46 +183,46 @@ func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat, handOff 
 		return "edited " + input.Path, nil
 	})
 
-	tool(server, "write_doc", "Write a whole document, replacing whatever was there and making the folders on the way. Read it first unless you are making it.", func(input writing) (string, error) {
+	tool(server, "write_doc", "Write a whole document, replacing whatever was there and making the folders on the way. Read it first unless you are making it.", func(_ context.Context, input writing) (string, error) {
 		return "wrote " + input.Path, docs.WriteDoc(input.Root, input.Path, input.Text)
 	})
 
-	tool(server, "move_doc", "Move or rename a document or a folder inside its repo.", func(input moving) (string, error) {
+	tool(server, "move_doc", "Move or rename a document or a folder inside its repo.", func(_ context.Context, input moving) (string, error) {
 		return "moved " + input.From + " to " + input.To, docs.MoveDoc(input.Root, input.From, input.To)
 	})
 
-	tool(server, "delete_doc", "Take a document, or a folder with everything in it, off disk. There is no undo but git.", func(input rooted) (string, error) {
+	tool(server, "delete_doc", "Take a document, or a folder with everything in it, off disk. There is no undo but git.", func(_ context.Context, input rooted) (string, error) {
 		return "deleted " + input.Path, docs.DeleteDoc(input.Root, input.Path)
 	})
 
-	tool(server, "api", "The routes the app lets an agent call, for the state the brief told you about once it has gone stale: "+strings.Join(Allowed, ", ")+". Put every parameter in params.", func(input calling) (string, error) {
+	tool(server, "api", "The routes the app lets an agent call, for the state the brief told you about once it has gone stale: "+strings.Join(Allowed, ", ")+". Put every parameter in params.", func(_ context.Context, input calling) (string, error) {
 		if err := assertAllowed(input.Method, input.Route); err != nil {
 			return "", err
 		}
-		answer, err := call(input.Method, input.Route, input.Params)
+		answer, err := call(input.Route, input.Params)
 		return cut(answer), err
 	})
 
-	tool(server, "a2a_hello", "Say the model you run on as you start, so the other agents see it in your name.", func(input greeting) (string, error) { return seat.Hello(input.Model) })
-	tool(server, "a2a_whoami", "Your name and card among the agents brood runs in this project.", func(nothing) (string, error) { return seat.Whoami() })
-	tool(server, "a2a_agents", "Every agent brood is running in this project: its name, which holds the model it runs on, and its card id. Use a name or id to send to one.", func(nothing) (string, error) { return seat.TerminalAgents() })
-	tool(server, "a2a_send", "Send a message to another agent by its name or card id, or to all. Coordinate this way before touching something another agent owns. Answer a message with its thread.", func(input sending) (string, error) {
+	tool(server, "a2a_hello", "Say the model you run on as you start, so the other agents see it in your name.", func(_ context.Context, input greeting) (string, error) { return seat.Hello(input.Model) })
+	tool(server, "a2a_whoami", "Your name and card among the agents brood runs in this project.", func(context.Context, nothing) (string, error) { return seat.Whoami() })
+	tool(server, "a2a_agents", "Every agent brood is running in this project: its name, which holds the model it runs on, and its card id. Use a name or id to send to one.", func(context.Context, nothing) (string, error) { return seat.TerminalAgents() })
+	tool(server, "a2a_send", "Send a message to another agent by its name or card id, or to all. Coordinate this way before touching something another agent owns. Answer a message with its thread.", func(_ context.Context, input sending) (string, error) {
 		return seat.Send(input.To, input.Text, input.Thread)
 	})
-	waitingTool(server, "a2a_inbox", "Your unread messages, oldest first; reading them empties the inbox. Read it when a line starting [brood a2a] appears in your terminal, and, since no line comes with your nudges off, when you start a task, before you touch shared code and when you finish a step. With wait_seconds, waits that long for something when nothing is unread.", func(ctx context.Context, input waiting) (string, error) {
+	tool(server, "a2a_inbox", "Your unread messages, oldest first; reading them empties the inbox. Read it when a line starting [brood a2a] appears in your terminal, and, since no line comes with your nudges off, when you start a task, before you touch shared code and when you finish a step. With wait_seconds, waits that long for something when nothing is unread.", func(ctx context.Context, input waiting) (string, error) {
 		return seat.Inbox(ctx, time.Duration(input.WaitSeconds)*time.Second)
 	})
-	tool(server, "hand_off", "Only when you run one of the project's agents: end your run once your work is done, with a note of what you did and what whoever comes next needs. In an automation the steps after yours start at once and are handed the note. Say failed when you could not do the work, so they are not started. When options in $BROOD_EVENT names steps to choose among, say in next which of them continue, any or none: the rest are not started. Brood closes your terminal once you have called it.", func(input handingOff) (string, error) {
+	tool(server, "hand_off", "Only when you run one of the project's agents: end your run once your work is done, with a note of what you did and what whoever comes next needs. In an automation the steps after yours start at once and are handed the note. Say failed when you could not do the work, so they are not started. When options in $BROOD_EVENT names steps to choose among, say in next which of them continue, any or none: the rest are not started. Brood closes your terminal once you have called it.", func(_ context.Context, input handingOff) (string, error) {
 		return handOff(agent.HandingOff{Note: input.Note, Failed: input.Failed, Next: input.Next})
 	})
-	tool(server, "ask_person", "Only when an automation started you: ask the person a question you cannot go on without an answer to, such as leave for something destructive or a choice the files do not settle. It goes to their inbox in the app and your run waits, however long they take. Stop once you have called it: their answer comes as mail in your inbox.", func(input asking) (string, error) {
+	tool(server, "ask_person", "Only when an automation started you: ask the person a question you cannot go on without an answer to, such as leave for something destructive or a choice the files do not settle. It goes to their inbox in the app and your run waits, however long they take. Stop once you have called it: their answer comes as mail in your inbox.", func(_ context.Context, input asking) (string, error) {
 		return askPerson(input.Question)
 	})
 
 	return server
 }
 
-// ToolNames are the tools NewServer registers, for the brief to name.
+// ToolNames are the tools newServer registers, for the brief to name.
 var ToolNames = []string{
 	"list_tree", "read_doc", "search_docs", "edit_doc", "write_doc", "move_doc", "delete_doc", "api",
 	"a2a_hello", "a2a_whoami", "a2a_agents", "a2a_send", "a2a_inbox", "hand_off", "ask_person",
@@ -257,6 +243,6 @@ func Handler(workspace *app.Workspace, broker *a2a.Broker, call Call, handOff Ha
 			return nil
 		}
 		token := request.PathValue("token")
-		return NewServer(project, docs, call, broker.As(token), func(said agent.HandingOff) (string, error) { return handOff(token, said) }, func(question string) (string, error) { return askPerson(token, question) })
+		return newServer(project, docs, call, broker.As(token), func(said agent.HandingOff) (string, error) { return handOff(token, said) }, func(question string) (string, error) { return askPerson(token, question) })
 	}, &sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 }

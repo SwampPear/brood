@@ -1,10 +1,9 @@
 package api
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -12,35 +11,16 @@ import (
 	"github.com/SwampPear/brood/backend/internal/mcp"
 )
 
-func queryValue(value any) string {
-	if text, isText := value.(string); isText {
-		return text
-	}
-	encoded, _ := json.Marshal(value)
-	return string(encoded)
-}
-
 // inProcess calls the server's own routes without leaving the process, so what the api tool does is what the route does, refusals and all.
 func inProcess(handler http.Handler) mcp.Call {
-	return func(method, route string, params map[string]any) (string, error) {
-		target := url.URL{Path: route}
-		var body io.Reader
-		if method == http.MethodGet || method == http.MethodDelete {
-			query := url.Values{}
-			for key, value := range params {
-				query.Set(key, queryValue(value))
-			}
-			target.RawQuery = query.Encode()
-		} else {
-			encoded, err := json.Marshal(params)
-			if err != nil {
-				return "", err
-			}
-			body = bytes.NewReader(encoded)
+	return func(route string, params map[string]any) (string, error) {
+		query := url.Values{}
+		for key, value := range params {
+			query.Set(key, fmt.Sprint(value))
 		}
-		request := httptest.NewRequest(method, "http://127.0.0.1"+target.String(), body)
+		target := url.URL{Path: route, RawQuery: query.Encode()}
 		recorder := httptest.NewRecorder()
-		handler.ServeHTTP(recorder, request)
+		handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "http://127.0.0.1"+target.String(), nil))
 		answer := recorder.Body.String()
 		if recorder.Code >= http.StatusMultipleChoices {
 			var refusal struct {
