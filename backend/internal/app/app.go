@@ -18,7 +18,7 @@ type Workspace struct {
 	passphrases *passphrases
 	// WorkingFolders is every folder a terminal's processes are working in, which a worktree must not be put to sleep under; nil when nothing runs terminals.
 	WorkingFolders func() ([]string, error)
-	// ClaudeStateFile is Claude Code's state file, in which a folder is marked trusted before an automation's Claude starts in it; empty leaves trust alone, as tests do.
+	// ClaudeStateFile is Claude Code's state file, in which a folder is marked trusted before an automation's Claude starts in it; empty, as it is unless BROOD_CLAUDE_STATE_FILE names one, leaves trust alone.
 	ClaudeStateFile string
 
 	// repoLocks holds a mutex per repo, by its key, so changes to its worktrees, a sweep's included, run one at a time.

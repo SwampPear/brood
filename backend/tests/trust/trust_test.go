@@ -94,3 +94,22 @@ func TestNoStateIsMadeWhereThereIsNoneAndOneThatDoesNotReadIsLeftAndSaid(t *test
 		t.Errorf("the state file was rewritten as %q", body)
 	}
 }
+
+func TestAStateFileThatIsALinkStaysOneAndIsWrittenWhereItPoints(t *testing.T) {
+	folder := folderOf(t)
+	kept := filepath.Join(folderOf(t), "state.json")
+	os.WriteFile(kept, []byte("{}"), 0o600)
+	link := filepath.Join(t.TempDir(), "claude.json")
+	if err := os.Symlink(kept, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := Claude(link, folder); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("the link became %v, %v", info, err)
+	}
+	if state := stateOf(t, kept); !state.Projects[folder].Accepted {
+		t.Errorf("where it points reads %+v", state.Projects)
+	}
+}

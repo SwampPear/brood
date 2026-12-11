@@ -66,6 +66,12 @@ func TestAnAgentThatHandsOffEndsItsRunAtOnceWithItsNoteAndOneThatSaysItFailedFai
 	if status, said := server.handOff("first", `{"note":"  "}`); status != http.StatusBadRequest {
 		t.Errorf("handing off no note answered %d %q", status, said)
 	}
+	long, _ := json.Marshal(map[string]string{"note": strings.Repeat("a", 8*1024+1)})
+	server.do("PUT", "/api/automations", `{"name":"third","agent":"claude","instructions":"third"}`)
+	server.do("POST", "/api/automations/run", `{"name":"third"}`)
+	if status, said := server.handOff("third", string(long)); status != http.StatusBadRequest || !strings.Contains(said, "at most 8192 bytes") {
+		t.Errorf("handing off a note past the limit answered %d %q", status, said)
+	}
 	server.do("POST", "/api/automations/run", `{"name":"second"}`)
 	if status, said := server.handOff("second", `{"note":"Sorted 3 tickets."}`); status != http.StatusOK || !strings.HasPrefix(said, "Handed off.") {
 		t.Fatalf("handing off answered %d %q", status, said)

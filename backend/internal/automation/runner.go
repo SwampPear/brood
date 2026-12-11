@@ -30,6 +30,9 @@ const TimeLimit = time.Hour
 // IdleLimit is how long a run's agent sits idle, once it has worked, before brood takes it to be done and ends the run: an interactive agent waits for more rather than exiting.
 const IdleLimit = 5 * time.Minute
 
+// NoteLimit is the most bytes a hand-off note holds: the steps after it are handed every note before them in one environment variable, which the system caps.
+const NoteLimit = 8 * 1024
+
 type Outcome string
 
 const (
@@ -280,6 +283,9 @@ func (runner *Runner) HandOff(session, note string, failed bool) error {
 	note = strings.TrimSpace(note)
 	if note == "" {
 		return apperr.Invalidf("Say in note what you did and what whoever comes next needs.")
+	}
+	if len(note) > NoteLimit {
+		return apperr.Invalidf("A note is at most %d bytes and this one is %d: write the rest to a file and name it in the note.", NoteLimit, len(note))
 	}
 	runner.mutex.Lock()
 	one := runner.running[session]

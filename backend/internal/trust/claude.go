@@ -18,10 +18,15 @@ const accepted = "hasTrustDialogAccepted"
 
 // Claude marks a folder as trusted in Claude Code's state file, as its docs say to do by hand: projects["<path>"].hasTrustDialogAccepted, where the path is the repository's root, or the folder itself outside one. Claude Code has no flag or setting that skips its trust dialog in a terminal, and a run nobody watches would wait at it until its time limit. Everything else in the file is kept as it was read. A state file that is not there is left alone: Claude Code has not been set up, and brood does not make its state for it.
 func Claude(stateFile, dir string) error {
-	body, err := os.ReadFile(stateFile)
+	// A state file that is a link is written where it points, so the link is kept.
+	stateFile, err := filepath.EvalSymlinks(stateFile)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
+	if err != nil {
+		return err
+	}
+	body, err := os.ReadFile(stateFile)
 	if err != nil {
 		return err
 	}

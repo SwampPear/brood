@@ -273,6 +273,42 @@ test("the Agents button shows each step's agent in a tab of its own as it works,
   await expect(one).not.toContainText("typed-by-the-watcher");
 });
 
+test("the Agents button opened after a step has ended still shows what its agent said", async ({
+  app,
+  screen,
+  api,
+  sandbox,
+}) => {
+  await api.request("PUT", "/api/profiles", {
+    from: "tester",
+    agentCommands: { claude: `echo "agent on $BROOD_TASK"` },
+  });
+  await mkdir(join(sandbox.projectsDir, "p", "procedures"), {
+    recursive: true,
+  });
+  await writeFile(
+    join(sandbox.projectsDir, "p", "procedures", "nightly.md"),
+    "---\nactive: false\nnodes:\n  one: {automation: first}\n---\n",
+  );
+
+  await app.open("/");
+  await screen.getByRole("button", "Procedures").tap();
+  await screen.getByRole("option", "nightly").tap();
+  const panel = screen.getByRole("tabpanel", "nightly");
+  await panel.getByRole("button", "Run").tap();
+  await expect
+    .poll(async () => {
+      const { runs } = await api.request("GET", "/api/procedures");
+      return runs[0]?.outcome;
+    })
+    .toBe("ended");
+
+  await panel.getByRole("button", "Agents").tap();
+  const one = panel.getByRole("tabpanel", "one agent");
+  await expect(one).toContainText("agent on first");
+  await expect(one).toContainText("this agent has finished");
+});
+
 const TWO_NODES =
   "---\nactive: false\nnodes:\n  one: {automation: first}\n  two: {after: [one], automation: second}\n---\n";
 

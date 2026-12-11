@@ -254,13 +254,17 @@ func withTask(command string, env map[string]string, task string) string {
 	return command + ` -- "$BROOD_TASK"`
 }
 
-// watchShell shows a socket a shell already running, such as an automation's, without letting it type: it is sized to the page watching, and what the socket sends as input is dropped. A shell that is gone is said to have ended, and none is made in its place.
+// watchShell shows a socket a running shell brood started, such as an automation's, without letting it type: it is sized to the page watching, and what the socket sends as input is dropped. A shell that is gone is said to have ended, after what it had said when that is still kept, and none is made in its place.
 func watchShell(request *http.Request, socket *websocket.Conn, shells *terminal.Shells, session string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	watcher := &pane{socket: socket, ctx: ctx, holding: true}
 	missed, found := shells.Watch(watcher, session)
 	if !found {
+		if said, kept := shells.Said(session); kept {
+			watcher.send(map[string]any{"type": "ready", "session": session, "resumed": true})
+			watcher.resume(said)
+		}
 		socket.Close(closeEnded, "")
 		return
 	}

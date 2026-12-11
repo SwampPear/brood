@@ -395,25 +395,54 @@ func TestAShellThatRingsIsListedAsWaitingAndTheEventsSocketSaysSo(t *testing.T) 
 func TestAWatchedShellShowsWhatItSaysAndTakesNoTyping(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/projects", server.newProject("p"))
-	socket, next := server.dial("tab", "p")
-	next()
-	typeInto(t, socket, "echo said-$((40+2))\n")
-	readUntil(t, next, "said-42")
+	if err := server.shells.Start(terminal.Request{Session: "run", Dir: server.projectsDir, AgentCommand: "echo said-$((40+2))"}); err != nil {
+		t.Fatal(err)
+	}
 
-	watching, watched := server.dialURL(server.socketURL("tab", "p") + "&watch=1&cols=80&rows=24")
+	watching, watched := server.dialURL(server.socketURL("run", "p") + "&watch=1&cols=80&rows=24")
 	if ready := watched(); ready.Type != "ready" || !ready.Resumed {
 		t.Fatalf("watching answered %+v", ready)
 	}
 	readUntil(t, watched, "said-42")
 	typeInto(t, watching, "echo typed-$((50+5))\n")
-
-	again, after := server.dial("tab", "p")
-	if ready := after(); !ready.Resumed {
-		t.Fatal("the shell did not outlive being watched")
-	}
-	typeInto(t, again, "echo done-$((60+6))\n")
-	if said := readUntil(t, after, "done-66"); strings.Contains(said, "typed-55") {
+	server.shells.Write("run", "echo done-$((60+6))\n")
+	if said := readUntil(t, watched, "done-66"); strings.Contains(said, "typed-55") {
 		t.Errorf("the watcher typed into the shell: %q", said)
+	}
+}
+
+func TestAShellAPageOpenedIsNotWatchedAndStaysWithItsPage(t *testing.T) {
+	server := newTerminalServer(t)
+	server.do("POST", "/api/projects", server.newProject("p"))
+	socket, next := server.dial("tab", "p")
+	next()
+
+	watching, _ := server.dialURL(server.socketURL("tab", "p") + "&watch=1")
+	if status := closeStatusOf(t, watching); status != 4001 {
+		t.Errorf("watching it closed with %d", status)
+	}
+	typeInto(t, socket, "echo still-$((70+7))\n")
+	readUntil(t, next, "still-77")
+}
+
+func TestAShellBroodStartedIsStillShownToAWatcherWhoComesAfterItEnded(t *testing.T) {
+	server := newTerminalServer(t)
+	server.do("POST", "/api/projects", server.newProject("p"))
+	if err := server.shells.Start(terminal.Request{Session: "run", Dir: server.projectsDir, AgentCommand: "echo said-$((40+2))"}); err != nil {
+		t.Fatal(err)
+	}
+	_, watched := server.dialURL(server.socketURL("run", "p") + "&watch=1")
+	watched()
+	readUntil(t, watched, "said-42")
+	server.shells.Finish("run")
+
+	late, after := server.dialURL(server.socketURL("run", "p") + "&watch=1")
+	if ready := after(); ready.Type != "ready" {
+		t.Fatalf("watching it late answered %+v", ready)
+	}
+	readUntil(t, after, "said-42")
+	if status := closeStatusOf(t, late); status != 4001 {
+		t.Errorf("closed with %d", status)
 	}
 }
 
