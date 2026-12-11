@@ -76,7 +76,7 @@ func (log *Log[Run]) Write(projectDir string, runs []Run) error {
 	}
 	runs = log.copies(runs[:min(len(runs), log.keptRuns)])
 	delete(log.held, projectDir)
-	if err := files.WriteJSONWithoutSync(file, runs); err != nil {
+	if err := files.WriteJSON(file, runs); err != nil {
 		return err
 	}
 	if info, err := os.Stat(file); err == nil {
