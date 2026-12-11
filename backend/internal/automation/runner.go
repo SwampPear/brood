@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
-	"github.com/SwampPear/brood/backend/internal/runlog"
 	"github.com/SwampPear/brood/backend/internal/terminal"
+	"github.com/SwampPear/brood/backend/internal/utils/fs"
 )
 
 // runsFile is where a project keeps its runs, beside the worktrees brood keeps for it.
@@ -119,7 +119,7 @@ type Runner struct {
 
 	mutex   sync.Mutex
 	running map[string]*inFlight
-	runs    *runlog.Log[Run]
+	runs    *fs.CappedList[Run]
 	// stopping is a server on its way down, whose shells end with it: their runs are interrupted rather than ended.
 	stopping bool
 }
@@ -128,7 +128,7 @@ func NewRunner(hooks Hooks, timeLimit, idleLimit time.Duration) *Runner {
 	if hooks.Now == nil {
 		hooks.Now = time.Now
 	}
-	return &Runner{hooks: hooks, timeLimit: timeLimit, idleLimit: idleLimit, running: map[string]*inFlight{}, runs: runlog.New(runsFile, keptRuns, func(run Run) Run { return run })}
+	return &Runner{hooks: hooks, timeLimit: timeLimit, idleLimit: idleLimit, running: map[string]*inFlight{}, runs: fs.NewCappedList(runsFile, keptRuns, func(run Run) Run { return run })}
 }
 
 func (runner *Runner) now() time.Time { return runner.hooks.Now() }

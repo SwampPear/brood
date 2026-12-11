@@ -1,7 +1,7 @@
-package runlog_test
+package fs_test
 
 import (
-	. "github.com/SwampPear/brood/backend/internal/runlog"
+	. "github.com/SwampPear/brood/backend/internal/utils/fs"
 
 	"os"
 	"path/filepath"
@@ -16,14 +16,14 @@ type run struct {
 
 const file = ".brood/runs.json"
 
-func newLog() *Log[run] {
-	return New(file, 3, func(one run) run {
+func newLog() *CappedList[run] {
+	return NewCappedList(file, 3, func(one run) run {
 		one.Steps = slices.Clone(one.Steps)
 		return one
 	})
 }
 
-func namesOf(t *testing.T, log *Log[run], project string) []string {
+func namesOf(t *testing.T, log *CappedList[run], project string) []string {
 	t.Helper()
 	runs, err := log.Read(project)
 	if err != nil {

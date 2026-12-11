@@ -12,7 +12,7 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/automation"
-	"github.com/SwampPear/brood/backend/internal/runlog"
+	"github.com/SwampPear/brood/backend/internal/utils/fs"
 )
 
 const runsFile = ".brood/procedures/runs.json"
@@ -85,7 +85,7 @@ type Runner struct {
 
 	mutex   sync.Mutex
 	running map[string]*flight
-	runs    *runlog.Log[Run]
+	runs    *fs.CappedList[Run]
 }
 
 type starting struct {
@@ -105,7 +105,7 @@ func NewRunner(automations *automation.Runner, changed func(), failed func(err e
 	if now == nil {
 		now = time.Now
 	}
-	return &Runner{automations: automations, changed: changed, failed: failed, now: now, running: map[string]*flight{}, runs: runlog.New(runsFile, keptRuns, copyOf)}
+	return &Runner{automations: automations, changed: changed, failed: failed, now: now, running: map[string]*flight{}, runs: fs.NewCappedList(runsFile, keptRuns, copyOf)}
 }
 
 // Runs is a project's procedure runs, newest first. A run left running by a server that has since stopped is told as interrupted, with the steps it had not finished.
