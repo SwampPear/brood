@@ -108,3 +108,25 @@ func TestWritingRefusesWhatCouldNotRunAndCreatingRefusesANameTaken(t *testing.T)
 		t.Error("deleted a procedure that is not there")
 	}
 }
+
+func TestAChoosingStepIsWrittenAndReadBackAndATriggerCannotChoose(t *testing.T) {
+	project := t.TempDir()
+	written := Procedure{Name: "p", Nodes: []Node{
+		{Name: "go", After: []string{}, Trigger: &automation.Trigger{Kind: automation.ManualKind}},
+		{Name: "triage", After: []string{"go"}, Automation: "triage-issues", Choose: true},
+		{Name: "fix", After: []string{"triage"}, Automation: "fix-top-issue"},
+	}}
+	if _, err := Write(project, written); err != nil {
+		t.Fatal(err)
+	}
+	text, _ := os.ReadFile(filepath.Join(project, "procedures", "p.md"))
+	if !strings.Contains(string(text), "  triage: {after: [go], automation: triage-issues, choose: true}\n") || strings.Contains(string(text), "fix-top-issue, choose") {
+		t.Errorf("wrote %s", text)
+	}
+	if read, err := Read(project, "p"); err != nil || !reflect.DeepEqual(read, written) {
+		t.Errorf("read %+v, %v\nwanted %+v", read, err, written)
+	}
+	if problem := Parse("p", "---\nnodes:\n  a: { trigger: manual, choose: true }\n---\n").Problem; !strings.Contains(problem, "set to choose") {
+		t.Errorf("a trigger that chooses was told as %q", problem)
+	}
+}

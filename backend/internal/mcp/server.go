@@ -14,6 +14,7 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/app"
+	"github.com/SwampPear/brood/backend/internal/automation"
 	"github.com/SwampPear/brood/backend/internal/tree"
 )
 
@@ -112,8 +113,9 @@ type escalating struct {
 }
 
 type handingOff struct {
-	Note   string `json:"note" jsonschema:"what you did, and what whoever comes next needs to know"`
-	Failed bool   `json:"failed,omitempty" jsonschema:"true when you could not do the work, so the steps after yours are not started"`
+	Note   string   `json:"note" jsonschema:"what you did, and what whoever comes next needs to know"`
+	Failed bool     `json:"failed,omitempty" jsonschema:"true when you could not do the work, so the steps after yours are not started"`
+	Next   []string `json:"next,omitempty" jsonschema:"only when options in $BROOD_EVENT names steps to choose among: the steps that continue, any of them or none"`
 }
 
 type broadcasting struct {
@@ -156,7 +158,7 @@ func waitingTool(server *sdk.Server, name, description string, run func(context.
 }
 
 // NewServer is the MCP server for one project, the one the agent's shell opened in: the document tools reach its repos however the app moves, api reaches the allowed routes through call, the a2a tools reach the other agents as the seat's card, and handOff ends the run that started the agent.
-func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat, handOff func(note string, failed bool) (string, error)) *sdk.Server {
+func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat, handOff func(said automation.HandingOff) (string, error)) *sdk.Server {
 	server := sdk.NewServer(&sdk.Implementation{Name: "brood", Version: "1"}, nil)
 
 	tool(server, "list_tree", "The files and folders of project "+project+": its own notes under the project root, where it keeps any, and each repo's under repo:<name>. Start here when you do not already know what a root holds.", func(input listing) (string, error) {
@@ -272,8 +274,8 @@ func NewServer(project string, docs app.Docs, call Call, seat a2a.Seat, handOff 
 		return seat.Escalate(input.Dispute, input.Question)
 	})
 	tool(server, "a2a_broadcast", "Mother only: a directive to every agent in the project.", func(input broadcasting) (string, error) { return seat.Broadcast(input.Text) })
-	tool(server, "hand_off", "Only when an automation started you: end your run once your work is done, with a note of what you did and what whoever comes next needs. In a procedure the steps after yours start at once and are handed the note. Say failed when you could not do the work, so they are not started. Brood closes your terminal once you have called it.", func(input handingOff) (string, error) {
-		return handOff(input.Note, input.Failed)
+	tool(server, "hand_off", "Only when an automation started you: end your run once your work is done, with a note of what you did and what whoever comes next needs. In a procedure the steps after yours start at once and are handed the note. Say failed when you could not do the work, so they are not started. When options in $BROOD_EVENT names steps to choose among, say in next which of them continue, any or none: the rest are not started. Brood closes your terminal once you have called it.", func(input handingOff) (string, error) {
+		return handOff(automation.HandingOff{Note: input.Note, Failed: input.Failed, Next: input.Next})
 	})
 
 	return server
@@ -287,7 +289,7 @@ var ToolNames = []string{
 }
 
 // HandOff ends the run of the shell a token names on its agent's word, answering what the agent is told.
-type HandOff func(token, note string, failed bool) (string, error)
+type HandOff func(token string, said automation.HandingOff) (string, error)
 
 // Handler serves a server per project named in the request's path over streamable HTTP, as the card its token names. Stateless, because every tool is one request and one answer, so there is no session to keep.
 func Handler(workspace *app.Workspace, broker *a2a.Broker, call Call, handOff HandOff) http.Handler {
@@ -298,6 +300,6 @@ func Handler(workspace *app.Workspace, broker *a2a.Broker, call Call, handOff Ha
 			return nil
 		}
 		token := request.PathValue("token")
-		return NewServer(project, docs, call, broker.As(token), func(note string, failed bool) (string, error) { return handOff(token, note, failed) })
+		return NewServer(project, docs, call, broker.As(token), func(said automation.HandingOff) (string, error) { return handOff(token, said) })
 	}, &sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 }

@@ -5,6 +5,7 @@ import (
 
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -277,5 +278,167 @@ func TestRenamingMovesTheFileAndItsRunsButNotWhileItRuns(t *testing.T) {
 	}
 	if run := latestOf(t, runner, project); run.Procedure != "b" {
 		t.Errorf("the run is filed under %s", run.Procedure)
+	}
+}
+
+func chooser(name string, after ...string) Node {
+	return Node{Name: name, After: after, Automation: name, Choose: true}
+}
+
+// handOff has the agent of the step named hand off.
+func (fake *fakeShells) handOff(t *testing.T, name string, said automation.HandingOff) error {
+	t.Helper()
+	fake.mutex.Lock()
+	index := slices.IndexFunc(fake.launched, func(one launched) bool { return one.name == name })
+	session := ""
+	if index >= 0 {
+		session = fake.launched[index].session
+	}
+	fake.mutex.Unlock()
+	if index < 0 {
+		t.Fatalf("%s was never launched: %v", name, fake.names())
+	}
+	return fake.runner.HandOff(session, said)
+}
+
+// settledAs waits for the run to stand as wanted with every running step's shell logged, since a hand-off ends its shell and starts the next steps after it has answered.
+func settledAs(t *testing.T, runner *Runner, project string, want map[string]automation.Outcome) Run {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		run := latestOf(t, runner, project)
+		started := !slices.ContainsFunc(run.Steps, func(step StepRun) bool { return step.Outcome == automation.Running && step.Session == "" })
+		if started && mapsEqual(outcomesOf(run), want) {
+			return run
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the run is %s with %v, wanted %v", run.Outcome, outcomesOf(run), want)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func choosing(t *testing.T) (*Runner, *fakeShells, string) {
+	t.Helper()
+	runner, fake, project := newRunner(t)
+	write(t, project, Procedure{Name: "p", Nodes: []Node{
+		chooser("pick"),
+		step("a", "pick"),
+		step("b", "pick"),
+		step("c", "pick"),
+		step("join", "a", "b"),
+		step("tail", "c"),
+	}})
+	if _, err := runner.Run("p", project, "p", automation.ManualEvent, nil); err != nil {
+		t.Fatal(err)
+	}
+	return runner, fake, project
+}
+
+func TestAChoosingStepStartsOnlyTheStepsItChoseAndAStepAfterOneOfThemStillRuns(t *testing.T) {
+	runner, fake, project := choosing(t)
+	options := []automation.Option{{Step: "a", Automation: "a"}, {Step: "b", Automation: "b"}, {Step: "c", Automation: "c"}}
+	if event := fake.launched[0].event; !slices.Equal(event.Options, options) {
+		t.Errorf("pick was given the options %+v", event.Options)
+	}
+	if err := fake.handOff(t, "pick", automation.HandingOff{Note: "Only a is needed.", Next: []string{"a"}}); err != nil {
+		t.Fatal(err)
+	}
+	settledAs(t, runner, project, map[string]automation.Outcome{"pick": automation.Ended, "a": automation.Running, "b": NotChosen, "c": NotChosen, "join": Pending, "tail": NotChosen})
+	if event := fake.launched[1].event; len(event.Options) != 0 || !slices.Equal(event.Handoffs, []automation.Handoff{{Step: "pick", Note: "Only a is needed."}}) {
+		t.Errorf("a was started by %+v", event)
+	}
+	fake.end(t, "a", 0)
+	if event := fake.launched[2].event; event.Subject != "procedure p, step join, after a, each ended" {
+		t.Errorf("join was started by %+v", event)
+	}
+	fake.end(t, "join", 0)
+	run := latestOf(t, runner, project)
+	want := map[string]automation.Outcome{"pick": automation.Ended, "a": automation.Ended, "b": NotChosen, "c": NotChosen, "join": automation.Ended, "tail": NotChosen}
+	if outcomes := outcomesOf(run); run.Outcome != automation.Ended || !mapsEqual(outcomes, want) {
+		t.Errorf("the run is %s with %v", run.Outcome, outcomes)
+	}
+	if chose := run.Steps[0].Chose; !slices.Equal(chose, []string{"a"}) {
+		t.Errorf("pick is logged as choosing %v", chose)
+	}
+}
+
+func TestAChoosingStepMayChooseSeveralOrNoneAndAChoiceItWasNotOfferedIsRefused(t *testing.T) {
+	runner, fake, project := choosing(t)
+	for said, want := range map[*automation.HandingOff]string{
+		{Note: "done"}: "Your options are a, b, c.",
+		{Note: "done", Next: []string{"a", "join"}}:   `"join" is not one of your options`,
+		{Note: "done", Next: []string{"b", "nobody"}}: `"nobody" is not one of your options`,
+	} {
+		if err := fake.handOff(t, "pick", *said); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%+v was answered %v", *said, err)
+		}
+	}
+	if err := fake.handOff(t, "pick", automation.HandingOff{Note: "done", Next: []string{"c", "a"}}); err != nil {
+		t.Fatal(err)
+	}
+	settledAs(t, runner, project, map[string]automation.Outcome{"pick": automation.Ended, "a": automation.Running, "b": NotChosen, "c": automation.Running, "join": Pending, "tail": Pending})
+	if err := fake.handOff(t, "a", automation.HandingOff{Note: "done", Next: []string{"join"}}); err == nil || !strings.Contains(err.Error(), "leave next out") {
+		t.Errorf("a step that does not choose named what continues and was answered %v", err)
+	}
+
+	runner, fake, project = choosing(t)
+	if err := fake.handOff(t, "pick", automation.HandingOff{Note: "Nothing to do.", Next: []string{}}); err != nil {
+		t.Fatal(err)
+	}
+	run := settledAs(t, runner, project, map[string]automation.Outcome{"pick": automation.Ended, "a": NotChosen, "b": NotChosen, "c": NotChosen, "join": NotChosen, "tail": NotChosen})
+	if run.Outcome != automation.Ended {
+		t.Errorf("the run is %s", run.Outcome)
+	}
+}
+
+func TestAChoosingStepThatEndsWithoutChoosingOrSaysItFailedSkipsTheStepsAfterIt(t *testing.T) {
+	skipped := map[string]automation.Outcome{"pick": automation.Failed, "a": Skipped, "b": Skipped, "c": Skipped, "join": Skipped, "tail": Skipped}
+
+	runner, fake, project := choosing(t)
+	fake.end(t, "pick", 0)
+	run := latestOf(t, runner, project)
+	if outcomes := outcomesOf(run); run.Outcome != automation.Failed || !mapsEqual(outcomes, skipped) || !strings.Contains(run.Steps[0].Error, "without choosing") {
+		t.Errorf("the run is %s with %v: %s", run.Outcome, outcomes, run.Steps[0].Error)
+	}
+
+	runner, fake, project = choosing(t)
+	if err := fake.handOff(t, "pick", automation.HandingOff{Note: "The tracker is down.", Failed: true}); err != nil {
+		t.Fatal(err)
+	}
+	settledAs(t, runner, project, skipped)
+}
+
+func TestAStepChosenIsSkippedWhenAnotherStepBeforeItFailsAndAStepSetToChooseWithNothingAfterItHandsOffAsAnyOther(t *testing.T) {
+	runner, fake, project := newRunner(t)
+	write(t, project, Procedure{Name: "p", Nodes: []Node{
+		chooser("pick"),
+		step("broken"),
+		step("both", "pick", "broken"),
+		chooser("last", "pick"),
+	}})
+	runner.Run("p", project, "p", automation.ManualEvent, nil)
+	if err := fake.handOff(t, "pick", automation.HandingOff{Note: "done", Next: []string{"both", "last"}}); err != nil {
+		t.Fatal(err)
+	}
+	settledAs(t, runner, project, map[string]automation.Outcome{"pick": automation.Ended, "broken": automation.Running, "both": Pending, "last": automation.Running})
+	fake.end(t, "broken", 1)
+	if err := fake.handOff(t, "last", automation.HandingOff{Note: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	run := settledAs(t, runner, project, map[string]automation.Outcome{"pick": automation.Ended, "broken": automation.Failed, "both": Skipped, "last": automation.Ended})
+	if run.Outcome != automation.Failed {
+		t.Errorf("the run is %s", run.Outcome)
+	}
+}
+
+func TestStoppingARunWhileAStepIsChoosingDoesNotHoldItsAgentToHaveLeftItsOptionsUnchosen(t *testing.T) {
+	runner, _, project := choosing(t)
+	if err := runner.Stop(project, "p"); err != nil {
+		t.Fatal(err)
+	}
+	run := settledAs(t, runner, project, map[string]automation.Outcome{"pick": automation.Ended, "a": Skipped, "b": Skipped, "c": Skipped, "join": Skipped, "tail": Skipped})
+	if run.Steps[0].Error != "" {
+		t.Errorf("the stopped step says %q", run.Steps[0].Error)
 	}
 }
