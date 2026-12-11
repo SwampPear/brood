@@ -30,10 +30,12 @@ test("a two-step procedure built on the page is saved as a file, and running it 
   await screen.getByRole("menuitem", "New Procedure").tap();
 
   const panel = screen.getByRole("tabpanel", "Untitled");
-  await panel.getByRole("button", "Add Trigger").tap();
+  await panel.getByRole("button", "Add Node").tap();
   await screen.getByRole("menuitem", "Manual").tap();
-  await panel.getByRole("button", "Add Automation").tap();
-  await panel.getByRole("button", "Add Automation").tap();
+  await panel.getByRole("button", "Add Node").tap();
+  await screen.getByRole("menuitem", "Automation").tap();
+  await panel.getByRole("button", "Add Node").tap();
+  await screen.getByRole("menuitem", "Automation").tap();
   await panel.getByRole("complementary", "Node").getByRole("button", "Automation").tap();
   await screen.getByRole("menuitemradio", "second").tap();
   await expect
@@ -73,8 +75,9 @@ test("New Procedure opens an Untitled procedure at once, and a step can be made 
   );
 
   const panel = screen.getByRole("tabpanel", "Untitled");
-  await panel.getByRole("button", "Add Automation").tap();
-  await panel.getByRole("button", "Add Trigger").tap();
+  await panel.getByRole("button", "Add Node").tap();
+  await screen.getByRole("menuitem", "Automation").tap();
+  await panel.getByRole("button", "Add Node").tap();
   await screen.getByRole("menuitem", "Manual").tap();
   await panel.getByLabel("automation node").tap();
   await panel.getByRole("checkbox", "trigger").check();
@@ -97,8 +100,9 @@ test("the page offers no agent step, and an empty diagram says nothing", async (
   await screen.getByRole("button", "Options for Procedures").tap();
   await screen.getByRole("menuitem", "New Procedure").tap();
   const panel = screen.getByRole("tabpanel", "Untitled");
-  await expect(panel.getByRole("button", "Add Automation")).toBeVisible();
-  await expect(panel.getByRole("button", "Add Agent Step")).toHaveCount(0);
+  await panel.getByRole("button", "Add Node").tap();
+  await expect(screen.getByRole("menuitem", "Automation")).toBeVisible();
+  await expect(screen.getByRole("menuitem", "Agent Step")).toHaveCount(0);
   await expect(panel.getByText("Add a trigger")).toHaveCount(0);
   await expect(panel.getByText("Not run yet")).toHaveCount(0);
 });
@@ -114,7 +118,7 @@ test("a procedure saves itself: the page has no Save button, and a change to a s
 
   const panel = screen.getByRole("tabpanel", "Untitled");
   await expect(panel.getByRole("button", "Save")).toHaveCount(0);
-  await panel.getByRole("button", "Add Trigger").tap();
+  await panel.getByRole("button", "Add Node").tap();
   await screen.getByRole("menuitem", "Manual").tap();
   await expect
     .poll(() =>
@@ -175,7 +179,7 @@ test("the run button stops the run while one is going, skipping the steps after,
   await expect(screen.getByRole("tabpanel", "nightly")).toHaveCount(0);
 });
 
-test("Add Trigger offers a schedule by its unit, shown on the node as a row with its number and unit, and written to the file", async ({
+test("the diagram's add button offers a schedule by its unit, shown on the node as a row with its number and unit, and written to the file", async ({
   app,
   screen,
   disk,
@@ -185,7 +189,7 @@ test("Add Trigger offers a schedule by its unit, shown on the node as a row with
   await screen.getByRole("menuitem", "New Procedure").tap();
 
   const panel = screen.getByRole("tabpanel", "Untitled");
-  await panel.getByRole("button", "Add Trigger").tap();
+  await panel.getByRole("button", "Add Node").tap();
   await screen.getByRole("menuitem", "Schedule").tap();
   await screen.getByRole("menuitem", "Hour").tap();
   const node = panel.getByRole("complementary", "Node");

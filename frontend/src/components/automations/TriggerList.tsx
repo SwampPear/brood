@@ -1,7 +1,7 @@
 'use client'
 
 import { Icon, type IconName } from '@/components/core/icon/Icon'
-import { Menu, type MenuSection } from '@/components/core/menu/Menu'
+import { Menu, type MenuEntry } from '@/components/core/menu/Menu'
 import { ICON_BUTTON } from '@/components/core/surface/IconButton'
 import type { Trigger, TriggerKind } from '@/types/Automation'
 import { cx } from '@/utils/Cx'
@@ -42,26 +42,22 @@ export function TriggerSummary({ trigger, label, onChange }: TriggerSummaryProps
 }
 
 // What Add Trigger offers: a schedule by its unit, or a run by hand.
-export const addTriggerSections = (add: (trigger: Trigger) => void): MenuSection[] => [
+export const addTriggerActions = (add: (trigger: Trigger) => void): MenuEntry[] => [
   {
-    actions: [
+    id: 'every',
+    label: TRIGGER_KIND_LABELS.every,
+    icon: KIND_ICONS.every,
+    sections: [
       {
-        id: 'every',
-        label: TRIGGER_KIND_LABELS.every,
-        icon: KIND_ICONS.every,
-        sections: [
-          {
-            actions: SCHEDULE_UNITS.map(({ unit, label }) => ({
-              id: unit,
-              label,
-              onSelect: () => add({ kind: 'every', config: everyOf(1, unit) }),
-            })),
-          },
-        ],
+        actions: SCHEDULE_UNITS.map(({ unit, label }) => ({
+          id: unit,
+          label,
+          onSelect: () => add({ kind: 'every', config: everyOf(1, unit) }),
+        })),
       },
-      { id: 'manual', label: TRIGGER_KIND_LABELS.manual, icon: KIND_ICONS.manual, onSelect: () => add({ kind: 'manual', config: null }) },
     ],
   },
+  { id: 'manual', label: TRIGGER_KIND_LABELS.manual, icon: KIND_ICONS.manual, onSelect: () => add({ kind: 'manual', config: null }) },
 ]
 
 export function TriggerList({ triggers, onChange }: TriggerListProps) {
@@ -97,7 +93,7 @@ export function TriggerList({ triggers, onChange }: TriggerListProps) {
           TRIGGER_ROW,
           'w-full cursor-pointer text-ink/60 hover:bg-ink/4 hover:text-ink data-[state=open]:bg-ink/4 data-[state=open]:text-ink',
         )}
-        sections={addTriggerSections(add)}
+        sections={[{ actions: addTriggerActions(add) }]}
       >
         <Icon name="plus" size={14} className="shrink-0" />
         Add Trigger

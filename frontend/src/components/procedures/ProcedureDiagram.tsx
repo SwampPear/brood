@@ -17,12 +17,15 @@ import { useEffect, useRef, useState } from 'react'
 import { useParentSize } from '@/hooks/core/useParentSize'
 import { TRIGGER_KIND_LABELS } from '@/components/automations/TriggerList'
 import { Icon, type IconName } from '@/components/core/icon/Icon'
+import { Menu, type MenuSection } from '@/components/core/menu/Menu'
 import { nodeKindOf, type ProcedureNode, type ProcedureRun, type StepOutcome } from '@/types/Procedure'
 import { cx } from '@/utils/Cx'
 import { layoutOf, NODE_HEIGHT, NODE_WIDTH, type Point } from '@/utils/ProcedureGraph'
 
 interface ProcedureDiagramProps {
   nodes: ProcedureNode[]
+  // What the button floating over the diagram offers to add.
+  addSections: MenuSection[]
   latestRun: ProcedureRun | null
   selected: string | null
   onSelect: (name: string | null) => void
@@ -92,6 +95,9 @@ const NODE_TYPES = { procedure: ProcedureNodeCard }
 
 const edgeIdOf = (from: string, to: string) => JSON.stringify([from, to])
 
+const ADD_NODE =
+  'grid size-7 cursor-pointer place-items-center rounded-sm border border-ink/15 bg-raised text-ink/60 shadow-sm transition-colors hover:border-ink/25 hover:text-ink focus-visible:outline-none data-[state=open]:border-ink/25 data-[state=open]:text-ink'
+
 interface Bounds {
   x: number
   y: number
@@ -119,7 +125,7 @@ function FitOnChange({ bounds, room }: { bounds: Bounds; room: { width: number; 
 }
 
 // The procedure as a diagram laid out from its links: drag from a node's right edge to another's left to make one come after it, click a node to edit it, and select a link or node and press Delete to remove it.
-export function ProcedureDiagram({ nodes, latestRun, selected, onSelect, onLink, onUnlink, onRemove }: ProcedureDiagramProps) {
+export function ProcedureDiagram({ nodes, addSections, latestRun, selected, onSelect, onLink, onUnlink, onRemove }: ProcedureDiagramProps) {
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null)
   const inside = useRef<HTMLDivElement>(null)
   const room = useParentSize(inside)
@@ -172,6 +178,11 @@ export function ProcedureDiagram({ nodes, latestRun, selected, onSelect, onLink,
         <Controls showInteractive={false} />
         <FitOnChange bounds={boundsOf(Object.values(placed))} room={room} />
       </ReactFlow>
+      <div className="absolute top-2 left-2 z-10">
+        <Menu label="Add Node" anchorLabel="Add Node" anchorClass={ADD_NODE} sections={addSections}>
+          <Icon name="plus" size={14} />
+        </Menu>
+      </div>
       <div ref={inside} className="hidden" />
     </div>
   )

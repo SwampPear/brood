@@ -2,14 +2,12 @@
 
 import { useState } from 'react'
 import { DeleteConfirm } from '@/components/core/dialog/DeleteConfirm'
-import { addTriggerSections } from '@/components/automations/TriggerList'
-import { Button } from '@/components/core/form/Button'
+import { addTriggerActions } from '@/components/automations/TriggerList'
 import { EditableTitle } from '@/components/core/form/EditableTitle'
 import { Failure } from '@/components/core/form/Failure'
 import { Notice } from '@/components/core/form/Notice'
 import { Switch } from '@/components/core/form/Switch'
 import { Icon } from '@/components/core/icon/Icon'
-import { Menu } from '@/components/core/menu/Menu'
 import { ICON_BUTTON } from '@/components/core/surface/IconButton'
 import { useAutosave } from '@/hooks/core/useAutosave'
 import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
@@ -33,10 +31,6 @@ interface ProcedureEditorProps {
   onStop: (name: string) => Promise<Refusal>
   onDelete: (name: string) => Promise<Refusal>
 }
-
-// Drawn as the Button beside it is.
-const ADD_TRIGGER =
-  'inline-flex w-fit cursor-pointer items-center gap-1 self-start rounded-sm border border-current/10 px-[0.55rem] py-[0.22rem] text-[0.8rem] transition-colors hover:border-current/20 focus-visible:outline-none data-[state=open]:border-current/20'
 
 // The server writes a node's fields in an order of its own and leaves out those empty, so nodes are compared field by field.
 const comparableNode = (node: ProcedureNode) => ({
@@ -135,22 +129,23 @@ export function ProcedureEditor({ procedure, saved, latestRun, automations, onSa
         />
         <Failure message={form.refusal} />
 
-        <div className="flex gap-2">
-          <Menu label="Add Trigger" anchorClass={ADD_TRIGGER} sections={addTriggerSections((trigger) => add('trigger', { trigger }, false))}>
-            <Icon name="plus" size={12} />
-            Add Trigger
-          </Menu>
-          <Button onClick={() => add('automation', { automation: automations[0] ?? '' }, true)}>
-            <span className="inline-flex items-center gap-1">
-              <Icon name="plus" size={12} />
-              Add Automation
-            </span>
-          </Button>
-        </div>
-
         <div className="flex min-h-[24rem] flex-1 gap-gutter">
           <ProcedureDiagram
             nodes={draft.nodes}
+            addSections={[
+              { heading: 'Trigger', actions: addTriggerActions((trigger) => add('trigger', { trigger }, false)) },
+              {
+                heading: 'Step',
+                actions: [
+                  {
+                    id: 'automation',
+                    label: 'Automation',
+                    icon: 'workflow',
+                    onSelect: () => add('automation', { automation: automations[0] ?? '' }, true),
+                  },
+                ],
+              },
+            ]}
             latestRun={latestRun}
             selected={selected}
             onSelect={setSelected}
