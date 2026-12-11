@@ -17,7 +17,7 @@ type ignores struct {
 
 // skips answers whether a path is inside a folder git ignores, or is one, in whichever of the checkouts holds it.
 func (known *ignores) skips(checkouts map[string]string, path string) bool {
-	checkout := holding(checkouts, path)
+	_, checkout := holding(checkouts, path)
 	if checkout == "" || path == checkout {
 		return false
 	}
@@ -74,13 +74,13 @@ func (known *ignores) forget(checkout string) {
 	}
 }
 
-// holding is the deepest of the checkouts that a path is in, or empty.
-func holding(checkouts map[string]string, path string) string {
-	deepest := ""
-	for _, checkout := range checkouts {
+// holding is the deepest of the checkouts that a path is in, and the root that names it, or both empty.
+func holding(checkouts map[string]string, path string) (string, string) {
+	root, deepest := "", ""
+	for name, checkout := range checkouts {
 		if (path == checkout || strings.HasPrefix(path, checkout+string(filepath.Separator))) && len(checkout) > len(deepest) {
-			deepest = checkout
+			root, deepest = name, checkout
 		}
 	}
-	return deepest
+	return root, deepest
 }

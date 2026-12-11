@@ -117,7 +117,7 @@ type Watcher struct {
 	mutex    sync.Mutex
 	current  Target
 	settling map[string]*time.Timer
-	// ignores is never watched folder by folder, and nothing heard inside it is a change to any tree, since the tree leaves it out.
+	// ignores is the folders git ignores: nothing heard inside them is a change to any tree.
 	ignores ignores
 }
 
@@ -168,7 +168,7 @@ func (watcher *Watcher) follow() {
 	watcher.mutex.Unlock()
 	if next.Project != watched {
 		if next.Project != "" {
-			watcher.tree, _ = watchTree(next.Project, watcher.heard, watcher.isIgnored)
+			watcher.tree, _ = watchTree(next.Project, watcher.heard)
 		}
 	}
 	held := slices.Collect(maps.Values(next.Checkouts))
@@ -208,28 +208,23 @@ func (watcher *Watcher) rootOf(checkout, startedAs string) string {
 	return startedAs
 }
 
-// isIgnored answers whether a path is a folder git ignores or inside one, in the checkouts being watched.
-func (watcher *Watcher) isIgnored(path string) bool {
-	watcher.mutex.Lock()
-	checkouts := watcher.current.Checkouts
-	watcher.mutex.Unlock()
-	return watcher.ignores.skips(checkouts, path)
-}
-
 // heard takes a path the tree watch reported, drops git's own files, and names the root it is in: the deepest checkout holding it, or else the project.
 func (watcher *Watcher) heard(path string) {
-	if slices.Contains(strings.Split(path, string(filepath.Separator)), ".git") || watcher.isIgnored(path) {
+	if slices.Contains(strings.Split(path, string(filepath.Separator)), ".git") {
 		return
 	}
 	watcher.mutex.Lock()
-	root, deepest := ProjectRoot, ""
-	for name, checkout := range watcher.current.Checkouts {
-		if (path == checkout || strings.HasPrefix(path, checkout+string(filepath.Separator))) && len(checkout) > len(deepest) {
-			root, deepest = name, checkout
-		}
-	}
+	checkouts := watcher.current.Checkouts
 	watcher.mutex.Unlock()
-	if filepath.Base(path) == ".gitignore" && deepest != "" {
+	if watcher.ignores.skips(checkouts, path) {
+		return
+	}
+	root, deepest := holding(checkouts, path)
+	if deepest == "" {
+		watcher.changed(ProjectRoot)
+		return
+	}
+	if filepath.Base(path) == ".gitignore" {
 		watcher.ignores.forget(deepest)
 	}
 	watcher.changed(root)
