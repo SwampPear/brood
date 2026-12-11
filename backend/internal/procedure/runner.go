@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"slices"
 	"strings"
@@ -438,7 +437,7 @@ func subjectOf(procedure string, node Node, startedBy []string) string {
 	return subject
 }
 
-// Armed is the triggers of the kinds named of each active procedure that can run, for the automations' providers to fire.
+// Armed is the triggers of the kinds named of each active procedure that can run, for the automations' clock to fire.
 func (runner *Runner) Armed(project, projectDir string, kinds []string) ([]automation.Armed, error) {
 	procedures, err := List(projectDir)
 	if err != nil {
@@ -477,23 +476,9 @@ func (runner *Runner) Armed(project, projectDir string, kinds []string) ([]autom
 func (runner *Runner) Rename(projectDir, from, to string) error {
 	runner.mutex.Lock()
 	defer runner.mutex.Unlock()
-	fromFile, err := fileOf(projectDir, from)
-	if err != nil {
-		return err
-	}
-	toFile, err := fileOf(projectDir, to)
+	fromFile, toFile, err := store.RenameFiles(projectDir, from, to)
 	if err != nil || from == to {
 		return err
-	}
-	fromInfo, err := os.Stat(fromFile)
-	if errors.Is(err, fs.ErrNotExist) {
-		return apperr.NotFoundf("There is no procedure named %s.", from)
-	}
-	if err != nil {
-		return err
-	}
-	if toInfo, err := os.Stat(toFile); err == nil && !os.SameFile(fromInfo, toInfo) {
-		return apperr.Takenf("%s is taken.", to)
 	}
 	runs, err := runner.runsOf(projectDir)
 	if err != nil {

@@ -49,8 +49,11 @@ func (entry Entry) MarshalJSON() ([]byte, error) {
 // hiddenFromTree is git's own folder and the file Finder leaves in each folder it opens; every other dot name is shown.
 func hiddenFromTree(name string) bool { return name == ".git" || name == ".DS_Store" }
 
-// ReadTree leaves out, without reading inside, each folder skipped answers true for by its path.
+// ReadTree leaves out, without reading inside, each folder skipped answers true for by its path; a nil skipped leaves out none.
 func ReadTree(dir string, skipped func(folder string) bool) ([]Entry, error) {
+	if skipped == nil {
+		skipped = func(string) bool { return false }
+	}
 	return readFolder(os.DirFS(dir), ".", skipped)
 }
 

@@ -2,12 +2,6 @@
 package automation
 
 import (
-	"errors"
-	"io/fs"
-	"os"
-	"path/filepath"
-	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -15,12 +9,13 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
+	"github.com/SwampPear/brood/backend/internal/files"
 	"github.com/SwampPear/brood/backend/internal/terminalagent"
 )
 
 const Dir = "automations"
 
-const fileSuffix = ".md"
+var store = files.Named[Automation]{Dir: Dir, Noun: "automation", NounWithArticle: "an automation", Parse: Parse}
 
 type Automation struct {
 	Name          string `json:"name"`
@@ -44,11 +39,9 @@ type header struct {
 	Every         string    `yaml:"every,omitempty"`
 }
 
-var frontmatter = regexp.MustCompile(`(?s)\A---\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\z)`)
-
 func Parse(name, text string) Automation {
 	automation := Automation{Name: name, Triggers: []Trigger{}}
-	found := frontmatter.FindStringSubmatch(text)
+	found := files.Frontmatter.FindStringSubmatch(text)
 	if found == nil {
 		automation.Problem = "It has no frontmatter: start it with --- lines naming its agent."
 		automation.Instructions = strings.TrimSpace(text)
@@ -81,7 +74,7 @@ func problemOf(automation Automation) string {
 		return "It has no instructions."
 	}
 	for _, trigger := range automation.Triggers {
-		if err := checkTrigger(trigger); err != nil {
+		if err := CheckTrigger(trigger); err != nil {
 			return err.Error()
 		}
 	}
@@ -102,68 +95,25 @@ func Format(automation Automation) (string, error) {
 	return "---\n" + written.String() + "---\n\n" + strings.TrimSpace(automation.Instructions) + "\n", nil
 }
 
-func fileOf(projectDir, name string) (string, error) {
-	if name == "" || strings.ContainsAny(name, `/\:`) || strings.HasPrefix(name, ".") || strings.TrimSpace(name) != name {
-		return "", apperr.Invalidf("%q cannot name an automation: use no slash, colon or leading dot.", name)
-	}
-	return filepath.Join(projectDir, Dir, name+fileSuffix), nil
-}
-
 func Read(projectDir, name string) (Automation, error) {
-	file, err := fileOf(projectDir, name)
-	if err != nil {
-		return Automation{}, err
-	}
-	text, err := os.ReadFile(file)
-	if errors.Is(err, fs.ErrNotExist) {
-		return Automation{}, apperr.NotFoundf("There is no automation named %s.", name)
-	}
-	if err != nil {
-		return Automation{}, err
-	}
-	return Parse(name, string(text)), nil
+	return store.Read(projectDir, name)
 }
 
 func List(projectDir string) ([]Automation, error) {
-	items, err := os.ReadDir(filepath.Join(projectDir, Dir))
-	if errors.Is(err, fs.ErrNotExist) {
-		return []Automation{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	automations := []Automation{}
-	for _, item := range items {
-		name, isOne := strings.CutSuffix(item.Name(), fileSuffix)
-		if !isOne || item.IsDir() || strings.HasPrefix(name, ".") {
-			continue
-		}
-		automation, err := Read(projectDir, name)
-		if err != nil {
-			return nil, err
-		}
-		automations = append(automations, automation)
-	}
-	slices.SortFunc(automations, func(a, b Automation) int { return strings.Compare(a.Name, b.Name) })
-	return automations, nil
+	return store.List(projectDir)
 }
 
 // Create saves a new automation, refusing a name whose file is there already, so a draft cannot overwrite one saved. On a disk that ignores case, a name that differs only in case finds the same file and is refused as well.
 func Create(projectDir string, automation Automation) (Automation, error) {
-	file, err := fileOf(projectDir, automation.Name)
-	if err != nil {
+	if err := store.RefuseTaken(projectDir, automation.Name); err != nil {
 		return Automation{}, err
-	}
-	if _, err := os.Stat(file); err == nil {
-		return Automation{}, apperr.Takenf("%s is taken.", automation.Name)
 	}
 	return Write(projectDir, automation)
 }
 
 // Write saves an automation as its file, refusing one that could not run, so the page cannot write what the schedule would skip.
 func Write(projectDir string, automation Automation) (Automation, error) {
-	file, err := fileOf(projectDir, automation.Name)
-	if err != nil {
+	if err := store.CheckName(automation.Name); err != nil {
 		return Automation{}, err
 	}
 	automation.Instructions = strings.TrimSpace(automation.Instructions)
@@ -177,23 +127,12 @@ func Write(projectDir string, automation Automation) (Automation, error) {
 	if err != nil {
 		return Automation{}, err
 	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		return Automation{}, err
-	}
-	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+	if err := store.Write(projectDir, automation.Name, text); err != nil {
 		return Automation{}, err
 	}
 	return automation, nil
 }
 
 func Delete(projectDir, name string) error {
-	file, err := fileOf(projectDir, name)
-	if err != nil {
-		return err
-	}
-	if err := os.Remove(file); errors.Is(err, fs.ErrNotExist) {
-		return apperr.NotFoundf("There is no automation named %s.", name)
-	} else {
-		return err
-	}
+	return store.Delete(projectDir, name)
 }

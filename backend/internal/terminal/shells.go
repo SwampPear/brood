@@ -2,6 +2,7 @@
 package terminal
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -671,11 +672,11 @@ func tail(backlog []byte) []byte {
 		return backlog
 	}
 	cut := len(backlog) - scrollback
-	line := indexFrom(backlog, cut, '\n')
-	if line == -1 || line-cut > 4096 {
+	line := bytes.IndexByte(backlog[cut:], '\n')
+	if line == -1 || line > 4096 {
 		return backlog[boundary(backlog, cut):]
 	}
-	return backlog[line+1:]
+	return backlog[cut+line+1:]
 }
 
 // characters splits off a trailing incomplete character. A trailing byte that can begin nothing valid counts as whole, so it cannot stall everything behind it.
@@ -699,13 +700,6 @@ func boundary(backlog []byte, cut int) int {
 		}
 	}
 	return cut
-}
-
-func indexFrom(backlog []byte, from int, want byte) int {
-	if at := slices.Index(backlog[from:], want); at >= 0 {
-		return from + at
-	}
-	return -1
 }
 
 func newName() string {

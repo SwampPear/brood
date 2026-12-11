@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"slices"
 	"strings"
@@ -471,24 +470,9 @@ func (runner *Runner) changed() {
 func (runner *Runner) Rename(projectDir, from, to string) error {
 	runner.mutex.Lock()
 	defer runner.mutex.Unlock()
-	fromFile, err := fileOf(projectDir, from)
-	if err != nil {
-		return err
-	}
-	toFile, err := fileOf(projectDir, to)
+	fromFile, toFile, err := store.RenameFiles(projectDir, from, to)
 	if err != nil || from == to {
 		return err
-	}
-	fromInfo, err := os.Stat(fromFile)
-	if errors.Is(err, fs.ErrNotExist) {
-		return apperr.NotFoundf("There is no automation named %s.", from)
-	}
-	if err != nil {
-		return err
-	}
-	// On a disk that ignores case, a new name that differs only in case is the same file.
-	if toInfo, err := os.Stat(toFile); err == nil && !os.SameFile(fromInfo, toInfo) {
-		return apperr.Takenf("%s is taken.", to)
 	}
 	runs, err := runner.runsOf(projectDir)
 	if err != nil {

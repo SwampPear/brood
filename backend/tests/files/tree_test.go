@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-func skipNothing(string) bool { return false }
-
 func TestReadPutsFoldersFirstAndShowsDotNamesButGitsFolderAndFindersFile(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "notes", "empty"), 0o755)
@@ -20,7 +18,7 @@ func TestReadPutsFoldersFirstAndShowsDotNamesButGitsFolderAndFindersFile(t *test
 	os.WriteFile(filepath.Join(dir, ".env"), nil, 0o644)
 	os.WriteFile(filepath.Join(dir, ".DS_Store"), nil, 0o644)
 	os.WriteFile(filepath.Join(dir, "a.md"), nil, 0o644)
-	entries, err := ReadTree(dir, skipNothing)
+	entries, err := ReadTree(dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +77,7 @@ func TestSearchFindsLinesWithoutCaseAndStopsAtTheLimit(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, ".git", "hidden.md"), []byte("sync\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, "blob.bin"), []byte("sync\x00"), 0o644)
 
-	found, err := SearchTree(dir, "SYNC", 10, skipNothing)
+	found, err := SearchTree(dir, "SYNC", 10, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +85,7 @@ func TestSearchFindsLinesWithoutCaseAndStopsAtTheLimit(t *testing.T) {
 	if len(found) != 2 || found[0] != want[0] || found[1] != want[1] {
 		t.Errorf("got %+v", found)
 	}
-	if limited, _ := SearchTree(dir, "sync", 1, skipNothing); len(limited) != 1 {
+	if limited, _ := SearchTree(dir, "sync", 1, nil); len(limited) != 1 {
 		t.Errorf("got %+v", limited)
 	}
 }

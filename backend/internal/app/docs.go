@@ -180,7 +180,7 @@ func (docs Docs) SearchDocs(root, query string, limit int) ([]DocMatch, error) {
 		if err != nil {
 			return nil, err
 		}
-		skipped := func(string) bool { return false }
+		var skipped func(string) bool
 		if each == ProjectRoot {
 			skipped = notNotes
 		}

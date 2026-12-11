@@ -3,10 +3,6 @@ package procedure
 
 import (
 	"errors"
-	"io/fs"
-	"os"
-	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,11 +11,12 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/automation"
+	"github.com/SwampPear/brood/backend/internal/files"
 )
 
 const Dir = "procedures"
 
-const fileSuffix = ".md"
+var store = files.Named[Procedure]{Dir: Dir, Noun: "procedure", NounWithArticle: "a procedure", Parse: Parse}
 
 type Kind string
 
@@ -80,11 +77,9 @@ type nodeFields struct {
 	Choose     bool      `yaml:"choose"`
 }
 
-var frontmatter = regexp.MustCompile(`(?s)\A---\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\z)`)
-
 func Parse(name, text string) Procedure {
 	procedure := Procedure{Name: name, Nodes: []Node{}}
-	found := frontmatter.FindStringSubmatch(text)
+	found := files.Frontmatter.FindStringSubmatch(text)
 	if found == nil {
 		procedure.Problem = "It has no frontmatter: start it with --- lines holding its nodes."
 		procedure.Notes = strings.TrimSpace(text)
@@ -284,68 +279,25 @@ func nodeOf(node Node) *yaml.Node {
 	return fields
 }
 
-func fileOf(projectDir, name string) (string, error) {
-	if name == "" || strings.ContainsAny(name, `/\:`) || strings.HasPrefix(name, ".") || strings.TrimSpace(name) != name {
-		return "", apperr.Invalidf("%q cannot name a procedure: use no slash, colon or leading dot.", name)
-	}
-	return filepath.Join(projectDir, Dir, name+fileSuffix), nil
-}
-
 func Read(projectDir, name string) (Procedure, error) {
-	file, err := fileOf(projectDir, name)
-	if err != nil {
-		return Procedure{}, err
-	}
-	text, err := os.ReadFile(file)
-	if errors.Is(err, fs.ErrNotExist) {
-		return Procedure{}, apperr.NotFoundf("There is no procedure named %s.", name)
-	}
-	if err != nil {
-		return Procedure{}, err
-	}
-	return Parse(name, string(text)), nil
+	return store.Read(projectDir, name)
 }
 
 func List(projectDir string) ([]Procedure, error) {
-	items, err := os.ReadDir(filepath.Join(projectDir, Dir))
-	if errors.Is(err, fs.ErrNotExist) {
-		return []Procedure{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	procedures := []Procedure{}
-	for _, item := range items {
-		name, isOne := strings.CutSuffix(item.Name(), fileSuffix)
-		if !isOne || item.IsDir() || strings.HasPrefix(name, ".") {
-			continue
-		}
-		procedure, err := Read(projectDir, name)
-		if err != nil {
-			return nil, err
-		}
-		procedures = append(procedures, procedure)
-	}
-	slices.SortFunc(procedures, func(a, b Procedure) int { return strings.Compare(a.Name, b.Name) })
-	return procedures, nil
+	return store.List(projectDir)
 }
 
 // Create saves a new procedure, refusing a name whose file is there already, in any case on a disk that ignores case.
 func Create(projectDir string, procedure Procedure) (Procedure, error) {
-	file, err := fileOf(projectDir, procedure.Name)
-	if err != nil {
+	if err := store.RefuseTaken(projectDir, procedure.Name); err != nil {
 		return Procedure{}, err
-	}
-	if _, err := os.Stat(file); err == nil {
-		return Procedure{}, apperr.Takenf("%s is taken.", procedure.Name)
 	}
 	return Write(projectDir, procedure)
 }
 
 // Write saves a procedure as its file, refusing one that could not run.
 func Write(projectDir string, procedure Procedure) (Procedure, error) {
-	file, err := fileOf(projectDir, procedure.Name)
-	if err != nil {
+	if err := store.CheckName(procedure.Name); err != nil {
 		return Procedure{}, err
 	}
 	if procedure.Nodes == nil {
@@ -365,23 +317,12 @@ func Write(projectDir string, procedure Procedure) (Procedure, error) {
 	if err != nil {
 		return Procedure{}, err
 	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		return Procedure{}, err
-	}
-	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+	if err := store.Write(projectDir, procedure.Name, text); err != nil {
 		return Procedure{}, err
 	}
 	return procedure, nil
 }
 
 func Delete(projectDir, name string) error {
-	file, err := fileOf(projectDir, name)
-	if err != nil {
-		return err
-	}
-	if err := os.Remove(file); errors.Is(err, fs.ErrNotExist) {
-		return apperr.NotFoundf("There is no procedure named %s.", name)
-	} else {
-		return err
-	}
+	return store.Delete(projectDir, name)
 }

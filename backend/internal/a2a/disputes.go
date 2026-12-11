@@ -281,10 +281,11 @@ func (broker *Broker) tell(dir string, ids []string, toMother bool, entry Entry)
 func (seat Seat) card(mustBeMother bool) (Card, error) {
 	seat.broker.mutex.Lock()
 	defer seat.broker.mutex.Unlock()
-	one, err := seat.caller()
-	if err == nil && mustBeMother {
-		one, err = seat.asMother()
+	pick := seat.caller
+	if mustBeMother {
+		pick = seat.asMother
 	}
+	one, err := pick()
 	if err != nil {
 		return Card{}, err
 	}

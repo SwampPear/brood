@@ -20,10 +20,7 @@ const Shortest = CheckEvery
 // dueSlack lets a run start on the check nearest its time: a run's start is stamped a moment after the check that started it, so held to its interval exactly, the next would wait a whole further check.
 const dueSlack = CheckEvery / 2
 
-// Clock is the provider of the triggers that come due by the time: every, a while after the automation's last run.
-type Clock struct{}
-
-func (Clock) Check(trigger Trigger) error {
+func checkEvery(trigger Trigger) error {
 	text, isText := trigger.Config.(string)
 	if !isText {
 		return apperr.Invalidf("Its every trigger takes one duration, such as every: 30m.")
@@ -40,7 +37,8 @@ func intervalOf(every string) (time.Duration, error) {
 	return interval, nil
 }
 
-func (Clock) Watch(ctx context.Context, watch Watch) {
+// watchClock fires the triggers that come due by the time: every, a while after the automation's last run.
+func watchClock(ctx context.Context, watch Watch) {
 	ticker := time.NewTicker(CheckEvery)
 	defer ticker.Stop()
 	for {
