@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../fixtures/brood.ts'
@@ -133,30 +133,4 @@ test('the project keeps notes of its own above its repos', async ({ app, screen,
   await screen.getByRole('tree').secondaryTap()
   await screen.getByRole('menuitem', 'New Folder').click()
   await expect.poll(() => disk.exists('projects/p/untitled')).toBe(true)
-})
-
-test('a project whose repos are kept in .repos/<repo>/local is moved into .repos/<repo>, its worktrees into .brood/worktrees, when opened', async ({
-  app,
-  screen,
-  disk,
-  sandbox,
-}) => {
-  const vault = join(sandbox.projectsDir, 'vault')
-  const old = join(vault, '.repos', 'api', 'local')
-  await mkdir(old, { recursive: true })
-  await writeFile(join(old, 'README.md'), '# api\n')
-  git(old, 'init', '-q', '-b', 'main')
-  git(old, 'add', 'README.md')
-  git(old, '-c', 'user.name=Shell', '-c', 'user.email=shell@example.com', 'commit', '-q', '-m', 'first')
-  git(old, 'worktree', 'add', '-q', '-b', 'feature', join(vault, '.repos', 'api', 'feature'))
-  await writeFile(sandbox.chosenFolder, vault)
-  await app.open('/')
-  await screen.getByRole('button', 'Projects').tap()
-  await screen.getByRole('menuitem', 'Select Project').tap()
-  await screen.getByRole('menuitem', 'Open Project').tap()
-
-  await expect(row(screen, 'api')).toBeVisible()
-  expect(await disk.list('projects/vault/.repos/api')).toEqual(['.git', 'README.md'])
-  expect(git(join(vault, '.brood', 'worktrees', 'api', 'feature'), 'branch', '--show-current')).toBe('feature')
-  expect(git(join(vault, '.repos', 'api'), 'worktree', 'list', '--porcelain')).not.toContain('prunable')
 })

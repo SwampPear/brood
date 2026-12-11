@@ -10,7 +10,6 @@ import (
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/home"
-	"github.com/SwampPear/brood/backend/internal/worktree"
 )
 
 type Workspace struct {
@@ -52,15 +51,12 @@ func forgetGoneNamed(folders []string, name string) []string {
 	return slices.DeleteFunc(folders, func(folder string) bool { return filepath.Base(folder) == name && home.AssertProject(folder) != nil })
 }
 
-// prepare refuses a folder that is not a brood project, and readies one that is: its context folder made, and repos kept the old way moved into the layout brood keeps now.
+// prepare refuses a folder that is not a brood project, and readies one that is: its context folder made.
 func prepare(dir string) error {
 	if err := home.AssertProject(dir); err != nil {
 		return err
 	}
-	if err := home.Prepare(dir); err != nil {
-		return err
-	}
-	return worktree.Flatten(dir)
+	return home.Prepare(dir)
 }
 
 // PrepareOpenProject readies the project open when the server starts, as opening it would have, and closes it when it cannot be, answering why.

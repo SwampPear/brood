@@ -155,6 +155,16 @@ func withSetAsides(repo Repo, branches []Branch) ([]Branch, error) {
 	return branches, nil
 }
 
+func isFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
 // Checkouts is every checkout of the repo but its primary, wherever and however it was made, in git's order, leaving out any git would prune, any whose folder is not there, as a locked one on a drive not mounted, and any its name does not reach: a detached one whose folder is named for a branch checked out elsewhere, which Find takes to be the branch's.
 func Checkouts(repo Repo) ([]Branch, error) {
 	all, err := checkoutsOf(repo)
