@@ -32,6 +32,8 @@ export interface StepRun {
   endedAt: string | null
   outcome: StepOutcome
   error?: string
+  // What the step's agent handed off as it ended, which the steps after it are told.
+  note?: string
 }
 
 export interface ProcedureRun {

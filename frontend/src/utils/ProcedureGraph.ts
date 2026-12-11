@@ -5,8 +5,8 @@ export interface Point {
   y: number
 }
 
-export const NODE_WIDTH = 180
-export const NODE_HEIGHT = 56
+export const NODE_WIDTH = 248
+export const NODE_HEIGHT = 72
 const COLUMN_GAP = 80
 const ROW_GAP = 32
 

@@ -18,6 +18,9 @@ import { useParentSize } from '@/hooks/core/useParentSize'
 import { TRIGGER_KIND_LABELS } from '@/components/automations/TriggerList'
 import { Icon, type IconName } from '@/components/core/icon/Icon'
 import { Menu, type MenuSection } from '@/components/core/menu/Menu'
+import { Select } from '@/components/core/menu/Select'
+import { ICON_BUTTON } from '@/components/core/surface/IconButton'
+import { ScheduleField } from '@/components/automations/ScheduleField'
 import { nodeKindOf, type ProcedureNode, type ProcedureRun, type StepOutcome } from '@/types/Procedure'
 import { cx } from '@/utils/Cx'
 import { layoutOf, NODE_HEIGHT, NODE_WIDTH, type Point } from '@/utils/ProcedureGraph'
@@ -27,7 +30,11 @@ interface ProcedureDiagramProps {
   // What the button floating over the diagram offers to add.
   addSections: MenuSection[]
   latestRun: ProcedureRun | null
+  // The project's saved automations, which an automation step can name.
+  automations: string[]
   selected: string | null
+  onChange: (change: (nodes: ProcedureNode[]) => ProcedureNode[]) => void
+  onRename: (from: string, to: string) => void
   onSelect: (name: string | null) => void
   onLink: (from: string, to: string) => void
   onUnlink: (from: string, to: string) => void
@@ -37,6 +44,11 @@ interface ProcedureDiagramProps {
 interface NodeData extends Record<string, unknown> {
   node: ProcedureNode
   outcome: StepOutcome | null
+  nodes: ProcedureNode[]
+  automations: string[]
+  onChange: (change: (nodes: ProcedureNode[]) => ProcedureNode[]) => void
+  onRename: (from: string, to: string) => void
+  onRemove: (name: string) => void
 }
 
 type DiagramNode = Node<NodeData, 'procedure'>
@@ -56,23 +68,29 @@ function iconOf(node: ProcedureNode): IconName {
   return 'workflow'
 }
 
-function summaryOf(node: ProcedureNode): string {
-  switch (nodeKindOf(node)) {
-    case 'trigger':
-      return node.trigger?.kind === 'manual' ? TRIGGER_KIND_LABELS.manual : `Every ${String(node.trigger?.config ?? '')}`
-    case 'automation':
-      return node.automation ? `Runs ${node.automation}` : 'No automation chosen'
-    default:
-      return 'Not one thing'
-  }
+function nameRefusalOf(nodes: ProcedureNode[], current: string, name: string): string | null {
+  if (name.trim() === '' || name.includes(',')) return 'Name it with no comma.'
+  if (name !== current && nodes.some((node) => node.name === name)) return `${name} is taken.`
+  return null
 }
 
+// A node is edited on its own card: its name, a trigger's schedule or a step's automation, and its removal. Its fields carry nodrag so a press on one is not taken for the diagram's.
 function ProcedureNodeCard({ data, selected }: NodeProps<DiagramNode>) {
-  const { node, outcome } = data
+  const { node, outcome, nodes, automations, onChange, onRename, onRemove } = data
+  // The name is typed apart and taken once it is left or entered, since links are by name and the card is made afresh under a new one.
+  const [typedName, setTypedName] = useState(node.name)
+  const nameRefusal = nameRefusalOf(nodes, node.name, typedName)
+  const change = (fields: Partial<ProcedureNode>) =>
+    onChange((current) => current.map((one) => (one.name === node.name ? { ...one, ...fields } : one)))
+  const takeName = () => {
+    if (nameRefusal !== null) return setTypedName(node.name)
+    if (typedName !== node.name) onRename(node.name, typedName)
+  }
+
   return (
     <div
       className={cx(
-        'flex flex-col gap-0.5 rounded-md border bg-raised px-3 py-2 text-xs text-ink shadow-sm',
+        'flex flex-col justify-center gap-1 rounded-md border bg-raised px-3 py-2 text-xs text-ink shadow-sm',
         outcome ? OUTCOME_LOOKS[outcome] : 'border-ink/20',
         selected && 'outline-2 outline-offset-2 outline-accent',
       )}
@@ -80,13 +98,49 @@ function ProcedureNodeCard({ data, selected }: NodeProps<DiagramNode>) {
       aria-label={`${node.name} node${outcome ? `, ${outcome}` : ''}`}
       data-outcome={outcome ?? undefined}
     >
-      {!node.trigger && <Handle type="target" position={Position.Left} />}
+      {!node.trigger && <Handle type="target" position={Position.Left} aria-label={`Link to ${node.name}`} />}
       <span className="flex items-center gap-1.5 font-medium">
         <Icon name={iconOf(node)} size={12} className="shrink-0" />
-        <span className="min-w-0 truncate">{node.name}</span>
+        <input
+          className="nodrag -mx-1 min-w-0 flex-1 rounded-sm bg-transparent px-1 font-medium text-ink outline-none hover:bg-ink/6 focus:bg-ink/9 aria-invalid:ring-1 aria-invalid:ring-danger"
+          aria-label="Node name"
+          aria-invalid={nameRefusal !== null ? true : undefined}
+          title={nameRefusal ?? undefined}
+          value={typedName}
+          onChange={(event) => setTypedName(event.target.value)}
+          onBlur={takeName}
+          onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
+        />
+        <button
+          type="button"
+          aria-label="Remove Node"
+          title="Remove"
+          className={cx(ICON_BUTTON, 'nodrag cursor-pointer')}
+          onClick={() => onRemove(node.name)}
+        >
+          <Icon name="trash" size={12} />
+        </button>
       </span>
-      <span className="truncate text-ink-faint">{summaryOf(node)}</span>
-      <Handle type="source" position={Position.Right} />
+      <span className="nodrag flex min-h-row items-center gap-2 text-ink-faint">
+        {node.trigger?.kind === 'every' && (
+          <ScheduleField label="Schedule" every={node.trigger.config} onChange={(config) => change({ trigger: { kind: 'every', config } })} />
+        )}
+        {node.trigger?.kind === 'manual' && TRIGGER_KIND_LABELS.manual}
+        {nodeKindOf(node) === 'automation' &&
+          (automations.length === 0 ? (
+            'No automations to run yet'
+          ) : (
+            <Select
+              compact
+              label="Automation"
+              value={node.automation ?? ''}
+              options={automations.map((name) => ({ value: name, label: name }))}
+              onChange={(automation) => change({ automation })}
+            />
+          ))}
+        {nodeKindOf(node) === null && 'Not one thing'}
+      </span>
+      <Handle type="source" position={Position.Right} aria-label={`Link from ${node.name}`} />
     </div>
   )
 }
@@ -124,8 +178,20 @@ function FitOnChange({ bounds, room }: { bounds: Bounds; room: { width: number; 
   return null
 }
 
-// The procedure as a diagram laid out from its links: drag from a node's right edge to another's left to make one come after it, click a node to edit it, and select a link or node and press Delete to remove it.
-export function ProcedureDiagram({ nodes, addSections, latestRun, selected, onSelect, onLink, onUnlink, onRemove }: ProcedureDiagramProps) {
+// The procedure as a diagram laid out from its links: drag from a node's right edge to another's left to make one come after it, edit a node on its card, and select a link or node and press Delete to remove it.
+export function ProcedureDiagram({
+  nodes,
+  addSections,
+  latestRun,
+  automations,
+  selected,
+  onSelect,
+  onChange,
+  onRename,
+  onLink,
+  onUnlink,
+  onRemove,
+}: ProcedureDiagramProps) {
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null)
   const inside = useRef<HTMLDivElement>(null)
   const room = useParentSize(inside)
@@ -138,7 +204,15 @@ export function ProcedureDiagram({ nodes, addSections, latestRun, selected, onSe
     width: NODE_WIDTH,
     height: NODE_HEIGHT,
     selected: node.name === selected,
-    data: { node, outcome: latestRun?.steps.find((step) => step.node === node.name)?.outcome ?? null },
+    data: {
+      node,
+      outcome: latestRun?.steps.find((step) => step.node === node.name)?.outcome ?? null,
+      nodes,
+      automations,
+      onChange,
+      onRename,
+      onRemove,
+    },
   }))
   const edges: Edge[] = nodes.flatMap((node) =>
     node.after.map((from) => ({

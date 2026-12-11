@@ -31,11 +31,30 @@ func TestAnAutomationReadsBackAsItWasWritten(t *testing.T) {
 	}
 }
 
+func TestAnAutomationThatNamesAModelWritesItAfterItsAgentAndOneWithoutWritesNone(t *testing.T) {
+	project := t.TempDir()
+	written := Automation{Name: "triage", Agent: "claude", Model: "opus", Triggers: []Trigger{}, Instructions: "Read the tickets."}
+	if _, err := Write(project, written); err != nil {
+		t.Fatal(err)
+	}
+	text, _ := os.ReadFile(filepath.Join(project, "automations", "triage.md"))
+	if string(text) != "---\nactive: false\nagent: claude\nmodel: opus\ntriggers: []\n---\n\nRead the tickets.\n" {
+		t.Errorf("wrote %q", text)
+	}
+	if read, err := Read(project, "triage"); err != nil || !reflect.DeepEqual(read, written) {
+		t.Errorf("read %+v, %v", read, err)
+	}
+	if read := Parse("newer", "---\nagent: claude\nmodel: one-brood-does-not-list\n---\nhi"); read.Problem != "" || read.Model != "one-brood-does-not-list" {
+		t.Errorf("a model that is not listed read as %+v", read)
+	}
+}
+
 func TestAFileWrittenByHandSaysWhyItCannotRun(t *testing.T) {
 	cases := map[string]string{
 		"no frontmatter":  "just words",
 		"unknown agent":   "---\nagent: nobody\n---\nhi",
 		"no instructions": "---\nagent: claude\n---\n",
+		"two models":      "---\nagent: claude\nmodel: opus sonnet\n---\nhi",
 		"bad interval":    "---\nagent: claude\nevery: 10s\n---\nhi",
 		"short trigger":   "---\nagent: claude\ntriggers:\n  - every: 10s\n---\nhi",
 		"unknown trigger": "---\nagent: claude\ntriggers:\n  - hourly: true\n---\nhi",
@@ -286,7 +305,7 @@ func TestOnlyActiveAutomationsWithAnEveryTriggerRunWhenDue(t *testing.T) {
 	watch := watchOf(t, runner, project)
 	CheckClock(watch, at.now())
 	run := latestOf(t, runner, project)
-	if run.Event != (Event{Kind: "every", Subject: "1h"}) {
+	if !reflect.DeepEqual(run.Event, Event{Kind: "every", Subject: "1h"}) {
 		t.Errorf("the run was logged as started by %+v", run.Event)
 	}
 	runner.Ended(run.Session)

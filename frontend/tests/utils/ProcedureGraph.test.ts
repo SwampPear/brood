@@ -9,8 +9,8 @@ const graph = [trigger, node('triage', 'nightly'), node('fix', 'triage'), node('
 describe('ProcedureGraph', () => {
   it('lays each node out in the column after the longest chain before it', () => {
     const placed = layoutOf(graph)
-    expect([placed.nightly?.x, placed.triage?.x, placed.fix?.x]).toEqual([0, 260, 520])
-    expect(placed.report?.x).toBe(780)
+    expect([placed.nightly?.x, placed.triage?.x, placed.fix?.x]).toEqual([0, 328, 656])
+    expect(placed.report?.x).toBe(984)
   })
 
   it('stacks nodes of one column in the file order, centred on the tallest column', () => {

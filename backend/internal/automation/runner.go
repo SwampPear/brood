@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -45,10 +46,13 @@ type Run struct {
 	Session    string     `json:"session"`
 	Event      Event      `json:"event"`
 	Agent      string     `json:"agent"`
+	Model      string     `json:"model,omitempty"`
 	StartedAt  time.Time  `json:"startedAt"`
 	EndedAt    *time.Time `json:"endedAt"`
 	Outcome    Outcome    `json:"outcome"`
 	Error      string     `json:"error,omitempty"`
+	// Note is what the agent handed off as it ended the run.
+	Note string `json:"note,omitempty"`
 }
 
 // Launch opens an automation's agent in a shell of the named project under the session given, handed the automation's instructions and the event that started it.
@@ -76,6 +80,10 @@ type inFlight struct {
 	worked   bool
 	timedOut bool
 	exitCode int
+	// handedOff is a run its agent ended with a note, and saidFailed one it said it could not do.
+	handedOff  bool
+	note       string
+	saidFailed bool
 }
 
 type Runner struct {
@@ -197,7 +205,7 @@ func (runner *Runner) launch(project, projectDir string, automation Automation, 
 // follow starts following a run before its shell starts. Called with the mutex held.
 func (runner *Runner) follow(projectDir string, automation Automation, event Event, onEnd func(Run)) Run {
 	session := "automation-" + rand.Text()
-	run := Run{Automation: automation.Name, Session: session, Event: event, Agent: automation.Agent, StartedAt: runner.now(), Outcome: Running}
+	run := Run{Automation: automation.Name, Session: session, Event: event, Agent: automation.Agent, Model: automation.Model, StartedAt: runner.now(), Outcome: Running}
 	runner.running[session] = &inFlight{projectDir: projectDir, run: run, onEnd: onEnd, limit: time.AfterFunc(runner.timeLimit, func() { runner.end(session, true) })}
 	return run
 }
@@ -267,6 +275,25 @@ func (runner *Runner) StateChanged(session string, state terminal.State) {
 	}
 }
 
+// HandOff ends a run on its agent's word, with the note it hands to whatever comes next; an agent that says it failed fails the run. The shell is ended once this has answered, so the agent hears that it was taken.
+func (runner *Runner) HandOff(session, note string, failed bool) error {
+	note = strings.TrimSpace(note)
+	if note == "" {
+		return apperr.Invalidf("Say in note what you did and what whoever comes next needs.")
+	}
+	runner.mutex.Lock()
+	one := runner.running[session]
+	if one != nil {
+		one.handedOff, one.note, one.saidFailed = true, note, failed
+	}
+	runner.mutex.Unlock()
+	if one == nil {
+		return apperr.NotFoundf("No automation started you, so there is nothing to hand off.")
+	}
+	go runner.end(session, false)
+	return nil
+}
+
 // Finish ends a run's shell on somebody's word, as closing its terminal does.
 func (runner *Runner) Finish(session string) {
 	runner.end(session, false)
@@ -308,12 +335,15 @@ func (runner *Runner) endRun(session string) (Run, func(Run)) {
 	}
 	ended := runner.now()
 	finish := func(run *Run) {
-		run.EndedAt, run.Outcome = &ended, Ended
+		run.EndedAt, run.Outcome, run.Note = &ended, Ended, one.note
 		switch {
 		case runner.stopping:
 			run.Outcome = Interrupted
 		case one.timedOut:
 			run.Outcome = TimedOut
+		case one.saidFailed:
+			run.Outcome, run.Error = Failed, "Its agent said it could not do the work."
+		case one.handedOff:
 		case one.exitCode != 0:
 			run.Outcome, run.Error = Failed, fmt.Sprintf("The agent exited with status %d.", one.exitCode)
 		}

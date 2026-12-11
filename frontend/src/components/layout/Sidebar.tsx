@@ -27,8 +27,8 @@ export function Sidebar() {
     <div ref={frame} className="relative flex shrink-0" style={{ width: shownWidth }}>
       <aside className={cx(PANEL, 'flex min-w-0 flex-1 flex-col gap-inset overflow-hidden p-inset')}>
         <ProjectSwitcher />
-        {workspace.active && <AutomationsFolder key={workspace.active.name} project={workspace.active.name} />}
-        {workspace.active && <ProceduresFolder key={workspace.active.name} project={workspace.active.name} />}
+        {workspace.active && <AutomationsFolder key={`automations:${workspace.active.name}`} project={workspace.active.name} />}
+        {workspace.active && <ProceduresFolder key={`procedures:${workspace.active.name}`} project={workspace.active.name} />}
         <WorkspaceTree />
       </aside>
       <ResizeHandle

@@ -39,6 +39,8 @@ type StepRun struct {
 	EndedAt   *time.Time         `json:"endedAt"`
 	Outcome   automation.Outcome `json:"outcome"`
 	Error     string             `json:"error,omitempty"`
+	// Note is what the step's agent handed off, which the steps after it are told.
+	Note string `json:"note,omitempty"`
 }
 
 type Run struct {
@@ -249,10 +251,18 @@ func (runner *Runner) advance(id string, change func(run *Run)) {
 		one.run.EndedAt, one.run.Outcome = &ended, outcomeOf(one.run)
 		delete(runner.running, id)
 	}
+	handoffs := map[string][]automation.Handoff{}
+	for _, node := range ready {
+		for _, after := range node.After {
+			if note := one.run.step(after).Note; note != "" {
+				handoffs[node.Name] = append(handoffs[node.Name], automation.Handoff{Step: after, Note: note})
+			}
+		}
+	}
 	runner.log(one)
 	runner.mutex.Unlock()
 	for _, node := range ready {
-		runner.start(one, node)
+		runner.start(one, node, handoffs[node.Name])
 	}
 }
 
@@ -306,13 +316,13 @@ func outcomeOf(run Run) automation.Outcome {
 	return outcome
 }
 
-// start runs one step, the automation it names. A step that cannot start fails, which skips the steps after it.
-func (runner *Runner) start(one *flight, node Node) {
-	event := automation.Event{Kind: EventKind, Subject: subjectOf(one.procedure.Name, node)}
+// start runs one step, the automation it names, told what the steps before it handed off. A step that cannot start fails, which skips the steps after it.
+func (runner *Runner) start(one *flight, node Node, handoffs []automation.Handoff) {
+	event := automation.Event{Kind: EventKind, Subject: subjectOf(one.procedure.Name, node), Handoffs: handoffs}
 	onEnd := func(ended automation.Run) {
 		runner.advance(one.run.ID, func(run *Run) {
 			step := run.step(node.Name)
-			step.Session, step.EndedAt, step.Outcome, step.Error = ended.Session, ended.EndedAt, ended.Outcome, ended.Error
+			step.Session, step.EndedAt, step.Outcome, step.Error, step.Note = ended.Session, ended.EndedAt, ended.Outcome, ended.Error, ended.Note
 		})
 	}
 	started, err := runner.automations.RunThen(one.project, one.projectDir, node.Automation, event, onEnd)

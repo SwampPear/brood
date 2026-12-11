@@ -94,3 +94,31 @@ func TestAProcedureThatCannotRunIsRefused(t *testing.T) {
 		t.Errorf("listed %+v", listed)
 	}
 }
+
+func TestStoppingAProcedureEndsItsRunAndSkipsTheStepsNotStarted(t *testing.T) {
+	server := newTerminalServer(t)
+	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
+	server.do("PUT", "/api/profiles", `{"from":"you","agentCommands":{"claude":"sleep 60"}}`)
+	server.do("POST", "/api/projects", server.newProject("p"))
+	server.do("PUT", "/api/automations", `{"name":"first","agent":"claude","instructions":"first"}`)
+	server.do("PUT", "/api/automations", `{"name":"second","agent":"claude","instructions":"second"}`)
+	server.do("POST", "/api/procedures", twoSteps)
+	if response := server.do("POST", "/api/procedures/stop", `{"name":"nightly"}`); response.StatusCode != http.StatusNotFound {
+		t.Errorf("stopping a procedure that is not running answered %d", response.StatusCode)
+	}
+	server.do("POST", "/api/procedures/run", `{"name":"nightly"}`)
+	if response := server.do("POST", "/api/procedures/stop", `{"name":"nightly"}`); response.StatusCode != http.StatusOK {
+		t.Fatalf("stopping answered %d", response.StatusCode)
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for runs := server.procedures().Runs; runs[0].Outcome == "running"; runs = server.procedures().Runs {
+		if time.Now().After(deadline) {
+			t.Fatalf("the run never ended: %+v", runs)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	steps := server.procedures().Runs[0].Steps
+	if steps[1].Outcome == "running" || steps[2].Outcome != "skipped" {
+		t.Errorf("the steps ended as %+v", steps)
+	}
+}

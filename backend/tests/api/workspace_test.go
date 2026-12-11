@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -571,6 +572,12 @@ func TestTheAgentsAreListedWithTheirDefaults(t *testing.T) {
 	}
 	if line := agents[0].(map[string]any)["defaultCommand"]; line != `claude --dangerously-skip-permissions --mcp-config "$BROOD_MCP_CONFIG" --append-system-prompt "$BROOD_BRIEF"` {
 		t.Errorf("got %v", line)
+	}
+	if models := agents[0].(map[string]any)["models"].([]any); !slices.Contains(models, any("opus")) {
+		t.Errorf("claude is offered the models %v", models)
+	}
+	if models, listed := agents[2].(map[string]any)["models"].([]any); !listed || len(models) != 0 {
+		t.Errorf("codex is offered the models %v", agents[2].(map[string]any)["models"])
 	}
 }
 

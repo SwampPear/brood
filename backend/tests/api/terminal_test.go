@@ -391,3 +391,40 @@ func TestAShellThatRingsIsListedAsWaitingAndTheEventsSocketSaysSo(t *testing.T) 
 		t.Errorf("listed %v", listed)
 	}
 }
+
+func TestAWatchedShellShowsWhatItSaysAndTakesNoTyping(t *testing.T) {
+	server := newTerminalServer(t)
+	server.do("POST", "/api/projects", server.newProject("p"))
+	socket, next := server.dial("tab", "p")
+	next()
+	typeInto(t, socket, "echo said-$((40+2))\n")
+	readUntil(t, next, "said-42")
+
+	watching, watched := server.dialURL(server.socketURL("tab", "p") + "&watch=1&cols=80&rows=24")
+	if ready := watched(); ready.Type != "ready" || !ready.Resumed {
+		t.Fatalf("watching answered %+v", ready)
+	}
+	readUntil(t, watched, "said-42")
+	typeInto(t, watching, "echo typed-$((50+5))\n")
+
+	again, after := server.dial("tab", "p")
+	if ready := after(); !ready.Resumed {
+		t.Fatal("the shell did not outlive being watched")
+	}
+	typeInto(t, again, "echo done-$((60+6))\n")
+	if said := readUntil(t, after, "done-66"); strings.Contains(said, "typed-55") {
+		t.Errorf("the watcher typed into the shell: %q", said)
+	}
+}
+
+func TestWatchingAShellThatIsGoneMakesNone(t *testing.T) {
+	server := newTerminalServer(t)
+	server.do("POST", "/api/projects", server.newProject("p"))
+	socket, _ := server.dialURL(server.socketURL("gone", "p") + "&watch=1")
+	if status := closeStatusOf(t, socket); status != 4001 {
+		t.Errorf("closed with %d", status)
+	}
+	if server.shells.Holds("gone") {
+		t.Error("watching made a shell")
+	}
+}

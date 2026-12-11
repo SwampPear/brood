@@ -14,8 +14,8 @@ import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import type { Procedure, ProcedureNode, ProcedureRun } from '@/types/Procedure'
 import type { Refusal } from '@/types/Refusal'
 import { cx } from '@/utils/Cx'
-import { linkRefusalOf, unusedNodeName, withLink, withoutLink, withoutNode } from '@/utils/ProcedureGraph'
-import { NodePanel } from './NodePanel'
+import { linkRefusalOf, unusedNodeName, withLink, withNodeRenamed, withoutLink, withoutNode } from '@/utils/ProcedureGraph'
+import { ProcedureAgents } from './ProcedureAgents'
 import { ProcedureDiagram } from './ProcedureDiagram'
 
 interface ProcedureEditorProps {
@@ -51,6 +51,8 @@ export function ProcedureEditor({ procedure, saved, latestRun, automations, onSa
   const [sent, setSent] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  // The agents' shells are shown in place of the diagram.
+  const [showingAgents, setShowingAgents] = useState(false)
   const form = useRefusableSubmit()
   // The name is renamed apart from the draft, at once, so the draft takes whatever it is now.
   const draft = { ...drafted, name: procedure.name }
@@ -99,6 +101,16 @@ export function ProcedureEditor({ procedure, saved, latestRun, automations, onSa
             <Switch label="Active" labelHidden checked={draft.active} onChange={changeActive} />
             <button
               type="button"
+              aria-label="Agents"
+              title="Agents"
+              aria-pressed={showingAgents}
+              className={cx(ICON_BUTTON, 'ml-0! cursor-pointer text-ink/50 hover:text-ink aria-pressed:bg-ink/9 aria-pressed:text-ink')}
+              onClick={() => setShowingAgents((showing) => !showing)}
+            >
+              <Icon name="terminal" size={14} />
+            </button>
+            <button
+              type="button"
               aria-label={running ? 'Stop' : 'Run'}
               title={running ? 'Stop' : 'Run'}
               disabled={form.busy}
@@ -129,43 +141,42 @@ export function ProcedureEditor({ procedure, saved, latestRun, automations, onSa
         />
         <Failure message={form.refusal} />
 
-        <div className="flex min-h-[24rem] flex-1 gap-gutter">
-          <ProcedureDiagram
-            nodes={draft.nodes}
-            addSections={[
-              { heading: 'Trigger', actions: addTriggerActions((trigger) => add('trigger', { trigger }, false)) },
-              {
-                heading: 'Step',
-                actions: [
-                  {
-                    id: 'automation',
-                    label: 'Automation',
-                    icon: 'workflow',
-                    onSelect: () => add('automation', { automation: automations[0] ?? '' }, true),
-                  },
-                ],
-              },
-            ]}
-            latestRun={latestRun}
-            selected={selected}
-            onSelect={setSelected}
-            onLink={link}
-            onUnlink={(from, to) => changeNodes((nodes) => withoutLink(nodes, from, to))}
-            onRemove={(name) => {
-              changeNodes((nodes) => withoutNode(nodes, name))
-              if (selected === name) setSelected(null)
-            }}
-          />
-          {selectedNode && (
-            <NodePanel
-              node={selectedNode}
+        <div className="flex min-h-[24rem] flex-1">
+          {showingAgents ? (
+            <ProcedureAgents latestRun={latestRun} />
+          ) : (
+            <ProcedureDiagram
               nodes={draft.nodes}
+              addSections={[
+                { heading: 'Trigger', actions: addTriggerActions((trigger) => add('trigger', { trigger }, false)) },
+                {
+                  heading: 'Step',
+                  actions: [
+                    {
+                      id: 'automation',
+                      label: 'Automation',
+                      icon: 'workflow',
+                      // A step names a saved automation, and one naming none is refused.
+                      disabled: automations.length === 0,
+                      onSelect: () => add('automation', { automation: automations[0] ?? '' }, true),
+                    },
+                  ],
+                },
+              ]}
+              latestRun={latestRun}
               automations={automations}
-              onChange={(change) => changeNodes(change)}
-              onRenamed={setSelected}
-              onRemove={() => {
-                changeNodes((nodes) => withoutNode(nodes, selectedNode.name))
-                setSelected(null)
+              selected={selected}
+              onChange={changeNodes}
+              onRename={(from, to) => {
+                changeNodes((nodes) => withNodeRenamed(nodes, from, to))
+                if (selected === from) setSelected(to)
+              }}
+              onSelect={setSelected}
+              onLink={link}
+              onUnlink={(from, to) => changeNodes((nodes) => withoutLink(nodes, from, to))}
+              onRemove={(name) => {
+                changeNodes((nodes) => withoutNode(nodes, name))
+                if (selected === name) setSelected(null)
               }}
             />
           )}

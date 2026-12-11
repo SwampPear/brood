@@ -48,6 +48,14 @@ func folderFromEnv(name string, fallback func() (string, error)) (string, error)
 	return filepath.Abs(raw)
 }
 
+func defaultClaudeStateFile() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".claude.json"), nil
+}
+
 func webOrigins() []string {
 	raw, ok := os.LookupEnv("BROOD_WEB_ORIGINS")
 	if !ok {
@@ -83,6 +91,9 @@ func run() error {
 	shells := terminal.NewShells()
 	defer shells.Close()
 	workspace.WorkingFolders = shells.WorkingFolders
+	if workspace.ClaudeStateFile, err = folderFromEnv("BROOD_CLAUDE_STATE_FILE", defaultClaudeStateFile); err != nil {
+		return err
+	}
 	events := watch.NewHub()
 	watcher := watch.Start(events, func() watch.Target {
 		project, checkouts := workspace.Watched()

@@ -372,6 +372,36 @@ func (shells *Shells) Detach(id string, watcher Watcher) {
 	one.detachedAt = shells.now()
 }
 
+// Watch hands a watcher a shell already running and what it has said so far, and answers false when there is none: no shell is made to be watched. Whoever held it before is told it was taken.
+func (shells *Shells) Watch(watcher Watcher, id string) (missed string, found bool) {
+	one := shells.shell(id)
+	if one == nil {
+		return "", false
+	}
+	one.mutex.Lock()
+	previous := one.watcher
+	one.watcher = watcher
+	missed = string(one.backlog)
+	one.mutex.Unlock()
+	if previous != nil && previous != watcher {
+		previous.Close(Taken)
+	}
+	return missed, true
+}
+
+// Unwatch lets go of a shell that was only watched, which is not then waited on to be come back for, as one a page held is.
+func (shells *Shells) Unwatch(id string, watcher Watcher) {
+	one := shells.shell(id)
+	if one == nil {
+		return
+	}
+	one.mutex.Lock()
+	defer one.mutex.Unlock()
+	if one.watcher == watcher {
+		one.watcher = nil
+	}
+}
+
 // Finish ends a shell somebody is done with, and answers whether there was one: it may have exited a moment before.
 func (shells *Shells) Finish(id string) bool {
 	return shells.kill(id, Ended)

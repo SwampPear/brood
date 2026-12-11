@@ -42,6 +42,14 @@ func (trigger *Trigger) UnmarshalYAML(node *yaml.Node) error {
 type Event struct {
 	Kind    string `json:"kind"`
 	Subject string `json:"subject,omitempty"`
+	// Handoffs are the notes handed on by the steps a procedure's step comes after.
+	Handoffs []Handoff `json:"handoffs,omitempty"`
+}
+
+// A Handoff is the note a step's agent handed to whatever comes next.
+type Handoff struct {
+	Step string `json:"step"`
+	Note string `json:"note"`
 }
 
 // ManualKind is the trigger that fires only when what it starts is run by hand.

@@ -121,6 +121,18 @@ func TestAnAutomationsRunIsToldNobodyIsWatchingInPlaceOfHowToAnswer(t *testing.T
 	}
 }
 
+func TestAnAutomationsRunIsToldHowToHandOffByTheToolOrByTheRoute(t *testing.T) {
+	state := project()
+	state.Part, state.Unattended = Worker, true
+	if said := Write(state); !strings.Contains(said, "call `hand_off`") || strings.Contains(said, "/handoff\" -d") {
+		t.Errorf("got:\n%s", said)
+	}
+	state.Surface = Terminal
+	if said := Write(state); !strings.Contains(said, `curl -s "$BROOD_A2A_URL/handoff" -d`) || strings.Contains(said, "call `hand_off`") {
+		t.Errorf("got:\n%s", said)
+	}
+}
+
 func TestSectionsWithNothingToSayAreLeftOut(t *testing.T) {
 	state := project()
 	state.Skills, state.Personas = nil, nil

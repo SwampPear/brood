@@ -30,6 +30,14 @@ export class ApiRefusal extends Error {
 // The most a request sent as the page closes may carry; the browser refuses a larger keepalive body.
 const KEEPALIVE_LIMIT = 64 * 1024
 
+function parseAnswer(text: string) {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
 // keepalive lets a request outlive the page, for a save sent as it closes. A body over the browser's limit goes without it, as the best that can be done.
 async function request<Answer>(method: string, path: string, body?: unknown, keepalive = false): Promise<Answer> {
   const payload = body === undefined ? undefined : JSON.stringify(body)
@@ -39,7 +47,12 @@ async function request<Answer>(method: string, path: string, body?: unknown, kee
     headers: payload === undefined ? undefined : { 'content-type': 'application/json' },
     body: payload,
   })
-  const answer = await response.json()
+  const answer = parseAnswer(await response.text())
+  // A route the server does not know is answered in plain words by the server's router, as one from a backend older than the page is.
+  if (answer === undefined)
+    throw new Error(
+      `${method} ${path} answered ${response.status} with nothing brood wrote: the backend may be older than this page and need restarting.`,
+    )
   if (REFUSING_STATUSES.has(response.status)) throw new ApiRefusal(answer.error, response.status)
   if (!response.ok) throw new Error(answer.error ?? `${method} ${path} answered ${response.status}`)
   return answer
@@ -136,6 +149,12 @@ export const broodApi = {
         ...(mother && { mother: '1' }),
       }
       return `${BASE_URL.replace(/^http/, 'ws')}/api/terminal?${query(params)}`
+    }, handlers),
+  // A shell already running, shown without being typed into; one that is gone is closed for good and none is made in its place.
+  watchTerminal: (session: string, size: () => TerminalSize, handlers: SocketHandlers<TerminalServerMessage>) =>
+    openReconnectingSocket<TerminalClientMessage, TerminalServerMessage>(() => {
+      const { cols, rows } = size()
+      return `${BASE_URL.replace(/^http/, 'ws')}/api/terminal?${query({ session, watch: '1', cols: String(cols), rows: String(rows) })}`
     }, handlers),
   events: (handlers: SocketHandlers<WorkspaceEvent>) =>
     openReconnectingSocket<never, WorkspaceEvent>(() => `${BASE_URL.replace(/^http/, 'ws')}/api/events`, handlers),

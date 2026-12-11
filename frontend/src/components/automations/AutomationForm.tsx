@@ -47,7 +47,8 @@ export function AutomationForm({ automation, saved, runs, onSave, onRename, onRu
   const form = useRefusableSubmit()
   const change = form.changing((next: Partial<Automation>) => setDraft((current) => ({ ...current, ...next })))
   // The server trims the instructions it saves, and the name is renamed apart, so neither is a change.
-  const comparable = (one: Automation) => JSON.stringify({ ...one, name: undefined, instructions: one.instructions.trim(), problem: undefined })
+  const comparable = (one: Automation) =>
+    JSON.stringify({ ...one, name: undefined, model: one.model || undefined, instructions: one.instructions.trim(), problem: undefined })
   const edited = comparable(draft) !== comparable(automation)
   const save = () => {
     setSent(comparable(draft))
@@ -65,6 +66,11 @@ export function AutomationForm({ automation, saved, runs, onSave, onRename, onRu
   const running = runs.find((run) => run.outcome === 'running')
 
   const agentOptions = workspace.agents.map((agent) => ({ value: agent.id, ...agentLookOf(agent.id) }))
+  const model = draft.model ?? ''
+  const offeredModels = workspace.agents.find((agent) => agent.id === draft.agent)?.models ?? []
+  // A file written by hand can name a model that is not offered, which stays chosen.
+  const models = !model || offeredModels.includes(model) ? offeredModels : [...offeredModels, model]
+  const modelOptions = [{ value: '', label: 'Default' }, ...models.map((one) => ({ value: one, label: one }))]
 
   return (
     <Panel>
@@ -117,7 +123,14 @@ export function AutomationForm({ automation, saved, runs, onSave, onRename, onRu
             value={draft.instructions}
             onChange={(instructions) => change({ instructions })}
             placeholder="What the agent should do when this runs."
-            footer={<Select compact label="Agent" value={draft.agent} options={agentOptions} onChange={(agent) => change({ agent })} />}
+            footer={
+              <>
+                <Select compact label="Agent" value={draft.agent} options={agentOptions} onChange={(agent) => change({ agent, model: '' })} />
+                {models.length > 0 && (
+                  <Select compact label="Model" value={model} options={modelOptions} onChange={(chosen) => change({ model: chosen })} />
+                )}
+              </>
+            }
           />
         </Caption>
 

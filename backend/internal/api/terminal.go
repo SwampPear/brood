@@ -168,7 +168,9 @@ type shellAsk struct {
 	agent   string
 	root    string
 	mother  bool
-	task    string
+	// model is the model the agent starts on, and empty for its own.
+	model string
+	task  string
 	// event is what started an automation's run, as JSON, handed to its agent in BROOD_EVENT.
 	event  string
 	apiURL string
@@ -218,6 +220,9 @@ func newShellFor(workspace *app.Workspace, ask shellAsk) (newShell, error) {
 	token := rand.Text()
 	place := shellPlace{apiURL: ask.apiURL, token: token, project: project, projectDir: projectDir, cwd: dir, unattended: ask.task != ""}
 	env := shellEnv(workspace, place, surfaceOf(agent, command), part, passphrase)
+	if ask.model != "" {
+		command = withModel(command, env, ask.model)
+	}
 	if ask.task != "" {
 		command = withTask(command, env, ask.task)
 	}
@@ -225,6 +230,15 @@ func newShellFor(workspace *app.Workspace, ask shellAsk) (newShell, error) {
 		env["BROOD_EVENT"] = ask.event
 	}
 	return newShell{dir: dir, agentCommand: command, env: env, token: token, card: card}, nil
+}
+
+// withModel starts an agent on a model, in BROOD_MODEL: where the line names it, else as --model put after the line, which claude, codex and muse all take.
+func withModel(command string, env map[string]string, model string) string {
+	env["BROOD_MODEL"] = model
+	if strings.Contains(command, "BROOD_MODEL") {
+		return command
+	}
+	return command + ` --model "$BROOD_MODEL"`
 }
 
 // withTask hands an agent its task as its first message, in BROOD_TASK: where the line names it, else after the brief of a line whose first message is Muse's brief, else put after the line as its prompt, behind -- so a task that starts with a dash is not taken for an option.
@@ -238,6 +252,33 @@ func withTask(command string, env map[string]string, task string) string {
 		return command
 	}
 	return command + ` -- "$BROOD_TASK"`
+}
+
+// watchShell shows a socket a shell already running, such as an automation's, without letting it type: it is sized to the page watching, and what the socket sends as input is dropped. A shell that is gone is said to have ended, and none is made in its place.
+func watchShell(request *http.Request, socket *websocket.Conn, shells *terminal.Shells, session string) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	watcher := &pane{socket: socket, ctx: ctx, holding: true}
+	missed, found := shells.Watch(watcher, session)
+	if !found {
+		socket.Close(closeEnded, "")
+		return
+	}
+	query := request.URL.Query()
+	shells.Resize(session, wholeNumber(query.Get("cols")), wholeNumber(query.Get("rows")))
+	watcher.send(map[string]any{"type": "ready", "session": session, "resumed": true})
+	watcher.resume(missed)
+	for {
+		kind, body, err := socket.Read(request.Context())
+		if err != nil {
+			shells.Unwatch(session, watcher)
+			return
+		}
+		var frame terminalFrame
+		if kind == websocket.MessageText && json.Unmarshal(body, &frame) == nil && frame.Type == "resize" {
+			shells.Resize(session, frame.Cols, frame.Rows)
+		}
+	}
 }
 
 // terminalSocket attaches a socket to the shell it names. Closing the socket only detaches: ending a shell is said with DELETE /api/terminal.
@@ -254,6 +295,10 @@ func terminalSocket(workspace *app.Workspace, shells *terminal.Shells, broker *a
 		}
 		query := request.URL.Query()
 		session := query.Get("session")
+		if query.Get("watch") == "1" {
+			watchShell(request, socket, shells, session)
+			return
+		}
 		// A shell already running answers whatever became of its project and its agent since; only a new one needs them.
 		opening, err := newShellFor(workspace, askOf(request))
 		if err != nil && !shells.Holds(session) {

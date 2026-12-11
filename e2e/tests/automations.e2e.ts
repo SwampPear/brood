@@ -460,3 +460,92 @@ test("the trash button deletes an automation's file once its name is typed to co
     .toBe(false);
   await expect(screen.getByRole("tabpanel", "triage")).toHaveCount(0);
 });
+
+test("running an automation marks the project's folder as trusted in Claude Code's state, so its agent is not asked", async ({
+  app,
+  screen,
+  sandbox,
+  disk,
+}) => {
+  await writeFile(join(sandbox.root, "claude.json"), '{"numStartups": 3}');
+  await mkdir(join(sandbox.projectsDir, "p", "automations"), {
+    recursive: true,
+  });
+  await writeFile(
+    join(sandbox.projectsDir, "p", "automations", "triage.md"),
+    "---\nagent: claude\n---\nSort the tickets.\n",
+  );
+
+  await app.open("/");
+  await screen.getByRole("button", "Automations").tap();
+  await screen.getByRole("option", "triage").tap();
+  await screen.getByRole("tabpanel", "triage").getByRole("button", "Run").tap();
+  await expect
+    .poll(() => disk.exists("projects/p/ran.txt"))
+    .toBe(true);
+  const state = JSON.parse(await disk.read("claude.json"));
+  expect(state.numStartups).toBe(3);
+  expect(
+    Object.entries(state.projects).filter(
+      ([folder, project]) =>
+        folder.endsWith("/projects/p") &&
+        (project as { hasTrustDialogAccepted: boolean }).hasTrustDialogAccepted,
+    ).length,
+  ).toBeGreaterThan(0);
+});
+
+test("a model chosen for an automation is written to its file and handed to its agent, and changing the agent drops it", async ({
+  app,
+  api,
+  screen,
+  sandbox,
+  disk,
+}) => {
+  await api.request("PUT", "/api/profiles", {
+    from: "tester",
+    agentCommands: {
+      claude: `printf '%s on %s' "$BROOD_TASK" "$BROOD_MODEL" > ran.txt`,
+    },
+  });
+  await mkdir(join(sandbox.projectsDir, "p", "automations"), {
+    recursive: true,
+  });
+  await writeFile(
+    join(sandbox.projectsDir, "p", "automations", "triage.md"),
+    "---\nagent: claude\nmodel: one-not-offered\n---\nSort the tickets.\n",
+  );
+
+  await app.open("/");
+  await screen.getByRole("button", "Automations").tap();
+  await screen.getByRole("option", "triage").tap();
+
+  const panel = screen.getByRole("tabpanel", "triage");
+  await expect(panel.getByRole("button", "Model")).toHaveText(
+    "one-not-offered",
+  );
+  await panel.getByRole("button", "Model").tap();
+  await screen.getByRole("menuitemradio", "opus").tap();
+  await expect
+    .poll(() => disk.read("projects/p/automations/triage.md"))
+    .toBe(
+      "---\nactive: false\nagent: claude\nmodel: opus\ntriggers: []\n---\n\nSort the tickets.\n",
+    );
+
+  await panel.getByRole("button", "Run").tap();
+  await expect
+    .poll(() =>
+      disk
+        .exists("projects/p/ran.txt")
+        .then((there) => there && disk.read("projects/p/ran.txt")),
+    )
+    .toBe("Sort the tickets. on opus");
+
+  await panel.getByRole("button", "Agent").tap();
+  await screen.getByRole("menuitemradio", "Codex").tap();
+  await expect
+    .poll(() => disk.read("projects/p/automations/triage.md"))
+    .toBe(
+      "---\nactive: false\nagent: codex\ntriggers: []\n---\n\nSort the tickets.\n",
+    );
+  await expect(panel.getByRole("button", "Model")).toHaveCount(0);
+});
