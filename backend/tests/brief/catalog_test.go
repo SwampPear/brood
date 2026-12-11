@@ -1,7 +1,7 @@
-package catalog_test
+package brief_test
 
 import (
-	. "github.com/SwampPear/brood/backend/internal/catalog"
+	. "github.com/SwampPear/brood/backend/internal/brief"
 
 	"os"
 	"path/filepath"

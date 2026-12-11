@@ -226,7 +226,6 @@ func startPointOf(primary, branch string) (string, error) {
 	return "", apperr.Invalidf("There is no branch %s to cut a new branch from.", branch)
 }
 
-// HasBranch answers whether a repo has a local branch of that name.
 func HasBranch(repo Repo, name string) bool {
 	return git.HasRef(repo.primary(), "refs/heads/"+name)
 }
@@ -355,9 +354,9 @@ func Within(folder, path string) (string, bool) {
 	return relative, err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }
 
-// listWorktrees is every checkout of the repository at dir, its own first.
-func listWorktrees(dir string) ([]GitWorktree, error) {
-	result, err := git.Run(dir, "worktree", "list", "--porcelain", "-z")
+// listWorktrees is every checkout of the repository, its primary first.
+func listWorktrees(primary string) ([]GitWorktree, error) {
+	result, err := git.Run(primary, "worktree", "list", "--porcelain", "-z")
 	if err != nil {
 		return nil, err
 	}
@@ -394,8 +393,8 @@ func ParseWorktrees(stdout string) []GitWorktree {
 	return worktrees
 }
 
-// repairWorktrees tells git, from a repository's primary checkout, where each of its worktrees now is. A path that holds no checkout is left out: git refuses the whole repair for one path it cannot use.
-func repairWorktrees(dir string, paths []string) error {
+// repairWorktrees tells git where each of a repository's worktrees now is. A path that holds no checkout is left out: git refuses the whole repair for one path it cannot use.
+func repairWorktrees(primary string, paths []string) error {
 	present := slices.DeleteFunc(slices.Clone(paths), func(path string) bool {
 		info, err := os.Stat(filepath.Join(path, ".git"))
 		return err != nil || info.IsDir()
@@ -403,5 +402,5 @@ func repairWorktrees(dir string, paths []string) error {
 	if len(present) == 0 {
 		return nil
 	}
-	return git.Exec(dir, append([]string{"worktree", "repair"}, present...)...)
+	return git.Exec(primary, append([]string{"worktree", "repair"}, present...)...)
 }

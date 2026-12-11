@@ -21,8 +21,8 @@ import (
 // SetAsideLimit is the most ignored files a worktree sets aside to sleep. Past it, what is ignored is most likely a cache the rebuildable list does not know, and copying it would cost what sleeping saves.
 const SetAsideLimit = 50 << 20
 
-// Rebuildable is the ignored folders a sleeping worktree lets go, since an install or a build makes them again.
-var Rebuildable = []string{"node_modules", ".next", "dist", "build", "target", ".venv", "__pycache__", ".turbo", "coverage"}
+// rebuildable is the ignored folders a sleeping worktree lets go, since an install or a build makes them again.
+var rebuildable = []string{"node_modules", ".next", "dist", "build", "target", ".venv", "__pycache__", ".turbo", "coverage"}
 
 const (
 	sleepFile   = "sleep.json"
@@ -93,7 +93,7 @@ func Sleepable(repo Repo, branch Branch, busy []string) (blocker string, keep []
 }
 
 func isRebuildable(path string) bool {
-	return slices.ContainsFunc(strings.Split(path, "/"), func(part string) bool { return slices.Contains(Rebuildable, part) })
+	return slices.ContainsFunc(strings.Split(path, "/"), func(part string) bool { return slices.Contains(rebuildable, part) })
 }
 
 // sizeOf is the bytes of every regular file at a path, a folder's all the way down.

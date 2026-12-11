@@ -104,8 +104,7 @@ internal/procedure/ The project's procedures, graphs of triggers and steps, thei
 internal/app/      The workspace: the config and the project folders it names, kept in step
 internal/apperr/   Refusals, by kind
 internal/chooser/  The system's own folder dialog
-internal/brief/    What an agent opened in a terminal is told about where it stands
-internal/catalog/  The skills and personas a project carries
+internal/brief/    What an agent opened in a terminal is told about where it stands, with the skills and personas its project carries
 internal/config/   The user data directory, and config.json and the settings file in it, read and written
 internal/git/      The git CLI: no prompts, batch-mode ssh, a timeout, and a checkout's status and refs
 internal/git/worktree/ A repo's branches and the worktrees they are checked out in, with git's worktree commands

@@ -16,7 +16,6 @@ func CommonDir(checkout string) (string, error) {
 	return Output(checkout, "rev-parse", "--path-format=absolute", "--git-common-dir")
 }
 
-// LastCommitTime is when the commit at a checkout's HEAD was made.
 func LastCommitTime(checkout string) (time.Time, error) {
 	committed, err := Output(checkout, "log", "-1", "--format=%ct", "HEAD")
 	if err != nil {
@@ -103,7 +102,7 @@ func changeOf(xy string) Change {
 
 // Ignored answers which of the paths, relative to the checkout, git ignores. A path a negated pattern matches is not ignored: git check-ignore lists it all the same, so the pattern is read.
 func Ignored(checkout string, paths []string) (map[string]bool, error) {
-	result, err := run(DefaultTimeout, checkout, strings.Join(paths, "\x00")+"\x00", []string{"--no-optional-locks", "check-ignore", "--stdin", "--verbose", "--non-matching", "-z"})
+	result, err := run(defaultTimeout, checkout, strings.Join(paths, "\x00")+"\x00", []string{"--no-optional-locks", "check-ignore", "--stdin", "--verbose", "--non-matching", "-z"})
 	// check-ignore exits 1 when no path matched any pattern, which is an answer.
 	if err != nil && result.Code != 1 {
 		return nil, err

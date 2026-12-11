@@ -16,12 +16,11 @@ import (
 
 const DefaultTheme = "sand"
 
-// DefaultSleepAfterDays is how long a worktree goes without activity before the sweep puts it to sleep, for a profile that has not chosen.
 const DefaultSleepAfterDays = 14
 
 func (profile Profile) NudgesOn(terminalAgentID string) bool {
-	on, said := profile.Nudges[terminalAgentID]
-	return !said || on
+	on, isSet := profile.Nudges[terminalAgentID]
+	return !isSet || on
 }
 
 // WithDefaults fills in what a profile saved before a setting existed, or made without naming it, leaves out.
@@ -67,7 +66,11 @@ func (config Config) Clone() Config {
 		}
 	}
 	config.ProjectFolders = slices.Clone(config.ProjectFolders)
-	config.OpenWorktrees = maps.Clone(config.OpenWorktrees)
+	openWorktrees := make(map[string][]string, len(config.OpenWorktrees))
+	for key, branches := range config.OpenWorktrees {
+		openWorktrees[key] = slices.Clone(branches)
+	}
+	config.OpenWorktrees = openWorktrees
 	config.Repos = maps.Clone(config.Repos)
 	return config
 }
@@ -76,7 +79,6 @@ func (config Config) HasProfile(name string) bool {
 	return slices.ContainsFunc(config.Profiles, func(profile Profile) bool { return profile.Name == name })
 }
 
-// ProjectFolder is the folder of the known project by that name, its folder's own.
 func (config Config) ProjectFolder(name string) (string, bool) {
 	index := slices.IndexFunc(config.ProjectFolders, func(folder string) bool { return filepath.Base(folder) == name })
 	if index < 0 {
@@ -85,7 +87,6 @@ func (config Config) ProjectFolder(name string) (string, bool) {
 	return config.ProjectFolders[index], true
 }
 
-// OpenProjectName is the open project's name, nil when none is open.
 func (config Config) OpenProjectName() *string {
 	if config.OpenProject == nil {
 		return nil
@@ -103,30 +104,30 @@ func Open(file string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	read := Default()
-	if json.Unmarshal(body, &read) != nil {
+	loaded := Default()
+	if json.Unmarshal(body, &loaded) != nil {
 		store.SetAside = file + ".malformed"
 		return store, os.Rename(file, store.SetAside)
 	}
-	if read.Profiles == nil {
-		read.Profiles = []Profile{}
+	if loaded.Profiles == nil {
+		loaded.Profiles = []Profile{}
 	}
-	for index := range read.Profiles {
-		read.Profiles[index] = read.Profiles[index].WithDefaults()
+	for index := range loaded.Profiles {
+		loaded.Profiles[index] = loaded.Profiles[index].WithDefaults()
 	}
-	if read.Profile != nil && !read.HasProfile(*read.Profile) {
-		read.Profile = nil
+	if loaded.Profile != nil && !loaded.HasProfile(*loaded.Profile) {
+		loaded.Profile = nil
 	}
-	if read.ProjectFolders == nil {
-		read.ProjectFolders = []string{}
+	if loaded.ProjectFolders == nil {
+		loaded.ProjectFolders = []string{}
 	}
-	if read.OpenWorktrees == nil {
-		read.OpenWorktrees = map[string][]string{}
+	if loaded.OpenWorktrees == nil {
+		loaded.OpenWorktrees = map[string][]string{}
 	}
-	if read.Repos == nil {
-		read.Repos = map[string]RepoSettings{}
+	if loaded.Repos == nil {
+		loaded.Repos = map[string]RepoSettings{}
 	}
-	store.current = read
+	store.current = loaded
 	return store, nil
 }
 
@@ -152,11 +153,11 @@ func (store *Store) Update(change func(config *Config) error) (Config, error) {
 }
 
 func DefaultUserDataDir() (string, error) {
-	config, err := os.UserConfigDir()
+	userConfigDir, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(config, "brood"), nil
+	return filepath.Join(userConfigDir, "brood"), nil
 }
 
 func EnsureUserDataDir(dir string) (UserDataDir, error) {
@@ -164,11 +165,11 @@ func EnsureUserDataDir(dir string) (UserDataDir, error) {
 	if err != nil {
 		return UserDataDir{}, err
 	}
-	user := filepath.Join(dir, "User")
-	if err := os.MkdirAll(user, 0o700); err != nil {
+	userDir := filepath.Join(dir, "User")
+	if err := os.MkdirAll(userDir, 0o700); err != nil {
 		return UserDataDir{}, err
 	}
-	userData := UserDataDir{Dir: dir, SettingsFile: filepath.Join(user, "settings.json"), ConfigFile: filepath.Join(dir, "config.json")}
+	userData := UserDataDir{Dir: dir, SettingsFile: filepath.Join(userDir, "settings.json"), ConfigFile: filepath.Join(dir, "config.json")}
 	file, err := os.OpenFile(userData.SettingsFile, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, fs.ErrExist) {
 		return userData, nil

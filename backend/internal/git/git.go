@@ -13,8 +13,12 @@ import (
 	"github.com/SwampPear/brood/backend/internal/apperr"
 )
 
-const DefaultTimeout = 60 * time.Second
+const (
+	defaultTimeout = 60 * time.Second
+	fetchTimeout   = 30 * time.Second
+)
 
+// run answers a non-zero exit as a refusal carrying what git said, since git's own words are the clearest account of what went wrong.
 func run(timeout time.Duration, dir, input string, args []string) (Result, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
@@ -33,35 +37,31 @@ func run(timeout time.Duration, dir, input string, args []string) (Result, error
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
 		result.Code = exit.ExitCode()
-		return result, apperr.Invalidf("git %s failed: %s", args[0], said(result))
+		return result, apperr.Invalidf("git %s failed: %s", args[0], gitMessage(result))
 	}
 	return result, err
 }
 
-func said(result Result) string {
+func gitMessage(result Result) string {
 	if message := strings.TrimSpace(result.Stderr); message != "" {
 		return message
 	}
 	return strings.TrimSpace(result.Stdout)
 }
 
-// Run is RunFor with the default timeout.
 func Run(dir string, args ...string) (Result, error) {
-	return RunFor(DefaultTimeout, dir, args...)
+	return RunFor(defaultTimeout, dir, args...)
 }
 
-// RunFor answers a non-zero exit as a refusal carrying what git said, since git's own words are the clearest account of what went wrong.
 func RunFor(timeout time.Duration, dir string, args ...string) (Result, error) {
 	return run(timeout, dir, "", args)
 }
 
-// Exec runs git for what it does, answering only whether it worked.
 func Exec(dir string, args ...string) error {
 	_, err := Run(dir, args...)
 	return err
 }
 
-// Output is what git printed, trimmed.
 func Output(dir string, args ...string) (string, error) {
 	result, err := Run(dir, args...)
 	return strings.TrimSpace(result.Stdout), err
@@ -69,14 +69,12 @@ func Output(dir string, args ...string) (string, error) {
 
 // Identity is the name and email git signs commits with, empty where the machine has not set one.
 func Identity(dir string) (name, email string) {
-	read := func(key string) string {
+	configValue := func(key string) string {
 		value, _ := Output(dir, "config", "--get", key)
 		return value
 	}
-	return read("user.name"), read("user.email")
+	return configValue("user.name"), configValue("user.email")
 }
-
-const fetchTimeout = 30 * time.Second
 
 // HasRef answers whether a full ref, such as refs/heads/main, names a commit.
 func HasRef(dir, ref string) bool {
@@ -91,7 +89,6 @@ func CheckBranchName(dir, name string) error {
 	return nil
 }
 
-// Refs is the full name of every ref under the patterns, sorted by name.
 func Refs(dir string, patterns ...string) ([]string, error) {
 	result, err := Run(dir, append([]string{"for-each-ref", "--sort=refname", "--format=%(refname)"}, patterns...)...)
 	if err != nil {
@@ -100,13 +97,11 @@ func Refs(dir string, patterns ...string) ([]string, error) {
 	return strings.Fields(result.Stdout), nil
 }
 
-// OriginHead is the branch origin's HEAD names, without the origin/ prefix.
 func OriginHead(dir string) (string, error) {
 	head, err := Output(dir, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
 	return strings.TrimPrefix(head, "origin/"), err
 }
 
-// FetchFromOrigin fetches one branch from origin, and gives up after fetchTimeout.
 func FetchFromOrigin(dir, branch string) error {
 	_, err := RunFor(fetchTimeout, dir, "fetch", "origin", branch)
 	return err

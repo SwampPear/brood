@@ -1,7 +1,7 @@
-package trust_test
+package automation_test
 
 import (
-	. "github.com/SwampPear/brood/backend/internal/trust"
+	. "github.com/SwampPear/brood/backend/internal/automation"
 
 	"encoding/json"
 	"os"
@@ -48,7 +48,7 @@ func TestAFolderIsMarkedTrustedAndTheRestOfTheStateIsKept(t *testing.T) {
 		other:  map[string]any{"hasTrustDialogAccepted": false},
 	}})
 	os.WriteFile(file, written, 0o600)
-	if err := Claude(file, folder); err != nil {
+	if err := TrustForClaude(file, folder); err != nil {
 		t.Fatal(err)
 	}
 	state := stateOf(t, file)
@@ -69,7 +69,7 @@ func TestAFolderInsideARepositoryIsTrustedAsItsRoot(t *testing.T) {
 	os.Mkdir(inside, 0o755)
 	file := filepath.Join(t.TempDir(), "claude.json")
 	os.WriteFile(file, []byte("{}"), 0o600)
-	if err := Claude(file, inside); err != nil {
+	if err := TrustForClaude(file, inside); err != nil {
 		t.Fatal(err)
 	}
 	if state := stateOf(t, file); !state.Projects[root].Accepted || len(state.Projects) != 1 {
@@ -79,7 +79,7 @@ func TestAFolderInsideARepositoryIsTrustedAsItsRoot(t *testing.T) {
 
 func TestNoStateIsMadeWhereThereIsNoneAndOneThatDoesNotReadIsLeftAndSaid(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "claude.json")
-	if err := Claude(missing, folderOf(t)); err != nil {
+	if err := TrustForClaude(missing, folderOf(t)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(missing); err == nil {
@@ -87,7 +87,7 @@ func TestNoStateIsMadeWhereThereIsNoneAndOneThatDoesNotReadIsLeftAndSaid(t *test
 	}
 	broken := filepath.Join(t.TempDir(), "claude.json")
 	os.WriteFile(broken, []byte("{not json"), 0o600)
-	if err := Claude(broken, folderOf(t)); err == nil {
+	if err := TrustForClaude(broken, folderOf(t)); err == nil {
 		t.Error("a state file that does not read was not said")
 	}
 	if body, _ := os.ReadFile(broken); string(body) != "{not json" {
@@ -103,7 +103,7 @@ func TestAStateFileThatIsALinkStaysOneAndIsWrittenWhereItPoints(t *testing.T) {
 	if err := os.Symlink(kept, link); err != nil {
 		t.Fatal(err)
 	}
-	if err := Claude(link, folder); err != nil {
+	if err := TrustForClaude(link, folder); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {

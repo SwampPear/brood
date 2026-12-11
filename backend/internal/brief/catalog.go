@@ -1,5 +1,4 @@
-// Package catalog lists what a project carries for its agents: the skills under .tools/.skills and the personas under .personas, each named by its folder and described by its frontmatter.
-package catalog
+package brief
 
 import (
 	"os"

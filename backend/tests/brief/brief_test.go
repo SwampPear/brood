@@ -9,8 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/SwampPear/brood/backend/internal/catalog"
 )
 
 var update = flag.Bool("update", false, "write the golden briefs from what Write says now")
@@ -42,8 +40,8 @@ func project() State {
 			{Name: "app", Path: "/Users/me/.brood/notes/app"},
 			{Name: "site", Path: "/Users/me/.brood/notes/site"},
 		},
-		Skills:     []catalog.Entry{{Name: "hello", Description: "prove the skills folder works"}},
-		Personas:   []catalog.Entry{{Name: "writer", Description: "writes plainly"}},
+		Skills:     []Entry{{Name: "hello", Description: "prove the skills folder works"}},
+		Personas:   []Entry{{Name: "writer", Description: "writes plainly"}},
 		Cwd:        "/Users/me/.brood/notes",
 		Tools:      []string{"list_tree", "api"},
 		ToolRoutes: []string{"GET /api/config"},

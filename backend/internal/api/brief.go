@@ -7,7 +7,6 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/brief"
-	"github.com/SwampPear/brood/backend/internal/catalog"
 	"github.com/SwampPear/brood/backend/internal/home"
 	"github.com/SwampPear/brood/backend/internal/mcp"
 	"github.com/SwampPear/brood/backend/internal/terminalagent"
@@ -75,8 +74,8 @@ func briefState(workspace *app.Workspace, surface brief.Surface, apiURL, project
 		API:        apiURL,
 		Home:       userHome,
 		Project:    &brief.Place{Name: project, Path: dir},
-		Skills:     catalog.Skills(dir),
-		Personas:   catalog.Personas(dir),
+		Skills:     brief.Skills(dir),
+		Personas:   brief.Personas(dir),
 		Cwd:        cwd,
 		Tools:      mcp.ToolNames,
 		ToolRoutes: mcp.Allowed,

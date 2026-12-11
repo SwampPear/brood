@@ -9,7 +9,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/SwampPear/brood/backend/internal/catalog"
 	"github.com/SwampPear/brood/backend/internal/home"
 )
 
@@ -43,8 +42,8 @@ type State struct {
 	Profile  string
 	Project  *Place
 	Repos    []Place
-	Skills   []catalog.Entry
-	Personas []catalog.Entry
+	Skills   []Entry
+	Personas []Entry
 	Cwd      string
 	// Tools and ToolRoutes are what the MCP server offers, so the agent surface names exactly what is there.
 	Tools      []string
@@ -176,7 +175,7 @@ func trees(state State) string {
 	return section("The trees", rows) + "\n\nThe project is the notes. A repo is a code repository those notes are about, checked out inside the project at the branch the app has it open on; there are as many as the notes cover, and all of them are open at once. The sidebar shows the project's notes and every repo."
 }
 
-func listed(entries []catalog.Entry) [][2]string {
+func listed(entries []Entry) [][2]string {
 	rows := make([][2]string, 0, len(entries))
 	for _, entry := range entries {
 		rows = append(rows, [2]string{entry.Name, entry.Description})
@@ -188,14 +187,14 @@ func skills(state State) string {
 	if state.Project == nil || len(state.Skills) == 0 {
 		return ""
 	}
-	return "## Skills\n\nReusable workflows this project carries, filed under " + state.tilde(filepath.Join(state.Project.Path, catalog.SkillsDir)) + ", one folder per skill with its scripts beside a SKILL.md. The line here is only the trigger: read a skill's SKILL.md in full before running it, and take what it needs, credentials and endpoints, from the environment, never from a file.\n\n" + table(listed(state.Skills))
+	return "## Skills\n\nReusable workflows this project carries, filed under " + state.tilde(filepath.Join(state.Project.Path, SkillsDir)) + ", one folder per skill with its scripts beside a SKILL.md. The line here is only the trigger: read a skill's SKILL.md in full before running it, and take what it needs, credentials and endpoints, from the environment, never from a file.\n\n" + table(listed(state.Skills))
 }
 
 func personas(state State) string {
 	if state.Project == nil || len(state.Personas) == 0 {
 		return ""
 	}
-	return "## Personas\n\nThe voices this project carries, for an agent to wear, each a PERSONA.md under " + state.tilde(filepath.Join(state.Project.Path, catalog.PersonasDir)) + ":\n\n" + table(listed(state.Personas))
+	return "## Personas\n\nThe voices this project carries, for an agent to wear, each a PERSONA.md under " + state.tilde(filepath.Join(state.Project.Path, PersonasDir)) + ":\n\n" + table(listed(state.Personas))
 }
 
 const git = "A repo's repository is yours, and git is how you commit in one. Reading is git's as well: log, diff, status, blame, and anything else no route covers."

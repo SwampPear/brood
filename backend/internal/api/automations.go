@@ -11,7 +11,6 @@ import (
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/automation"
 	"github.com/SwampPear/brood/backend/internal/terminal"
-	"github.com/SwampPear/brood/backend/internal/trust"
 	"github.com/SwampPear/brood/backend/internal/watch"
 )
 
@@ -30,7 +29,7 @@ func NewAutomations(workspace *app.Workspace, shells *terminal.Shells, broker *a
 		}
 		// Nobody is there to answer Claude Code's question whether it trusts the folder, which would hold the run until its time limit.
 		if chosen.TerminalAgent == claudeTerminalAgent && workspace.ClaudeStateFile != "" {
-			if err := trust.Claude(workspace.ClaudeStateFile, opening.dir); err != nil {
+			if err := automation.TrustForClaude(workspace.ClaudeStateFile, opening.dir); err != nil {
 				return err
 			}
 		}
