@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"time"
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
@@ -144,7 +143,7 @@ func (workspace *Workspace) openBranch(repo branchedRepo, name string) (BranchLi
 	if err != nil {
 		return BranchList{}, err
 	}
-	if _, err := worktree.Wake(repo.Repo, branch.Name, repo.FolderOf(branch), time.Now()); err != nil {
+	if _, err := worktree.Wake(repo.Repo, branch.Name, repo.FolderOf(branch)); err != nil {
 		return BranchList{}, err
 	}
 	if !branch.Primary {

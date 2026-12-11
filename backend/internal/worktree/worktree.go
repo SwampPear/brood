@@ -33,7 +33,7 @@ type Branch struct {
 	Asleep  bool       `json:"asleep,omitempty"`
 	SleptAt *time.Time `json:"sleptAt,omitempty"`
 	Gone    bool       `json:"gone,omitempty"`
-	// SetAside is the files kept for it that are not in its checkout: an asleep branch's, or a woken one's that could not go back. SleepProblem says why they are not a plain sleep, and they stay until discarded.
+	// SetAside is the files kept for it that are not in its checkout: an asleep branch's, or a woken one's that could not go back. SleepProblem is what git said when it cut a sleep short, and they stay until discarded.
 	SetAside     []string `json:"setAside,omitempty"`
 	SleepProblem string   `json:"sleepProblem,omitempty"`
 	// LastActivity, Dormant and Blocked are a checkout's as a candidate for sleep; Blocked is why it cannot sleep.
@@ -132,7 +132,7 @@ func List(repo Repo) ([]Branch, error) {
 
 // withSetAsides marks each branch with what sleep kept for it, and lists one whose branch is gone, since its files are still kept.
 func withSetAsides(repo Repo, branches []Branch) ([]Branch, error) {
-	records, err := SetAsides(repo)
+	records, err := setAsides(repo)
 	if err != nil {
 		return nil, err
 	}
@@ -143,12 +143,15 @@ func withSetAsides(repo Repo, branches []Branch) ([]Branch, error) {
 			index = len(branches) - 1
 		}
 		branch := &branches[index]
-		if record.Problem == "" && record.WokenAt == nil && !branch.CheckedOut {
-			sleptAt := record.SleptAt
-			branch.Asleep, branch.SleptAt = true, &sleptAt
+		if record.Failed != "" {
+			branch.SleepProblem = "git removed part of it and could not finish: " + record.Failed
 		}
-		branch.SleepProblem = record.Problem
-		if len(record.Files) > 0 || record.Problem != "" {
+		branch.Asleep = record.Failed == "" && !branch.CheckedOut
+		if branch.Asleep && !record.SleptAt.IsZero() {
+			sleptAt := record.SleptAt
+			branch.SleptAt = &sleptAt
+		}
+		if len(record.Files) > 0 || record.Failed != "" {
 			branch.SetAside = record.Files
 		}
 	}

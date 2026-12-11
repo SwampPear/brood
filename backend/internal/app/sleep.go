@@ -18,15 +18,9 @@ const day = 24 * time.Hour
 // SleepResult is a repo's branches after a sleep, which worktrees went to sleep, which could not and why, and the disk let go.
 type SleepResult struct {
 	BranchList
-	Slept      []string        `json:"slept"`
-	Blocked    []BlockedBranch `json:"blocked"`
-	FreedBytes int64           `json:"freedBytes"`
-}
-
-// BlockedBranch is a worktree that could not sleep; its reason follows its name, as Branch.Blocked does.
-type BlockedBranch struct {
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
+	Slept      []string           `json:"slept"`
+	Blocked    []worktree.Blocked `json:"blocked"`
+	FreedBytes int64              `json:"freedBytes"`
 }
 
 func (workspace *Workspace) busyFolders() ([]string, error) {
@@ -83,7 +77,7 @@ func (workspace *Workspace) withDormancy(repo worktree.Repo, branches []worktree
 
 // sleep puts each named worktree to sleep, under the repo's lock. One that cannot sleep is answered as blocked and the rest go on; any other failure stops there, since it is not a worktree's state but something broken, and is answered as it is.
 func (workspace *Workspace) sleep(repo branchedRepo, names []string) (SleepResult, error) {
-	result := SleepResult{Slept: []string{}, Blocked: []BlockedBranch{}}
+	result := SleepResult{Slept: []string{}, Blocked: []worktree.Blocked{}}
 	if len(names) == 0 {
 		list, err := workspace.listOf(repo)
 		result.BranchList = list
@@ -98,7 +92,7 @@ func (workspace *Workspace) sleep(repo branchedRepo, names []string) (SleepResul
 		slept, err := worktree.PutToSleep(repo.Repo, name, busy, time.Now())
 		var blocked *worktree.Blocked
 		if errors.As(err, &blocked) {
-			result.Blocked = append(result.Blocked, BlockedBranch{Name: name, Reason: blocked.Reason})
+			result.Blocked = append(result.Blocked, *blocked)
 			continue
 		}
 		if err != nil && len(result.Slept) > 0 {
@@ -126,7 +120,7 @@ func (workspace *Workspace) SleepWorktree(root, name string) (SleepResult, error
 	defer workspace.lockRepo(repo.key)()
 	result, err := workspace.sleep(repo, []string{name})
 	if err == nil && len(result.Blocked) > 0 {
-		return SleepResult{}, apperr.Invalidf("%s cannot sleep: it %s.", name, result.Blocked[0].Reason)
+		return SleepResult{}, apperr.Invalidf("%s", result.Blocked[0].Error())
 	}
 	return result, err
 }

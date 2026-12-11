@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"net/url"
 	"os"
@@ -30,18 +29,16 @@ const (
 	filesFolder = "files"
 )
 
-// Sleep is what is kept for a worktree put to sleep, beside the ignored files set aside from it. WokenAt is set once it is woken with files that could not go back, which stay set aside until they are discarded. Failed is what git said when it removed part of the worktree and could not finish, which leaves the set-aside files the only copies.
+// Sleep is what is recorded beside the ignored files set aside from a worktree put to sleep. Failed is what git said when it removed part of the worktree and could not finish.
 type Sleep struct {
-	Branch  string     `json:"branch"`
-	SleptAt time.Time  `json:"sleptAt"`
-	WokenAt *time.Time `json:"wokenAt,omitempty"`
-	Failed  string     `json:"failed,omitempty"`
+	SleptAt time.Time `json:"sleptAt"`
+	Failed  string    `json:"failed,omitempty"`
 }
 
 // Blocked is a worktree that cannot be put to sleep, and why, said so it follows the branch's name.
 type Blocked struct {
-	Branch string
-	Reason string
+	Branch string `json:"name"`
+	Reason string `json:"reason"`
 }
 
 func (blocked *Blocked) Error() string {
@@ -171,7 +168,7 @@ func LastActivity(repo Repo, branch Branch) (time.Time, error) {
 	return latest, nil
 }
 
-// PutToSleep takes a worktree off disk and keeps what git does not: its ignored files, other than the rebuildable, are set aside first. A removal git refuses outright has the copies dropped again and leaves the worktree as it was. Git deletes as it goes, though, so a removal that fails partway may already have taken the originals: then the copies are all there is, and they are kept with what git said.
+// PutToSleep takes a worktree off disk and keeps what git does not: its ignored files, other than the rebuildable, are moved aside first. A removal git refuses has them put back, unless git has already forgotten the worktree: then they are kept with what git said.
 func PutToSleep(repo Repo, name string, busy []string, now time.Time) (Slept, error) {
 	found, exists, err := Find(repo, name)
 	if err != nil {
@@ -192,12 +189,13 @@ func PutToSleep(repo Repo, name string, busy []string, now time.Time) (Slept, er
 		return Slept{}, err
 	}
 	freed := sizeOf(checkout)
-	record := Sleep{Branch: name, SleptAt: now}
-	if err := setAside(checkout, target, keep); err != nil {
-		return Slept{}, errors.Join(err, os.RemoveAll(target))
+	record := Sleep{SleptAt: now}
+	err = setAside(checkout, target, keep)
+	if err == nil {
+		err = writeSleep(target, record)
 	}
-	if err := writeSleep(target, record); err != nil {
-		return Slept{}, errors.Join(err, os.RemoveAll(target))
+	if err != nil {
+		return Slept{}, putBack(target, checkout, err)
 	}
 	if _, removeErr := git.Run(repo.primary(), "worktree", "remove", checkout); removeErr != nil {
 		return Slept{}, afterRefusedRemove(repo, name, checkout, target, record, removeErr)
@@ -217,14 +215,11 @@ func claim(target string) error {
 	return err
 }
 
-// afterRefusedRemove decides what a failed removal leaves. A worktree git still lists is still there, and any set-aside file it lacks is put back before the copies go. One git has forgotten was partly deleted, so its copies are kept, marked with what git said.
+// afterRefusedRemove decides what a failed removal leaves. A worktree git still lists is still there, and gets its files back. One git has forgotten was partly deleted, so its files are kept, marked with what git said.
 func afterRefusedRemove(repo Repo, name, checkout, target string, record Sleep, removeErr error) error {
 	found, exists, err := Find(repo, name)
 	if err == nil && exists && !found.Prunable {
-		if err := restore(target, checkout, true); err != nil {
-			return errors.Join(removeErr, err)
-		}
-		return errors.Join(removeErr, os.RemoveAll(target))
+		return putBack(target, checkout, removeErr)
 	}
 	record.Failed = removeErr.Error()
 	return errors.Join(
@@ -233,102 +228,53 @@ func afterRefusedRemove(repo Repo, name, checkout, target string, record Sleep, 
 	)
 }
 
-// setAside copies each path into the target's files, then checks every copy holds what its original does before anything is let go.
+// setAside moves each path into the target's files. The target is in the same project as the checkout, so each move is a rename.
 func setAside(checkout, target string, paths []string) error {
-	files := filepath.Join(target, filesFolder)
-	if err := os.MkdirAll(files, 0o700); err != nil {
-		return err
-	}
 	for _, path := range paths {
-		from, to := filepath.Join(checkout, path), filepath.Join(files, path)
+		to := filepath.Join(target, filesFolder, path)
 		if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
 			return err
 		}
-		if err := copyTree(from, to); err != nil {
+		if err := os.Rename(filepath.Join(checkout, path), to); err != nil {
 			return err
-		}
-		if sizeOf(from) != sizeOf(to) {
-			return apperr.Invalidf("%s did not copy whole, so nothing was put to sleep.", path)
 		}
 	}
 	return nil
 }
 
-// copyTree copies files with their modes and links as links. Anything else, a socket or a pipe, is no file to keep.
-func copyTree(from, to string) error {
-	return filepath.WalkDir(from, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		relative, _ := filepath.Rel(from, path)
-		destination := filepath.Join(to, relative)
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		switch {
-		case entry.IsDir():
-			return os.MkdirAll(destination, info.Mode().Perm()|0o700)
-		case entry.Type()&fs.ModeSymlink != 0:
-			link, err := os.Readlink(path)
-			if err != nil {
-				return err
-			}
-			return os.Symlink(link, destination)
-		case entry.Type().IsRegular():
-			return copyFile(path, destination, info.Mode().Perm())
-		}
-		return nil
-	})
-}
-
-func copyFile(from, to string, mode fs.FileMode) error {
-	source, err := os.Open(from)
-	if err != nil {
-		return err
+// putBack returns what was set aside to a checkout that is still there, and drops the target only once every file is back.
+func putBack(target, checkout string, cause error) error {
+	if err := restore(target, checkout); err != nil {
+		return errors.Join(cause, err)
 	}
-	defer source.Close()
-	destination, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
-	if err != nil {
-		return err
-	}
-	_, copyErr := io.Copy(destination, source)
-	if err := errors.Join(copyErr, destination.Close()); err != nil {
-		return err
-	}
-	return os.Chmod(to, mode)
+	return errors.Join(cause, os.RemoveAll(target))
 }
 
 func writeSleep(target string, sleep Sleep) error {
 	return config.WriteJSON(filepath.Join(target, sleepFile), sleep)
 }
 
-// Wake puts a woken worktree's set-aside files back into its checkout. A path the checkout already holds, one the branch has since begun to track, is left set aside and answered, never written over. Files are put back even when their record is missing or will not read, since the files are what matter.
-func Wake(repo Repo, name, checkout string, now time.Time) ([]string, error) {
+// Wake puts a woken worktree's set-aside files back into its checkout. A path the checkout already holds, one the branch has since begun to track, is left set aside and answered, never written over, and its record of sleep goes.
+func Wake(repo Repo, name, checkout string) ([]string, error) {
 	target := repo.asleepOf(name)
 	if _, err := os.Lstat(target); errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
-	record, err := readSleep(target)
-	if err != nil {
-		record = Sleep{Branch: name, SleptAt: now}
-	}
-	if record.Branch != name {
-		return nil, apperr.Invalidf("%s holds what was set aside for %s, not %s.", target, record.Branch, name)
-	}
-	if err := restore(target, checkout, false); err != nil {
+	if err := restore(target, checkout); err != nil {
 		return nil, err
 	}
 	left := filesIn(target)
 	if len(left) == 0 {
 		return left, os.RemoveAll(target)
 	}
-	record.WokenAt, record.Failed = &now, ""
-	return left, writeSleep(target, record)
+	if err := os.Remove(filepath.Join(target, sleepFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return left, err
+	}
+	return left, nil
 }
 
-// restore moves each set-aside file the checkout lacks back into it. A file the checkout already holds stays set aside, or, when dropTaken says the copies were only just made from that checkout, is dropped as the duplicate it is.
-func restore(target, checkout string, dropTaken bool) error {
+// restore moves each set-aside file the checkout lacks back into it. A file the checkout already holds stays set aside.
+func restore(target, checkout string) error {
 	files := filepath.Join(target, filesFolder)
 	return filepath.WalkDir(files, func(path string, entry fs.DirEntry, err error) error {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -351,8 +297,6 @@ func restore(target, checkout string, dropTaken bool) error {
 			return nil
 		case taken != nil:
 			return os.Rename(path, destination)
-		case dropTaken:
-			return os.Remove(path)
 		}
 		return nil
 	})
@@ -371,27 +315,24 @@ func filesIn(target string) []string {
 	return found
 }
 
-func readSleep(target string) (Sleep, error) {
-	body, err := os.ReadFile(filepath.Join(target, sleepFile))
-	if err != nil {
-		return Sleep{}, err
-	}
+// readSleep is a target's record, or none, when it is missing or will not read, since the files are what matter.
+func readSleep(target string) Sleep {
 	var sleep Sleep
-	if err := json.Unmarshal(body, &sleep); err != nil {
-		return Sleep{}, apperr.Invalidf("%s does not parse: %s", filepath.Join(target, sleepFile), err)
+	if body, err := os.ReadFile(filepath.Join(target, sleepFile)); err == nil {
+		json.Unmarshal(body, &sleep)
 	}
-	return sleep, nil
+	return sleep
 }
 
-// SetAside is a branch's record of sleep, with the files kept for it. Problem says why the record is not a plain sleep: one that failed partway, one that will not read, or files with no record at all.
-type SetAside struct {
+// setAsideRecord is a branch's record of sleep, with the files kept for it.
+type setAsideRecord struct {
 	Sleep
-	Files   []string
-	Problem string
+	Branch string
+	Files  []string
 }
 
-// SetAsides is every folder in the repo's asleep folder: branches asleep, branches woken with files that could not go back, and anything a sleep cut short left, so none of it is ever kept out of sight.
-func SetAsides(repo Repo) ([]SetAside, error) {
+// setAsides is every folder in the repo's asleep folder: branches asleep, branches woken with files that could not go back, and anything a sleep cut short left, so none of it is ever kept out of sight.
+func setAsides(repo Repo) ([]setAsideRecord, error) {
 	entries, err := os.ReadDir(repo.path(repo.asleep()))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -399,26 +340,14 @@ func SetAsides(repo Repo) ([]SetAside, error) {
 	if err != nil {
 		return nil, err
 	}
-	records := []SetAside{}
+	records := []setAsideRecord{}
 	for _, entry := range entries {
 		target := filepath.Join(repo.path(repo.asleep()), entry.Name())
 		branch, err := url.PathUnescape(entry.Name())
 		if err != nil {
 			branch = entry.Name()
 		}
-		record := SetAside{Files: filesIn(target)}
-		sleep, err := readSleep(target)
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-			record.Sleep, record.Problem = Sleep{Branch: branch}, "has files set aside with no record of the sleep"
-		case err != nil:
-			record.Sleep, record.Problem = Sleep{Branch: branch}, err.Error()
-		case sleep.Failed != "":
-			record.Sleep, record.Problem = sleep, "git removed part of it and could not finish: "+sleep.Failed
-		default:
-			record.Sleep = sleep
-		}
-		records = append(records, record)
+		records = append(records, setAsideRecord{Sleep: readSleep(target), Branch: branch, Files: filesIn(target)})
 	}
 	return records, nil
 }
