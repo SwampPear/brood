@@ -129,13 +129,3 @@ func TestAChoosingStepIsWrittenAndReadBackAndATriggerCannotChoose(t *testing.T) 
 		t.Errorf("a trigger that chooses was told as %q", problem)
 	}
 }
-
-func TestAStepFromBeforeAgentsWereRenamedFromAutomationsReadsItsAgentAndIsWrittenBackUnderTheNewKey(t *testing.T) {
-	read := Parse("p", "---\nactive: true\nnodes:\n  start: { trigger: manual }\n  triage: { after: [start], automation: triage-issues }\n---\n")
-	if read.Problem != "" || read.Nodes[1].Agent != "triage-issues" {
-		t.Fatalf("read %+v", read)
-	}
-	if text, err := Format(read); err != nil || !strings.Contains(text, "agent: triage-issues") || strings.Contains(text, "automation") {
-		t.Errorf("wrote %q, %v", text, err)
-	}
-}

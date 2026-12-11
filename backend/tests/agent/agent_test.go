@@ -44,7 +44,7 @@ func TestAnAgentThatNamesAModelWritesItAfterItsTerminalAgentAndOneWithoutWritesN
 	if read, err := Read(project, "triage"); err != nil || !reflect.DeepEqual(read, written) {
 		t.Errorf("read %+v, %v", read, err)
 	}
-	if read := Parse("newer", "---\nagent: claude\nmodel: one-brood-does-not-list\n---\nhi"); read.Problem != "" || read.Model != "one-brood-does-not-list" {
+	if read := Parse("newer", "---\nterminalAgent: claude\nmodel: one-brood-does-not-list\n---\nhi"); read.Problem != "" || read.Model != "one-brood-does-not-list" {
 		t.Errorf("a model that is not listed read as %+v", read)
 	}
 }
@@ -52,29 +52,29 @@ func TestAnAgentThatNamesAModelWritesItAfterItsTerminalAgentAndOneWithoutWritesN
 func TestAFileWrittenByHandSaysWhyItCannotRun(t *testing.T) {
 	cases := map[string]string{
 		"no frontmatter":  "just words",
-		"unknown agent":   "---\nagent: nobody\n---\nhi",
-		"no instructions": "---\nagent: claude\n---\n",
-		"two models":      "---\nagent: claude\nmodel: opus sonnet\n---\nhi",
-		"bad interval":    "---\nagent: claude\nevery: 10s\n---\nhi",
-		"short trigger":   "---\nagent: claude\ntriggers:\n  - every: 10s\n---\nhi",
-		"unknown trigger": "---\nagent: claude\ntriggers:\n  - hourly: true\n---\nhi",
-		"two kinds":       "---\nagent: claude\ntriggers:\n  - every: 1h\n    hourly: true\n---\nhi",
-		"retired cron":    "---\nagent: claude\ntriggers:\n  - cron: 0 9 * * *\n---\nhi",
-		"settings":        "---\nagent: claude\ntriggers:\n  - every: {by: 1h}\n---\nhi",
-		"not yaml":        "---\nagent: [claude\n---\nhi",
+		"unknown agent":   "---\nterminalAgent: nobody\n---\nhi",
+		"no instructions": "---\nterminalAgent: claude\n---\n",
+		"two models":      "---\nterminalAgent: claude\nmodel: opus sonnet\n---\nhi",
+		"bad interval":    "---\nterminalAgent: claude\nevery: 10s\n---\nhi",
+		"short trigger":   "---\nterminalAgent: claude\ntriggers:\n  - every: 10s\n---\nhi",
+		"unknown trigger": "---\nterminalAgent: claude\ntriggers:\n  - hourly: true\n---\nhi",
+		"two kinds":       "---\nterminalAgent: claude\ntriggers:\n  - every: 1h\n    hourly: true\n---\nhi",
+		"retired cron":    "---\nterminalAgent: claude\ntriggers:\n  - cron: 0 9 * * *\n---\nhi",
+		"settings":        "---\nterminalAgent: claude\ntriggers:\n  - every: {by: 1h}\n---\nhi",
+		"not yaml":        "---\nterminalAgent: [claude\n---\nhi",
 	}
 	for name, text := range cases {
 		if Parse(name, text).Problem == "" {
 			t.Errorf("%s: no problem found", name)
 		}
 	}
-	if problem := Parse("fine", "---\nagent: claude\n---\nhi").Problem; problem != "" {
+	if problem := Parse("fine", "---\nterminalAgent: claude\n---\nhi").Problem; problem != "" {
 		t.Errorf("a sound file: %s", problem)
 	}
 }
 
 func TestAFileThatStillNamesARootRunsInTheProjectAllTheSame(t *testing.T) {
-	read := Parse("triage", "---\nactive: true\nroot: repo:brood\nagent: claude\ntriggers: []\n---\n\nRead the tickets.\n")
+	read := Parse("triage", "---\nactive: true\nroot: repo:brood\nterminalAgent: claude\ntriggers: []\n---\n\nRead the tickets.\n")
 	if text, _ := Format(read); read.Problem != "" || text != "---\nterminalAgent: claude\n---\n\nRead the tickets.\n" {
 		t.Errorf("read %+v, which writes back as %q", read, text)
 	}
@@ -82,8 +82,8 @@ func TestAFileThatStillNamesARootRunsInTheProjectAllTheSame(t *testing.T) {
 
 func TestAFileThatStillGivesItselfAScheduleSaysToMakeAAutomationAndWritesBackWithoutIt(t *testing.T) {
 	for name, text := range map[string]string{
-		"every":    "---\nactive: true\nagent: claude\nevery: 24h\n---\n\nRead the tickets.\n",
-		"triggers": "---\nactive: true\nagent: claude\ntriggers:\n  - every: 24h\n  - manual\n---\n\nRead the tickets.\n",
+		"every":    "---\nactive: true\nterminalAgent: claude\nevery: 24h\n---\n\nRead the tickets.\n",
+		"triggers": "---\nactive: true\nterminalAgent: claude\ntriggers:\n  - every: 24h\n  - manual\n---\n\nRead the tickets.\n",
 	} {
 		read := Parse("triage", text)
 		if !strings.Contains(read.Problem, "make an automation") {
@@ -94,9 +94,9 @@ func TestAFileThatStillGivesItselfAScheduleSaysToMakeAAutomationAndWritesBackWit
 		}
 	}
 	for name, text := range map[string]string{
-		"an empty every": "---\nagent: claude\nevery: \n---\nhi",
-		"no triggers":    "---\nactive: true\nagent: claude\ntriggers: []\n---\nhi",
-		"only manual":    "---\nagent: claude\ntriggers:\n  - manual\n---\nhi",
+		"an empty every": "---\nterminalAgent: claude\nevery: \n---\nhi",
+		"no triggers":    "---\nactive: true\nterminalAgent: claude\ntriggers: []\n---\nhi",
+		"only manual":    "---\nterminalAgent: claude\ntriggers:\n  - manual\n---\nhi",
 	} {
 		if read := Parse("by hand", text); read.Problem != "" {
 			t.Errorf("%s: read %+v", name, read)
