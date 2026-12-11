@@ -56,6 +56,16 @@ type Run struct {
 	Error      string     `json:"error,omitempty"`
 	// Note is what the agent handed off as it ended the run.
 	Note string `json:"note,omitempty"`
+	// Chose is the options the agent said continue as it handed off.
+	Chose []string `json:"chose,omitempty"`
+}
+
+// HandingOff is what a run's agent says as it ends the run.
+type HandingOff struct {
+	Note   string
+	Failed bool
+	// Next is the options that continue, for a run whose event gave it options.
+	Next []string
 }
 
 // Launch opens an automation's agent in a shell of the named project under the session given, handed the automation's instructions and the event that started it.
@@ -87,6 +97,9 @@ type inFlight struct {
 	handedOff  bool
 	note       string
 	saidFailed bool
+	chose      []string
+	// finished is a run somebody ended, as stopping it does, so an agent given options is not held to have left them unchosen.
+	finished bool
 }
 
 type Runner struct {
@@ -278,9 +291,9 @@ func (runner *Runner) StateChanged(session string, state terminal.State) {
 	}
 }
 
-// HandOff ends a run on its agent's word, with the note it hands to whatever comes next; an agent that says it failed fails the run. The shell is ended once this has answered, so the agent hears that it was taken.
-func (runner *Runner) HandOff(session, note string, failed bool) error {
-	note = strings.TrimSpace(note)
+// HandOff ends a run on its agent's word, with the note it hands to whatever comes next; an agent that says it failed fails the run, and one given options says which of them continue. The shell is ended once this has answered, so the agent hears that it was taken.
+func (runner *Runner) HandOff(session string, said HandingOff) error {
+	note := strings.TrimSpace(said.Note)
 	if note == "" {
 		return apperr.Invalidf("Say in note what you did and what whoever comes next needs.")
 	}
@@ -288,20 +301,63 @@ func (runner *Runner) HandOff(session, note string, failed bool) error {
 		return apperr.Invalidf("A note is at most %d bytes and this one is %d: write the rest to a file and name it in the note.", NoteLimit, len(note))
 	}
 	runner.mutex.Lock()
+	defer runner.mutex.Unlock()
 	one := runner.running[session]
-	if one != nil {
-		one.handedOff, one.note, one.saidFailed = true, note, failed
-	}
-	runner.mutex.Unlock()
 	if one == nil {
 		return apperr.NotFoundf("No automation started you, so there is nothing to hand off.")
 	}
+	if one.handedOff {
+		return apperr.Takenf("You have handed off already, and brood is closing this terminal.")
+	}
+	chose, err := chosenOf(one.run.Event.Options, said)
+	if err != nil {
+		return err
+	}
+	one.handedOff, one.note, one.saidFailed, one.chose = true, note, said.Failed, chose
 	go runner.end(session, false)
 	return nil
 }
 
+// chosenOf is the options a hand-off says continue, in the order the event gave them: a run given options names some, all or none of them in next unless it failed, and a run given none names nothing.
+func chosenOf(options []Option, said HandingOff) ([]string, error) {
+	if len(options) == 0 {
+		if len(said.Next) > 0 {
+			return nil, apperr.Invalidf("You were given no steps to choose among, so leave next out.")
+		}
+		return nil, nil
+	}
+	if said.Failed {
+		return nil, nil
+	}
+	steps := make([]string, len(options))
+	for index, option := range options {
+		steps[index] = option.Step
+	}
+	offered := "Your options are " + strings.Join(steps, ", ") + "."
+	if said.Next == nil {
+		return nil, apperr.Invalidf("Say in next which steps continue, as a list of any of your options, or an empty list for none. %s", offered)
+	}
+	for _, step := range said.Next {
+		if !slices.Contains(steps, step) {
+			return nil, apperr.Invalidf("%q is not one of your options. %s", step, offered)
+		}
+	}
+	chose := []string{}
+	for _, step := range steps {
+		if slices.Contains(said.Next, step) {
+			chose = append(chose, step)
+		}
+	}
+	return chose, nil
+}
+
 // Finish ends a run's shell on somebody's word, as closing its terminal does.
 func (runner *Runner) Finish(session string) {
+	runner.mutex.Lock()
+	if one := runner.running[session]; one != nil {
+		one.finished = true
+	}
+	runner.mutex.Unlock()
 	runner.end(session, false)
 }
 
@@ -341,7 +397,7 @@ func (runner *Runner) endRun(session string) (Run, func(Run)) {
 	}
 	ended := runner.now()
 	finish := func(run *Run) {
-		run.EndedAt, run.Outcome, run.Note = &ended, Ended, one.note
+		run.EndedAt, run.Outcome, run.Note, run.Chose = &ended, Ended, one.note, one.chose
 		switch {
 		case runner.stopping:
 			run.Outcome = Interrupted
@@ -352,6 +408,8 @@ func (runner *Runner) endRun(session string) (Run, func(Run)) {
 		case one.handedOff:
 		case one.exitCode != 0:
 			run.Outcome, run.Error = Failed, fmt.Sprintf("The agent exited with status %d.", one.exitCode)
+		case len(run.Event.Options) > 0 && !one.finished:
+			run.Outcome, run.Error = Failed, "Its agent ended without choosing which steps continue."
 		}
 	}
 	finish(&one.run)

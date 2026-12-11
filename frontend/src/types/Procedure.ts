@@ -11,6 +11,8 @@ export interface ProcedureNode {
   after: string[]
   trigger?: Trigger
   automation?: string
+  // A step whose agent chooses which of the steps after it continue.
+  choose?: boolean
 }
 
 // A procedure is a markdown file under the project's procedures/ folder: a graph of triggers and steps, laid out by the page.
@@ -23,7 +25,7 @@ export interface Procedure {
   problem?: string
 }
 
-export type StepOutcome = RunOutcome | 'pending' | 'skipped'
+export type StepOutcome = RunOutcome | 'pending' | 'skipped' | 'not chosen'
 
 export interface StepRun {
   node: string
@@ -34,6 +36,8 @@ export interface StepRun {
   error?: string
   // What the step's agent handed off as it ended, which the steps after it are told.
   note?: string
+  // The steps after it that a choosing step's agent said continue.
+  chose?: string[]
 }
 
 export interface ProcedureRun {

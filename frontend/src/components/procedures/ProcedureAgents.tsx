@@ -49,6 +49,11 @@ export function ProcedureAgents({ latestRun }: ProcedureAgentsProps) {
               {shown.note}
             </p>
           )}
+          {shown?.chose && (
+            <p className="shrink-0 border-b border-ink/10 px-inset py-[0.4rem] text-xs text-ink/70" aria-label={`${shown.node} chose`}>
+              Continues with {shown.chose.join(', ')}
+            </p>
+          )}
           {steps.map((step) => (
             <TerminalWatch key={step.session} session={step.session ?? ''} label={`${step.node} agent`} active={step === shown} />
           ))}

@@ -154,3 +154,33 @@ func TestAStepWhoseAgentSaysItFailedSkipsTheStepsAfterIt(t *testing.T) {
 		t.Errorf("logged %+v", steps)
 	}
 }
+
+const choosingSteps = `{"name":"nightly","active":false,"nodes":[
+	{"name":"go","trigger":{"kind":"manual"}},
+	{"name":"first","after":["go"],"automation":"first","choose":true},
+	{"name":"second","after":["first"],"automation":"second"},
+	{"name":"third","after":["first"],"automation":"second"}]}`
+
+func TestAChoosingStepIsToldItsOptionsAndTheRouteTakesTheOnesThatContinue(t *testing.T) {
+	server := newTerminalServer(t)
+	server.withWaitingAgent()
+	server.do("POST", "/api/procedures", choosingSteps)
+
+	server.do("POST", "/api/procedures/run", `{"name":"nightly"}`)
+	if event := waitForFile(t, filepath.Join(server.projectsDir, "p", "event-first.txt")); !strings.Contains(event, `"options":[{"step":"second","automation":"second"},{"step":"third","automation":"second"}]`) {
+		t.Errorf("the choosing step was handed %s", event)
+	}
+	file := filepath.Join(server.projectsDir, "p", "url-first.txt")
+	url := server.url + strings.TrimPrefix(waitForFile(t, file), "http://127.0.0.1") + "/handoff"
+	if status, said := a2aCall(t, "POST", url, `{"note":"Found 3 tickets."}`); status != http.StatusBadRequest || !strings.Contains(said, "Your options are second, third.") {
+		t.Errorf("a hand-off that chose nothing answered %d %s", status, said)
+	}
+	if status, said := a2aCall(t, "POST", url, `{"note":"Found 3 tickets.","next":["third"]}`); status != http.StatusOK {
+		t.Fatalf("the choice answered %d %s", status, said)
+	}
+	server.handOff("second", `{"note":"Closed them."}`)
+	steps := server.procedureRun("ended").Runs[0].Steps
+	if steps[1].Outcome != "ended" || steps[2].Outcome != "not chosen" || steps[3].Outcome != "ended" {
+		t.Errorf("logged %+v", steps)
+	}
+}
