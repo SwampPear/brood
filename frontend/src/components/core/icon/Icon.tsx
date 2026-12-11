@@ -86,6 +86,8 @@ const ICONS = {
 
 export type IconName = keyof typeof ICONS
 
+export const isIconName = (name: string): name is IconName => Object.hasOwn(ICONS, name)
+
 interface IconProps {
   name: IconName
   size?: number

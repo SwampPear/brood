@@ -1,7 +1,7 @@
 import { PROJECT_ROOT, type DocRef, type DocRoot, type DocTreeChange } from '@/types/Doc'
 import type { TreeRoot } from '@/types/Tree'
 import { isRepoRoot, isRoot, isRootRemovedBy, repoOf, repoRoot, sameRef, withRepoRenamed } from '@/utils/doc/Roots'
-import type { DocTab, NamedTabKind, OpenTabs, Tab, TabKindName } from '@/types/Tab'
+import type { DocTab, ExtensionTab, NamedTabKind, OpenTabs, Tab, TabKindName } from '@/types/Tab'
 import { isInsideFolder, rebasePath } from '@/utils/core/Path'
 import { isRecord } from '@/utils/core/Records'
 import { isProjectScope, withoutScopes, withScopeKeysRenamed } from '@/utils/core/Scopes'
@@ -9,7 +9,7 @@ import { parseStored } from '@/utils/core/Stored'
 
 export const NO_TABS: OpenTabs = { tabsByScope: {}, activeByScope: {}, rootByScope: {}, activeByRoot: {} }
 
-const TAB_KIND_NAMES: TabKindName[] = ['terminal', 'doc', 'agent', 'automation', 'inbox']
+const TAB_KIND_NAMES: TabKindName[] = ['terminal', 'doc', 'agent', 'automation', 'inbox', 'extension']
 
 const numberOf = (id: string) => Number(id.split(':')[1]) || 0
 
@@ -72,6 +72,19 @@ export function withInboxOpened(tabs: OpenTabs, scope: string): OpenTabs {
   return withTabOpened(tabs, scope, open ?? { kind: 'inbox', id: nextIdOf(tabs, 'inbox') })
 }
 
+const isSameView = (tab: Tab, opening: Omit<ExtensionTab, 'id'>) =>
+  tab.kind === 'extension' &&
+  tab.source === opening.source &&
+  tab.extension === opening.extension &&
+  tab.view === opening.view &&
+  tab.root === opening.root
+
+// An extension's view open already is gone back to, in its own checkout for a view that serves one.
+export function withExtensionOpened(tabs: OpenTabs, scope: string, opening: Omit<ExtensionTab, 'id'>): OpenTabs {
+  const open = (tabs.tabsByScope[scope] ?? []).find((tab) => isSameView(tab, opening))
+  return withTabOpened(tabs, scope, open ?? { ...opening, id: nextIdOf(tabs, 'extension') })
+}
+
 export const withAgentOpened = (tabs: OpenTabs, scope: string, name: string) => withNamedTabOpened(tabs, scope, 'agent', name)
 
 export const withAgentRenamed = (tabs: OpenTabs, scope: string, from: string, to: string) => withNamedTabRenamed(tabs, scope, 'agent', from, to)
@@ -79,9 +92,13 @@ export const withAgentRenamed = (tabs: OpenTabs, scope: string, from: string, to
 // A tab of no root is the project's own, as a project note's is.
 const tabRootOf = (tab: Tab): DocRoot => tab.root ?? PROJECT_ROOT
 
-// The agents, the automations and the inbox serve the whole project, so their tabs are on show whichever checkout is, as is a terminal of no checkout: one in a project with no repo, or one saved before terminals had a checkout.
+// The agents, the automations, the inbox and an extension's view of the project serve the whole project, so their tabs are on show whichever checkout is, as is a terminal of no checkout: one in a project with no repo, or one saved before terminals had a checkout.
 const servesEveryRoot = (tab: Tab) =>
-  tab.kind === 'agent' || tab.kind === 'automation' || tab.kind === 'inbox' || (tab.kind === 'terminal' && tab.root === undefined)
+  tab.kind === 'agent' ||
+  tab.kind === 'automation' ||
+  tab.kind === 'inbox' ||
+  (tab.kind === 'extension' && tab.root === undefined) ||
+  (tab.kind === 'terminal' && tab.root === undefined)
 
 // A tab whose checkout the tree no longer shows, as one removed, renamed or detached from a terminal, is on show whichever checkout is, so it can still be reached and closed. Nothing is closed for it: a checkout can leave the tree for a moment, and closing a terminal ends its shell.
 export const tabsShownIn = (open: Tab[], root: DocRoot, knownRoots: DocRoot[] = []) =>
@@ -221,6 +238,15 @@ function isTab(value: unknown): value is Tab {
   if (tab.kind === 'doc') return isRoot(tab.root) && typeof tab.path === 'string'
   if (tab.kind === 'agent' || tab.kind === 'automation') return typeof tab.name === 'string'
   if (tab.kind === 'inbox') return true
+  if (tab.kind === 'extension')
+    return (
+      (tab.source === 'user' || tab.source === 'project') &&
+      typeof tab.extension === 'string' &&
+      typeof tab.view === 'string' &&
+      typeof tab.title === 'string' &&
+      typeof tab.icon === 'string' &&
+      (tab.root === undefined || isRoot(tab.root))
+    )
   return (tab.agent === undefined || typeof tab.agent === 'string') && (tab.root === undefined || typeof tab.root === 'string')
 }
 

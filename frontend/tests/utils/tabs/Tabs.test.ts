@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DocRoot } from '@/types/Doc'
-import type { Tab } from '@/types/Tab'
+import type { ExtensionTab, Tab } from '@/types/Tab'
 import {
   NO_TABS,
   tabsRemoved,
@@ -14,6 +14,7 @@ import {
   withNamedTabOpened,
   withNamedTabRenamed,
   withDocsMoved,
+  withExtensionOpened,
   parseStoredTabs,
   withScopeRenamed,
   withScopesRemoved,
@@ -351,5 +352,51 @@ describe('tabs', () => {
     expect(terminalRootOf(roots, 'repo:api:feature')).toBe('repo:api:feature')
     expect(terminalRootOf(roots, 'project')).toBe('repo:api')
     expect(terminalRootOf(roots.slice(0, 1), 'project')).toBeUndefined()
+  })
+
+  describe('of an extension', () => {
+    const wordCount: Omit<ExtensionTab, 'id'> = {
+      kind: 'extension',
+      source: 'user',
+      extension: 'word-count',
+      view: 'main',
+      title: 'Word count',
+      icon: 'file',
+    }
+    const onFeature: Omit<ExtensionTab, 'id'> = { ...wordCount, view: 'branch', title: 'Branch', root: 'repo:api:feature' }
+
+    it('reads a stored extension tab back, and drops one missing a field or of no root it knows', () => {
+      const kept: Tab[] = [
+        { ...wordCount, id: 'extension:1' },
+        { ...onFeature, id: 'extension:2' },
+      ]
+      const { title: _title, ...untitled } = { ...wordCount, id: 'extension:3' }
+      const stored = {
+        tabsByScope: {
+          p: [...kept, untitled, { ...wordCount, id: 'extension:4', source: 'elsewhere' }, { ...onFeature, id: 'extension:5', root: 'nowhere' }],
+        },
+        activeByScope: {},
+      }
+      expect(parseStoredTabs(JSON.stringify(stored)).tabsByScope.p).toEqual(kept)
+    })
+
+    it('goes back to a view open already, and opens another of the same extension beside it', () => {
+      const once = withExtensionOpened(NO_TABS, 'p', wordCount)
+      const twice = withExtensionOpened(withExtensionOpened(once, 'p', onFeature), 'p', wordCount)
+      expect(ids(twice.tabsByScope.p)).toEqual(['extension:1', 'extension:2'])
+      expect(twice.activeByScope.p).toBe('extension:1')
+      expect(ids(withExtensionOpened(twice, 'p', { ...wordCount, source: 'project' }).tabsByScope.p)).toEqual([
+        'extension:1',
+        'extension:2',
+        'extension:3',
+      ])
+    })
+
+    it('shows a view of the project in every checkout, and a view of a checkout in its own', () => {
+      const open = withExtensionOpened(withExtensionOpened(NO_TABS, 'p', wordCount), 'p', onFeature).tabsByScope.p!
+      expect(ids(tabsShownIn(open, 'repo:api:feature'))).toEqual(['extension:1', 'extension:2'])
+      expect(ids(tabsShownIn(open, 'repo:api'))).toEqual(['extension:1'])
+      expect(ids(tabsShownIn(open, 'project'))).toEqual(['extension:1'])
+    })
   })
 })
