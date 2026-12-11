@@ -1,6 +1,10 @@
-package terminal
+package ansi_test
 
-import "testing"
+import (
+	. "github.com/SwampPear/brood/backend/internal/utils/ansi"
+
+	"testing"
+)
 
 func TestATerminalsOwnReportsAreToldFromKeys(t *testing.T) {
 	cases := map[string]bool{
@@ -20,7 +24,7 @@ func TestATerminalsOwnReportsAreToldFromKeys(t *testing.T) {
 		"\x1b[I hello":                     false,
 	}
 	for data, want := range cases {
-		if got := isTerminalReport(data); got != want {
+		if got := IsTerminalReport(data); got != want {
 			t.Errorf("%q: got %v, want %v", data, got, want)
 		}
 	}

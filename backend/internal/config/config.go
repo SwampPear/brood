@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/SwampPear/brood/backend/internal/terminalagent"
+	"github.com/SwampPear/brood/backend/internal/terminal"
 	"github.com/SwampPear/brood/backend/internal/utils/fs"
 )
 
@@ -29,14 +29,14 @@ func (profile Profile) WithDefaults() Profile {
 	}
 	commands := map[string]string{}
 	for id, command := range profile.TerminalAgentCommands {
-		if _, known := terminalagent.ByID(id); known {
+		if _, known := terminal.AgentByID(id); known {
 			commands[id] = command
 		}
 	}
 	profile.TerminalAgentCommands = commands
 	nudges := map[string]bool{}
 	for id, on := range profile.Nudges {
-		if _, known := terminalagent.ByID(id); known && !on {
+		if _, known := terminal.AgentByID(id); known && !on {
 			nudges[id] = false
 		}
 	}

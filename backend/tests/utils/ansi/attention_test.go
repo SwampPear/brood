@@ -1,6 +1,10 @@
-package terminal
+package ansi_test
 
-import "testing"
+import (
+	. "github.com/SwampPear/brood/backend/internal/utils/ansi"
+
+	"testing"
+)
 
 func TestAttentionIsABellOrANotificationAndNeverATitleOrProgress(t *testing.T) {
 	cases := map[string]bool{
@@ -18,24 +22,24 @@ func TestAttentionIsABellOrANotificationAndNeverATitleOrProgress(t *testing.T) {
 		"\x1b[31mred\x1b[0m":                 false,
 	}
 	for data, want := range cases {
-		var seen attention
-		if got := seen.scan([]byte(data)); got != want {
+		var seen Attention
+		if got := seen.Scan([]byte(data)); got != want {
 			t.Errorf("%q: got %v, want %v", data, got, want)
 		}
 	}
 }
 
 func TestAttentionFollowsASequenceSplitAcrossReads(t *testing.T) {
-	var seen attention
+	var seen Attention
 	for _, piece := range []string{"\x1b", "]0;ti", "tle", "\x07"} {
-		if seen.scan([]byte(piece)) {
+		if seen.Scan([]byte(piece)) {
 			t.Fatalf("a title's closing bell was taken for a ring at %q", piece)
 		}
 	}
-	if seen.scan([]byte("\x1b]9")) || seen.scan([]byte(";needs you\x1b")) {
+	if seen.Scan([]byte("\x1b]9")) || seen.Scan([]byte(";needs you\x1b")) {
 		t.Fatal("a notification was taken for one before it ended")
 	}
-	if !seen.scan([]byte("\\")) {
+	if !seen.Scan([]byte("\\")) {
 		t.Error("a notification split across reads was missed")
 	}
 }

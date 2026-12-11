@@ -12,7 +12,7 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/file"
-	"github.com/SwampPear/brood/backend/internal/terminalagent"
+	"github.com/SwampPear/brood/backend/internal/terminal"
 )
 
 const Dir = "agents"
@@ -67,7 +67,7 @@ func Parse(name, text string) Agent {
 }
 
 func problemOf(agent Agent) string {
-	if _, known := terminalagent.ByID(agent.TerminalAgent); !known {
+	if _, known := terminal.AgentByID(agent.TerminalAgent); !known {
 		return "Its terminal agent " + strconv.Quote(agent.TerminalAgent) + " is not one brood runs."
 	}
 	if strings.ContainsFunc(agent.Model, unicode.IsSpace) {

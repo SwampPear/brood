@@ -267,14 +267,14 @@ func TestStoppingLetsWatchersGoToComeBack(t *testing.T) {
 func TestATerminalAgentRunsOnceAndLeavesAShellBehindThatResumingDoesNotRestart(t *testing.T) {
 	shells, dir := newShells(t)
 	first := &recorder{}
-	id, _, _ := shells.Attach(first, Request{Session: "agent", Dir: dir, TerminalAgentCommand: "echo launched-$((40+2))"})
+	id, _, _ := shells.Attach(first, Request{Session: "agent", Dir: dir, TypeOnceSettled: "echo launched-$((40+2))"})
 	waitFor(t, first, "launched-42")
 	shells.Write(id, "echo still-a-$((1+1))-shell\n")
 	waitFor(t, first, "still-a-2-shell")
 
 	shells.Detach(id, first)
 	second := &recorder{}
-	_, resumed, missed := shells.Attach(second, Request{Session: "agent", Dir: dir, TerminalAgentCommand: "echo launched-$((40+2))"})
+	_, resumed, missed := shells.Attach(second, Request{Session: "agent", Dir: dir, TypeOnceSettled: "echo launched-$((40+2))"})
 	time.Sleep(150 * time.Millisecond)
 	if !resumed || strings.Count(missed+second.said(), "launched-42") != 1 {
 		t.Errorf("resumed %v, said %q then %q", resumed, missed, second.said())
@@ -289,7 +289,7 @@ func TestATerminalAgentIsTypedOnlyOnceTheStartupFilesHaveFinishedPrinting(t *tes
 	}
 	t.Setenv("ENV", profile)
 	watcher := &recorder{}
-	shells.Attach(watcher, Request{Dir: dir, TerminalAgentCommand: "echo launched-$((40+2))"})
+	shells.Attach(watcher, Request{Dir: dir, TypeOnceSettled: "echo launched-$((40+2))"})
 	said := waitFor(t, watcher, "launched-42")
 	finished := strings.Index(said, "startup-2-done")
 	if finished < 0 {
@@ -313,7 +313,7 @@ func catAsTerminalAgent(t *testing.T) (*Shells, string, *recorder) {
 	t.Helper()
 	shells, dir := newShells(t)
 	watcher := &recorder{}
-	id, _, _ := shells.Attach(watcher, Request{Dir: dir, TerminalAgentCommand: "cat", TerminalAgentProgram: "cat"})
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir, TypeOnceSettled: "cat", NudgeOnlyUnder: "cat"})
 	waitFor(t, watcher, "$ cat\r\n")
 	time.Sleep(300 * time.Millisecond)
 	return shells, id, watcher
@@ -322,7 +322,7 @@ func catAsTerminalAgent(t *testing.T) (*Shells, string, *recorder) {
 func TestANudgeIsTypedAfterTheTerminalAgentsLineIntoTheTerminalAgent(t *testing.T) {
 	shells, dir := newShells(t)
 	watcher := &recorder{}
-	id, _, _ := shells.Attach(watcher, Request{Dir: dir, TerminalAgentCommand: "cat", TerminalAgentProgram: "cat"})
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir, TypeOnceSettled: "cat", NudgeOnlyUnder: "cat"})
 	shells.Nudge(id, "nudged", nil)
 	said := waitFor(t, watcher, "nudged\r\nnudged")
 	if typed := strings.Index(said, "cat"); typed < 0 || typed > strings.Index(said, "nudged") {
@@ -333,7 +333,7 @@ func TestANudgeIsTypedAfterTheTerminalAgentsLineIntoTheTerminalAgent(t *testing.
 func TestANudgeIsNotTypedAtTheShellsOwnPrompt(t *testing.T) {
 	shells, dir := newShells(t)
 	watcher := &recorder{}
-	id, _, _ := shells.Attach(watcher, Request{Dir: dir, TerminalAgentCommand: "echo launched-$((40+2))", TerminalAgentProgram: "echo"})
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir, TypeOnceSettled: "echo launched-$((40+2))", NudgeOnlyUnder: "echo"})
 	waitFor(t, watcher, "launched-42")
 	shells.Nudge(id, "echo nudged-$((2+3))", nil)
 	time.Sleep(time.Second)
@@ -345,7 +345,7 @@ func TestANudgeIsNotTypedAtTheShellsOwnPrompt(t *testing.T) {
 func TestANudgeIsNotTypedIntoAProgramALineStartsThatIsNotTheTerminalAgents(t *testing.T) {
 	shells, dir := newShells(t)
 	watcher := &recorder{}
-	id, _, _ := shells.Attach(watcher, Request{Dir: dir, TerminalAgentCommand: "cat", TerminalAgentProgram: "claude"})
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir, TypeOnceSettled: "cat", NudgeOnlyUnder: "claude"})
 	waitFor(t, watcher, "$ cat\r\n")
 	time.Sleep(300 * time.Millisecond)
 	shells.Nudge(id, "nudged", nil)
@@ -385,7 +385,7 @@ func TestANudgeWaitsForThePersonToStopTyping(t *testing.T) {
 func TestANudgeIsNotTypedIntoAProgramRunAfterTheTerminalAgentExited(t *testing.T) {
 	shells, dir := newShells(t)
 	watcher := &recorder{}
-	id, _, _ := shells.Attach(watcher, Request{Dir: dir, TerminalAgentCommand: "sleep 1", TerminalAgentProgram: "sleep"})
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir, TypeOnceSettled: "sleep 1", NudgeOnlyUnder: "sleep"})
 	time.Sleep(1500 * time.Millisecond)
 	shells.Write(id, "echo other-$((1+1)); tail -f /dev/null\n")
 	waitFor(t, watcher, "other-2")
@@ -576,7 +576,7 @@ func TestATerminalAgentWhoseLauncherHandsOffToItsOwnBinaryIsNudged(t *testing.T)
 	os.WriteFile(launcher, []byte("#!/bin/sh\nexec \"$(dirname \"$0\")/agentx-bin-1.0\" \"$@\"\n"), 0o755)
 	os.Symlink("/bin/cat", filepath.Join(dir, "agentx-bin-1.0"))
 	watcher := &recorder{}
-	id, _, _ := shells.Attach(watcher, Request{Dir: dir, TerminalAgentCommand: launcher, TerminalAgentProgram: "agentx"})
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir, TypeOnceSettled: launcher, NudgeOnlyUnder: "agentx"})
 	shells.Nudge(id, "nudged", nil)
 	waitFor(t, watcher, "nudged\r\nnudged")
 }
@@ -586,7 +586,7 @@ func TestANudgeEndsAWaitOnThePersonAsTypingDoes(t *testing.T) {
 	terminalAgent := filepath.Join(dir, "agentr")
 	os.WriteFile(terminalAgent, []byte("#!/bin/sh\nsleep 0.5; printf 'needs you\\007\\n'\nwhile read line; do echo \"got $line\"; done\n"), 0o755)
 	watcher := &recorder{}
-	id, _, _ := shells.Attach(watcher, Request{Dir: dir, TerminalAgentCommand: terminalAgent, TerminalAgentProgram: "agentr"})
+	id, _, _ := shells.Attach(watcher, Request{Dir: dir, TypeOnceSettled: terminalAgent, NudgeOnlyUnder: "agentr"})
 	waitForState(t, shells, id, Waiting)
 	shells.Nudge(id, "nudged", nil)
 	waitFor(t, watcher, "got nudged")

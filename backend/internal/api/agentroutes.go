@@ -34,7 +34,7 @@ func NewAgents(workspace *app.Workspace, shells *terminal.Shells, broker *a2a.Br
 			}
 		}
 		// The shell exits with its agent and its status, so the run ends when the agent does, and fails when it does.
-		if err := shells.Start(terminal.Request{Session: session, Dir: opening.dir, TerminalAgentCommand: opening.terminalAgentCommand + "; exit", TerminalAgentProgram: opening.card.TerminalAgent, Env: opening.env}); err != nil {
+		if err := shells.Start(terminal.Request{Session: session, Dir: opening.dir, TypeOnceSettled: opening.terminalAgentCommand + "; exit", NudgeOnlyUnder: opening.card.TerminalAgent, Env: opening.env}); err != nil {
 			return err
 		}
 		opening.card.ID = session

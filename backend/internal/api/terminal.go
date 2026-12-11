@@ -305,14 +305,14 @@ func terminalSocket(workspace *app.Workspace, shells *terminal.Shells, broker *a
 
 		watcher := &pane{socket: socket, ctx: ctx, holding: true}
 		id, resumed, missed := shells.Attach(watcher, terminal.Request{
-			Session:              session,
-			Dir:                  opening.dir,
-			Cols:                 wholeNumber(query.Get("cols")),
-			Rows:                 wholeNumber(query.Get("rows")),
-			TerminalAgentCommand: opening.terminalAgentCommand,
-			TerminalAgentProgram: opening.card.TerminalAgent,
-			Env:                  opening.env,
-			Dark:                 query.Get("scheme") == "dark",
+			Session:         session,
+			Dir:             opening.dir,
+			Cols:            wholeNumber(query.Get("cols")),
+			Rows:            wholeNumber(query.Get("rows")),
+			TypeOnceSettled: opening.terminalAgentCommand,
+			NudgeOnlyUnder:  opening.card.TerminalAgent,
+			Env:             opening.env,
+			Dark:            query.Get("scheme") == "dark",
 		})
 		if !resumed {
 			opening.card.ID = id

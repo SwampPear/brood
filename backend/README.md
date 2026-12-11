@@ -105,12 +105,13 @@ internal/context/  What an agent opened in a terminal is told about where it sta
 internal/config/   The user data directory, and config.json and the settings file in it, read and written
 internal/project/  A project folder's layout: .repos, .brood, and repos as folders
 internal/mcp/      brood's MCP tools, and the routes the api tool may call
-internal/terminalagent/ The programs a terminal can open as, and the line each runs by default
-internal/terminal/ Login shells in ptys that outlive the sockets watching them
+internal/terminal/ The programs a terminal can open as with the line each runs by default, and login shells in ptys that outlive the sockets watching them, judged working, idle or waiting, and nudged once their agent is in front
 internal/file/     A repo's files as the sidebar draws them and changes to them
 internal/watch/    The open project's files and git state, watched, and the changes sent to the page
 internal/worktree/ A repo's branches and the worktrees they are checked out in, with git's worktree commands, and worktrees put to sleep and woken
+internal/utils/ansi/ Escape sequences between a terminal and its program: a call for the person, and the reports a terminal sends on its own
 internal/utils/fs/ JSON files written in one step, JSON lists capped at the newest few and held in memory, and the system's folder dialog
 internal/utils/git/ The git CLI: no prompts, batch-mode ssh, a timeout, and a checkout's status, refs and worktrees
+internal/utils/process/ The machine's processes: their tree, what each runs, where each works, and which group holds a terminal
 tests/             One folder per package under test, nested as the package is
 ```

@@ -8,7 +8,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/project"
-	"github.com/SwampPear/brood/backend/internal/terminalagent"
+	"github.com/SwampPear/brood/backend/internal/terminal"
 )
 
 var (
@@ -64,7 +64,7 @@ func apply(field *string, change *string) {
 
 func applyTerminalAgentCommands(commands map[string]string, changes map[string]string) error {
 	for id, line := range changes {
-		if _, known := terminalagent.ByID(id); !known {
+		if _, known := terminal.AgentByID(id); !known {
 			return apperr.Invalidf("There is no agent named %s.", id)
 		}
 		if line = strings.TrimSpace(line); line == "" {
@@ -78,7 +78,7 @@ func applyTerminalAgentCommands(commands map[string]string, changes map[string]s
 
 func applyNudges(nudges map[string]bool, changes map[string]bool) error {
 	for id, on := range changes {
-		if _, known := terminalagent.ByID(id); !known {
+		if _, known := terminal.AgentByID(id); !known {
 			return apperr.Invalidf("There is no agent named %s.", id)
 		}
 		if on {
@@ -171,7 +171,7 @@ func (workspace *Workspace) TerminalAgentCommand(terminalAgentID string) (string
 	if terminalAgentID == "" {
 		return "", nil
 	}
-	terminalAgent, known := terminalagent.ByID(terminalAgentID)
+	terminalAgent, known := terminal.AgentByID(terminalAgentID)
 	if !known {
 		return "", apperr.NotFoundf("There is no agent named %s.", terminalAgentID)
 	}

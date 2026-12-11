@@ -1,4 +1,4 @@
-package terminal
+package ansi
 
 import "regexp"
 
@@ -15,6 +15,7 @@ var terminalReport = regexp.MustCompile(`^(?:` +
 	`|\x1bP[^\x1b]*\x1b\\` +
 	`)+$`)
 
-func isTerminalReport(data string) bool {
+// IsTerminalReport is whether data is only what a terminal sends on its own, never a key.
+func IsTerminalReport(data string) bool {
 	return terminalReport.MatchString(data)
 }

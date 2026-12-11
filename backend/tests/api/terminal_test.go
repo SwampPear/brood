@@ -397,7 +397,7 @@ func TestAShellThatRingsIsListedAsWaitingAndTheEventsSocketSaysSo(t *testing.T) 
 func TestAWatchedShellShowsWhatItSaysAndTakesNoTyping(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/projects", server.newProject("p"))
-	if err := server.shells.Start(terminal.Request{Session: "run", Dir: server.projectsDir, TerminalAgentCommand: "echo said-$((40+2))"}); err != nil {
+	if err := server.shells.Start(terminal.Request{Session: "run", Dir: server.projectsDir, TypeOnceSettled: "echo said-$((40+2))"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -430,7 +430,7 @@ func TestAShellAPageOpenedIsNotWatchedAndStaysWithItsPage(t *testing.T) {
 func TestAShellBroodStartedIsStillShownToAWatcherWhoComesAfterItEnded(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/projects", server.newProject("p"))
-	if err := server.shells.Start(terminal.Request{Session: "run", Dir: server.projectsDir, TerminalAgentCommand: "echo said-$((40+2))"}); err != nil {
+	if err := server.shells.Start(terminal.Request{Session: "run", Dir: server.projectsDir, TypeOnceSettled: "echo said-$((40+2))"}); err != nil {
 		t.Fatal(err)
 	}
 	_, watched := server.dialURL(server.socketURL("run", "p") + "&watch=1")
