@@ -39,7 +39,7 @@ export function WorkspaceTree() {
   function onCommand(command: TreeCommand, ref: DocRef) {
     if (command === 'rename') workspace.startRename(ref)
     else if (command === 'delete-worktree') workspace.deleteWorktree(ref.root)
-    else if (command === 'repo-settings') router.push(settingsUrlOf(repoSectionId(repoOf(ref.root))))
+    else if (command === 'repo-settings') router.push(settingsUrlOf('project', repoSectionId(repoOf(ref.root))))
     else setPendingDelete(ref)
   }
 
