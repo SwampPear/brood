@@ -2,6 +2,7 @@
 package terminal
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"sync"
@@ -192,7 +193,7 @@ func (shells *Shells) States() map[string]State {
 	states := make(map[string]State, len(shells.held))
 	for id, one := range shells.held {
 		one.mutex.Lock()
-		states[id] = one.state
+		states[id] = cmp.Or(one.state, Idle)
 		one.mutex.Unlock()
 	}
 	return states

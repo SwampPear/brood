@@ -499,7 +499,18 @@ func TestAShellIsWorkingWhileItKeepsWritingAndIdleOnceItStops(t *testing.T) {
 	shells.Write(id, "\x03")
 	waitForState(t, shells, id, Idle)
 
-	if heard := listener.of(id); !slices.Equal(heard, []State{Working, Idle}) {
+	if heard := listener.of(id); !slices.Equal(heard, []State{Idle, Working, Idle}) {
+		t.Errorf("the listener heard %v", heard)
+	}
+}
+
+func TestAShellThatStaysIdleIsHeardIdle(t *testing.T) {
+	shells, dir := newShells(t)
+	listener := listen(shells)
+	id := readyShell(t, shells, Request{Dir: dir})
+
+	waitForState(t, shells, id, Idle)
+	if heard := listener.of(id); !slices.Equal(heard, []State{Idle}) {
 		t.Errorf("the listener heard %v", heard)
 	}
 }

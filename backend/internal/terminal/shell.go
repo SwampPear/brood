@@ -44,6 +44,7 @@ type shell struct {
 	// lastInput is when the person last typed, which a nudge waits on; typedAt also counts what brood types.
 	lastInput time.Time
 
+	// state is empty until first judged, so the judge says even a shell that never leaves idle.
 	state     State
 	writes    []time.Time
 	typedAt   time.Time

@@ -74,7 +74,7 @@ func (shells *Shells) spawn(request Request, id string) *shell {
 	if rows <= 0 {
 		rows = defaultRows
 	}
-	one := &shell{id: id, cmd: command, typeOnceSettled: request.TypeOnceSettled, nudgeOnlyUnder: request.NudgeOnlyUnder, state: Idle, lastWriteAt: shells.now()}
+	one := &shell{id: id, cmd: command, typeOnceSettled: request.TypeOnceSettled, nudgeOnlyUnder: request.NudgeOnlyUnder, lastWriteAt: shells.now()}
 	file, err := pty.StartWithSize(command, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
 	if err != nil {
 		// Filed anyway so the tab asking is answered; the message says why, and it reaps like any other.
