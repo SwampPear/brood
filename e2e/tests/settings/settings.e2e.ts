@@ -1,5 +1,6 @@
-import { chmod, writeFile } from 'node:fs/promises'
+import { chmod, cp, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { expect } from 'e2e'
 import { test, type Disk } from '../../fixtures/brood.ts'
 import { git, type Screen } from '../../fixtures/helpers.ts'
@@ -405,3 +406,29 @@ test('the default branch is picked in a repo’s settings, saved, and new branch
     git(repo, 'rev-parse', 'develop'),
   )
 })
+
+test("the extensions section under Workflow lists yours and the project's, and says why one is refused", async ({ app, screen, api, sandbox }) => {
+  await api.createProfile()
+  await api.createProject('handbook')
+  const hello = fileURLToPath(new URL('../../../extensions/hello', import.meta.url))
+  await cp(hello, join(sandbox.userDataDir, 'extensions', 'hello'), { recursive: true })
+  await mkdir(join(sandbox.projectsDir, 'handbook', 'extensions', 'broken'), { recursive: true })
+  await writeFile(join(sandbox.projectsDir, 'handbook', 'extensions', 'broken', 'brood.json'), '{')
+  await app.open('/settings')
+
+  await screen.getByRole('tablist', 'Workflow settings').getByRole('tab', 'Extensions').tap()
+  const rows = screen.getByRole('tabpanel', 'Extensions').getByRole('listitem')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.nth(0)).toContainText('Hello')
+  await expect(rows.nth(0)).toContainText('Yours')
+  await expect(rows.nth(1)).toContainText('broken')
+  await expect(rows.nth(1)).toContainText('brood.json is not JSON that parses')
+  await expect(rows.nth(1)).toContainText('Project')
+})
+
+test('the extensions section says when none are installed', async ({ app, screen, api }) => {
+  await api.createProfile()
+  await app.open('/settings?section=extensions')
+  await expect(screen.getByRole('tabpanel', 'Extensions')).toContainText('No extensions are installed.')
+})
+

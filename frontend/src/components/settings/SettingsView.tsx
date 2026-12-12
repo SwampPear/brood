@@ -10,6 +10,7 @@ import { isRepoRoot, repoOf, worktreeBranchOf } from '@/utils/doc/Roots'
 import { cx } from '@/utils/core/Cx'
 import { repoSectionId, settingsUrlOf } from '@/utils/settings/Sections'
 import { TerminalAgentsPanel } from './TerminalAgentsPanel'
+import { ExtensionsPanel } from './ExtensionsPanel'
 import { GeneralPanel } from './GeneralPanel'
 import { ProjectPanel } from './ProjectPanel'
 import { RepoPanel } from './RepoPanel'
@@ -56,6 +57,15 @@ const SECTIONS: Section[] = [
     shown: (workspace) => workspace.profile !== null,
     subject: (workspace) => workspace.profile?.name ?? '',
     panel: () => <WorktreesPanel />,
+  },
+  {
+    id: 'extensions',
+    label: 'Extensions',
+    icon: 'puzzle',
+    group: 'Workflow',
+    shown: (workspace) => workspace.profile !== null,
+    subject: (workspace) => workspace.active?.name ?? '',
+    panel: () => <ExtensionsPanel />,
   },
   {
     id: 'project',
