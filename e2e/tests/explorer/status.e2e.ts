@@ -1,19 +1,8 @@
-import { execFileSync } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../../fixtures/brood.ts'
-
-type Screen = Parameters<Parameters<typeof test>[1]>[0]['screen']
-
-const row = (screen: Screen, name: string) => screen.getByRole('treeitem', name)
-
-const git = (dir: string, ...args: string[]) =>
-  execFileSync('git', ['-c', 'user.name=Shell', '-c', 'user.email=shell@example.com', ...args], {
-    cwd: dir,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
+import { git, row } from '../../fixtures/helpers.ts'
 
 let checkout = ''
 

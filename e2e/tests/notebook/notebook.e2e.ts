@@ -1,9 +1,6 @@
-import { mkdir, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../../fixtures/brood.ts'
-
-type Fixtures = Parameters<Parameters<typeof test>[1]>[0]
+import { type Fixtures, openFromTree, writeIntoRepo } from '../../fixtures/helpers.ts'
 
 const ONE_PIXEL_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
 
@@ -65,17 +62,6 @@ const ANALYSIS = [
 
 const NOTEBOOK_ON_DISK = 'projects/p/.repos/r/analysis.ipynb'
 
-async function writeIntoRepo(projectsDir: string, path: string, content: string | Buffer) {
-  const full = join(projectsDir, 'p', '.repos', 'r', path)
-  await mkdir(dirname(full), { recursive: true })
-  await writeFile(full, content)
-}
-
-async function openFromTree(app: Fixtures['app'], screen: Fixtures['screen'], name: string) {
-  await app.open('/')
-  for (const row of ['r', name]) await screen.getByRole('treeitem', row).click()
-}
-
 interface CellOnDisk {
   cell_type: string
   id: string
@@ -103,7 +89,7 @@ test.beforeEach(async ({ api }) => {
 })
 
 test('a notebook opens as its cells, with their outputs and colours rather than escape codes', async ({ app, screen, sandbox }) => {
-  await writeIntoRepo(sandbox.projectsDir, 'analysis.ipynb', notebookOf(ANALYSIS))
+  await writeIntoRepo(sandbox.projectsDir, { 'analysis.ipynb': notebookOf(ANALYSIS) })
   await openFromTree(app, screen, 'analysis.ipynb')
 
   await expect(cell(screen, 1).getByRole('heading', 'Analysis')).toBeVisible()
@@ -115,7 +101,7 @@ test('a notebook opens as its cells, with their outputs and colours rather than 
 })
 
 test('typing in a cell reaches disk as notebook JSON, its outputs and the other cells unchanged', async ({ app, screen, browser, disk, sandbox }) => {
-  await writeIntoRepo(sandbox.projectsDir, 'analysis.ipynb', notebookOf(ANALYSIS))
+  await writeIntoRepo(sandbox.projectsDir, { 'analysis.ipynb': notebookOf(ANALYSIS) })
   await openFromTree(app, screen, 'analysis.ipynb')
 
   await cell(screen, 2).getByText("print('hello')").click()
@@ -133,7 +119,7 @@ test('typing in a cell reaches disk as notebook JSON, its outputs and the other 
 })
 
 test('cells can be added, moved, turned into markdown and deleted, and each change reaches disk', async ({ app, screen, disk, sandbox }) => {
-  await writeIntoRepo(sandbox.projectsDir, 'analysis.ipynb', notebookOf(ANALYSIS))
+  await writeIntoRepo(sandbox.projectsDir, { 'analysis.ipynb': notebookOf(ANALYSIS) })
   await openFromTree(app, screen, 'analysis.ipynb')
 
   await cell(screen, 4).getByRole('button', 'Delete cell').click()
@@ -162,16 +148,16 @@ test('cells can be added, moved, turned into markdown and deleted, and each chan
 })
 
 test('a notebook written on disk while it is open shows the new output', async ({ app, screen, sandbox }) => {
-  await writeIntoRepo(sandbox.projectsDir, 'analysis.ipynb', notebookOf([codeCell('run', ['run()'], [stdout('first run\n')])]))
+  await writeIntoRepo(sandbox.projectsDir, { 'analysis.ipynb': notebookOf([codeCell('run', ['run()'], [stdout('first run\n')])]) })
   await openFromTree(app, screen, 'analysis.ipynb')
   await expect(cell(screen, 1).getByText('first run')).toBeVisible()
 
-  await writeIntoRepo(sandbox.projectsDir, 'analysis.ipynb', notebookOf([codeCell('run', ['run()'], [stdout('second run\n')])]))
+  await writeIntoRepo(sandbox.projectsDir, { 'analysis.ipynb': notebookOf([codeCell('run', ['run()'], [stdout('second run\n')])]) })
   await expect(cell(screen, 1).getByText('second run')).toBeVisible()
 })
 
 test('a notebook that cannot open as cells opens as text and says why', async ({ app, screen, sandbox }) => {
-  await writeIntoRepo(sandbox.projectsDir, 'old.ipynb', '{"cells": [], "nbformat": 3}\n')
+  await writeIntoRepo(sandbox.projectsDir, { 'old.ipynb': '{"cells": [], "nbformat": 3}\n' })
   await openFromTree(app, screen, 'old.ipynb')
 
   const panel = screen.getByRole('tabpanel', 'old.ipynb')
@@ -181,10 +167,8 @@ test('a notebook that cannot open as cells opens as text and says why', async ({
 
 test('a script in an HTML output does not run', async ({ app, screen, browser, sandbox }) => {
   const html = "<p>table here</p><script>parent.document.body.dataset.ran = 'yes'; document.body.append('script ran')</script>"
-  await writeIntoRepo(
-    sandbox.projectsDir,
-    'analysis.ipynb',
-    notebookOf([
+  await writeIntoRepo(sandbox.projectsDir, {
+    'analysis.ipynb': notebookOf([
       codeCell(
         'table',
         ['df'],
@@ -198,7 +182,7 @@ test('a script in an HTML output does not run', async ({ app, screen, browser, s
         ],
       ),
     ]),
-  )
+  })
   await openFromTree(app, screen, 'analysis.ipynb')
 
   const frame = browser.frameLocator('iframe[title="HTML output"]')
@@ -218,7 +202,7 @@ test('a markdown cell shows rendered, opens as its source to edit, and renders a
     '\n',
     'x<style>body { visibility: hidden }</style>',
   ]
-  await writeIntoRepo(sandbox.projectsDir, 'analysis.ipynb', notebookOf([markdownCell('notes', source), codeCell('after', ['x'])]))
+  await writeIntoRepo(sandbox.projectsDir, { 'analysis.ipynb': notebookOf([markdownCell('notes', source), codeCell('after', ['x'])]) })
   await openFromTree(app, screen, 'analysis.ipynb')
 
   await expect(cell(screen, 1).getByRole('heading', 'Findings')).toBeVisible()
@@ -242,14 +226,11 @@ test('a markdown cell shows rendered, opens as its source to edit, and renders a
 })
 
 test('an image the markdown links to by a path beside the notebook shows', async ({ app, screen, browser, sandbox }) => {
-  await writeIntoRepo(sandbox.projectsDir, 'docs/images/dot.png', Buffer.from(ONE_PIXEL_PNG, 'base64'))
-  await writeIntoRepo(
-    sandbox.projectsDir,
-    'docs/analysis.ipynb',
-    notebookOf([markdownCell('figure', ['![the data flow](images/dot.png)\n', '<img src="images/dot.png" alt="raw tag">'])]),
-  )
-  await app.open('/')
-  for (const row of ['r', 'docs', 'analysis.ipynb']) await screen.getByRole('treeitem', row).click()
+  await writeIntoRepo(sandbox.projectsDir, {
+    'docs/images/dot.png': Buffer.from(ONE_PIXEL_PNG, 'base64'),
+    'docs/analysis.ipynb': notebookOf([markdownCell('figure', ['![the data flow](images/dot.png)\n', '<img src="images/dot.png" alt="raw tag">'])]),
+  })
+  await openFromTree(app, screen, 'docs', 'analysis.ipynb')
 
   for (const alt of ['the data flow', 'raw tag']) {
     await expect(cell(screen, 1).getByRole('img', alt)).toBeVisible()

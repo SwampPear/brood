@@ -2,26 +2,11 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../../fixtures/brood.ts'
-
-type Fixtures = Parameters<Parameters<typeof test>[1]>[0]
+import { type Fixtures, run, waitForFile } from '../../fixtures/helpers.ts'
 
 interface ToolResult {
   content: { type: 'text'; text: string }[]
   isError?: boolean
-}
-
-async function run(browser: Fixtures['browser'], line: string) {
-  await browser.keyboard.type(line)
-  await browser.keyboard.press('Enter')
-}
-
-async function waitForFile(disk: Fixtures['disk'], path: string) {
-  const deadline = Date.now() + 10_000
-  while (!(await disk.exists(path)) || (await disk.read(path)) === '') {
-    if (Date.now() > deadline) throw new Error(`${path} never appeared`)
-    await new Promise((resolve) => setTimeout(resolve, 100))
-  }
-  return disk.read(path)
 }
 
 async function writeInto(homeDir: string, files: Record<string, string>) {
@@ -168,12 +153,7 @@ async function a2a(url: string, method: string, route: string, body?: unknown, o
   return { status: response.status, said: answer.said ?? answer.error ?? '' }
 }
 
-test('agents on lines of their own reach each other by their routes, named for their models', async ({
-  app,
-  screen,
-  api,
-  disk,
-}) => {
+test('agents on lines of their own reach each other by their routes, named for their models', async ({ app, screen, api, disk }) => {
   await api.request('PUT', '/api/profiles', {
     from: 'tester',
     terminalAgentCommands: { claude: `printf '%s' "$BROOD_A2A_URL" > claude-a2a.txt`, codex: `printf '%s' "$BROOD_A2A_URL" > codex-a2a.txt` },

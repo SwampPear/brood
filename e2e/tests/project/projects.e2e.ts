@@ -2,13 +2,7 @@ import { chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../../fixtures/brood.ts'
-
-type Screen = Parameters<Parameters<typeof test>[1]>[0]['screen']
-
-async function chooseFromProjectsMenu(screen: Screen, item: string) {
-  await screen.getByRole('button', 'Projects').tap()
-  await screen.getByRole('menuitem', item).tap()
-}
+import { type Screen, chooseFromProjectsMenu } from '../../fixtures/helpers.ts'
 
 async function fromSelectProject(screen: Screen, item: string) {
   await chooseFromProjectsMenu(screen, 'Select Project')

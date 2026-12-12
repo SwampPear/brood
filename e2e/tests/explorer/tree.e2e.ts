@@ -1,26 +1,12 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { rm } from 'node:fs/promises'
+import { join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../../fixtures/brood.ts'
-
-type Screen = Parameters<Parameters<typeof test>[1]>[0]['screen']
-
-const row = (screen: Screen, name: string) => screen.getByRole('treeitem', name)
+import { type Screen, row, writeIntoRepo } from '../../fixtures/helpers.ts'
 
 async function treeNames(screen: Screen) {
   const rows = await screen.getByRole('treeitem').all()
   return Promise.all(rows.map((one) => one.getAttribute('aria-label')))
-}
-
-async function writeIntoRepo(homeDir: string, files: Record<string, string>) {
-  for (const [path, content] of Object.entries(files)) {
-    const full = join(homeDir, 'p', '.repos', 'r', path)
-    if (path.endsWith('/')) await mkdir(full, { recursive: true })
-    else {
-      await mkdir(dirname(full), { recursive: true })
-      await writeFile(full, content)
-    }
-  }
 }
 
 async function chooseFromRowMenu(screen: Screen, name: string, item: string) {
@@ -62,7 +48,11 @@ test('a repo made through the API shows with its README, and folders open and sh
   await expect(row(screen, 'README.md')).toBeHidden()
 })
 
-test('what is on disk before the page loads shows folders first, by name, with dot names shown and the .git folder hidden', async ({ app, screen, sandbox }) => {
+test('what is on disk before the page loads shows folders first, by name, with dot names shown and the .git folder hidden', async ({
+  app,
+  screen,
+  sandbox,
+}) => {
   await writeIntoRepo(sandbox.projectsDir, {
     'b.md': 'b',
     'a.md': 'a',

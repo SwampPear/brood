@@ -2,24 +2,9 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../../fixtures/brood.ts'
-
-type Fixtures = Parameters<Parameters<typeof test>[1]>[0]
+import { type Fixtures, chooseFromProjectsMenu, run, switchProject, waitForFile } from '../../fixtures/helpers.ts'
 
 const GUTTER = 4
-
-async function run(browser: Fixtures['browser'], line: string) {
-  await browser.keyboard.type(line)
-  await browser.keyboard.press('Enter')
-}
-
-async function waitForFile(disk: Fixtures['disk'], path: string) {
-  const deadline = Date.now() + 10_000
-  while (!(await disk.exists(path))) {
-    if (Date.now() > deadline) throw new Error(`${path} never appeared`)
-    await new Promise((resolve) => setTimeout(resolve, 100))
-  }
-  return disk.read(path)
-}
 
 async function openTerminals(screen: Fixtures['screen'], count: number) {
   for (let made = 0; made < count; made++) {
@@ -39,12 +24,6 @@ async function typeInShownTerminal(screen: Fixtures['screen'], browser: Fixtures
 async function chooseFromTabMenu(tab: ReturnType<Fixtures['screen']['getByRole']>, screen: Fixtures['screen'], item: string) {
   await tab.secondaryTap()
   await screen.getByRole('menuitem', item).click()
-}
-
-async function switchProject(screen: Fixtures['screen'], name: string) {
-  await screen.getByRole('button', 'Projects').tap()
-  await screen.getByRole('menuitem', 'Select Project').tap()
-  await screen.getByRole('menuitemradio', name).tap()
 }
 
 test.beforeEach(async ({ api }) => {
@@ -262,11 +241,6 @@ test('the last tab’s menu leaves out close to the right but keeps close others
   await expect(screen.getByRole('menuitem', 'Close Others')).toBeVisible()
   await expect(screen.getByRole('menuitem', 'Close to the Right')).toHaveCount(0)
 })
-
-async function chooseFromProjectsMenu(screen: Fixtures['screen'], item: string) {
-  await screen.getByRole('button', 'Projects').tap()
-  await screen.getByRole('menuitem', item).tap()
-}
 
 async function renameOpenProject(screen: Fixtures['screen'], name: string) {
   await chooseFromProjectsMenu(screen, 'Settings')

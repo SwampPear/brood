@@ -1,8 +1,8 @@
-import { execFileSync } from 'node:child_process'
 import { chmod, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'e2e'
-import { test } from '../../fixtures/brood.ts'
+import { test, type Disk } from '../../fixtures/brood.ts'
+import { git, type Screen } from '../../fixtures/helpers.ts'
 
 interface SavedProfile {
   name: string
@@ -10,8 +10,6 @@ interface SavedProfile {
   theme: string
   terminalAgentCommands: Record<string, string>
 }
-
-type Disk = Parameters<Parameters<typeof test>[1]>[0]['disk']
 
 const savedProfile = async (disk: Disk, name = 'you') =>
   (await disk.readJson<{ profiles: SavedProfile[] }>('userData/config.json')).profiles.find((profile) => profile.name === name)
@@ -306,10 +304,7 @@ test('Profile settings caption the name field the way they caption the theme', a
   expect(name).toEqual(theme)
 })
 
-const gitIn = (dir: string, ...args: string[]) =>
-  execFileSync('git', ['-c', 'user.name=Shell', '-c', 'user.email=shell@example.com', ...args], { cwd: dir, encoding: 'utf8' }).trim()
-
-async function openRepoSettings(screen: Parameters<Parameters<typeof test>[1]>[0]['screen'], name: string) {
+async function openRepoSettings(screen: Screen, name: string) {
   await screen.getByRole('treeitem', name).secondaryTap()
   await screen.getByRole('menuitem', 'Repo Settings').click()
 }
@@ -324,7 +319,7 @@ test('a repo’s settings open from its row and show its origin and default bran
   await api.createProject('handbook')
   await api.request('POST', '/api/repos', { name: 'api', git: 'local' })
   await api.request('POST', '/api/repos', { name: 'docs' })
-  gitIn(join(sandbox.projectsDir, 'handbook', '.repos', 'api'), 'remote', 'add', 'origin', 'git@example.com:you/api.git')
+  git(join(sandbox.projectsDir, 'handbook', '.repos', 'api'), 'remote', 'add', 'origin', 'git@example.com:you/api.git')
   await app.open('/')
 
   await openRepoSettings(screen, 'api')
@@ -335,6 +330,17 @@ test('a repo’s settings open from its row and show its origin and default bran
 
   await screen.getByRole('tab', 'docs').click()
   await expect(screen.getByRole('tabpanel', 'docs').getByText('Not a git repo.')).toBeVisible()
+})
+
+test('a repo’s settings the server cannot read say why', async ({ app, screen, api, browser }) => {
+  await api.createProfile()
+  await api.createProject('handbook')
+  await api.request('POST', '/api/repos', { name: 'api', git: 'local' })
+  await browser.route(/\/api\/repos\/details\?/, (route) => route.fulfill({ status: 500, json: { error: 'git would not read api' } }))
+  await app.open('/')
+
+  await openRepoSettings(screen, 'api')
+  await expect(screen.getByRole('tabpanel', 'api').getByRole('alert')).toHaveText('git would not read api')
 })
 
 test('renaming a repo in its settings moves its folder and its worktrees, and the sidebar follows', async ({ app, screen, api, sandbox, disk }) => {
@@ -352,7 +358,7 @@ test('renaming a repo in its settings moves its folder and its worktrees, and th
   await expect(screen.getByRole('tab', 'service')).toHaveAttribute('aria-selected', 'true')
   expect(await disk.exists('projects/handbook/.repos/api')).toBe(false)
   expect(await disk.exists('projects/handbook/.repos/service/README.md')).toBe(true)
-  expect(gitIn(join(sandbox.projectsDir, 'handbook', '.brood', 'worktrees', 'service', 'feature'), 'branch', '--show-current')).toBe('feature')
+  expect(git(join(sandbox.projectsDir, 'handbook', '.brood', 'worktrees', 'service', 'feature'), 'branch', '--show-current')).toBe('feature')
 
   await app.open('/')
   await screen.getByRole('treeitem', 'service', { exact: true }).click()
@@ -381,7 +387,7 @@ test('the default branch is picked in a repo’s settings, saved, and new branch
   await api.createProject('handbook')
   await api.request('POST', '/api/repos', { name: 'api', git: 'local' })
   const repo = join(sandbox.projectsDir, 'handbook', '.repos', 'api')
-  gitIn(repo, 'branch', 'develop')
+  git(repo, 'branch', 'develop')
   await app.open('/')
 
   await openRepoSettings(screen, 'api')
@@ -393,9 +399,9 @@ test('the default branch is picked in a repo’s settings, saved, and new branch
     .poll(async () => (await disk.readJson<{ repos: Record<string, { defaultBranch: string }> }>('userData/config.json')).repos)
     .toEqual({ [`${join(sandbox.projectsDir, 'handbook')}#api`]: { defaultBranch: 'develop' } })
 
-  gitIn(repo, 'commit', '--allow-empty', '-m', 'only on main')
+  git(repo, 'commit', '--allow-empty', '-m', 'only on main')
   await api.request('POST', '/api/branches', { root: 'repo:api', name: 'feature' })
-  expect(gitIn(join(sandbox.projectsDir, 'handbook', '.brood', 'worktrees', 'api', 'feature'), 'rev-parse', 'HEAD')).toBe(
-    gitIn(repo, 'rev-parse', 'develop'),
+  expect(git(join(sandbox.projectsDir, 'handbook', '.brood', 'worktrees', 'api', 'feature'), 'rev-parse', 'HEAD')).toBe(
+    git(repo, 'rev-parse', 'develop'),
   )
 })

@@ -1,7 +1,6 @@
 import { expect } from 'e2e'
 import { test } from '../../fixtures/brood.ts'
-
-type Screen = Parameters<Parameters<typeof test>[1]>[0]['screen']
+import { type Screen } from '../../fixtures/helpers.ts'
 
 const titleCase = /^(\p{Lu}[^\s]*|to|the|a|an|of|in|on|for)( (\p{Lu}[^\s]*|to|the|a|an|of|in|on|for))*$/u
 

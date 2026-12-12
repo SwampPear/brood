@@ -1,25 +1,10 @@
 import { expect } from 'e2e'
 import { test } from '../../fixtures/brood.ts'
-
-type Fixtures = Parameters<Parameters<typeof test>[1]>[0]
-
-async function run(browser: Fixtures['browser'], line: string) {
-  await browser.keyboard.type(line)
-  await browser.keyboard.press('Enter')
-}
+import { type Fixtures, run, waitForFile } from '../../fixtures/helpers.ts'
 
 async function openNewTab(screen: Fixtures['screen'], item: string) {
   await screen.getByRole('button', 'New tab').click()
   await screen.getByRole('menuitem', item).click()
-}
-
-async function waitForFile(disk: Fixtures['disk'], path: string) {
-  const deadline = Date.now() + 10_000
-  while (!(await disk.exists(path))) {
-    if (Date.now() > deadline) throw new Error(`${path} never appeared`)
-    await new Promise((resolve) => setTimeout(resolve, 100))
-  }
-  return disk.read(path)
 }
 
 test.beforeEach(async ({ api }) => {
@@ -128,7 +113,13 @@ const terminalGround = (browser: Fixtures['browser']) =>
     return surface ? getComputedStyle(surface).backgroundColor : null
   })
 
-test('the bottom terminal of a project with no repo is ended once a repo arrives, since it can no longer be shown', async ({ app, screen, api, browser, disk }) => {
+test('the bottom terminal of a project with no repo is ended once a repo arrives, since it can no longer be shown', async ({
+  app,
+  screen,
+  api,
+  browser,
+  disk,
+}) => {
   await app.open('/')
   await browser.keyboard.press('Meta+j')
   const panel = screen.getByRole('region', 'Terminal panel')

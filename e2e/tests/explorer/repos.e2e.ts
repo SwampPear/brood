@@ -1,25 +1,14 @@
-import { execFileSync } from 'node:child_process'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../../fixtures/brood.ts'
-
-type Screen = Parameters<Parameters<typeof test>[1]>[0]['screen']
-
-const row = (screen: Screen, name: string) => screen.getByRole('treeitem', name)
+import { type Screen, git, row } from '../../fixtures/helpers.ts'
 
 async function openNewRepo(screen: Screen) {
   await screen.getByRole('tree').secondaryTap()
   await screen.getByRole('menuitem', 'New Repo').click()
   return screen.getByRole('dialog', 'New Repo')
 }
-
-const git = (dir: string, ...args: string[]) =>
-  execFileSync('git', args, {
-    cwd: dir,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  }).trim()
 
 test.beforeEach(async ({ api }) => {
   await api.createProfile('tester')

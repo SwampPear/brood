@@ -1,7 +1,7 @@
 import { expect } from 'e2e'
 import { test } from '../../fixtures/brood.ts'
+import { type Fixtures } from '../../fixtures/helpers.ts'
 
-type Fixtures = Parameters<Parameters<typeof test>[1]>[0]
 type Handle = ReturnType<Fixtures['screen']['getByRole']>
 
 async function drag(browser: Fixtures['browser'], handle: Handle, by: { x?: number; y?: number }) {

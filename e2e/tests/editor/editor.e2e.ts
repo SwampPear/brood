@@ -1,19 +1,8 @@
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../../fixtures/brood.ts'
-
-type Fixtures = Parameters<Parameters<typeof test>[1]>[0]
-
-const row = (screen: Fixtures['screen'], name: string) => screen.getByRole('treeitem', name)
-
-async function writeIntoRepo(homeDir: string, files: Record<string, string>) {
-  for (const [path, content] of Object.entries(files)) {
-    const full = join(homeDir, 'p', '.repos', 'r', path)
-    await mkdir(dirname(full), { recursive: true })
-    await writeFile(full, content)
-  }
-}
+import { type Fixtures, openFromTree, row, switchProject, writeIntoRepo } from '../../fixtures/helpers.ts'
 
 async function waitForText(disk: Fixtures['disk'], path: string, expected: string) {
   const deadline = Date.now() + 10_000
@@ -25,23 +14,12 @@ async function waitForText(disk: Fixtures['disk'], path: string, expected: strin
   }
 }
 
-async function openFromTree(app: Fixtures['app'], screen: Fixtures['screen'], ...path: string[]) {
-  await app.open('/')
-  for (const name of ['r', ...path]) await row(screen, name).click()
-}
-
 async function typeAtEnd(screen: Fixtures['screen'], browser: Fixtures['browser'], tab: string, text: string) {
   const panel = screen.getByRole('tabpanel', tab)
   await expect(panel.getByRole('textbox')).toHaveCount(1)
   await panel.click()
   await browser.keyboard.press('ControlOrMeta+End')
   await browser.keyboard.type(text)
-}
-
-async function switchProject(screen: Fixtures['screen'], name: string) {
-  await screen.getByRole('button', 'Projects').tap()
-  await screen.getByRole('menuitem', 'Select Project').tap()
-  await screen.getByRole('menuitemradio', name).tap()
 }
 
 const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))

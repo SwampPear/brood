@@ -1,20 +1,10 @@
-import { execFileSync } from 'node:child_process'
 import { chmod, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../../fixtures/brood.ts'
-
-type Fixtures = Parameters<Parameters<typeof test>[1]>[0]
-type Screen = Fixtures['screen']
+import { type Fixtures, type Screen, git, run, waitForFile } from '../../fixtures/helpers.ts'
 
 const row = (screen: Screen, name: string) => screen.getByRole('treeitem', name, { exact: true })
-
-const git = (dir: string, ...args: string[]) =>
-  execFileSync('git', ['-c', 'user.name=Shell', '-c', 'user.email=shell@example.com', ...args], {
-    cwd: dir,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  }).trim()
 
 let repoDir = ''
 let worktreesDir = ''
@@ -45,7 +35,12 @@ async function deleteWorktree(screen: Screen, rowName: string) {
   await screen.getByRole('menuitem', 'Remove Worktree').click()
 }
 
-test('a new branch gets a worktree in the project’s .brood/worktrees, shown under its repo in the sidebar with a branch icon, and chosen', async ({ app, screen, disk, browser }) => {
+test('a new branch gets a worktree in the project’s .brood/worktrees, shown under its repo in the sidebar with a branch icon, and chosen', async ({
+  app,
+  screen,
+  disk,
+  browser,
+}) => {
   await app.open('/')
   await row(screen, 'api').click()
   await newBranch(screen, 'feature')
@@ -53,7 +48,9 @@ test('a new branch gets a worktree in the project’s .brood/worktrees, shown un
   await expect(row(screen, 'feature')).toBeVisible()
   await expect(screen.getByRole('button', 'Branch feature')).toBeVisible()
   const icons = await browser.evaluate(() =>
-    ['api', 'main', 'feature'].map((name) => document.querySelector(`[role="treeitem"][aria-label="${name}"] svg path`)?.getAttribute('d')?.slice(0, 7)),
+    ['api', 'main', 'feature'].map((name) =>
+      document.querySelector(`[role="treeitem"][aria-label="${name}"] svg path`)?.getAttribute('d')?.slice(0, 7),
+    ),
   )
   expect(icons).toEqual(['M4 10l8', 'M6 3v12', 'M6 3v12'])
   expect(await disk.exists('projects/p/.brood/worktrees/api/feature/.git')).toBe(true)
@@ -184,10 +181,7 @@ test('a branch opened from the menu shows under its repo, each checkout with its
   await expect(screen.getByRole('treeitem', 'from-shell')).toHaveCount(1)
 })
 
-test('every checkout sits under its repo’s row by its branch alone, the default branch’s first', async ({
-  app,
-  screen,
-}) => {
+test('every checkout sits under its repo’s row by its branch alone, the default branch’s first', async ({ app, screen }) => {
   git(repoDir, 'switch', '-c', 'work')
   await app.open('/')
   await row(screen, 'api').click()
@@ -222,6 +216,15 @@ test('the branch menu lists only local branches, not those only on origin', asyn
   await screen.getByRole('button', 'Branch main').click()
   await expect(screen.getByRole('menuitemradio', 'bare')).toBeVisible()
   await expect(screen.getByRole('menuitemradio', /only-on-origin/)).toHaveCount(0)
+})
+
+test('a branch list the server cannot read is shown as its failure in the menu', async ({ app, screen, browser }) => {
+  await browser.route(/\/api\/branches\?/, (route) => route.fulfill({ status: 500, json: { error: 'git would not list the branches' } }))
+  await app.open('/')
+
+  await screen.getByRole('button', 'Branch main').click()
+  await expect(screen.getByRole('menuitem', 'git would not list the branches')).toBeVisible()
+  await expect(screen.getByRole('menuitem', 'New Branch')).toBeHidden()
 })
 
 test('the sidebar menu of a repo and of a worktree offers no terminal', async ({ app, screen }) => {
@@ -461,19 +464,9 @@ test('renaming a project from its settings works with one of its worktree folder
   expect(git(join(sandbox.projectsDir, 'q', '.brood', 'worktrees', 'api', 'feature'), 'branch', '--show-current')).toBe('feature')
 })
 
-async function waitForFile(disk: Fixtures['disk'], path: string) {
-  const deadline = Date.now() + 10_000
-  while (!(await disk.exists(path))) {
-    if (Date.now() > deadline) throw new Error(`${path} never appeared`)
-    await new Promise((resolve) => setTimeout(resolve, 100))
-  }
-  return disk.read(path)
-}
-
 async function runInTab(screen: Screen, browser: Fixtures['browser'], tab: string, line: string) {
   await screen.getByRole('tabpanel', tab).click()
-  await browser.keyboard.type(line)
-  await browser.keyboard.press('Enter')
+  await run(browser, line)
 }
 
 test('the tab strip shows the tabs of the checkout chosen last, and goes back to the one on show in each', async ({ app, screen, browser }) => {
@@ -645,8 +638,7 @@ test('a terminal closed while waiting leaves no red behind for the next one unde
 
 async function runInPanel(screen: Screen, browser: Fixtures['browser'], line: string) {
   await screen.getByRole('region', 'Terminal panel').click()
-  await browser.keyboard.type(line)
-  await browser.keyboard.press('Enter')
+  await run(browser, line)
 }
 
 test('the bottom terminal belongs to the checkout chosen: each has a shell of its own in its own folder, kept while another is on show', async ({
