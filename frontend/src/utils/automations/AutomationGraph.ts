@@ -5,6 +5,13 @@ export interface Point {
   y: number
 }
 
+export interface Bounds {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 export const NODE_WIDTH = 248
 export const NODE_HEIGHT = 72
 const COLUMN_GAP = 80
@@ -49,6 +56,15 @@ export function layoutOf(nodes: AutomationNode[]): Record<string, Point> {
   return placed
 }
 
+export function boundsOf(placed: Point[]): Bounds {
+  if (placed.length === 0) return { x: 0, y: 0, width: NODE_WIDTH, height: NODE_HEIGHT }
+  const xs = placed.map((point) => point.x)
+  const ys = placed.map((point) => point.y)
+  const x = Math.min(...xs)
+  const y = Math.min(...ys)
+  return { x, y, width: Math.max(...xs) + NODE_WIDTH - x, height: Math.max(...ys) + NODE_HEIGHT - y }
+}
+
 // Whether one node comes after another, directly or through others.
 export function comesAfter(nodes: AutomationNode[], later: string, earlier: string): boolean {
   const byName = new Map(nodes.map((node) => [node.name, node]))
@@ -70,6 +86,12 @@ export function linkRefusalOf(nodes: AutomationNode[], from: string, to: string)
   if (!target) return `There is no node named ${to}.`
   if (target.trigger) return 'A trigger starts an automation, so nothing comes before it.'
   if (from === to || comesAfter(nodes, from, to)) return `${to} would come after itself.`
+  return null
+}
+
+export function nameRefusalOf(nodes: AutomationNode[], current: string, name: string): string | null {
+  if (name.trim() === '' || name.includes(',')) return 'Name it with no comma.'
+  if (name !== current && nodes.some((node) => node.name === name)) return `${name} is taken.`
   return null
 }
 

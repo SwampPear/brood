@@ -3,7 +3,7 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { Icon } from '@/components/core/icon/Icon'
 import { Editor } from '@/components/editor/Editor'
-import { highlightToHtml } from '@/components/editor/monaco/Highlighter'
+import { highlightToHtml } from '@/utils/editor/Highlighter'
 import type { CellAttachments, NotebookCell as Cell } from '@/types/Notebook'
 import { cx } from '@/utils/core/Cx'
 import { textOf } from '@/utils/notebook/Notebook'

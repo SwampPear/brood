@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Icon, type IconName } from '@/components/core/icon/Icon'
-import { ICON_BUTTON } from '@/components/core/surface/IconButton'
+import type { IconName } from '@/components/core/icon/Icon'
+import { IconButton } from '@/components/core/surface/IconButton'
 import { PANEL } from '@/components/core/surface/Panel'
 import { ResizeHandle } from '@/components/core/surface/ResizeHandle'
 import { useKeyShortcut } from '@/hooks/core/useKeyShortcut'
@@ -10,9 +10,8 @@ import { useParentSize } from '@/hooks/core/useParentSize'
 import { useTerminals } from '@/hooks/terminal/useTerminals'
 import { cx } from '@/utils/core/Cx'
 import { isShellExpected } from '@/utils/terminal/KnownShells'
-import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { DocRoot } from '@/types/Doc'
-import { checkoutsOf, panelKindsOf, panelShellOf, type PanelKind } from '@/utils/terminal/PanelShells'
+import { checkoutsOf, panelShellOf, type PanelKind } from '@/utils/terminal/PanelShells'
 import { clampPanelSize, MAIN_MIN_HEIGHT, panelMaxWithin, TERMINAL_HEIGHT } from '@/utils/core/PanelSizes'
 import { terminalAgentLookOf } from './TerminalAgentLooks'
 import { TerminalSession } from './TerminalSession'
@@ -43,7 +42,7 @@ export function TerminalPanels() {
 
 function TerminalPanel({ scope, root, shell, visible }: { scope: string; root: DocRoot; shell: string; visible: boolean }) {
   const terminals = useTerminals()
-  const kinds = panelKindsOf(useWorkspace().terminalAgents.map((terminalAgent) => terminalAgent.id))
+  const kinds = terminals.panelKinds
   const [kind, setKind] = useState<PanelKind>('shell')
   // An agent starts the first time its button is picked, not when the panel opens: nobody wants one started behind their back because they wanted a shell.
   const [live, setLive] = useState<PanelKind[]>(['shell'])
@@ -88,22 +87,19 @@ function TerminalPanel({ scope, root, shell, visible }: { scope: string; root: D
           {kinds.map((candidate) => {
             const { label, icon } = lookOf(candidate)
             return (
-              <button
+              <IconButton
                 key={candidate}
-                type="button"
-                className={cx(ICON_BUTTON, 'ml-0! size-row aria-pressed:bg-ink/6 aria-pressed:text-ink')}
-                aria-label={label}
+                icon={icon}
+                iconSize={15}
+                label={label}
                 title={label}
-                aria-pressed={kind === candidate}
+                pressed={kind === candidate}
+                className="size-row aria-pressed:bg-ink/6 aria-pressed:text-ink"
                 onClick={() => pick(candidate)}
-              >
-                <Icon name={icon} size={15} />
-              </button>
+              />
             )
           })}
-          <button type="button" className={ICON_BUTTON} aria-label="Hide terminal" title="Hide terminal (⌘J)" onClick={terminals.hidePanel}>
-            <Icon name="close" size={12} />
-          </button>
+          <IconButton icon="close" label="Hide terminal" title="Hide terminal (⌘J)" className="ml-auto" onClick={terminals.hidePanel} />
         </header>
         {kinds
           .filter((candidate) => live.includes(candidate) && shown.current.has(candidate))

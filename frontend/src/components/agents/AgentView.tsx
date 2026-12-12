@@ -2,10 +2,9 @@
 
 import { Failure } from '@/components/core/form/Failure'
 import { useAgents } from '@/hooks/agents/useAgents'
-import { useTabs } from '@/hooks/tabs/useTabs'
+import { useNamedFileTab } from '@/hooks/tabs/useNamedFileTab'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Agent } from '@/types/Agent'
-import { isAgentNameTaken } from '@/utils/agents/AgentNames'
 import { AgentForm } from './AgentForm'
 
 const PAGE = 'flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-6 pt-12 pb-24 text-xs text-ink'
@@ -26,9 +25,17 @@ export function AgentView({ project, name, drop }: AgentViewProps) {
 // An agent with no file yet is a draft, made by naming it, until it is saved.
 function ProjectAgent({ project, name, drop }: AgentViewProps) {
   const workspace = useWorkspace()
-  const tabs = useTabs()
   const agents = useAgents(project, workspace.agentsHeard)
   const saved = agents.agents.find((one) => one.name === name)
+  const namedFileTab = useNamedFileTab({
+    kind: 'agent',
+    name,
+    savedNames: agents.agents.map((one) => one.name),
+    saved: saved !== undefined,
+    renameFile: agents.rename,
+    removeFile: agents.remove,
+    drop,
+  })
   const agent: Agent = saved ?? {
     name,
     terminalAgent: workspace.terminalAgents[0]?.id ?? 'claude',
@@ -45,23 +52,10 @@ function ProjectAgent({ project, name, drop }: AgentViewProps) {
             saved={saved !== undefined}
             runs={agents.runs.filter((run) => run.agent === name)}
             onSave={saved === undefined ? agents.create : agents.save}
-            onRename={async (to) => {
-              const others = [
-                ...agents.agents.map((one) => one.name),
-                ...tabs.tabs.flatMap((tab) => (tab.kind === 'agent' ? [tab.name] : [])),
-              ].filter((one) => one !== name)
-              if (isAgentNameTaken(others, to)) return `${to} is taken.`
-              const refusal = saved === undefined ? null : await agents.rename(name, to)
-              if (refusal === null) tabs.renameAgent(name, to)
-              return refusal
-            }}
+            onRename={namedFileTab.rename}
             onRun={agents.run}
             onStop={agents.stop}
-            onDelete={async () => {
-              const refusal = saved === undefined ? null : await agents.remove(name)
-              if (refusal === null) drop()
-              return refusal
-            }}
+            onDelete={namedFileTab.remove}
           />
         )}
       </div>

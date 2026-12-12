@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react'
 import { Icon } from '@/components/core/icon/Icon'
 import type { Refusal } from '@/types/Refusal'
+import { messageOf } from '@/utils/core/Errors'
 import { Failure } from './Failure'
 
 interface EditableTitleProps {
@@ -33,9 +34,11 @@ export function EditableTitle({ value, label, onRename }: EditableTitleProps) {
   const submit = async (name: string) => {
     const wanted = name.trim()
     if (cancelled.current || wanted === '' || wanted === value) return putBack()
-    const refused = await onRename(wanted)
-    if (refused === null) return setRefusal(null)
-    setRefusal(refused)
+    try {
+      setRefusal(await onRename(wanted))
+    } catch (error) {
+      setRefusal(messageOf(error))
+    }
   }
 
   return (
@@ -65,7 +68,7 @@ export function EditableTitle({ value, label, onRename }: EditableTitleProps) {
               event.currentTarget.blur()
             }
           }}
-          onBlur={(event) => submit(event.currentTarget.value)}
+          onBlur={(event) => void submit(event.currentTarget.value)}
         />
         <button
           type="button"

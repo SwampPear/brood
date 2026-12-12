@@ -4,14 +4,15 @@ import { useRouter } from 'next/navigation'
 import { Fragment, type ReactNode } from 'react'
 import { Failure } from '@/components/core/form/Failure'
 import { Icon, type IconName } from '@/components/core/icon/Icon'
-import { ROW } from '@/components/core/surface/Row'
+import { SELECTABLE_ROW } from '@/components/core/surface/Row'
 import { useWorkspace, type Workspace } from '@/hooks/workspace/useWorkspace'
 import { isRepoRoot, repoOf, worktreeBranchOf } from '@/utils/doc/Roots'
 import { cx } from '@/utils/core/Cx'
+import { repoSectionId, settingsUrlOf } from '@/utils/settings/Sections'
 import { TerminalAgentsPanel } from './TerminalAgentsPanel'
 import { GeneralPanel } from './GeneralPanel'
 import { ProjectPanel } from './ProjectPanel'
-import { RepoPanel, repoSectionId } from './RepoPanel'
+import { RepoPanel } from './RepoPanel'
 import { WorktreesPanel } from './WorktreesPanel'
 
 interface Section {
@@ -113,8 +114,8 @@ export function SettingsView({ section }: { section: string | null }) {
                     role="tab"
                     aria-selected={row.id === current.id}
                     aria-controls="settings-panel"
-                    onClick={() => router.replace(`/settings?section=${row.id}`)}
-                    className={cx(ROW, 'w-full text-left text-sm aria-selected:bg-ink/10 aria-selected:text-ink')}
+                    onClick={() => router.replace(settingsUrlOf(row.id))}
+                    className={cx(SELECTABLE_ROW, 'w-full text-left text-sm')}
                   >
                     <Icon name={row.icon} size={14} className="shrink-0" />
                     {row.label}

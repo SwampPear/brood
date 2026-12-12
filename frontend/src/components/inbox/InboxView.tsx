@@ -4,11 +4,11 @@ import { useState } from 'react'
 import { Button } from '@/components/core/form/Button'
 import { Failure } from '@/components/core/form/Failure'
 import { TextArea } from '@/components/core/form/TextArea'
+import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import { useInbox } from '@/hooks/inbox/useInbox'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Refusal } from '@/types/Refusal'
-import { messageOf } from '@/utils/core/Errors'
 import type { InboxItem } from '@/utils/inbox/Inbox'
 
 // The server answers for the project open, so a tab kept for another project shows nothing until its project is open again, and then mounts afresh.
@@ -46,22 +46,8 @@ interface WaitingTerminalAgentProps {
 function WaitingTerminalAgent({ item, onAnswer }: WaitingTerminalAgentProps) {
   const tabs = useTabs()
   const [answer, setAnswer] = useState('')
-  const [refusal, setRefusal] = useState<Refusal>(null)
-  const [sending, setSending] = useState(false)
+  const submit = useRefusableSubmit(() => setAnswer(''))
   const name = `${item.automation} · ${item.node}`
-
-  const send = async () => {
-    setSending(true)
-    try {
-      const refused = await onAnswer(answer)
-      setRefusal(refused)
-      if (refused === null) setAnswer('')
-    } catch (error) {
-      setRefusal(messageOf(error))
-    } finally {
-      setSending(false)
-    }
-  }
 
   return (
     <li className="flex flex-col gap-2 rounded-sm border border-ink/10 p-3" aria-label={name}>
@@ -80,11 +66,11 @@ function WaitingTerminalAgent({ item, onAnswer }: WaitingTerminalAgentProps) {
         label={`Answer ${item.node}`}
         labelHidden
         value={answer}
-        onChange={setAnswer}
+        onChange={submit.changing(setAnswer)}
         placeholder="Your answer"
-        refusal={refusal}
+        refusal={submit.refusal}
         footer={
-          <Button onClick={() => void send()} disabled={sending || answer.trim() === ''}>
+          <Button onClick={() => void submit.run(() => onAnswer(answer))} disabled={submit.busy || answer.trim() === ''}>
             Send
           </Button>
         }

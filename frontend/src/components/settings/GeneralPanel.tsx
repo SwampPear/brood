@@ -4,18 +4,20 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { Confirm } from '@/components/core/dialog/Confirm'
 import { Button } from '@/components/core/form/Button'
+import { Caption, Hint } from '@/components/core/form/Caption'
 import { ColorField } from '@/components/core/form/ColorField'
 import { Failure } from '@/components/core/form/Failure'
 import { NameField } from '@/components/core/form/NameField'
 import { Icon } from '@/components/core/icon/Icon'
-import { ROW } from '@/components/core/surface/Row'
+import { FormColumn } from '@/components/core/form/FormColumn'
+import { SELECTABLE_ROW } from '@/components/core/surface/Row'
 import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { ProfileChanges } from '@/types/Profile'
 import type { Theme } from '@/types/Theme'
 import { cx } from '@/utils/core/Cx'
 import { OPAL_HUES, THEMES } from '@/utils/core/Themes'
-import { Caption, Group, Hint, Panel } from './Layout'
+import { Group } from './Layout'
 
 // A theme shown as a small window drawn in it, since what is chosen between is how the app looks rather than five hexes.
 function Preview({ theme }: { theme: Theme }) {
@@ -54,7 +56,7 @@ export function GeneralPanel() {
   const change = form.changing((next: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...next })))
 
   return (
-    <Panel>
+    <FormColumn>
       <form className="flex flex-col gap-5" onSubmit={form.onFormSubmit(() => workspace.updateProfile(changes))}>
         <Caption name="Name">
           <div className="max-w-80 font-normal">
@@ -82,7 +84,7 @@ export function GeneralPanel() {
                 role="radio"
                 aria-checked={theme.id === draft.theme}
                 onClick={() => change({ theme: theme.id })}
-                className={cx(ROW, 'w-full pt-[0.4rem] pb-[0.4rem] text-left text-sm aria-checked:bg-ink/10 aria-checked:text-ink')}
+                className={cx(SELECTABLE_ROW, 'w-full pt-[0.4rem] pb-[0.4rem] text-left text-sm')}
               >
                 <Preview theme={theme} />
                 {theme.name}
@@ -116,6 +118,6 @@ export function GeneralPanel() {
           onClose={() => setConfirmingDelete(false)}
         />
       )}
-    </Panel>
+    </FormColumn>
   )
 }

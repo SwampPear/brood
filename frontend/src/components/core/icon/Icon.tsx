@@ -89,13 +89,11 @@ export type IconName = keyof typeof ICONS
 interface IconProps {
   name: IconName
   size?: number
-  strokeWidth?: number
-  duration?: number
   className?: string
 }
 
-export function Icon({ name, size = 18, strokeWidth, duration = 280, className }: IconProps) {
-  const { d, activeD, strokeWidth: weight, filled, viewBox, color }: IconSpec = ICONS[name]
+export function Icon({ name, size = 18, className }: IconProps) {
+  const { d, activeD, strokeWidth, filled, viewBox, color }: IconSpec = ICONS[name]
 
   const morph = activeD ? ({ '--icon-d-rest': `path("${d}")`, '--icon-d-active': `path("${activeD}")` } as CSSProperties) : undefined
   const style = color ? { ...morph, color } : morph
@@ -103,7 +101,7 @@ export function Icon({ name, size = 18, strokeWidth, duration = 280, className }
   const tween = activeD
     ? ({
         d: 'var(--icon-d, var(--icon-d-rest))',
-        transition: `d var(--icon-duration, ${duration}ms) cubic-bezier(0.22, 1, 0.36, 1)`,
+        transition: `d var(--icon-duration, 280ms) cubic-bezier(0.22, 1, 0.36, 1)`,
       } as CSSProperties)
     : undefined
 
@@ -115,7 +113,7 @@ export function Icon({ name, size = 18, strokeWidth, duration = 280, className }
       viewBox={viewBox ?? '0 0 24 24'}
       fill={filled ? 'currentColor' : 'none'}
       stroke={filled ? 'none' : 'currentColor'}
-      strokeWidth={strokeWidth ?? weight ?? STROKE}
+      strokeWidth={strokeWidth ?? STROKE}
       strokeLinecap="round"
       strokeLinejoin="round"
       style={style}

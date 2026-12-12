@@ -3,17 +3,17 @@
 import { ContextMenu } from '@/components/core/menu/ContextMenu'
 import { Menu, type MenuSection, type MenuAction } from '@/components/core/menu/Menu'
 import { Icon } from '@/components/core/icon/Icon'
-import { ICON_BUTTON, ICON_BUTTON_ANCHOR } from '@/components/core/surface/IconButton'
+import { ICON_BUTTON_ANCHOR, IconButton } from '@/components/core/surface/IconButton'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Tab } from '@/types/Tab'
 import { cx } from '@/utils/core/Cx'
 import { branchRootOf, newTerminalTab, terminalRootOf } from '@/utils/tabs/Tabs'
 import { stateOf } from '@/utils/terminal/TerminalStates'
-import { BranchMenu } from '../explorer/BranchMenu'
-import { terminalAgentLookOf } from '../terminal/TerminalAgentLooks'
-import { StatusDot } from '../terminal/StatusDot'
-import { tabKindOf } from './TabKinds'
+import { BranchMenu } from '@/components/explorer/BranchMenu'
+import { terminalAgentLookOf } from '@/components/terminal/TerminalAgentLooks'
+import { StatusDot } from '@/components/terminal/StatusDot'
+import { tabKindOf } from '@/components/tabs/TabKinds'
 
 const TAB =
   'group flex h-row min-w-0 max-w-44 cursor-default items-center gap-[0.35rem] rounded-sm pr-[0.15rem] pl-[0.4rem] text-xs font-semibold text-ink/60 hover:bg-ink/6 hover:text-ink aria-selected:bg-raised aria-selected:text-ink'
@@ -75,23 +75,22 @@ export function TabStrip() {
                 {tab.kind === 'terminal' && (
                   <StatusDot state={stateOf(workspace.terminalStates, tab.id)} label={stateOf(workspace.terminalStates, tab.id)} />
                 )}
-                <button
-                  type="button"
-                  className={cx(ICON_BUTTON, 'ml-1 size-4 opacity-0 group-hover:opacity-100 group-aria-selected:opacity-100')}
-                  aria-label={`Close ${label}`}
+                <IconButton
+                  icon="close"
+                  iconSize={10}
+                  label={`Close ${label}`}
+                  className="ml-auto size-4 opacity-0 group-hover:opacity-100 group-aria-selected:opacity-100"
                   onClick={(event) => {
                     event.stopPropagation()
                     tabs.close([tab])
                   }}
-                >
-                  <Icon name="close" size={10} />
-                </button>
+                />
               </div>
             </ContextMenu>
           )
         })}
       </div>
-      <Menu hover label="New tab" anchorLabel="New tab" anchorClass={cx(ICON_BUTTON_ANCHOR, 'ml-0! size-row')} sections={newTabMenu}>
+      <Menu hover label="New tab" anchorLabel="New tab" anchorClass={cx(ICON_BUTTON_ANCHOR, 'size-row')} sections={newTabMenu}>
         <Icon name="plus" size={14} />
       </Menu>
       {branchRoot && (

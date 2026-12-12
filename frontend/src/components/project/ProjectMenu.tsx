@@ -54,7 +54,7 @@ export function ProjectMenu({ projects, activeName, onSelect, onOpen, onNew, onS
     <div className={cx(ROW_LAYOUT, 'shrink-0 pr-[calc(0.4rem-3px)] text-sm')}>
       <Icon name="brood" size={14} className="shrink-0 text-ink" />
       <span className="truncate">{activeName ?? 'No project'}</span>
-      <Menu label="Projects" sections={sections} align="end" anchorLabel="Projects" anchorClass={ICON_BUTTON_ANCHOR}>
+      <Menu label="Projects" sections={sections} align="end" anchorLabel="Projects" anchorClass={cx(ICON_BUTTON_ANCHOR, 'ml-auto')}>
         <Icon name="more" size={14} />
       </Menu>
     </div>

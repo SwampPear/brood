@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type { AutomationNode } from '@/types/Automation'
-import { comesAfter, layoutOf, linkRefusalOf, unusedNodeName, withLink, withNodeRenamed, withoutNode } from '@/utils/automations/AutomationGraph'
+import {
+  boundsOf,
+  comesAfter,
+  layoutOf,
+  linkRefusalOf,
+  nameRefusalOf,
+  NODE_HEIGHT,
+  NODE_WIDTH,
+  unusedNodeName,
+  withLink,
+  withNodeRenamed,
+  withoutNode,
+} from '@/utils/automations/AutomationGraph'
 
 const node = (name: string, ...after: string[]): AutomationNode => ({ name, after, agent: name })
 const trigger: AutomationNode = { name: 'nightly', after: [], trigger: { kind: 'every', config: '24h' } }
@@ -41,5 +53,22 @@ describe('AutomationGraph', () => {
 
   it('names a new node past the names taken', () => {
     expect(unusedNodeName([node('step'), node('step 2')], 'step')).toBe('step 3')
+  })
+
+  it('bounds every node placed, and one node when none is', () => {
+    expect(boundsOf([])).toEqual({ x: 0, y: 0, width: NODE_WIDTH, height: NODE_HEIGHT })
+    expect(
+      boundsOf([
+        { x: 10, y: 20 },
+        { x: 110, y: 0 },
+      ]),
+    ).toEqual({ x: 10, y: 0, width: 100 + NODE_WIDTH, height: 20 + NODE_HEIGHT })
+  })
+
+  it('refuses a node name that is empty, holds a comma, or is taken by another node', () => {
+    expect(nameRefusalOf(graph, 'fix', ' ')).toBe('Name it with no comma.')
+    expect(nameRefusalOf(graph, 'fix', 'a,b')).toBe('Name it with no comma.')
+    expect(nameRefusalOf(graph, 'fix', 'triage')).toBe('triage is taken.')
+    expect(nameRefusalOf(graph, 'fix', 'fix')).toBeNull()
   })
 })

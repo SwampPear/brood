@@ -5,7 +5,6 @@ import { useState } from 'react'
 import { Confirm } from '@/components/core/dialog/Confirm'
 import { Failure } from '@/components/core/form/Failure'
 import { Notice } from '@/components/core/form/Notice'
-import { repoSectionId } from '@/components/settings/RepoPanel'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useTerminals } from '@/hooks/terminal/useTerminals'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
@@ -14,9 +13,10 @@ import { AUTOMATIONS_FOLDER } from '@/types/Automation'
 import { PROJECT_ROOT, type DocRef } from '@/types/Doc'
 import type { TreeRoot } from '@/types/Tree'
 import { repoOf } from '@/utils/doc/Roots'
-import { panelKindsOf, panelSessionsOf } from '@/utils/terminal/PanelShells'
+import { panelSessionsOf } from '@/utils/terminal/PanelShells'
 import { basename } from '@/utils/core/Path'
 import { rootStatuses } from '@/utils/terminal/TerminalStates'
+import { repoSectionId, settingsUrlOf } from '@/utils/settings/Sections'
 import { CreateRepoDialog } from './CreateRepoDialog'
 import { Explorer, type TreeCommand } from './Explorer'
 
@@ -30,12 +30,8 @@ export function WorkspaceTree() {
   const workspace = useWorkspace()
   const tabs = useTabs()
   const terminals = useTerminals()
-  const panelSessions =
-    workspace.scope === null
-      ? []
-      : panelSessionsOf(terminals.panelShells, workspace.scope, panelKindsOf(workspace.terminalAgents.map((terminalAgent) => terminalAgent.id)))
-  const shownTab = tabs.tabs.find((tab) => tab.id === tabs.activeId)
-  const shownDoc = shownTab?.kind === 'doc' ? shownTab : null
+  const panelSessions = workspace.scope === null ? [] : panelSessionsOf(terminals.panelShells, workspace.scope, terminals.panelKinds)
+  const shownDoc = tabs.activeTab?.kind === 'doc' ? tabs.activeTab : null
   const router = useRouter()
   const [pendingDelete, setPendingDelete] = useState<DocRef | null>(null)
   const [creatingRepo, setCreatingRepo] = useState(false)
@@ -43,7 +39,7 @@ export function WorkspaceTree() {
   function onCommand(command: TreeCommand, ref: DocRef) {
     if (command === 'rename') workspace.startRename(ref)
     else if (command === 'delete-worktree') workspace.deleteWorktree(ref.root)
-    else if (command === 'repo-settings') router.push(`/settings?section=${repoSectionId(repoOf(ref.root))}`)
+    else if (command === 'repo-settings') router.push(settingsUrlOf(repoSectionId(repoOf(ref.root))))
     else setPendingDelete(ref)
   }
 

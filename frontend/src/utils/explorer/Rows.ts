@@ -1,5 +1,6 @@
 import type { DocPath, DocRoot } from '@/types/Doc'
 import type { GitChange, TreeEntry, TreeRoot } from '@/types/Tree'
+import { ancestorsOf } from '@/utils/core/Path'
 import { isRepoRoot, refKey, repoOf, repoRoot, worktreeBranchOf } from '@/utils/doc/Roots'
 
 export interface Row {
@@ -22,15 +23,7 @@ interface RootFacts {
 
 const rootEntry = (label: string, entries: TreeEntry[]): TreeEntry => ({ kind: 'dir', path: '', name: label, children: entries })
 
-function holdersOf(changes: Record<DocPath, GitChange>): Set<DocPath> {
-  const holders = new Set<DocPath>()
-  for (const path of Object.keys(changes)) {
-    holders.add('')
-    const segments = path.split('/').slice(0, -1)
-    segments.forEach((_, index) => holders.add(segments.slice(0, index + 1).join('/')))
-  }
-  return holders
-}
+const holdersOf = (changes: Record<DocPath, GitChange>) => new Set<DocPath>(Object.keys(changes).flatMap((path) => ['', ...ancestorsOf(path)]))
 
 // A repository's checkouts are grouped under its own row; a root of no repository stands alone.
 interface RootGroup {

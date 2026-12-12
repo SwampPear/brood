@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { flatten, folderKeys, groupKey, withCheckoutOpened } from '@/components/explorer/Rows'
+import { flatten, folderKeys, groupKey, withCheckoutOpened } from '@/utils/explorer/Rows'
 import type { TreeRoot } from '@/types/Tree'
 import { refKey } from '@/utils/doc/Roots'
 import { treeOf } from '@/utils/explorer/Tree'

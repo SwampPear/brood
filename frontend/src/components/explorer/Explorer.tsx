@@ -10,7 +10,7 @@ import { isRepoRoot, refKey, repoOf, sameRef } from '@/utils/doc/Roots'
 import type { Refusal } from '@/types/Refusal'
 import { ancestorsOf, joinPath, parentOf, rebasePath } from '@/utils/core/Path'
 import type { RootStatus } from '@/utils/terminal/TerminalStates'
-import { flatten, folderKeys, groupKey, rowKey, withCheckoutOpened, type Row } from './Rows'
+import { flatten, folderKeys, groupKey, rowKey, withCheckoutOpened, type Row } from '@/utils/explorer/Rows'
 import { TreeRow, type TreeCommand } from './TreeRow'
 
 export type { TreeCommand }

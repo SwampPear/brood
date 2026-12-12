@@ -21,6 +21,6 @@ src/app/          Next's router
 src/components/   UI, by domain; core/ is the design system: dialog/, form/, icon/, menu/ and surface/ (panels, rows); editor/ holds the Monaco editor, notebook/ the cells of a Jupyter notebook
 src/hooks/        Hooks, one per file, by domain: core/ timers and menu gestures, doc/ a document's text on disk, explorer/ tree drag and drop, workspace/ app state
 src/types/        Shapes shared across domains
-src/utils/        Pure code with no React: class names, paths, tree operations and move rules, the opal hues, and the notebook format and ANSI colours
+src/utils/        Pure code with no React: class names, paths, tree operations and move rules, the opal hues, and the notebook format, markdown and ANSI colours, and the Shiki highlighter in editor/
 tests/            Vitest tests, mirroring src/
 ```

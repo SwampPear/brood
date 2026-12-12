@@ -19,11 +19,11 @@ import { TRIGGER_KIND_LABELS } from './TriggerActions'
 import { Icon, type IconName } from '@/components/core/icon/Icon'
 import { Menu, type MenuSection } from '@/components/core/menu/Menu'
 import { Select } from '@/components/core/menu/Select'
-import { ICON_BUTTON } from '@/components/core/surface/IconButton'
+import { IconButton } from '@/components/core/surface/IconButton'
 import { ScheduleField } from './ScheduleField'
 import type { AutomationNode, AutomationRun, StepOutcome } from '@/types/Automation'
 import { cx } from '@/utils/core/Cx'
-import { layoutOf, NODE_HEIGHT, NODE_WIDTH, nodeKindOf, type Point } from '@/utils/automations/AutomationGraph'
+import { boundsOf, layoutOf, nameRefusalOf, NODE_HEIGHT, NODE_WIDTH, nodeKindOf, type Bounds } from '@/utils/automations/AutomationGraph'
 
 interface AutomationDiagramProps {
   nodes: AutomationNode[]
@@ -69,12 +69,6 @@ function iconOf(node: AutomationNode): IconName {
   return 'workflow'
 }
 
-function nameRefusalOf(nodes: AutomationNode[], current: string, name: string): string | null {
-  if (name.trim() === '' || name.includes(',')) return 'Name it with no comma.'
-  if (name !== current && nodes.some((node) => node.name === name)) return `${name} is taken.`
-  return null
-}
-
 // A node is edited on its own card: its name, a trigger's schedule or a step's agent, and its removal. Its fields carry nodrag so a press on one is not taken for the diagram's.
 function AutomationNodeCard({ data, selected }: NodeProps<DiagramNode>) {
   const { node, outcome, nodes, agents, onChange, onRename, onRemove } = data
@@ -113,26 +107,16 @@ function AutomationNodeCard({ data, selected }: NodeProps<DiagramNode>) {
           onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
         />
         {nodeKindOf(node) === 'agent' && (
-          <button
-            type="button"
-            aria-label="Choose What Continues"
+          <IconButton
+            icon="branch"
+            label="Choose What Continues"
             title={node.choose ? 'Its terminal agent chooses which steps after it continue' : 'Every step after it continues'}
-            aria-pressed={node.choose ?? false}
-            className={cx(ICON_BUTTON, 'nodrag cursor-pointer aria-pressed:bg-ink/9 aria-pressed:text-ink')}
+            pressed={node.choose ?? false}
+            className="nodrag cursor-pointer aria-pressed:bg-ink/9 aria-pressed:text-ink"
             onClick={() => change({ choose: !node.choose })}
-          >
-            <Icon name="branch" size={12} />
-          </button>
+          />
         )}
-        <button
-          type="button"
-          aria-label="Remove Node"
-          title="Remove"
-          className={cx(ICON_BUTTON, 'nodrag cursor-pointer')}
-          onClick={() => onRemove(node.name)}
-        >
-          <Icon name="trash" size={12} />
-        </button>
+        <IconButton icon="trash" label="Remove Node" title="Remove" className="nodrag cursor-pointer" onClick={() => onRemove(node.name)} />
       </span>
       <span className="nodrag flex min-h-row items-center gap-2 text-ink-faint">
         {node.trigger?.kind === 'every' && (
@@ -167,22 +151,6 @@ const CHOSEN_LINK = { strokeDasharray: '6 4' }
 
 const ADD_NODE =
   'grid size-7 cursor-pointer place-items-center rounded-sm border border-ink/15 bg-raised text-ink/60 shadow-sm transition-colors hover:border-ink/25 hover:text-ink focus-visible:outline-none data-[state=open]:border-ink/25 data-[state=open]:text-ink'
-
-interface Bounds {
-  x: number
-  y: number
-  width: number
-  height: number
-}
-
-function boundsOf(placed: Point[]): Bounds {
-  if (placed.length === 0) return { x: 0, y: 0, width: NODE_WIDTH, height: NODE_HEIGHT }
-  const xs = placed.map((point) => point.x)
-  const ys = placed.map((point) => point.y)
-  const x = Math.min(...xs)
-  const y = Math.min(...ys)
-  return { x, y, width: Math.max(...xs) + NODE_WIDTH - x, height: Math.max(...ys) + NODE_HEIGHT - y }
-}
 
 // Fits the whole graph in view, from the layout rather than from measured nodes, again whenever the graph or the room for it changes.
 function FitOnChange({ bounds, room }: { bounds: Bounds; room: { width: number; height: number } | null }) {

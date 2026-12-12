@@ -7,13 +7,11 @@ import { EditableTitle } from '@/components/core/form/EditableTitle'
 import { Failure } from '@/components/core/form/Failure'
 import { Notice } from '@/components/core/form/Notice'
 import { Switch } from '@/components/core/form/Switch'
-import { Icon } from '@/components/core/icon/Icon'
-import { ICON_BUTTON } from '@/components/core/surface/IconButton'
-import { useAutosave } from '@/hooks/core/useAutosave'
+import { IconButton } from '@/components/core/surface/IconButton'
+import { useFileDraft } from '@/hooks/core/useFileDraft'
 import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import type { Automation, AutomationNode, AutomationRun } from '@/types/Automation'
 import type { Refusal } from '@/types/Refusal'
-import { cx } from '@/utils/core/Cx'
 import { linkRefusalOf, unusedNodeName, withLink, withNodeRenamed, withoutLink, withoutNode } from '@/utils/automations/AutomationGraph'
 import { AutomationTerminalAgents } from './AutomationTerminalAgents'
 import { AutomationDiagram } from './AutomationDiagram'
@@ -44,33 +42,18 @@ const comparableNode = (node: AutomationNode) => ({
 const comparable = (one: Automation) => JSON.stringify({ active: one.active, nodes: one.nodes.map(comparableNode), notes: one.notes.trim() })
 
 export function AutomationEditor({ automation, saved, latestRun, agents, onSave, onRename, onRun, onStop, onDelete }: AutomationEditorProps) {
-  const [drafted, setDraft] = useState(automation)
-  // The saved automation the draft began from, so a change to its file made elsewhere can be told from one made here.
-  const [base, setBase] = useState(automation)
-  const [changedElsewhere, setChangedElsewhere] = useState(false)
-  // The draft last sent to be saved, so one refused is not sent again as it stands, and the file changing to it is not taken for a change made elsewhere.
-  const [sent, setSent] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   // The agents' shells are shown in place of the diagram.
   const [showingTerminalAgents, setShowingTerminalAgents] = useState(false)
   const form = useRefusableSubmit()
-  // The name is renamed apart from the draft, at once, so the draft takes whatever it is now.
-  const draft = { ...drafted, name: automation.name }
-  const edited = comparable(draft) !== comparable(automation)
-  const save = () => {
-    setSent(comparable(draft))
-    return onSave(draft)
-  }
-  const autosave = useAutosave(edited && !form.busy && comparable(draft) !== sent ? comparable(draft) : null, () => void form.run(save))
-
-  // A file changed elsewhere, by hand or by an agent, is taken into a draft with nothing unsaved; a draft with changes of its own keeps them and is warned that its next save writes over the file.
-  if (comparable(automation) !== comparable(base)) {
-    setBase(automation)
-    const adopt = comparable(drafted) === comparable(base) || comparable(drafted) === comparable(automation)
-    if (adopt) setDraft(automation)
-    setChangedElsewhere(!adopt && comparable(automation) !== sent)
-  }
+  const { draft, setDraft, edited, save, cancelAutosave, changedElsewhere, dismissChangedElsewhere } = useFileDraft({
+    file: automation,
+    comparable,
+    onSave,
+    busy: form.busy,
+    run: form.run,
+  })
 
   const changeNodes = form.changing((change: (nodes: AutomationNode[]) => AutomationNode[]) =>
     setDraft((current) => ({ ...current, nodes: change(current.nodes) })),
@@ -100,37 +83,34 @@ export function AutomationEditor({ automation, saved, latestRun, agents, onSave,
           <EditableTitle value={automation.name} label="Automation" onRename={onRename} />
           <div className="ml-auto flex items-center gap-3">
             <Switch label="Active" labelHidden checked={draft.active} onChange={changeActive} />
-            <button
-              type="button"
-              aria-label="Terminal Agents"
+            <IconButton
+              icon="terminal"
+              iconSize={14}
+              label="Terminal Agents"
               title="Terminal Agents"
-              aria-pressed={showingTerminalAgents}
-              className={cx(ICON_BUTTON, 'ml-0! cursor-pointer text-ink/50 hover:text-ink aria-pressed:bg-ink/9 aria-pressed:text-ink')}
+              pressed={showingTerminalAgents}
+              className="cursor-pointer text-ink/50 hover:text-ink aria-pressed:bg-ink/9 aria-pressed:text-ink"
               onClick={() => setShowingTerminalAgents((showing) => !showing)}
-            >
-              <Icon name="terminal" size={14} />
-            </button>
-            <button
-              type="button"
-              aria-label={running ? 'Stop' : 'Run'}
+            />
+            <IconButton
+              icon={running ? 'stop' : 'play'}
+              iconSize={14}
+              label={running ? 'Stop' : 'Run'}
               title={running ? 'Stop' : 'Run'}
               disabled={form.busy}
-              className={cx(ICON_BUTTON, 'ml-0! cursor-pointer text-ink/50 hover:text-ink disabled:cursor-default disabled:opacity-50')}
+              className="cursor-pointer text-ink/50 hover:text-ink disabled:cursor-default disabled:opacity-50"
               onClick={() =>
                 form.run(async () => (running ? await onStop(draft.name) : ((!saved || edited ? await save() : null) ?? (await onRun(draft.name)))))
               }
-            >
-              <Icon name={running ? 'stop' : 'play'} size={14} />
-            </button>
-            <button
-              type="button"
-              aria-label="Delete Automation"
+            />
+            <IconButton
+              icon="trash"
+              iconSize={14}
+              label="Delete Automation"
               title="Delete Automation"
-              className={cx(ICON_BUTTON, 'ml-0! cursor-pointer text-danger/70 hover:bg-danger/10 hover:text-danger')}
+              className="cursor-pointer text-danger/70 hover:bg-danger/10 hover:text-danger"
               onClick={() => setConfirmingDelete(true)}
-            >
-              <Icon name="trash" size={14} />
-            </button>
+            />
           </div>
         </div>
         {automation.problem && <Failure message={automation.problem} />}
@@ -138,7 +118,7 @@ export function AutomationEditor({ automation, saved, latestRun, agents, onSave,
           message={
             changedElsewhere ? "This automation's file changed since you began editing it. Your next change writes your version over it." : null
           }
-          onDismiss={() => setChangedElsewhere(false)}
+          onDismiss={dismissChangedElsewhere}
         />
         <Failure message={form.refusal} />
 
@@ -191,7 +171,7 @@ export function AutomationEditor({ automation, saved, latestRun, agents, onSave,
           confirmLabel="Delete Automation"
           phraseToType={automation.name}
           onConfirm={() => {
-            autosave.cancel()
+            cancelAutosave()
             void form.run(() => onDelete(automation.name))
           }}
           onClose={() => setConfirmingDelete(false)}

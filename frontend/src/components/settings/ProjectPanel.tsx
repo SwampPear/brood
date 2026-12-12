@@ -3,8 +3,10 @@
 import { useState } from 'react'
 import { DeleteConfirm } from '@/components/core/dialog/DeleteConfirm'
 import { Button } from '@/components/core/form/Button'
+import { Caption, Hint } from '@/components/core/form/Caption'
+import { FormColumn } from '@/components/core/form/FormColumn'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import { Caption, Group, Hint, Panel } from './Layout'
+import { Group } from './Layout'
 import { RenameForm } from './RenameForm'
 
 export function ProjectPanel() {
@@ -15,7 +17,7 @@ export function ProjectPanel() {
 
   const path = workspace.projects.find((known) => known.name === name)?.path
   return (
-    <Panel>
+    <FormColumn>
       <RenameForm name={name} placeholder="handbook" onRename={(to) => workspace.renameProject(name, to)} />
 
       {path && (
@@ -40,6 +42,6 @@ export function ProjectPanel() {
           onClose={() => setConfirmingDelete(false)}
         />
       )}
-    </Panel>
+    </FormColumn>
   )
 }

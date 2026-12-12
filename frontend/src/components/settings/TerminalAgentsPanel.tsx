@@ -2,14 +2,15 @@
 
 import { useState } from 'react'
 import { NamePrompt } from '@/components/core/dialog/NamePrompt'
+import { Caption } from '@/components/core/form/Caption'
 import { Failure } from '@/components/core/form/Failure'
 import { Icon } from '@/components/core/icon/Icon'
 import { OptionsMenu } from '@/components/core/menu/OptionsMenu'
+import { FormColumn } from '@/components/core/form/FormColumn'
 import { terminalAgentLookOf } from '@/components/terminal/TerminalAgentLooks'
 import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { TerminalAgentInfo } from '@/types/Terminal'
-import { Caption, Panel } from './Layout'
 import { PanelRow, PanelTable } from './PanelTable'
 
 export function TerminalAgentsPanel() {
@@ -24,7 +25,7 @@ export function TerminalAgentsPanel() {
   const nudgesOn = (id: string) => profile.nudges[id] !== false
 
   return (
-    <Panel>
+    <FormColumn>
       <Caption name="Terminal Agents">
         <PanelTable>
           {workspace.terminalAgents.map((agent) => {
@@ -86,6 +87,6 @@ export function TerminalAgentsPanel() {
           onClose={() => setEditing(null)}
         />
       )}
-    </Panel>
+    </FormColumn>
   )
 }

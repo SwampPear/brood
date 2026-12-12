@@ -3,10 +3,9 @@
 import { Failure } from '@/components/core/form/Failure'
 import { useAgents } from '@/hooks/agents/useAgents'
 import { useAutomations } from '@/hooks/automations/useAutomations'
-import { useTabs } from '@/hooks/tabs/useTabs'
+import { useNamedFileTab } from '@/hooks/tabs/useNamedFileTab'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Automation } from '@/types/Automation'
-import { isAgentNameTaken } from '@/utils/agents/AgentNames'
 import { AutomationEditor } from './AutomationEditor'
 
 interface AutomationViewProps {
@@ -25,10 +24,18 @@ export function AutomationView({ project, name, drop }: AutomationViewProps) {
 // An automation with no file yet is a draft, made by naming it, until it is saved.
 function ProjectAutomation({ project, name, drop }: AutomationViewProps) {
   const workspace = useWorkspace()
-  const tabs = useTabs()
   const automations = useAutomations(project, workspace.automationsHeard)
   const agents = useAgents(project, workspace.agentsHeard)
   const saved = automations.automations.find((one) => one.name === name)
+  const namedFileTab = useNamedFileTab({
+    kind: 'automation',
+    name,
+    savedNames: automations.automations.map((one) => one.name),
+    saved: saved !== undefined,
+    renameFile: automations.rename,
+    removeFile: automations.remove,
+    drop,
+  })
   const automation: Automation = saved ?? { name, active: false, nodes: [], notes: '' }
 
   return (
@@ -41,23 +48,10 @@ function ProjectAutomation({ project, name, drop }: AutomationViewProps) {
           latestRun={automations.runs.find((run) => run.automation === name) ?? null}
           agents={agents.agents.map((one) => one.name)}
           onSave={saved === undefined ? automations.create : automations.save}
-          onRename={async (to) => {
-            const others = [
-              ...automations.automations.map((one) => one.name),
-              ...tabs.tabs.flatMap((tab) => (tab.kind === 'automation' ? [tab.name] : [])),
-            ].filter((one) => one !== name)
-            if (isAgentNameTaken(others, to)) return `${to} is taken.`
-            const refusal = saved === undefined ? null : await automations.rename(name, to)
-            if (refusal === null) tabs.renameAutomation(name, to)
-            return refusal
-          }}
+          onRename={namedFileTab.rename}
           onRun={automations.run}
           onStop={automations.stop}
-          onDelete={async () => {
-            const refusal = saved === undefined ? null : await automations.remove(name)
-            if (refusal === null) drop()
-            return refusal
-          }}
+          onDelete={namedFileTab.remove}
         />
       )}
     </div>

@@ -2,21 +2,20 @@
 
 import { useState } from 'react'
 import { DeleteConfirm } from '@/components/core/dialog/DeleteConfirm'
+import { Caption } from '@/components/core/form/Caption'
 import { EditableTitle } from '@/components/core/form/EditableTitle'
 import { Failure } from '@/components/core/form/Failure'
 import { Notice } from '@/components/core/form/Notice'
 import { TextArea } from '@/components/core/form/TextArea'
-import { Icon } from '@/components/core/icon/Icon'
 import { Select } from '@/components/core/menu/Select'
-import { ICON_BUTTON } from '@/components/core/surface/IconButton'
-import { Caption, Panel } from '@/components/settings/Layout'
+import { IconButton } from '@/components/core/surface/IconButton'
+import { FormColumn } from '@/components/core/form/FormColumn'
 import { terminalAgentLookOf } from '@/components/terminal/TerminalAgentLooks'
-import { useAutosave } from '@/hooks/core/useAutosave'
+import { useFileDraft } from '@/hooks/core/useFileDraft'
 import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Agent, AgentRun } from '@/types/Agent'
 import type { Refusal } from '@/types/Refusal'
-import { cx } from '@/utils/core/Cx'
 
 interface AgentFormProps {
   agent: Agent
@@ -31,36 +30,22 @@ interface AgentFormProps {
   onDelete: (name: string) => Promise<Refusal>
 }
 
+// The server trims the instructions it saves, and the name is renamed apart, so neither is a change.
+const comparable = (one: Agent) =>
+  JSON.stringify({ ...one, name: undefined, model: one.model || undefined, instructions: one.instructions.trim(), problem: undefined })
+
 export function AgentForm({ agent, saved, runs, onSave, onRename, onRun, onStop, onDelete }: AgentFormProps) {
   const workspace = useWorkspace()
-  const [drafted, setDraft] = useState(agent)
-  // The saved agent the draft began from, so a change to its file made elsewhere can be told from one made here.
-  const [base, setBase] = useState(agent)
-  const [changedElsewhere, setChangedElsewhere] = useState(false)
-  // The draft last sent to be saved, so one refused is not sent again as it stands, and the file changing to it is not taken for a change made elsewhere.
-  const [sent, setSent] = useState<string | null>(null)
-  // The name is renamed apart from the draft, at once, so the draft takes whatever it is now.
-  const draft = { ...drafted, name: agent.name }
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const form = useRefusableSubmit()
+  const { draft, setDraft, edited, save, cancelAutosave, changedElsewhere, dismissChangedElsewhere } = useFileDraft({
+    file: agent,
+    comparable,
+    onSave,
+    busy: form.busy,
+    run: form.run,
+  })
   const change = form.changing((next: Partial<Agent>) => setDraft((current) => ({ ...current, ...next })))
-  // The server trims the instructions it saves, and the name is renamed apart, so neither is a change.
-  const comparable = (one: Agent) =>
-    JSON.stringify({ ...one, name: undefined, model: one.model || undefined, instructions: one.instructions.trim(), problem: undefined })
-  const edited = comparable(draft) !== comparable(agent)
-  const save = () => {
-    setSent(comparable(draft))
-    return onSave(draft)
-  }
-  const autosave = useAutosave(edited && !form.busy && comparable(draft) !== sent ? comparable(draft) : null, () => void form.run(save))
-
-  // A file changed elsewhere, by hand or by an agent, is taken into a draft with nothing unsaved; a draft with changes of its own keeps them and is warned that its next save writes over the file.
-  if (comparable(agent) !== comparable(base)) {
-    setBase(agent)
-    const adopt = comparable(drafted) === comparable(base) || comparable(drafted) === comparable(agent)
-    if (adopt) setDraft(agent)
-    setChangedElsewhere(!adopt && comparable(agent) !== sent)
-  }
   const running = runs.find((run) => run.outcome === 'running')
 
   const terminalAgentOptions = workspace.terminalAgents.map((terminalAgent) => ({
@@ -74,40 +59,38 @@ export function AgentForm({ agent, saved, runs, onSave, onRename, onRun, onStop,
   const modelOptions = [{ value: '', label: 'Default' }, ...models.map((one) => ({ value: one, label: one }))]
 
   return (
-    <Panel>
+    <FormColumn>
       <form className="flex flex-col gap-5" onSubmit={form.onFormSubmit(save)}>
         <div className="flex flex-wrap items-center gap-4">
           <EditableTitle value={agent.name} label="Agent" onRename={onRename} />
           <div className="ml-auto flex items-center gap-3">
-            <button
-              type="button"
-              aria-label={running ? 'Stop' : 'Run'}
+            <IconButton
+              icon={running ? 'stop' : 'play'}
+              iconSize={14}
+              label={running ? 'Stop' : 'Run'}
               title={running ? 'Stop' : 'Run'}
               disabled={form.busy}
-              className={cx(ICON_BUTTON, 'ml-0! cursor-pointer text-ink/50 hover:text-ink disabled:cursor-default disabled:opacity-50')}
+              className="cursor-pointer text-ink/50 hover:text-ink disabled:cursor-default disabled:opacity-50"
               onClick={() =>
                 form.run(async () =>
                   running ? await onStop(running.session) : ((!saved || edited ? await save() : null) ?? (await onRun(draft.name))),
                 )
               }
-            >
-              <Icon name={running ? 'stop' : 'play'} size={14} />
-            </button>
-            <button
-              type="button"
-              aria-label="Delete Agent"
+            />
+            <IconButton
+              icon="trash"
+              iconSize={14}
+              label="Delete Agent"
               title="Delete Agent"
-              className={cx(ICON_BUTTON, 'ml-0! cursor-pointer text-danger/70 hover:bg-danger/10 hover:text-danger')}
+              className="cursor-pointer text-danger/70 hover:bg-danger/10 hover:text-danger"
               onClick={() => setConfirmingDelete(true)}
-            >
-              <Icon name="trash" size={14} />
-            </button>
+            />
           </div>
         </div>
         {agent.problem && <Failure message={agent.problem} />}
         <Notice
           message={changedElsewhere ? "This agent's file changed since you began editing it. Your next change writes your version over it." : null}
-          onDismiss={() => setChangedElsewhere(false)}
+          onDismiss={dismissChangedElsewhere}
         />
 
         <Caption name="Instructions">
@@ -144,12 +127,12 @@ export function AgentForm({ agent, saved, runs, onSave, onRename, onRun, onStop,
           confirmLabel="Delete Agent"
           phraseToType={agent.name}
           onConfirm={() => {
-            autosave.cancel()
+            cancelAutosave()
             void form.run(() => onDelete(agent.name))
           }}
           onClose={() => setConfirmingDelete(false)}
         />
       )}
-    </Panel>
+    </FormColumn>
   )
 }

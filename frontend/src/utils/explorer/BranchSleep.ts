@@ -1,3 +1,5 @@
+import type { Branch } from '@/types/Branch'
+
 const UNITS = ['KB', 'MB', 'GB', 'TB']
 
 export function sizeOf(bytes: number): string {
@@ -24,4 +26,14 @@ export function daysSince(when: string, now: number): number {
 export function idleFor(when: string, now: number): string {
   const days = daysSince(when, now)
   return days < 1 ? 'active today' : days === 1 ? 'idle 1 day' : `idle ${days} days`
+}
+
+export function sleepLabelOf(branch: Branch, now: number): string {
+  const idle = branch.lastActivity ? [idleFor(branch.lastActivity, now)] : []
+  return [branch.name, ...(branch.blocked ? [branch.blocked] : idle)].join(' · ')
+}
+
+export function asleepLabelOf(branch: Branch, now: number): string {
+  if (branch.gone) return `${branch.name} · branch gone`
+  return branch.sleptAt ? `${branch.name} · asleep ${daysSince(branch.sleptAt, now)}d` : `${branch.name} · asleep`
 }

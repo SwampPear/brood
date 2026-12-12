@@ -16,7 +16,7 @@ import type { WorkspaceEvent } from '@/types/Event'
 import type { TerminalState } from '@/types/Terminal'
 import { messageOf } from '@/utils/core/Errors'
 import { basename, joinPath, parentOf } from '@/utils/core/Path'
-import { OPAL_HUES } from '@/utils/core/Themes'
+import { OPAL_HUES, SAND, themeOf } from '@/utils/core/Themes'
 import { sleptNotice } from '@/utils/explorer/BranchSleep'
 import { withTerminalChange } from '@/utils/terminal/TerminalStates'
 import { folderOf, isNameTaken, untitledIn } from '@/utils/explorer/Tree'
@@ -222,6 +222,7 @@ export function useWorkspaceState() {
     terminalStates,
     profiles,
     profile,
+    theme: themeOf(profile?.theme ?? SAND.id),
     switchProfile: (name: string) => run(broodApi.openProfile(name).then(applyConfig)),
 
     createProfile: (name: string): Promise<Refusal> => refusalOf(broodApi.createProfile({ name, color: unusedColor(profiles) }).then(applyProfiles)),

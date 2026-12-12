@@ -1,7 +1,6 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { broodApi } from '@/api/BroodApi'
 import type { IconName } from '@/components/core/icon/Icon'
 import { AgentView } from '@/components/agents/AgentView'
 import { DocView } from '@/components/doc/DocView'
@@ -12,7 +11,7 @@ import { terminalAgentLookOf } from '@/components/terminal/TerminalAgentLooks'
 import { TerminalSession } from '@/components/terminal/TerminalSession'
 import { worktreeBranchOf } from '@/utils/doc/Roots'
 import type { Tab, TabKindName } from '@/types/Tab'
-import { forgetShell } from '@/utils/terminal/KnownShells'
+import { endShell, forgetShell } from '@/utils/terminal/KnownShells'
 import { basename } from '@/utils/core/Path'
 
 interface TabKind<KindTab extends Tab> {
@@ -42,10 +41,7 @@ const TAB_KINDS: TabKinds = {
         }}
       />
     ),
-    closed: (tab) => {
-      forgetShell(tab.id)
-      void broodApi.closeTerminal(tab.id).catch(() => {})
-    },
+    closed: (tab) => endShell(tab.id),
   },
   doc: {
     label: (tab) => displayName(basename(tab.path)),

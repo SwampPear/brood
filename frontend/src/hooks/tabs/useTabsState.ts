@@ -69,6 +69,7 @@ export function useTabsState(
   }, [docChange])
 
   const tabs = scope === null ? [] : (openTabs.tabsByScope[scope] ?? [])
+  const activeId = scope === null ? null : (openTabs.activeByScope[scope] ?? null)
   const chosen = scope === null ? PROJECT_ROOT : selectedRootOf(openTabs, scope)
   const root = scope === null ? PROJECT_ROOT : rootOnShow(openTabs, scope, knownRoots)
 
@@ -79,7 +80,8 @@ export function useTabsState(
     root,
     chosen,
     shown: tabsShownIn(tabs, root, knownRoots),
-    activeId: scope === null ? null : (openTabs.activeByScope[scope] ?? null),
+    activeId,
+    activeTab: tabs.find((tab) => tab.id === activeId) ?? null,
     open(tab: Tab | ((current: OpenTabs) => Tab)) {
       if (scope === null) return
       setOpenTabs((current) => withTabOpened(current, scope, typeof tab === 'function' ? tab(current) : tab))
