@@ -2,7 +2,8 @@
 
 import { useEffect } from 'react'
 import { usePersistedState } from '@/hooks/core/usePersistedState'
-import { isRootRemovedBy, PROJECT_ROOT, type DocChange, type DocRef, type DocRoot } from '@/types/Doc'
+import { PROJECT_ROOT, type DocChange, type DocRef, type DocRoot } from '@/types/Doc'
+import { isRootRemovedBy } from '@/utils/doc/Roots'
 import type { ScopeChange } from '@/types/Project'
 import type { OpenTabs, Tab } from '@/types/Tab'
 import {
@@ -11,9 +12,9 @@ import {
   tabsRemoved,
   tabsShownIn,
   parseStoredTabs,
-  withAutomationOpened,
+  withAgentOpened,
   withInboxOpened,
-  withAutomationRenamed,
+  withAgentRenamed,
   withNamedTabOpened,
   withNamedTabRenamed,
   withDocOpened,
@@ -26,8 +27,8 @@ import {
   withTabOpened,
   withTabPicked,
   withTabsClosed,
-} from '@/utils/Tabs'
-import { keysWithin } from '@/utils/Scopes'
+} from '@/utils/tabs/Tabs'
+import { keysWithin } from '@/utils/core/Scopes'
 
 const TABS_KEY = 'brood.tabs'
 
@@ -68,6 +69,7 @@ export function useTabsState(
   }, [docChange])
 
   const tabs = scope === null ? [] : (openTabs.tabsByScope[scope] ?? [])
+  const activeId = scope === null ? null : (openTabs.activeByScope[scope] ?? null)
   const chosen = scope === null ? PROJECT_ROOT : selectedRootOf(openTabs, scope)
   const root = scope === null ? PROJECT_ROOT : rootOnShow(openTabs, scope, knownRoots)
 
@@ -78,7 +80,8 @@ export function useTabsState(
     root,
     chosen,
     shown: tabsShownIn(tabs, root, knownRoots),
-    activeId: scope === null ? null : (openTabs.activeByScope[scope] ?? null),
+    activeId,
+    activeTab: tabs.find((tab) => tab.id === activeId) ?? null,
     open(tab: Tab | ((current: OpenTabs) => Tab)) {
       if (scope === null) return
       setOpenTabs((current) => withTabOpened(current, scope, typeof tab === 'function' ? tab(current) : tab))
@@ -86,17 +89,17 @@ export function useTabsState(
     openDoc(ref: DocRef) {
       if (scope !== null) setOpenTabs((current) => withDocOpened(current, scope, ref))
     },
+    openAgent(name: string) {
+      if (scope !== null) setOpenTabs((current) => withAgentOpened(current, scope, name))
+    },
+    renameAgent(from: string, to: string) {
+      if (scope !== null) setOpenTabs((current) => withAgentRenamed(current, scope, from, to))
+    },
     openAutomation(name: string) {
-      if (scope !== null) setOpenTabs((current) => withAutomationOpened(current, scope, name))
+      if (scope !== null) setOpenTabs((current) => withNamedTabOpened(current, scope, 'automation', name))
     },
     renameAutomation(from: string, to: string) {
-      if (scope !== null) setOpenTabs((current) => withAutomationRenamed(current, scope, from, to))
-    },
-    openProcedure(name: string) {
-      if (scope !== null) setOpenTabs((current) => withNamedTabOpened(current, scope, 'procedure', name))
-    },
-    renameProcedure(from: string, to: string) {
-      if (scope !== null) setOpenTabs((current) => withNamedTabRenamed(current, scope, 'procedure', from, to))
+      if (scope !== null) setOpenTabs((current) => withNamedTabRenamed(current, scope, 'automation', from, to))
     },
     openInbox() {
       if (scope !== null) setOpenTabs((current) => withInboxOpened(current, scope))

@@ -7,9 +7,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
-	"github.com/SwampPear/brood/backend/internal/home"
+	"github.com/SwampPear/brood/backend/internal/project"
+	"github.com/SwampPear/brood/backend/internal/utils/apperr"
+	"github.com/SwampPear/brood/backend/internal/utils/fs"
 	"github.com/SwampPear/brood/backend/internal/worktree"
 )
 
@@ -22,7 +23,7 @@ type Project struct {
 func (workspace *Workspace) Projects() ([]Project, error) {
 	projects := []Project{}
 	for _, folder := range workspace.Store.Config().ProjectFolders {
-		if home.AssertProject(folder) == nil {
+		if project.AssertProject(folder) == nil {
 			projects = append(projects, Project{Name: filepath.Base(folder), Path: folder})
 		}
 	}
@@ -42,12 +43,12 @@ func existingProject(name, dir string) (string, error) {
 	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
 		return "", apperr.NotFoundf("%s is no longer at %s.", name, dir)
 	}
-	return dir, home.AssertProject(dir)
+	return dir, project.AssertProject(dir)
 }
 
 // assertNameFree refuses a name brood already knows a project by, unless for the folder itself: a project is named by its folder, and two of one name could not be told apart. A folder known but no longer a project, moved or removed outside the app, holds no name.
 func assertNameFree(held config.Config, name, itself string) error {
-	if known, isKnown := held.ProjectFolder(name); isKnown && known != itself && home.AssertProject(known) == nil {
+	if known, isKnown := held.ProjectFolder(name); isKnown && known != itself && project.AssertProject(known) == nil {
 		return apperr.Takenf("A project named %s is already at %s.", name, known)
 	}
 	return nil
@@ -62,17 +63,19 @@ func (workspace *Workspace) CreateProject(name, parent string) (config.Config, e
 		return config.Config{}, apperr.NotFoundf("There is no folder at %s.", parent)
 	}
 	return workspace.Store.Update(func(next *config.Config) error {
-		if err := home.AssertName("project", name); err != nil {
+		if err := project.AssertName("project", name); err != nil {
 			return err
 		}
-		if err := assertNameFree(*next, name, filepath.Join(home.Real(parent), name)); err != nil {
+		if err := assertNameFree(*next, name, filepath.Join(fs.Real(parent), name)); err != nil {
 			return err
 		}
-		dir, err := home.Create("project", home.Real(parent), name)
-		if err != nil {
+		dir := filepath.Join(fs.Real(parent), name)
+		if err := os.Mkdir(dir, 0o755); errors.Is(err, os.ErrExist) {
+			return apperr.Takenf("%s already exists.", name)
+		} else if err != nil {
 			return err
 		}
-		if err := os.Mkdir(filepath.Join(dir, home.ReposFolder), 0o755); err != nil {
+		if err := os.Mkdir(filepath.Join(dir, project.ReposFolder), 0o755); err != nil {
 			return errors.Join(err, os.RemoveAll(dir))
 		}
 		if err := open(next, dir); err != nil {
@@ -111,13 +114,13 @@ func (workspace *Workspace) LinkProject(path string) (config.Config, error) {
 	}
 	return workspace.Store.Update(func(next *config.Config) error {
 		for _, known := range next.ProjectFolders {
-			if known == resolved || home.AssertProject(known) != nil {
+			if known == resolved || project.AssertProject(known) != nil {
 				continue
 			}
-			if _, inside := worktree.Within(known, resolved); inside {
+			if _, inside := fs.Within(known, resolved); inside {
 				return apperr.Invalidf("%s is inside the project %s.", path, filepath.Base(known))
 			}
-			if _, holds := worktree.Within(resolved, known); holds {
+			if _, holds := fs.Within(resolved, known); holds {
 				return apperr.Invalidf("%s holds the project %s.", path, filepath.Base(known))
 			}
 		}
@@ -138,7 +141,7 @@ func (workspace *Workspace) RenameProject(from, to string) (config.Config, error
 		if err != nil {
 			return err
 		}
-		if err := home.AssertName("project", to); err != nil {
+		if err := project.AssertName("project", to); err != nil {
 			return err
 		}
 		target := filepath.Join(filepath.Dir(dir), to)
@@ -181,14 +184,14 @@ func assertFolderFree(dir, target string) error {
 
 // moveFolder moves a project's folder; what is saved for each repo goes with it, and git is told where each checkout went. When git cannot be told, the folder is put back where it was.
 func moveFolder(next *config.Config, from, to string) error {
-	real := home.Real(from)
+	real := fs.Real(from)
 	if err := os.Rename(from, to); err != nil {
 		return err
 	}
 	if err := worktree.Relocated(real, to); err != nil {
-		return errors.Join(err, os.Rename(to, from), worktree.Relocated(home.Real(to), from))
+		return errors.Join(err, os.Rename(to, from), worktree.Relocated(fs.Real(to), from))
 	}
-	moveRepoKeys(next, from, to)
+	next.MoveProjectRepos(from, to)
 	return nil
 }
 
@@ -200,7 +203,7 @@ func (workspace *Workspace) DeleteProject(name string) (config.Config, error) {
 			return apperr.NotFoundf("There is no project named %s.", name)
 		}
 		if _, err := os.Stat(dir); err == nil {
-			if home.AssertProject(dir) == nil {
+			if project.AssertProject(dir) == nil {
 				if err := os.RemoveAll(dir); err != nil {
 					return err
 				}
@@ -208,7 +211,7 @@ func (workspace *Workspace) DeleteProject(name string) (config.Config, error) {
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		moveRepoKeys(next, dir, "")
+		next.MoveProjectRepos(dir, "")
 		next.ProjectFolders = slices.DeleteFunc(next.ProjectFolders, func(folder string) bool { return folder == dir })
 		if next.OpenProject != nil && *next.OpenProject == dir {
 			workspace.openAnother(next)
@@ -224,34 +227,6 @@ func (workspace *Workspace) openAnother(next *config.Config) {
 		if open(next, folder) == nil {
 			return
 		}
-	}
-}
-
-// moveRepoKeys files what is saved for each repo under one project folder under another, or forgets it when there is none.
-func moveRepoKeys(next *config.Config, from, to string) {
-	moveKeys(next.OpenWorktrees, from, to)
-	moveKeys(next.Repos, from, to)
-}
-
-func moveKeys[Saved any](byRepo map[string]Saved, from, to string) {
-	for key, saved := range byRepo {
-		repo, under := strings.CutPrefix(key, config.RepoKey(from, ""))
-		if !under {
-			continue
-		}
-		delete(byRepo, key)
-		if to != "" {
-			byRepo[config.RepoKey(to, repo)] = saved
-		}
-	}
-}
-
-// renameKey files what is saved under one key under another, or forgets it when there is none.
-func renameKey[Saved any](byRepo map[string]Saved, from, to string) {
-	saved, isSaved := byRepo[from]
-	delete(byRepo, from)
-	if isSaved && to != "" {
-		byRepo[to] = saved
 	}
 }
 

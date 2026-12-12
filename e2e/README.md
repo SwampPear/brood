@@ -6,7 +6,7 @@ End-to-end tests of brood, the backend and the site together in a browser, writt
 
 ```sh
 make e2e                                  # from the repo root: builds both halves, runs every test
-make e2e ARGS=tests/projects.e2e.ts       # one file
+make e2e ARGS=tests/project/projects.e2e.ts  # one file
 E2E_KEEP_SANDBOX=1 make e2e               # keep each test's sandbox and print where it is
 ```
 
@@ -19,7 +19,8 @@ Every test gets a fresh temp folder holding `userData/` and `projects/`, and a b
 ## Layout
 
 ```
-e2e.config.ts      The target: the built site, on a port the Makefile picks
-fixtures/brood.ts  sandbox, backend, api and disk: the fixtures every test builds on
-tests/             One file per area, *.e2e.ts
+e2e.config.ts        The target: the built site, on a port the Makefile picks
+fixtures/brood.ts    sandbox, backend, api and disk: the fixtures every test builds on
+fixtures/helpers.ts  Steps and types more than one test file uses: row, git, run, waitForFile and the like
+tests/<feature>/     One folder per feature in frontend/src/components, one *.e2e.ts per subject
 ```

@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/SwampPear/brood/backend/internal/a2a"
+	"github.com/SwampPear/brood/backend/internal/agent"
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/automation"
 	"github.com/SwampPear/brood/backend/internal/terminal"
@@ -29,6 +30,7 @@ type Options struct {
 
 type Server struct {
 	URL         string
+	Agents      *agent.Runner
 	Automations *automation.Runner
 	http        *http.Server
 }
@@ -45,17 +47,19 @@ func Start(options Options) (*Server, error) {
 	PublishTerminalStates(options.Shells, options.Events)
 	requests, cancelRequests := context.WithCancel(context.Background())
 	url := "http://" + listener.Addr().String()
-	automations := NewAutomations(options.Workspace, options.Shells, options.Broker, options.Events, url)
+	agents := NewAgents(options.Workspace, options.Shells, options.Broker, options.Events, url)
+	automations := NewAutomations(agents, options.Events)
 	webOrigins := options.WebOrigins
 	if options.SiteDir != "" {
 		webOrigins = append(slices.Clone(webOrigins), url, fmt.Sprintf("http://localhost:%d", listener.Addr().(*net.TCPAddr).Port))
 	}
-	handler := Routes(options.Workspace, options.Shells, options.Events, options.Broker, automations, webOrigins)
+	handler := Routes(options.Workspace, options.Shells, options.Events, options.Broker, agents, automations, webOrigins)
 	if options.SiteDir != "" {
 		handler = ServingSite(options.SiteDir, handler)
 	}
 	server := &Server{
 		URL:         url,
+		Agents:      agents,
 		Automations: automations,
 		http: &http.Server{
 			Handler:     handler,

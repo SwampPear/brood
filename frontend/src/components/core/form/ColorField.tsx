@@ -1,4 +1,4 @@
-import { cx } from '@/utils/Cx'
+import { cx } from '@/utils/core/Cx'
 
 interface ColorFieldProps {
   label: string

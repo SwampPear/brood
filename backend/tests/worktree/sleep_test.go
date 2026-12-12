@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SwampPear/brood/backend/internal/apperr"
+	"github.com/SwampPear/brood/backend/internal/utils/apperr"
 )
 
 func write(t *testing.T, path, body string, mode os.FileMode) {
@@ -100,7 +100,7 @@ func TestASleepingWorktreeKeepsItsBranchAndItsIgnoredFilesAndWakesWithThem(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	left, err := Wake(repo, "feat", filepath.Join(repo.Project, branch.Folder), time.Now())
+	left, err := Wake(repo, "feat", filepath.Join(repo.Project, branch.Folder))
 	if err != nil || len(left) != 0 {
 		t.Fatalf("every file should go back: %v %v", left, err)
 	}
@@ -182,7 +182,7 @@ func TestAFileTheWokenCheckoutAlreadyHoldsStaysSetAsideUntilDiscarded(t *testing
 	}
 	write(t, filepath.Join(checkout, ".env"), "TOKEN=new\n", 0o600)
 
-	left, err := Wake(repo, "feat", checkout, time.Now())
+	left, err := Wake(repo, "feat", checkout)
 	if err != nil || !slices.Equal(left, []string{".env"}) {
 		t.Fatalf("the .env already there should be left set aside: %v %v", left, err)
 	}
@@ -309,7 +309,7 @@ func TestBranchesWhoseFoldersShareANameNeverShareWhatIsSetAside(t *testing.T) {
 		t.Fatal(err)
 	}
 	gitIn(t, local(repo), "branch", "team-x", "main")
-	if left, err := Wake(repo, "team-x", t.TempDir(), time.Now()); err != nil || left != nil {
+	if left, err := Wake(repo, "team-x", t.TempDir()); err != nil || left != nil {
 		t.Errorf("waking team-x should find nothing of team/x's: %v %v", left, err)
 	}
 	if asleep := branchNamed(t, repo, "team/x"); !asleep.Asleep || !slices.Equal(asleep.SetAside, []string{".env"}) {
@@ -317,30 +317,30 @@ func TestBranchesWhoseFoldersShareANameNeverShareWhatIsSetAside(t *testing.T) {
 	}
 }
 
-func TestARecordThatWillNotReadIsListedAndItsFilesStillComeBack(t *testing.T) {
+func TestARecordThatWillNotReadIsListedAsleepAndItsFilesStillComeBack(t *testing.T) {
 	repo, checkout := sleepyRepo(t)
 	write(t, filepath.Join(checkout, ".env"), "TOKEN=1\n", 0o600)
 	if _, err := PutToSleep(repo, "feat", nil, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(asleepOf(repo, "feat"), "sleep.json"), []byte("{"), 0o600)
-	if listed := branchNamed(t, repo, "feat"); listed.SleepProblem == "" || !slices.Equal(listed.SetAside, []string{".env"}) {
-		t.Errorf("a record that will not read should still be listed, with its files: %+v", listed)
+	if listed := branchNamed(t, repo, "feat"); !listed.Asleep || listed.SleptAt != nil || !slices.Equal(listed.SetAside, []string{".env"}) {
+		t.Errorf("a record that will not read should be listed asleep with no time, with its files: %+v", listed)
 	}
 	if _, err := Open(repo, "feat"); err != nil {
 		t.Fatal(err)
 	}
-	if left, err := Wake(repo, "feat", checkout, time.Now()); err != nil || len(left) != 0 || !exists(filepath.Join(checkout, ".env")) {
+	if left, err := Wake(repo, "feat", checkout); err != nil || len(left) != 0 || !exists(filepath.Join(checkout, ".env")) {
 		t.Errorf("the .env should come back all the same: %v %v", left, err)
 	}
 }
 
-func TestSetAsideFilesWithNoRecordAreListedToBeDiscarded(t *testing.T) {
+func TestSetAsideFilesWithNoRecordBesideACheckoutAreListedAsLeftOver(t *testing.T) {
 	repo, _ := sleepyRepo(t)
 	write(t, filepath.Join(asleepOf(repo, "feat"), "files", ".env"), "x", 0o600)
 	listed := branchNamed(t, repo, "feat")
-	if listed.SleepProblem == "" || listed.Asleep {
-		t.Errorf("files with no record should be listed with what is wrong: %+v", listed)
+	if listed.SleepProblem != "" || listed.Asleep || !slices.Equal(listed.SetAside, []string{".env"}) {
+		t.Errorf("files with no record beside a checkout should be listed as left over: %+v", listed)
 	}
 	if err := Discard(repo, "feat"); err != nil || exists(asleepOf(repo, "feat")) {
 		t.Errorf("they should be discardable: %v", err)

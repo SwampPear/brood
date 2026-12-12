@@ -4,9 +4,9 @@ import { EditableTitle } from '@/components/core/form/EditableTitle'
 
 describe('EditableTitle', () => {
   it('is a heading that is its own field, with a pencil to its right shown on hover', () => {
-    const markup = renderToStaticMarkup(<EditableTitle value="triage" label="Automation" onRename={async () => null} />)
+    const markup = renderToStaticMarkup(<EditableTitle value="triage" label="Agent" onRename={async () => null} />)
     expect(markup).toMatch(
-      /<h1[^>]*><input[^>]*aria-label="Automation name"[^>]*value="triage"[^>]*\/><button[^>]*opacity-0 group-hover:opacity-100[^>]*aria-label="Rename Automation"/,
+      /<h1[^>]*><input[^>]*aria-label="Agent name"[^>]*value="triage"[^>]*\/><button[^>]*opacity-0 group-hover:opacity-100[^>]*aria-label="Rename Agent"/,
     )
   })
 })

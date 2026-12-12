@@ -19,12 +19,13 @@ This context is short on purpose. Simplicity and elegance win.
 7. **No comments**: write zero comments or docblocks unless the code genuinely cannot say it: a non-obvious constraint, a workaround with its reason, or a spec reference.
 8. **Read before you write**: find the closest existing example in the repo and follow its layout, naming, error handling, import order, and test style. If there is no precedent, say so before inventing one.
 9. **TypeScript**: no semicolons, and prefer interfaces.
+10. **Go**: order a file as constants, then private types and functions, then public functions last, each public one under a one-line doc comment. `backend/internal/utils/fs/select.go` is the model.
 
 ## Tests
 
-Write an end-to-end test in `e2e/tests/` for any change a user can see or that reaches the disk, following `e2e/AGENTS.md`. Add to the file for that area, or start one for a new area. Never overwrite or delete a test that is already there to make room for a change: change one of its assertions only when the behaviour it checks changed on purpose, and say so in the commit.
+Write an end-to-end test in `e2e/tests/<feature>/` for any change a user can see or that reaches the disk, following `e2e/AGENTS.md`. Add to the file for that subject, or start one for a new subject. Never overwrite or delete a test that is already there to make room for a change: change one of its assertions only when the behaviour it checks changed on purpose, and say so in the commit.
 
-Run the full `make e2e` sparingly: it takes about six minutes. While working, run only the file you changed, with `make e2e ARGS="tests/<file>.e2e.ts"`, and run the whole suite once, when the change is finished, before merging.
+Run the full `make e2e` sparingly: it takes about six minutes. While working, run only the file you changed, with `make e2e ARGS="tests/<feature>/<file>.e2e.ts"`, and run the whole suite once, when the change is finished, before merging.
 
 ## Commits
 

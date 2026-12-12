@@ -1,4 +1,5 @@
 import type { DocRoot } from './Doc'
+import type { ColorScheme } from './Theme'
 
 export type TerminalClientMessage = { type: 'input'; data: string } | { type: 'resize'; cols: number; rows: number }
 
@@ -12,9 +13,8 @@ export type TerminalServerMessage =
 export interface TerminalOpening {
   project: string
   root?: DocRoot
-  agent?: string
-  mother?: boolean
-  scheme: 'light' | 'dark'
+  terminalAgent?: string
+  scheme: ColorScheme
 }
 
 export interface TerminalSize {
@@ -37,3 +37,11 @@ export interface TerminalStateOf {
 export const TERMINAL_TAKEN = 4000
 export const TERMINAL_ENDED = 4001
 export const TERMINAL_REFUSED = 4004
+
+// The agents and their default commands are the backend's; the page reads them from GET /api/terminal-agents.
+export interface TerminalAgentInfo {
+  id: string
+  defaultCommand: string
+  // The models an agent is offered for this terminal agent, each as its --model takes it.
+  models: string[]
+}

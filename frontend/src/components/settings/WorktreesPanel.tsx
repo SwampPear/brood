@@ -2,11 +2,12 @@
 
 import { useState } from 'react'
 import { Button } from '@/components/core/form/Button'
+import { Caption } from '@/components/core/form/Caption'
 import { Failure } from '@/components/core/form/Failure'
 import { NumberField } from '@/components/core/form/NumberField'
+import { FormColumn } from '@/components/core/form/FormColumn'
 import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import { Caption, Panel } from './Layout'
 
 export function WorktreesPanel() {
   const workspace = useWorkspace()
@@ -19,7 +20,7 @@ export function WorktreesPanel() {
   const valid = days.trim() !== '' && Number.isInteger(chosen)
 
   return (
-    <Panel>
+    <FormColumn>
       <form className="flex flex-col gap-5" onSubmit={form.onFormSubmit(() => workspace.updateProfile({ sleepAfterDays: chosen }))}>
         <Caption name="Sleep Dormant Worktrees" hint="Clean, idle worktrees leave disk until reopened. Branches are kept. 0 turns this off.">
           <div className="flex items-center gap-[0.5rem] font-normal text-ink-faint">
@@ -39,6 +40,6 @@ export function WorktreesPanel() {
           Save
         </Button>
       </form>
-    </Panel>
+    </FormColumn>
   )
 }

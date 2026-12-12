@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiRefusal, broodApi } from '@/api/BroodApi'
 import type { Refusal } from '@/types/Refusal'
-import { forgetUnsavedText, stashUnsavedText, unsavedTextOf, type DocPlace } from '@/utils/UnsavedDocs'
+import { forgetUnsavedText, stashUnsavedText, unsavedTextOf, type DocPlace } from '@/utils/doc/UnsavedDocs'
 
 const SAVE_DELAY_MS = 500
 const FOLLOW_EVERY_MS = 1000

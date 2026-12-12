@@ -5,33 +5,33 @@ import { useState } from 'react'
 import { Confirm } from '@/components/core/dialog/Confirm'
 import { Failure } from '@/components/core/form/Failure'
 import { Notice } from '@/components/core/form/Notice'
-import { repoSectionId } from '@/components/settings/RepoPanel'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useTerminals } from '@/hooks/terminal/useTerminals'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
+import { AGENTS_FOLDER } from '@/types/Agent'
 import { AUTOMATIONS_FOLDER } from '@/types/Automation'
-import { PROCEDURES_FOLDER } from '@/types/Procedure'
-import { PROJECT_ROOT, repoOf, type DocRef, type TreeRoot } from '@/types/Doc'
-import { panelKindsOf, panelSessionsOf } from '@/utils/PanelShells'
-import { basename } from '@/utils/Path'
-import { rootStatuses } from '@/utils/TerminalStates'
+import { PROJECT_ROOT, type DocRef } from '@/types/Doc'
+import type { TreeRoot } from '@/types/Tree'
+import { repoOf } from '@/utils/doc/Roots'
+import { panelSessionsOf } from '@/utils/terminal/PanelShells'
+import { basename } from '@/utils/core/Path'
+import { rootStatuses } from '@/utils/terminal/TerminalStates'
+import { repoSectionId, settingsUrlOf } from '@/utils/settings/Sections'
 import { CreateRepoDialog } from './CreateRepoDialog'
 import { Explorer, type TreeCommand } from './Explorer'
 
-const FOLDERS_SHOWN_APART = [AUTOMATIONS_FOLDER, PROCEDURES_FOLDER]
+const FOLDERS_SHOWN_APART = [AGENTS_FOLDER, AUTOMATIONS_FOLDER]
 
-// The project's automations and procedures have folders of their own above the tree.
-const withoutAutomations = (tree: TreeRoot): TreeRoot =>
+// The project's agents and automations have folders of their own above the tree.
+const withoutAgents = (tree: TreeRoot): TreeRoot =>
   tree.root === PROJECT_ROOT ? { ...tree, entries: tree.entries.filter((entry) => !FOLDERS_SHOWN_APART.includes(entry.path)) } : tree
 
 export function WorkspaceTree() {
   const workspace = useWorkspace()
   const tabs = useTabs()
   const terminals = useTerminals()
-  const panelSessions =
-    workspace.scope === null ? [] : panelSessionsOf(terminals.panelShells, workspace.scope, panelKindsOf(workspace.agents.map((agent) => agent.id)))
-  const shownTab = tabs.tabs.find((tab) => tab.id === tabs.activeId)
-  const shownDoc = shownTab?.kind === 'doc' ? shownTab : null
+  const panelSessions = workspace.scope === null ? [] : panelSessionsOf(terminals.panelShells, workspace.scope, terminals.panelKinds)
+  const shownDoc = tabs.activeTab?.kind === 'doc' ? tabs.activeTab : null
   const router = useRouter()
   const [pendingDelete, setPendingDelete] = useState<DocRef | null>(null)
   const [creatingRepo, setCreatingRepo] = useState(false)
@@ -39,7 +39,7 @@ export function WorkspaceTree() {
   function onCommand(command: TreeCommand, ref: DocRef) {
     if (command === 'rename') workspace.startRename(ref)
     else if (command === 'delete-worktree') workspace.deleteWorktree(ref.root)
-    else if (command === 'repo-settings') router.push(`/settings?section=${repoSectionId(repoOf(ref.root))}`)
+    else if (command === 'repo-settings') router.push(settingsUrlOf(repoSectionId(repoOf(ref.root))))
     else setPendingDelete(ref)
   }
 
@@ -47,7 +47,7 @@ export function WorkspaceTree() {
     <>
       <Explorer
         key={workspace.active?.name}
-        roots={workspace.roots.map(withoutAutomations)}
+        roots={workspace.roots.map(withoutAgents)}
         current={shownDoc}
         onOpen={tabs.openDoc}
         onSelectRoot={tabs.selectRoot}

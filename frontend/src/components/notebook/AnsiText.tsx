@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
-import { ansiSegmentsOf, type AnsiStyle } from '@/utils/Ansi'
-import { cx } from '@/utils/Cx'
+import { ansiSegmentsOf, type AnsiStyle } from '@/utils/notebook/Ansi'
+import { cx } from '@/utils/core/Cx'
 
 const cssOf = (style: AnsiStyle): CSSProperties => ({
   color: style.color,

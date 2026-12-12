@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { NumberField } from '@/components/core/form/NumberField'
 import { Select } from '@/components/core/menu/Select'
-import { everyOf, largestUnitOf, minutesIn, minutesOfEvery, SCHEDULE_UNITS, type ScheduleUnit } from '@/utils/Schedule'
+import { everyOf, largestUnitOf, minutesIn, minutesOfEvery, SCHEDULE_UNITS, type ScheduleUnit } from '@/utils/automations/Schedule'
 
 interface ScheduleFieldProps {
   label: string

@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/SwampPear/brood/backend/internal/apperr"
+	"github.com/SwampPear/brood/backend/internal/utils/apperr"
 )
 
 // Allowed is every route the api tool may call; a route not named here is refused with this list.
@@ -20,7 +20,7 @@ import (
 var Allowed = []string{
 	"GET /api/config",
 	"GET /api/projects",
-	"GET /api/agents",
+	"GET /api/terminal-agents",
 }
 
 func assertAllowed(method, route string) error {

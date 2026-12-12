@@ -1,8 +1,6 @@
 package api_test
 
 import (
-	. "github.com/SwampPear/brood/backend/internal/api"
-
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -15,7 +13,6 @@ import (
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/terminal"
-	"github.com/SwampPear/brood/backend/internal/watch"
 )
 
 type client struct {
@@ -33,7 +30,7 @@ func newClient(t *testing.T) client {
 		t.Fatal(err)
 	}
 	workspace, shells := app.New(store), terminal.NewShells()
-	return client{t: t, handler: Routes(workspace, shells, watch.NewHub(), brokerOf(workspace, shells), automationsOf(workspace, shells), []string{"http://site.test"}), projectsDir: resolved(t, t.TempDir()), workspace: workspace}
+	return client{t: t, handler: routesOf(workspace, shells), projectsDir: resolved(t, t.TempDir()), workspace: workspace}
 }
 
 // newClientWithProfile is a client with the profile you open.
@@ -519,28 +516,28 @@ func TestAProfileStartsOnTheDefaultThemeAndSavesWhatItIsGiven(t *testing.T) {
 	c.refused("PUT", "/api/profiles", `{"from":"you","theme":"../ink"}`, http.StatusBadRequest)
 }
 
-func TestAProfileKeepsOnlyTheAgentLinesItWrote(t *testing.T) {
+func TestAProfileKeepsOnlyTheTerminalAgentLinesItWrote(t *testing.T) {
 	c := newClient(t)
 	c.ok("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
 	commandsOf := func() map[string]any {
-		return c.ok("GET", "/api/profiles", "")["profiles"].([]any)[0].(map[string]any)["agentCommands"].(map[string]any)
+		return c.ok("GET", "/api/profiles", "")["profiles"].([]any)[0].(map[string]any)["terminalAgentCommands"].(map[string]any)
 	}
 	if written := commandsOf(); len(written) != 0 {
 		t.Errorf("a new profile wrote %v", written)
 	}
 
-	c.ok("PUT", "/api/profiles", `{"from":"you","agentCommands":{"claude":"  claude --model opus  ","muse":"muse"}}`)
+	c.ok("PUT", "/api/profiles", `{"from":"you","terminalAgentCommands":{"claude":"  claude --model opus  ","muse":"muse"}}`)
 	if written := commandsOf(); written["claude"] != "claude --model opus" || written["muse"] != "muse" {
 		t.Errorf("got %v", written)
 	}
-	c.ok("PUT", "/api/profiles", `{"from":"you","agentCommands":{"muse":""}}`)
+	c.ok("PUT", "/api/profiles", `{"from":"you","terminalAgentCommands":{"muse":""}}`)
 	if written := commandsOf(); len(written) != 1 || written["claude"] != "claude --model opus" {
 		t.Errorf("an empty line should put muse back on its default and leave claude: %v", written)
 	}
-	c.refused("PUT", "/api/profiles", `{"from":"you","agentCommands":{"nobody":"x"}}`, http.StatusBadRequest)
+	c.refused("PUT", "/api/profiles", `{"from":"you","terminalAgentCommands":{"nobody":"x"}}`, http.StatusBadRequest)
 }
 
-func TestAProfileKeepsOnlyTheAgentsItSwitchedNudgesOffFor(t *testing.T) {
+func TestAProfileKeepsOnlyTheTerminalAgentsItSwitchedNudgesOffFor(t *testing.T) {
 	c := newClient(t)
 	c.ok("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
 	nudgesOf := func() map[string]any {
@@ -575,24 +572,24 @@ func TestAProjectsTreeShowsItsDotNamesButNotItsReposOrBroodsFolder(t *testing.T)
 	}
 }
 
-func TestTheAgentsAreListedWithTheirDefaults(t *testing.T) {
+func TestTheTerminalAgentsAreListedWithTheirDefaults(t *testing.T) {
 	c := newClient(t)
-	agents := c.ok("GET", "/api/agents", "")["agents"].([]any)
+	terminalAgents := c.ok("GET", "/api/terminal-agents", "")["terminalAgents"].([]any)
 	ids := []any{}
-	for _, agent := range agents {
-		ids = append(ids, agent.(map[string]any)["id"])
+	for _, terminalAgent := range terminalAgents {
+		ids = append(ids, terminalAgent.(map[string]any)["id"])
 	}
 	if len(ids) != 3 || ids[0] != "claude" || ids[1] != "muse" || ids[2] != "codex" {
 		t.Errorf("got %v", ids)
 	}
-	if line := agents[0].(map[string]any)["defaultCommand"]; line != `claude --dangerously-skip-permissions --mcp-config "$BROOD_MCP_CONFIG" --append-system-prompt "$BROOD_BRIEF"` {
+	if line := terminalAgents[0].(map[string]any)["defaultCommand"]; line != `claude --dangerously-skip-permissions --mcp-config "$BROOD_MCP_CONFIG" --append-system-prompt "$BROOD_BRIEF"` {
 		t.Errorf("got %v", line)
 	}
-	if models := agents[0].(map[string]any)["models"].([]any); !slices.Contains(models, any("opus")) {
+	if models := terminalAgents[0].(map[string]any)["models"].([]any); !slices.Contains(models, any("opus")) {
 		t.Errorf("claude is offered the models %v", models)
 	}
-	if models, listed := agents[2].(map[string]any)["models"].([]any); !listed || len(models) != 0 {
-		t.Errorf("codex is offered the models %v", agents[2].(map[string]any)["models"])
+	if models, listed := terminalAgents[2].(map[string]any)["models"].([]any); !listed || len(models) != 0 {
+		t.Errorf("codex is offered the models %v", terminalAgents[2].(map[string]any)["models"])
 	}
 }
 

@@ -3,10 +3,10 @@ package app
 import (
 	"strings"
 
-	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
-	"github.com/SwampPear/brood/backend/internal/home"
-	"github.com/SwampPear/brood/backend/internal/tree"
+	"github.com/SwampPear/brood/backend/internal/file"
+	"github.com/SwampPear/brood/backend/internal/project"
+	"github.com/SwampPear/brood/backend/internal/utils/apperr"
 	"github.com/SwampPear/brood/backend/internal/worktree"
 )
 
@@ -40,16 +40,16 @@ type Docs struct {
 
 // notNotes are the folders of a project that are not its notes: the repos are roots of their own, and brood's folder holds every worktree.
 func notNotes(folder string) bool {
-	return folder == home.ReposFolder || folder == home.ContextFolder
+	return folder == project.ReposFolder || folder == project.ContextFolder
 }
 
 func (docs Docs) Tree() ([]RepoTree, error) {
-	entries, err := tree.ReadWithout(docs.dir, notNotes)
+	entries, err := file.ReadTree(docs.dir, notNotes)
 	if err != nil {
 		return nil, err
 	}
 	trees := []RepoTree{{Root: ProjectRoot, Entries: entries}}
-	repos, err := home.Repos(docs.dir)
+	repos, err := project.Repos(docs.dir)
 	if err != nil {
 		return nil, err
 	}
@@ -113,12 +113,12 @@ func (docs Docs) rootDir(root string) (string, error) {
 	return checkoutOf(docs.dir, name, branch)
 }
 
-func (docs Docs) CreateDoc(root, docPath string, kind tree.Kind) error {
+func (docs Docs) CreateDoc(root, docPath string, kind file.Kind) error {
 	dir, err := docs.rootDir(root)
 	if err != nil {
 		return err
 	}
-	return tree.Create(dir, docPath, kind)
+	return file.Create(dir, docPath, kind)
 }
 
 func (docs Docs) MoveDoc(root, from, to string) error {
@@ -126,7 +126,7 @@ func (docs Docs) MoveDoc(root, from, to string) error {
 	if err != nil {
 		return err
 	}
-	return tree.Move(dir, from, to)
+	return file.Move(dir, from, to)
 }
 
 func (docs Docs) DeleteDoc(root, docPath string) error {
@@ -134,7 +134,7 @@ func (docs Docs) DeleteDoc(root, docPath string) error {
 	if err != nil {
 		return err
 	}
-	return tree.Remove(dir, docPath)
+	return file.Remove(dir, docPath)
 }
 
 func (docs Docs) ReadDoc(root, docPath string) (string, error) {
@@ -142,7 +142,7 @@ func (docs Docs) ReadDoc(root, docPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return tree.ReadText(dir, docPath)
+	return file.ReadForAgent(dir, docPath)
 }
 
 func (docs Docs) WriteDoc(root, docPath, text string) error {
@@ -150,12 +150,12 @@ func (docs Docs) WriteDoc(root, docPath, text string) error {
 	if err != nil {
 		return err
 	}
-	return tree.WriteText(dir, docPath, text)
+	return file.WriteForAgent(dir, docPath, text)
 }
 
 type DocMatch struct {
 	Root string
-	tree.Match
+	file.Match
 }
 
 // SearchDocs looks through one repo, or through every repo when root is empty, stopping at limit matches.
@@ -180,11 +180,11 @@ func (docs Docs) SearchDocs(root, query string, limit int) ([]DocMatch, error) {
 		if err != nil {
 			return nil, err
 		}
-		skipped := func(string) bool { return false }
+		var skipped func(string) bool
 		if each == ProjectRoot {
 			skipped = notNotes
 		}
-		matches, err := tree.SearchWithout(dir, query, limit-len(found), skipped)
+		matches, err := file.SearchTree(dir, query, limit-len(found), skipped)
 		if err != nil {
 			return nil, err
 		}
@@ -204,7 +204,7 @@ func (docs Docs) OpenText(root, docPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return tree.ReadFile(dir, docPath)
+	return file.OpenForEditor(dir, docPath)
 }
 
 func (docs Docs) OpenImage(root, docPath string) ([]byte, string, error) {
@@ -212,7 +212,7 @@ func (docs Docs) OpenImage(root, docPath string) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	return tree.ReadImage(dir, docPath)
+	return file.ReadImage(dir, docPath)
 }
 
 func (docs Docs) SaveText(root, docPath, text string) error {
@@ -220,5 +220,5 @@ func (docs Docs) SaveText(root, docPath, text string) error {
 	if err != nil {
 		return err
 	}
-	return tree.WriteFile(dir, docPath, text)
+	return file.SaveForEditor(dir, docPath, text)
 }

@@ -7,18 +7,16 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/config"
-	"github.com/SwampPear/brood/backend/internal/home"
-	"github.com/SwampPear/brood/backend/internal/worktree"
+	"github.com/SwampPear/brood/backend/internal/project"
+	"github.com/SwampPear/brood/backend/internal/utils/apperr"
 )
 
 type Workspace struct {
-	Store       *config.Store
-	passphrases *passphrases
+	Store *config.Store
 	// WorkingFolders is every folder a terminal's processes are working in, which a worktree must not be put to sleep under; nil when nothing runs terminals.
 	WorkingFolders func() ([]string, error)
-	// ClaudeStateFile is Claude Code's state file, in which a folder is marked trusted before an automation's Claude starts in it; empty, as it is unless BROOD_CLAUDE_STATE_FILE names one, leaves trust alone.
+	// ClaudeStateFile is Claude Code's state file, in which a folder is marked trusted before an agent's Claude starts in it; empty, as it is unless BROOD_CLAUDE_STATE_FILE names one, leaves trust alone.
 	ClaudeStateFile string
 
 	// repoLocks holds a mutex per repo, by its key, so changes to its worktrees, a sweep's included, run one at a time.
@@ -34,7 +32,7 @@ func (workspace *Workspace) lockRepo(key string) func() {
 }
 
 func New(store *config.Store) *Workspace {
-	return &Workspace{Store: store, passphrases: &passphrases{byProfile: map[string]string{}}}
+	return &Workspace{Store: store}
 }
 
 // open makes a project folder the open project, and the most recently opened.
@@ -49,18 +47,15 @@ func open(next *config.Config, dir string) error {
 
 // forgetGoneNamed drops the known folders of that name that are no longer projects, so the name finds only the folder that now holds it.
 func forgetGoneNamed(folders []string, name string) []string {
-	return slices.DeleteFunc(folders, func(folder string) bool { return filepath.Base(folder) == name && home.AssertProject(folder) != nil })
+	return slices.DeleteFunc(folders, func(folder string) bool { return filepath.Base(folder) == name && project.AssertProject(folder) != nil })
 }
 
-// prepare refuses a folder that is not a brood project, and readies one that is: its context folder made, and repos kept the old way moved into the layout brood keeps now.
+// prepare refuses a folder that is not a brood project, and readies one that is: its context folder made.
 func prepare(dir string) error {
-	if err := home.AssertProject(dir); err != nil {
+	if err := project.AssertProject(dir); err != nil {
 		return err
 	}
-	if err := home.Prepare(dir); err != nil {
-		return err
-	}
-	return worktree.Flatten(dir)
+	return project.Prepare(dir)
 }
 
 // PrepareOpenProject readies the project open when the server starts, as opening it would have, and closes it when it cannot be, answering why.

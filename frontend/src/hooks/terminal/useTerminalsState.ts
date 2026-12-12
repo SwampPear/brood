@@ -1,11 +1,11 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { broodApi } from '@/api/BroodApi'
 import { usePersistedState } from '@/hooks/core/usePersistedState'
-import { isRootRemovedBy, PROJECT_ROOT, type DocChange, type DocRoot } from '@/types/Doc'
+import { PROJECT_ROOT, type DocChange, type DocRoot } from '@/types/Doc'
+import { isRootRemovedBy } from '@/utils/doc/Roots'
 import type { ScopeChange } from '@/types/Project'
-import { forgetShell } from '@/utils/KnownShells'
+import { endShell } from '@/utils/terminal/KnownShells'
 import {
   checkoutsOf,
   newPanelShell,
@@ -16,9 +16,9 @@ import {
   withCheckoutsRenamed,
   withoutCheckouts,
   type ByCheckout,
-} from '@/utils/PanelShells'
-import { parseStoredPanelSize, TERMINAL_HEIGHT } from '@/utils/PanelSizes'
-import { keysWithin, withoutScopes, withScopeKeysRenamed } from '@/utils/Scopes'
+} from '@/utils/terminal/PanelShells'
+import { parseStoredPanelSize, TERMINAL_HEIGHT } from '@/utils/core/PanelSizes'
+import { keysWithin, withoutScopes, withScopeKeysRenamed } from '@/utils/core/Scopes'
 
 const PANEL_SHELLS_KEY = 'brood.terminal.panels'
 
@@ -35,18 +35,17 @@ export function useTerminalsState(
   rootsAreCurrent: boolean,
   scopeChange: ScopeChange | null,
   docChange: DocChange | null,
-  agentIds: string[],
+  terminalAgentIds: string[],
 ) {
+  const panelKinds = panelKindsOf(terminalAgentIds)
   const [panels, setPanels] = useState<ByCheckout<PanelState>>({})
   // Each checkout's panel shell, kept across reloads so ⌘J after one reattaches to the same shell.
   const [panelShells, setPanelShells] = usePersistedState<ByCheckout<string>>(PANEL_SHELLS_KEY, {}, parseStoredPanelShells)
   const [panelHeight, setPanelHeight] = usePersistedState(TERMINAL_HEIGHT.storageKey, TERMINAL_HEIGHT.initial, parseStoredHeight)
 
   function endShellsOf(panel: string) {
-    for (const kind of panelKindsOf(agentIds)) {
-      const shell = panelShellOf(panel, kind)
-      forgetShell(shell)
-      void broodApi.closeTerminal(shell).catch(() => {})
+    for (const kind of panelKinds) {
+      endShell(panelShellOf(panel, kind))
     }
   }
 
@@ -106,6 +105,7 @@ export function useTerminalsState(
     root,
     panels,
     panelShells,
+    panelKinds,
     panelOpen: scope !== null && panels[scope]?.[root] === 'open',
     panelHeight,
     resizePanel: setPanelHeight,

@@ -59,7 +59,7 @@ func TestARepoIsMadeInDotReposAsItsPrimaryCheckout(t *testing.T) {
 
 	checkout := filepath.Join(c.projectsDir, "handbook", ".repos", "api")
 	if !exists(filepath.Join(checkout, "README.md")) || exists(filepath.Join(checkout, ".git")) {
-		t.Errorf("a plain repo should be a README in .repos/api/local and no repository")
+		t.Errorf("a plain repo should be a README in .repos/api and no repository")
 	}
 	roots := rootsOf(c)
 	if len(roots) != 2 || roots[0]["root"] != "project" || roots[0]["label"] != nil || roots[1]["root"] != "repo:api" {
@@ -177,18 +177,6 @@ func TestAFolderWithDotReposIsReadFromIt(t *testing.T) {
 	roots := rootsOf(c)
 	if len(roots) != 2 || roots[0]["root"] != "project" || roots[1]["root"] != "repo:api" {
 		t.Errorf("got %v", roots)
-	}
-}
-
-func TestOpeningAFolderMovesARepoKeptInLocalUpIntoDotRepos(t *testing.T) {
-	c := newClientWithProfile(t)
-	folder := filepath.Join(c.projectsDir, "vault")
-	os.MkdirAll(filepath.Join(folder, ".repos", "api", "local"), 0o755)
-	os.WriteFile(filepath.Join(folder, ".repos", "api", "local", "README.md"), []byte("# api\n"), 0o644)
-	c.ok("POST", "/api/projects/link", linkBody(folder))
-
-	if !exists(filepath.Join(folder, ".repos", "api", "README.md")) || exists(filepath.Join(folder, ".repos", "api", "local")) {
-		t.Errorf("the repo's files should be in .repos/api, and local gone")
 	}
 }
 

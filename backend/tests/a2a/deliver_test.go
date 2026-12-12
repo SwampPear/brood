@@ -9,7 +9,7 @@ import (
 
 const line = "[brood a2a] There is mail for you. Read your inbox."
 
-func (held *agents) nextNudge() (nudged, bool) {
+func (held *terminalAgents) nextNudge() (nudged, bool) {
 	select {
 	case got := <-held.nudges:
 		return got, true
@@ -18,9 +18,8 @@ func (held *agents) nextNudge() (nudged, bool) {
 	}
 }
 
-func TestMotherIsNudgedForACcAndNoWorkerForMailToAnother(t *testing.T) {
-	held := newAgents(t)
-	held.mother("m0")
+func TestOnlyTheRecipientOfMailIsNudged(t *testing.T) {
+	held := newTerminalAgents(t)
 	codex := held.open("a1", "codex")
 	held.open("b2", "muse")
 	held.open("c3", "claude")
@@ -34,16 +33,13 @@ func TestMotherIsNudgedForACcAndNoWorkerForMailToAnother(t *testing.T) {
 		}
 		got[one.id] = one.line
 	}
-	if got["m0"] != line || got["b2"] != line {
+	if len(got) != 1 || got["b2"] != line {
 		t.Errorf("got %q", got)
-	}
-	if _, nudgedC3 := got["c3"]; nudgedC3 {
-		t.Error("an agent the mail was not for was nudged")
 	}
 }
 
 func TestABurstOfMailIsOneNudgeAWindow(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	held.broker.NudgeEvery(time.Hour)
 	codex := held.open("a1", "codex")
 	held.open("b2", "muse")
@@ -60,7 +56,7 @@ func TestABurstOfMailIsOneNudgeAWindow(t *testing.T) {
 }
 
 func TestNudgesSwitchedOffAfterOneIsWaitingStopIt(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	held.broker.NudgeEvery(200 * time.Millisecond)
 	codex := held.open("a1", "codex")
 	held.open("b2", "muse")
@@ -75,8 +71,8 @@ func TestNudgesSwitchedOffAfterOneIsWaitingStopIt(t *testing.T) {
 	}
 }
 
-func TestAnAgentWithNudgesOffIsNotNudged(t *testing.T) {
-	held := newAgents(t)
+func TestATerminalAgentWithNudgesOffIsNotNudged(t *testing.T) {
+	held := newTerminalAgents(t)
 	held.quieted["muse"] = true
 	codex := held.open("a1", "codex")
 	held.open("b2", "muse")
@@ -87,7 +83,7 @@ func TestAnAgentWithNudgesOffIsNotNudged(t *testing.T) {
 }
 
 func TestANudgeIsNotWantedOnceItsMailIsRead(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	codex, muse := held.open("a1", "codex"), held.open("b2", "muse")
 	ok(t)(codex.Send("b2", "hi", ""))
 	waiting, found := held.nextNudge()
@@ -100,8 +96,8 @@ func TestANudgeIsNotWantedOnceItsMailIsRead(t *testing.T) {
 	}
 }
 
-func TestAnAgentThatAskedThePersonIsNudgedWithTheirAnswerEvenWithNudgesOffAndOneThatDidNotIsNot(t *testing.T) {
-	held := newAgents(t)
+func TestATerminalAgentThatAskedThePersonIsNudgedWithTheirAnswerEvenWithNudgesOffAndOneThatDidNotIsNot(t *testing.T) {
+	held := newTerminalAgents(t)
 	held.quieted["muse"] = true
 	muse := held.open("b2", "muse")
 	if err := held.broker.Tell(held.dir, "b2", "Carry on.", false); err != nil {

@@ -54,7 +54,6 @@ const ICONS = {
   minus: { d: 'M5 12h14' },
   branch: { d: 'M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9' },
   terminal: { d: 'M4 17l6-6-6-6M12 19h8' },
-  crown: { d: 'M3 7l4.5 4.5L12 5l4.5 6.5L21 7l-2 11H5zM5 21h14' },
   bot: { d: 'M12 8V4H8M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM2 14h2M20 14h2M15 13v2M9 13v2' },
   'ellipsis-vertical': {
     d: 'M12 3.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 1 1 0-2.8zM12 10.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 1 1 0-2.8zM12 17.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 1 1 0-2.8z',
@@ -90,13 +89,11 @@ export type IconName = keyof typeof ICONS
 interface IconProps {
   name: IconName
   size?: number
-  strokeWidth?: number
-  duration?: number
   className?: string
 }
 
-export function Icon({ name, size = 18, strokeWidth, duration = 280, className }: IconProps) {
-  const { d, activeD, strokeWidth: weight, filled, viewBox, color }: IconSpec = ICONS[name]
+export function Icon({ name, size = 18, className }: IconProps) {
+  const { d, activeD, strokeWidth, filled, viewBox, color }: IconSpec = ICONS[name]
 
   const morph = activeD ? ({ '--icon-d-rest': `path("${d}")`, '--icon-d-active': `path("${activeD}")` } as CSSProperties) : undefined
   const style = color ? { ...morph, color } : morph
@@ -104,7 +101,7 @@ export function Icon({ name, size = 18, strokeWidth, duration = 280, className }
   const tween = activeD
     ? ({
         d: 'var(--icon-d, var(--icon-d-rest))',
-        transition: `d var(--icon-duration, ${duration}ms) cubic-bezier(0.22, 1, 0.36, 1)`,
+        transition: `d var(--icon-duration, 280ms) cubic-bezier(0.22, 1, 0.36, 1)`,
       } as CSSProperties)
     : undefined
 
@@ -116,7 +113,7 @@ export function Icon({ name, size = 18, strokeWidth, duration = 280, className }
       viewBox={viewBox ?? '0 0 24 24'}
       fill={filled ? 'currentColor' : 'none'}
       stroke={filled ? 'none' : 'currentColor'}
-      strokeWidth={strokeWidth ?? weight ?? STROKE}
+      strokeWidth={strokeWidth ?? STROKE}
       strokeLinecap="round"
       strokeLinejoin="round"
       style={style}

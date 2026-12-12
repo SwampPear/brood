@@ -6,7 +6,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/SwampPear/brood/backend/internal/git"
+	"github.com/SwampPear/brood/backend/internal/utils/fs"
+	"github.com/SwampPear/brood/backend/internal/utils/git"
 )
 
 // ignores is what git has said about each folder inside a checkout, ignored or not, asked the first time something is heard in it and kept until that checkout's .gitignore changes. Asked as folders are met rather than read up front, so one that appears later, a first npm install, is caught as well.
@@ -17,7 +18,7 @@ type ignores struct {
 
 // skips answers whether a path is inside a folder git ignores, or is one, in whichever of the checkouts holds it.
 func (known *ignores) skips(checkouts map[string]string, path string) bool {
-	checkout := holding(checkouts, path)
+	_, checkout := holding(checkouts, path)
 	if checkout == "" || path == checkout {
 		return false
 	}
@@ -68,19 +69,19 @@ func (known *ignores) forget(checkout string) {
 	known.mutex.Lock()
 	defer known.mutex.Unlock()
 	for folder := range known.folders {
-		if strings.HasPrefix(folder, checkout+string(filepath.Separator)) {
+		if _, inside := fs.Within(checkout, folder); inside && folder != checkout {
 			delete(known.folders, folder)
 		}
 	}
 }
 
-// holding is the deepest of the checkouts that a path is in, or empty.
-func holding(checkouts map[string]string, path string) string {
-	deepest := ""
-	for _, checkout := range checkouts {
-		if (path == checkout || strings.HasPrefix(path, checkout+string(filepath.Separator))) && len(checkout) > len(deepest) {
-			deepest = checkout
+// holding is the deepest of the checkouts that a path is in, and the root that names it, or both empty.
+func holding(checkouts map[string]string, path string) (string, string) {
+	root, deepest := "", ""
+	for name, checkout := range checkouts {
+		if _, inside := fs.Within(checkout, path); inside && len(checkout) > len(deepest) {
+			root, deepest = name, checkout
 		}
 	}
-	return deepest
+	return root, deepest
 }

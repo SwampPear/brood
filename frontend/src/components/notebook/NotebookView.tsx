@@ -8,8 +8,8 @@ import { Failure } from '@/components/core/form/Failure'
 import { Editor } from '@/components/editor/Editor'
 import type { DocRoot } from '@/types/Doc'
 import type { CellType, Notebook, NotebookCell as Cell } from '@/types/Notebook'
-import { insertCell, languageOf, moveCell, parseNotebook, removeCell, serializeNotebook, setCellSource, setCellType } from '@/utils/Notebook'
-import { resolveFrom } from '@/utils/Path'
+import { insertCell, languageOf, moveCell, parseNotebook, removeCell, serializeNotebook, setCellSource, setCellType } from '@/utils/notebook/Notebook'
+import { resolveFrom } from '@/utils/core/Path'
 import { NotebookCell } from './NotebookCell'
 
 interface NotebookViewProps {

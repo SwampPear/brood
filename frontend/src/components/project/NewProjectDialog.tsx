@@ -7,7 +7,7 @@ import { Failure } from '@/components/core/form/Failure'
 import { NameField } from '@/components/core/form/NameField'
 import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import type { Refusal } from '@/types/Refusal'
-import { messageOf } from '@/utils/Errors'
+import { messageOf } from '@/utils/core/Errors'
 
 interface NewProjectDialogProps {
   onSubmit: (name: string, parent: string) => Promise<Refusal>

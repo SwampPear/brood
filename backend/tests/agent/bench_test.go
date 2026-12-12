@@ -1,0 +1,58 @@
+package agent_test
+
+import (
+	. "github.com/SwampPear/brood/backend/internal/agent"
+
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func newBenchRunner(b *testing.B) (*Runner, *fakeShells, string, *clock) {
+	b.Helper()
+	fake, at := &fakeShells{}, &clock{at: time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)}
+	fake.runner = NewRunner(Hooks{Launch: fake.launch, Finish: fake.finish, Now: at.now}, time.Hour, time.Hour)
+	return fake.runner, fake, b.TempDir(), at
+}
+
+func BenchmarkAPlainRunFromStartToEndWithItsLogAt200Runs(b *testing.B) {
+	runner, _, project, at := newBenchRunner(b)
+	if _, err := Write(project, Agent{Name: "a", TerminalAgent: "claude", Instructions: "hi"}); err != nil {
+		b.Fatal(err)
+	}
+	earlier := []Run{}
+	for index := range 200 {
+		started := at.now().Add(-time.Duration(index+1) * time.Hour)
+		ended := started.Add(time.Minute)
+		earlier = append(earlier, Run{Agent: "earlier", Session: fmt.Sprintf("agent-earlier-%d", index), Event: ManualEvent, TerminalAgent: "claude", StartedAt: started, EndedAt: &ended, Outcome: Ended, Note: "done"})
+	}
+	file := filepath.Join(project, ".brood", "agents", "runs.json")
+	body, err := json.Marshal(earlier)
+	if err == nil {
+		err = os.MkdirAll(filepath.Dir(file), 0o755)
+	}
+	if err == nil {
+		err = os.WriteFile(file, body, 0o644)
+	}
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ResetTimer()
+	for range b.N {
+		run, err := runner.Run("p", project, "a", ManualEvent)
+		if err != nil {
+			b.Fatal(err)
+		}
+		runner.Exited(run.Session, 0)
+		runner.Ended(run.Session)
+		b.StopTimer()
+		runs, err := runner.Runs(project)
+		if err != nil || len(runs) != 200 || runs[0].Session != run.Session || runs[0].Outcome != Ended {
+			b.Fatalf("the log holds %d runs, newest first %+v, %v", len(runs), runs, err)
+		}
+		b.StartTimer()
+	}
+}

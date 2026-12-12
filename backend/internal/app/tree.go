@@ -1,20 +1,18 @@
 package app
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 
-	"github.com/SwampPear/brood/backend/internal/git"
-	"github.com/SwampPear/brood/backend/internal/home"
-	"github.com/SwampPear/brood/backend/internal/tree"
+	"github.com/SwampPear/brood/backend/internal/file"
+	"github.com/SwampPear/brood/backend/internal/project"
+	"github.com/SwampPear/brood/backend/internal/utils/git"
 	"github.com/SwampPear/brood/backend/internal/worktree"
 )
 
 type RepoTree struct {
 	Root    string       `json:"root"`
 	Label   string       `json:"label,omitempty"`
-	Entries []tree.Entry `json:"entries"`
+	Entries []file.Entry `json:"entries"`
 	// Changes and Ignored are a repository's, by path; a folder of no repository has neither.
 	Changes map[string]git.Change `json:"changes,omitempty"`
 	Ignored []string              `json:"ignored,omitempty"`
@@ -26,7 +24,7 @@ type RepoTree struct {
 func repoTree(root, label, dir string) (RepoTree, error) {
 	repo := RepoTree{Root: root, Label: label}
 	ignoredFolders := map[string]bool{}
-	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+	if git.IsCheckout(dir) {
 		status, err := git.StatusOf(dir)
 		repo.Changes = status.Changes
 		if err == nil {
@@ -40,7 +38,7 @@ func repoTree(root, label, dir string) (RepoTree, error) {
 			}
 		}
 	}
-	entries, err := tree.ReadWithout(dir, func(folder string) bool { return ignoredFolders[folder] })
+	entries, err := file.ReadTree(dir, func(folder string) bool { return ignoredFolders[folder] })
 	repo.Entries = entries
 	return repo, err
 }
@@ -59,19 +57,19 @@ func (workspace *Workspace) Tree() ([]RepoTree, error) {
 // Watched is the open project's folder and each repo's checkout by root, read as they stand: nothing is laid out for the asking. No project open, or its folder gone, is nothing to watch.
 func (workspace *Workspace) Watched() (string, map[string]string) {
 	checkouts := map[string]string{}
-	project, err := workspace.ProjectDir()
+	projectDir, err := workspace.ProjectDir()
 	if err != nil {
 		return "", checkouts
 	}
 	held := workspace.Store.Config()
-	repos, _ := home.Repos(project)
+	repos, _ := project.Repos(projectDir)
 	for _, name := range repos {
-		if checkout, err := checkoutOf(project, name, ""); err == nil {
+		if checkout, err := checkoutOf(projectDir, name, ""); err == nil {
 			checkouts[RepoRoot(name)] = checkout
 		}
-		for _, checkout := range worktreesOf(held, project, name) {
-			checkouts[worktreeRoot(name, checkout.Name)] = worktree.Repo{Project: project, Name: name}.FolderOf(checkout)
+		for _, checkout := range worktreesOf(held, projectDir, name) {
+			checkouts[worktreeRoot(name, checkout.Name)] = worktree.Repo{Project: projectDir, Name: name}.FolderOf(checkout)
 		}
 	}
-	return project, checkouts
+	return projectDir, checkouts
 }

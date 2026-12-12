@@ -1,5 +1,5 @@
 import type { TerminalState } from '@/types/Terminal'
-import { cx } from '@/utils/Cx'
+import { cx } from '@/utils/core/Cx'
 
 const DOT_COLORS: Record<TerminalState, string> = {
   waiting: 'bg-danger',

@@ -17,7 +17,6 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/app"
-	"github.com/SwampPear/brood/backend/internal/automation"
 	"github.com/SwampPear/brood/backend/internal/config"
 	"github.com/SwampPear/brood/backend/internal/terminal"
 	"github.com/SwampPear/brood/backend/internal/watch"
@@ -41,11 +40,13 @@ type terminalServer struct {
 }
 
 func brokerOf(workspace *app.Workspace, shells *terminal.Shells) *a2a.Broker {
-	return a2a.NewBroker(a2a.Hooks{Alive: shells.Holds, CheckPassphrase: workspace.CheckMotherPassphrase, NudgesOn: workspace.NudgesOn, Nudge: shells.Nudge})
+	return a2a.NewBroker(a2a.Hooks{Alive: shells.Holds, NudgesOn: workspace.NudgesOn, Nudge: shells.Nudge})
 }
 
-func automationsOf(workspace *app.Workspace, shells *terminal.Shells) *automation.Runner {
-	return NewAutomations(workspace, shells, brokerOf(workspace, shells), watch.NewHub(), "http://127.0.0.1")
+func routesOf(workspace *app.Workspace, shells *terminal.Shells) http.Handler {
+	events, broker := watch.NewHub(), brokerOf(workspace, shells)
+	agents := NewAgents(workspace, shells, broker, events, "http://127.0.0.1")
+	return Routes(workspace, shells, events, broker, agents, NewAutomations(agents, events), []string{"http://site.test"})
 }
 
 func newTerminalServer(t *testing.T) terminalServer {
@@ -64,7 +65,8 @@ func newTerminalServer(t *testing.T) terminalServer {
 	events := watch.NewHub()
 	broker := brokerOf(workspace, shells)
 	PublishTerminalStates(shells, events)
-	server := httptest.NewServer(Routes(workspace, shells, events, broker, NewAutomations(workspace, shells, broker, events, "http://127.0.0.1"), []string{"http://site.test"}))
+	agents := NewAgents(workspace, shells, broker, events, "http://127.0.0.1")
+	server := httptest.NewServer(Routes(workspace, shells, events, broker, agents, NewAutomations(agents, events), []string{"http://site.test"}))
 	t.Cleanup(server.Close)
 	return terminalServer{t: t, url: server.URL, projectsDir: resolved(t, t.TempDir()), shells: shells, workspace: workspace, events: events, broker: broker}
 }
@@ -92,9 +94,9 @@ func (server terminalServer) dial(session, project string) (*websocket.Conn, fun
 	return server.dialURL(server.socketURL(session, project))
 }
 
-func (server terminalServer) dialAgent(session, project, agent string) (*websocket.Conn, func() serverFrame) {
+func (server terminalServer) dialTerminalAgent(session, project, terminalAgent string) (*websocket.Conn, func() serverFrame) {
 	server.t.Helper()
-	return server.dialURL(server.socketURL(session, project) + "&agent=" + agent)
+	return server.dialURL(server.socketURL(session, project) + "&terminalAgent=" + terminalAgent)
 }
 
 func (server terminalServer) dialURL(url string) (*websocket.Conn, func() serverFrame) {
@@ -323,18 +325,18 @@ func TestATerminalRefusesAnOriginItDoesNotServe(t *testing.T) {
 	}
 }
 
-func TestAnAgentTabTypesTheProfilesLineIntoItsNewShell(t *testing.T) {
+func TestATerminalAgentTabTypesTheProfilesLineIntoItsNewShell(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
-	server.do("PUT", "/api/profiles", `{"from":"you","agentCommands":{"claude":"echo agent-$((40+2))"}}`)
+	server.do("PUT", "/api/profiles", `{"from":"you","terminalAgentCommands":{"claude":"echo agent-$((40+2))"}}`)
 	server.do("POST", "/api/projects", server.newProject("p"))
 
-	_, next := server.dialAgent("tab", "p", "claude")
+	_, next := server.dialTerminalAgent("tab", "p", "claude")
 	next()
 	readUntil(t, next, "agent-42")
 }
 
-func TestAnAgentWithNoLineOfItsOwnRunsItsDefault(t *testing.T) {
+func TestATerminalAgentWithNoLineOfItsOwnRunsItsDefault(t *testing.T) {
 	bin := t.TempDir()
 	os.WriteFile(filepath.Join(bin, "codex"), []byte("#!/bin/sh\necho \"fake-codex $*\"\n"), 0o755)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -342,17 +344,17 @@ func TestAnAgentWithNoLineOfItsOwnRunsItsDefault(t *testing.T) {
 	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
 	server.do("POST", "/api/projects", server.newProject("p"))
 
-	_, next := server.dialAgent("tab", "p", "codex")
+	_, next := server.dialTerminalAgent("tab", "p", "codex")
 	next()
 	readUntil(t, next, "fake-codex --yolo")
 }
 
-func TestAnUnknownAgentOpensNoShell(t *testing.T) {
+func TestAnUnknownTerminalAgentOpensNoShell(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/profiles", `{"name":"you","color":"#c084fc"}`)
 	server.do("POST", "/api/projects", server.newProject("p"))
 
-	socket, _ := server.dialAgent("tab", "p", "nobody")
+	socket, _ := server.dialTerminalAgent("tab", "p", "nobody")
 	if status := closeStatusOf(t, socket); status != 4004 {
 		t.Errorf("closed with %d", status)
 	}
@@ -395,7 +397,7 @@ func TestAShellThatRingsIsListedAsWaitingAndTheEventsSocketSaysSo(t *testing.T) 
 func TestAWatchedShellShowsWhatItSaysAndTakesNoTyping(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/projects", server.newProject("p"))
-	if err := server.shells.Start(terminal.Request{Session: "run", Dir: server.projectsDir, AgentCommand: "echo said-$((40+2))"}); err != nil {
+	if err := server.shells.Start(terminal.Request{Session: "run", Dir: server.projectsDir, TypeOnceSettled: "echo said-$((40+2))"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -428,7 +430,7 @@ func TestAShellAPageOpenedIsNotWatchedAndStaysWithItsPage(t *testing.T) {
 func TestAShellBroodStartedIsStillShownToAWatcherWhoComesAfterItEnded(t *testing.T) {
 	server := newTerminalServer(t)
 	server.do("POST", "/api/projects", server.newProject("p"))
-	if err := server.shells.Start(terminal.Request{Session: "run", Dir: server.projectsDir, AgentCommand: "echo said-$((40+2))"}); err != nil {
+	if err := server.shells.Start(terminal.Request{Session: "run", Dir: server.projectsDir, TypeOnceSettled: "echo said-$((40+2))"}); err != nil {
 		t.Fatal(err)
 	}
 	_, watched := server.dialURL(server.socketURL("run", "p") + "&watch=1")

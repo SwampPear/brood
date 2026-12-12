@@ -1,4 +1,4 @@
-import { cx } from '@/utils/Cx'
+import { cx } from '@/utils/core/Cx'
 
 export function Failure({ message, className }: { message: string | null; className?: string }) {
   return (

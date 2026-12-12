@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react'
 import type { Refusal } from '@/types/Refusal'
-import { messageOf } from '@/utils/Errors'
+import { messageOf } from '@/utils/core/Errors'
 
 // Work that answers with the server's refusal or null; a failure that is not a refusal is shown the same way rather than lost.
 export function useRefusableSubmit(onDone?: () => void) {

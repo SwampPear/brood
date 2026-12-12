@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import type { TreeEntry } from '@/types/Doc'
+import type { TreeEntry } from '@/types/Tree'
 import type { Refusal } from '@/types/Refusal'
 import { displayName } from './Files'
 

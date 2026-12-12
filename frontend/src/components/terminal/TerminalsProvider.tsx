@@ -6,7 +6,7 @@ import { TerminalsContext } from '@/hooks/terminal/useTerminals'
 import { useTerminalsState } from '@/hooks/terminal/useTerminalsState'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import { PROJECT_ROOT } from '@/types/Doc'
-import { terminalRootOf } from '@/utils/Tabs'
+import { terminalRootOf } from '@/utils/tabs/Tabs'
 
 export function TerminalsProvider({ children }: { children: ReactNode }) {
   const workspace = useWorkspace()
@@ -17,7 +17,7 @@ export function TerminalsProvider({ children }: { children: ReactNode }) {
     workspace.scope !== null && workspace.rootsScope === workspace.scope,
     workspace.scopeChange,
     workspace.docChange,
-    workspace.agents.map((agent) => agent.id),
+    workspace.terminalAgents.map((terminalAgent) => terminalAgent.id),
   )
   return <TerminalsContext value={terminals}>{children}</TerminalsContext>
 }

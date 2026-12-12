@@ -6,8 +6,7 @@ import { NotebookView } from '@/components/notebook/NotebookView'
 import { useDocText } from '@/hooks/doc/useDocText'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { DocRef } from '@/types/Doc'
-import { extensionOf, isImagePath } from '@/utils/Path'
-import { SAND } from '@/utils/Themes'
+import { extensionOf, isImagePath } from '@/utils/core/Path'
 import { ImageView } from './ImageView'
 
 export function DocView(props: DocRef & { project: string; shown: boolean }) {
@@ -15,7 +14,7 @@ export function DocView(props: DocRef & { project: string; shown: boolean }) {
 }
 
 function TextView({ project, root, path, shown }: DocRef & { project: string; shown: boolean }) {
-  const themeId = useWorkspace().profile?.theme ?? SAND.id
+  const themeId = useWorkspace().theme.id
   const doc = useDocText({ project, root, path }, shown)
 
   return (

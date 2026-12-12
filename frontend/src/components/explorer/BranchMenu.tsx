@@ -9,28 +9,11 @@ import { COMPACT_FIELD } from '@/components/core/menu/Select'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Branch, BranchList } from '@/types/Branch'
-import { repoOf, repoRoot, worktreeRoot, type DocRoot } from '@/types/Doc'
-import { daysSince, idleFor } from '@/utils/Sleep'
-
-function marksOf(branch: Branch): string[] {
-  return [branch.detached && 'detached', branch.locked && 'locked', branch.outside && 'outside', branch.prunable && 'missing'].filter(
-    (mark): mark is string => Boolean(mark),
-  )
-}
-
-const labelOf = (branch: Branch) => [branch.name, ...marksOf(branch)].join(' · ')
-
-const isWorktree = (branch: Branch) => branch.checkedOut && !branch.primary && !branch.outside
-
-function sleepLabelOf(branch: Branch, now: number): string {
-  const idle = branch.lastActivity ? [idleFor(branch.lastActivity, now)] : []
-  return [branch.name, ...(branch.blocked ? [branch.blocked] : idle)].join(' · ')
-}
-
-function asleepLabelOf(branch: Branch, now: number): string {
-  if (branch.gone) return `${branch.name} · branch gone`
-  return branch.sleptAt ? `${branch.name} · asleep ${daysSince(branch.sleptAt, now)}d` : `${branch.name} · asleep`
-}
+import type { DocRoot } from '@/types/Doc'
+import { messageOf } from '@/utils/core/Errors'
+import { repoOf, repoRoot, worktreeRoot } from '@/utils/doc/Roots'
+import { branchLabelOf, isWorktree } from '@/utils/explorer/Branches'
+import { asleepLabelOf, sleepLabelOf } from '@/utils/explorer/BranchSleep'
 
 interface BranchMenuProps {
   root: DocRoot
@@ -42,6 +25,7 @@ export function BranchMenu({ root, branch }: BranchMenuProps) {
   const workspace = useWorkspace()
   const tabs = useTabs()
   const [list, setList] = useState<BranchList | null>(null)
+  const [readFailure, setReadFailure] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [discarding, setDiscarding] = useState<Branch | null>(null)
 
@@ -49,7 +33,7 @@ export function BranchMenu({ root, branch }: BranchMenuProps) {
     workspace
       .branches(root)
       .then(setList)
-      .catch(() => setList({ branches: [], open: [] }))
+      .catch((error) => setReadFailure(messageOf(error)))
 
   // A branch opened or made here is chosen, so the strip shows its checkout's tabs.
   const checkoutOf = (one: Pick<Branch, 'name' | 'primary'>) => (one.primary ? repoRoot(repoOf(root)) : worktreeRoot(repoOf(root), one.name))
@@ -57,7 +41,7 @@ export function BranchMenu({ root, branch }: BranchMenuProps) {
 
   const opening = (one: Branch): MenuAction => ({
     id: one.name,
-    label: labelOf(one),
+    label: branchLabelOf(one),
     icon: 'branch',
     selected: one.name === branch,
     onSelect: () => openAndChoose(one),
@@ -116,7 +100,20 @@ export function BranchMenu({ root, branch }: BranchMenuProps) {
 
   const sections: MenuSection[] =
     list === null
-      ? [{ actions: [{ id: 'loading', label: 'Reading Branches', icon: 'branch', disabled: true, onSelect: () => {} }] }]
+      ? [
+          {
+            actions: [
+              {
+                id: 'loading',
+                label: readFailure ?? 'Reading Branches',
+                icon: 'branch',
+                danger: readFailure !== null,
+                disabled: true,
+                onSelect: () => {},
+              },
+            ],
+          },
+        ]
       : [
           { actions: [...branches.filter((one) => one.checkedOut), ...branches.filter((one) => !one.checkedOut)].map(opening) },
           ...[sleeping, asleepSection, leftOverSection].filter((section) => section.actions.length > 0),
@@ -133,7 +130,10 @@ export function BranchMenu({ root, branch }: BranchMenuProps) {
         sections={sections}
         onOpenChange={(open) => {
           if (open) void load()
-          else setList(null)
+          else {
+            setList(null)
+            setReadFailure(null)
+          }
         }}
       >
         <Icon name="branch" size={12} className="shrink-0 opacity-75" />

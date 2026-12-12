@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react'
 import type { NotebookOutput } from '@/types/Notebook'
-import { textOf } from '@/utils/Notebook'
+import { textOf } from '@/utils/notebook/Notebook'
 import { AnsiText } from './AnsiText'
 
 // The richest of an output's types brood can show, in the order Jupyter prefers them.

@@ -5,14 +5,15 @@ import (
 	"os"
 
 	"github.com/SwampPear/brood/backend/internal/a2a"
+	"github.com/SwampPear/brood/backend/internal/agent"
 	"github.com/SwampPear/brood/backend/internal/app"
-	"github.com/SwampPear/brood/backend/internal/apperr"
 	"github.com/SwampPear/brood/backend/internal/automation"
-	"github.com/SwampPear/brood/backend/internal/chooser"
 	"github.com/SwampPear/brood/backend/internal/config"
+	"github.com/SwampPear/brood/backend/internal/file"
 	"github.com/SwampPear/brood/backend/internal/mcp"
 	"github.com/SwampPear/brood/backend/internal/terminal"
-	"github.com/SwampPear/brood/backend/internal/tree"
+	"github.com/SwampPear/brood/backend/internal/utils/apperr"
+	"github.com/SwampPear/brood/backend/internal/utils/fs"
 	"github.com/SwampPear/brood/backend/internal/watch"
 )
 
@@ -60,7 +61,7 @@ type profileUpdate struct {
 type docCreate struct {
 	Root string    `json:"root"`
 	Path string    `json:"path"`
-	Kind tree.Kind `json:"kind"`
+	Kind file.Kind `json:"kind"`
 }
 
 type docWrite struct {
@@ -89,21 +90,17 @@ type docMove struct {
 	To   string `json:"to"`
 }
 
-type passphraseGiven struct {
-	Passphrase string `json:"passphrase"`
-}
-
 func asView(held config.Config, err error) (configView, error) { return viewOf(held), err }
 
 // Routes serves the app, and its MCP tools under /mcp/<token>/<project> for the shells brood launches, each handed a token of its own and its project.
-func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub, broker *a2a.Broker, automations *automation.Runner, webOrigins []string) http.Handler {
+func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub, broker *a2a.Broker, agents *agent.Runner, automations *automation.Runner, webOrigins []string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", answer(func(*http.Request) (done, error) { return done{Ok: true}, nil }))
 
 	mux.HandleFunc("GET /api/config", answer(func(*http.Request) (configView, error) { return viewOf(workspace.Store.Config()), nil }))
 
-	mux.HandleFunc("GET /api/profiles", answer(func(*http.Request) (map[string][]app.ProfileView, error) {
-		return map[string][]app.ProfileView{"profiles": workspace.ProfileViews()}, nil
+	mux.HandleFunc("GET /api/profiles", answer(func(*http.Request) (map[string][]config.Profile, error) {
+		return map[string][]config.Profile{"profiles": workspace.Profiles()}, nil
 	}))
 	mux.HandleFunc("POST /api/profiles", withBody(func(profile config.Profile) (configView, error) { return asView(workspace.CreateProfile(profile)) }))
 	mux.HandleFunc("PUT /api/profiles", withBody(func(body profileUpdate) (configView, error) {
@@ -137,7 +134,7 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		if err != nil {
 			return chosen{}, err
 		}
-		path, err := chooser.Folder(request.Context(), userHome)
+		path, err := fs.SelectFolder(request.Context(), userHome)
 		if path == "" {
 			return chosen{}, err
 		}
@@ -233,22 +230,11 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		return workspace.DiscardSetAside(query.Get("root"), query.Get("name"))
 	}))
 
-	mux.HandleFunc("GET /api/agents", answer(func(*http.Request) (map[string][]config.Agent, error) {
-		return map[string][]config.Agent{"agents": config.Agents}, nil
+	mux.HandleFunc("GET /api/terminal-agents", answer(func(*http.Request) (map[string][]terminal.Agent, error) {
+		return map[string][]terminal.Agent{"terminalAgents": terminal.Agents}, nil
 	}))
 	mux.HandleFunc("GET /api/terminals", answer(func(*http.Request) (map[string][]terminalState, error) {
 		return map[string][]terminalState{"terminals": terminalStates(shells)}, nil
-	}))
-	mux.HandleFunc("POST /api/mother/unlock", withBody(func(body passphraseGiven) (done, error) {
-		return done{Ok: true}, workspace.UnlockMother(body.Passphrase)
-	}))
-	mux.HandleFunc("GET /api/a2a/disputes", answer(func(*http.Request) (map[string][]a2a.Dispute, error) {
-		dir, err := workspace.ProjectDir()
-		if err != nil {
-			return nil, err
-		}
-		disputes, err := a2a.Disputes(dir)
-		return map[string][]a2a.Dispute{"disputes": disputes}, err
 	}))
 	mux.HandleFunc("GET /api/terminal", terminalSocket(workspace, shells, broker, webOrigins))
 	mux.HandleFunc("GET /api/events", eventsSocket(events, webOrigins))
@@ -259,9 +245,9 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		}
 		return map[string]bool{"closed": shells.Finish(session)}, nil
 	}))
-	mux.Handle("/mcp/{token}/{project}", onlyAgents(workspace, broker, mcp.Handler(workspace, broker, inProcess(mux), handOffOf(broker, automations), askPersonOf(broker, automations))))
-	a2aRoutes(mux, workspace, broker, handOffOf(broker, automations), askPersonOf(broker, automations))
-	automationRoutes(mux, workspace, automations)
-	procedureRoutes(mux, workspace, broker, NewProcedures(automations, events))
+	mux.Handle("/mcp/{token}/{project}", onlyTerminalAgents(workspace, broker, mcp.Handler(workspace, broker, inProcess(mux), handOffOf(broker, agents), askPersonOf(broker, agents))))
+	a2aRoutes(mux, workspace, broker, handOffOf(broker, agents), askPersonOf(broker, agents))
+	agentRoutes(mux, workspace, agents)
+	automationRoutes(mux, workspace, broker, automations)
 	return onlyLoopback(allowOrigins(webOrigins, refreshingWatches(events, mux)))
 }

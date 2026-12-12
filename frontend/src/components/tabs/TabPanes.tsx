@@ -3,7 +3,7 @@
 import { useRef, type ReactNode } from 'react'
 import { PANEL } from '@/components/core/surface/Panel'
 import { useTabs } from '@/hooks/tabs/useTabs'
-import { cx } from '@/utils/Cx'
+import { cx } from '@/utils/core/Cx'
 import { tabKindOf } from './TabKinds'
 
 export function TabPanes({ children }: { children: ReactNode }) {

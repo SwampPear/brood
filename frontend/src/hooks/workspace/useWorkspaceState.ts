@@ -2,36 +2,24 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { broodApi, refusalOf } from '@/api/BroodApi'
-import type { AgentInfo } from '@/types/Agent'
+import type { TerminalAgentInfo } from '@/types/Terminal'
 import type { SleepResult } from '@/types/Branch'
 import type { Config } from '@/types/Config'
-import {
-  PROJECT_ROOT,
-  repoOf,
-  repoRoot,
-  worktreeBranchOf,
-  worktreeRoot,
-  type CreateKind,
-  type DocChange,
-  type DocPath,
-  type DocTreeChange,
-  type DocRef,
-  type DocRoot,
-  type TreeEntry,
-  type TreeRoot,
-} from '@/types/Doc'
+import { PROJECT_ROOT, type DocChange, type DocPath, type DocTreeChange, type DocRef, type DocRoot } from '@/types/Doc'
+import type { CreateKind, TreeEntry, TreeRoot } from '@/types/Tree'
+import { repoOf, repoRoot, worktreeBranchOf, worktreeRoot } from '@/utils/doc/Roots'
 import type { Profile, ProfileChanges } from '@/types/Profile'
 import type { Project, ScopeChange } from '@/types/Project'
 import type { Refusal } from '@/types/Refusal'
 import type { RepoCreate } from '@/types/Repo'
 import type { WorkspaceEvent } from '@/types/Event'
 import type { TerminalState } from '@/types/Terminal'
-import { messageOf } from '@/utils/Errors'
-import { OPAL_HUES } from '@/utils/Opal'
-import { basename, joinPath, parentOf } from '@/utils/Path'
-import { sleptNotice } from '@/utils/Sleep'
-import { withTerminalChange } from '@/utils/TerminalStates'
-import { folderOf, isNameTaken, untitledIn } from '@/utils/Tree'
+import { messageOf } from '@/utils/core/Errors'
+import { basename, joinPath, parentOf } from '@/utils/core/Path'
+import { OPAL_HUES, SAND, themeOf } from '@/utils/core/Themes'
+import { sleptNotice } from '@/utils/explorer/BranchSleep'
+import { withTerminalChange } from '@/utils/terminal/TerminalStates'
+import { folderOf, isNameTaken, untitledIn } from '@/utils/explorer/Tree'
 
 type TerminalEvent = Extract<WorkspaceEvent, { type: 'terminal' }>
 
@@ -52,11 +40,11 @@ export function useWorkspaceState() {
   const [roots, setRoots] = useState<TreeRoot[]>([])
   // The project the roots were read for, since they lag a project just opened until its tree arrives.
   const [rootsScope, setRootsScope] = useState<string | null>(null)
-  const [agents, setAgents] = useState<AgentInfo[]>([])
-  // Counts what the events socket has heard that may change the project's automations: a run starting or ending, or a file under the project's notes.
+  const [terminalAgents, setTerminalAgents] = useState<TerminalAgentInfo[]>([])
+  // Counts what the events socket has heard that may change the project's agents: a run starting or ending, or a file under the project's notes.
+  const [agentsHeard, setAgentsHeard] = useState(0)
+  // Counts what may change the project's automations: an automation run changing, or a file under the project's notes.
   const [automationsHeard, setAutomationsHeard] = useState(0)
-  // Counts what may change the project's procedures: a procedure run changing, or a file under the project's notes.
-  const [proceduresHeard, setProceduresHeard] = useState(0)
   const [terminalStates, setTerminalStates] = useState<Record<string, TerminalState>>({})
   const [renaming, setRenaming] = useState<DocRef | null>(null)
   // What went wrong that nobody asked to be told about in a field: the server down, or an answer that was not a refusal.
@@ -107,14 +95,14 @@ export function useWorkspaceState() {
       reportFailure(error)
       return []
     })
-    Promise.all([broodApi.config(), broodApi.profiles(), broodApi.projects(), tree, broodApi.agents()])
-      .then(([loadedConfig, loadedProfiles, loadedProjects, loadedRoots, loadedAgents]) => {
+    Promise.all([broodApi.config(), broodApi.profiles(), broodApi.projects(), tree, broodApi.terminalAgents()])
+      .then(([loadedConfig, loadedProfiles, loadedProjects, loadedRoots, loadedTerminalAgents]) => {
         setConfig(loadedConfig)
         setProfiles(loadedProfiles)
         setProjects(loadedProjects)
         setRoots(loadedRoots)
         setRootsScope(loadedConfig.project)
-        setAgents(loadedAgents)
+        setTerminalAgents(loadedTerminalAgents)
         setLoaded(true)
       })
       .catch(reportFailure)
@@ -158,11 +146,11 @@ export function useWorkspaceState() {
           heardDuringReload?.push(event)
           return setTerminalStates((current) => withTerminalChange(current, event.session, event.state))
         }
+        if (event.type === 'agents') return setAgentsHeard((count) => count + 1)
         if (event.type === 'automations') return setAutomationsHeard((count) => count + 1)
-        if (event.type === 'procedures') return setProceduresHeard((count) => count + 1)
         if (event.type === 'tree' && event.root === PROJECT_ROOT) {
+          setAgentsHeard((count) => count + 1)
           setAutomationsHeard((count) => count + 1)
-          setProceduresHeard((count) => count + 1)
         }
         if (event.type === 'slept') {
           const repo = repoOf(event.root)
@@ -228,26 +216,19 @@ export function useWorkspaceState() {
   return {
     loaded,
     failure,
-    agents,
+    terminalAgents,
+    agentsHeard,
     automationsHeard,
-    proceduresHeard,
     terminalStates,
     profiles,
     profile,
+    theme: themeOf(profile?.theme ?? SAND.id),
     switchProfile: (name: string) => run(broodApi.openProfile(name).then(applyConfig)),
 
     createProfile: (name: string): Promise<Refusal> => refusalOf(broodApi.createProfile({ name, color: unusedColor(profiles) }).then(applyProfiles)),
 
     updateProfile: (changes: ProfileChanges): Promise<Refusal> =>
       profile === null ? Promise.resolve('No profile is open.') : refusalOf(broodApi.updateProfile(profile.name, changes).then(applyProfiles)),
-
-    unlockMother: (passphrase: string): Promise<Refusal> =>
-      refusalOf(
-        broodApi
-          .unlockMother(passphrase)
-          .then(() => broodApi.profiles())
-          .then(setProfiles),
-      ),
 
     deleteProfile: (name: string) => run(broodApi.deleteProfile(name).then(applyProfiles)),
 

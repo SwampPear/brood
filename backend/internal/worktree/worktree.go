@@ -3,57 +3,23 @@ package worktree
 
 import (
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
-	"github.com/SwampPear/brood/backend/internal/apperr"
-	"github.com/SwampPear/brood/backend/internal/git"
-	"github.com/SwampPear/brood/backend/internal/home"
+	"github.com/SwampPear/brood/backend/internal/project"
+	"github.com/SwampPear/brood/backend/internal/utils/apperr"
+	"github.com/SwampPear/brood/backend/internal/utils/fs"
+	"github.com/SwampPear/brood/backend/internal/utils/git"
 )
 
-const fetchTimeout = 30 * time.Second
-
-// Branch is a branch, a checkout, or both. Folder is where its checkout is or would be made: a path inside the project, or an absolute path for a worktree made elsewhere. A detached checkout is named by its folder.
-type Branch struct {
-	Name       string `json:"name"`
-	Folder     string `json:"folder"`
-	CheckedOut bool   `json:"checkedOut"`
-	Primary    bool   `json:"primary"`
-	Outside    bool   `json:"outside"`
-	Detached   bool   `json:"detached"`
-	Locked     bool   `json:"locked"`
-	Prunable   bool   `json:"prunable"`
-	// RemoteOnly is a branch on origin with no local branch yet; opening it makes one that tracks it.
-	RemoteOnly bool `json:"remoteOnly"`
-	// Asleep is a worktree taken off disk to be woken by opening it. Gone is one asleep whose branch has since been deleted.
-	Asleep  bool       `json:"asleep,omitempty"`
-	SleptAt *time.Time `json:"sleptAt,omitempty"`
-	Gone    bool       `json:"gone,omitempty"`
-	// SetAside is the files kept for it that are not in its checkout: an asleep branch's, or a woken one's that could not go back. SleepProblem says why they are not a plain sleep, and they stay until discarded.
-	SetAside     []string `json:"setAside,omitempty"`
-	SleepProblem string   `json:"sleepProblem,omitempty"`
-	// LastActivity, Dormant and Blocked are a checkout's as a candidate for sleep; Blocked is why it cannot sleep.
-	LastActivity *time.Time `json:"lastActivity,omitempty"`
-	Dormant      bool       `json:"dormant,omitempty"`
-	Blocked      string     `json:"blocked,omitempty"`
-}
-
-// Repo is a repository of a project, named by its folder in .repos.
-type Repo struct {
-	Project string
-	Name    string
-}
-
 func (repo Repo) primary() string {
-	return home.PrimaryOf(repo.Project, repo.Name)
+	return project.PrimaryOf(repo.Project, repo.Name)
 }
 
 func (repo Repo) worktrees() string {
-	return filepath.Join(home.ContextFolder, home.WorktreesFolder, repo.Name)
+	return filepath.Join(project.WorktreesFolder, repo.Name)
 }
 
 // folderFor is the folder a branch's checkout gets, a slash in its name turned to a dash so every checkout sits directly in the repo's worktrees folder.
@@ -74,7 +40,7 @@ func (repo Repo) FolderOf(branch Branch) string {
 // asBranch takes the primary checkout and any checkout directly in the repo's worktrees folder as the repo's own.
 func asBranch(checkout git.Worktree, repo Repo) Branch {
 	branch := Branch{Name: checkout.Branch, CheckedOut: true, Detached: checkout.Detached, Locked: checkout.Locked, Prunable: checkout.Prunable}
-	relative, err := filepath.Rel(home.Real(repo.Project), checkout.Path)
+	relative, err := filepath.Rel(fs.Real(repo.Project), checkout.Path)
 	parent := filepath.Dir(relative)
 	primary, _ := filepath.Rel(repo.Project, repo.primary())
 	isPrimary := err == nil && relative == primary
@@ -93,45 +59,26 @@ func asBranch(checkout git.Worktree, repo Repo) Branch {
 
 // List is every checkout first, the primary leading, then every branch with none, local or only on origin.
 func List(repo Repo) ([]Branch, error) {
-	checkouts, err := git.Worktrees(repo.primary())
+	branches, err := checkoutsOf(repo)
 	if err != nil {
 		return nil, err
 	}
-	branches := []Branch{}
 	taken := map[string]bool{}
-	for _, checkout := range checkouts {
-		branch := asBranch(checkout, repo)
-		branches = append(branches, branch)
-		taken[checkout.Branch] = true
-	}
-	slices.SortStableFunc(branches, func(a, b Branch) int {
-		if a.Primary != b.Primary {
-			if a.Primary {
-				return -1
-			}
-			return 1
+	for _, branch := range branches {
+		if !branch.Detached {
+			taken[branch.Name] = true
 		}
-		return 0
-	})
-	refs, err := git.Run(repo.primary(), "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes/origin")
+	}
+	refs, err := git.Refs(repo.primary(), "refs/heads", "refs/remotes/origin")
 	if err != nil {
 		return nil, err
 	}
-	local := map[string]bool{}
-	for _, ref := range strings.Fields(refs.Stdout) {
-		if name, isLocal := strings.CutPrefix(ref, "refs/heads/"); isLocal {
-			local[name] = true
-		}
-	}
-	for _, ref := range strings.Fields(refs.Stdout) {
+	for _, ref := range refs {
 		name, isLocal := strings.CutPrefix(ref, "refs/heads/")
 		if !isLocal {
 			name = strings.TrimPrefix(ref, "refs/remotes/origin/")
-			if name == "HEAD" || local[name] {
-				continue
-			}
 		}
-		if taken[name] {
+		if name == "HEAD" && !isLocal || taken[name] {
 			continue
 		}
 		taken[name] = true
@@ -142,7 +89,7 @@ func List(repo Repo) ([]Branch, error) {
 
 // withSetAsides marks each branch with what sleep kept for it, and lists one whose branch is gone, since its files are still kept.
 func withSetAsides(repo Repo, branches []Branch) ([]Branch, error) {
-	records, err := SetAsides(repo)
+	records, err := setAsides(repo)
 	if err != nil {
 		return nil, err
 	}
@@ -153,16 +100,24 @@ func withSetAsides(repo Repo, branches []Branch) ([]Branch, error) {
 			index = len(branches) - 1
 		}
 		branch := &branches[index]
-		if record.Problem == "" && record.WokenAt == nil && !branch.CheckedOut {
-			sleptAt := record.SleptAt
-			branch.Asleep, branch.SleptAt = true, &sleptAt
+		if record.Failed != "" {
+			branch.SleepProblem = "git removed part of it and could not finish: " + record.Failed
 		}
-		branch.SleepProblem = record.Problem
-		if len(record.Files) > 0 || record.Problem != "" {
+		branch.Asleep = record.Failed == "" && !branch.CheckedOut
+		if branch.Asleep && !record.SleptAt.IsZero() {
+			sleptAt := record.SleptAt
+			branch.SleptAt = &sleptAt
+		}
+		if len(record.Files) > 0 || record.Failed != "" {
 			branch.SetAside = record.Files
 		}
 	}
 	return branches, nil
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 // Checkouts is every checkout of the repo but its primary, wherever and however it was made, in git's order, leaving out any git would prune, any whose folder is not there, as a locked one on a drive not mounted, and any its name does not reach: a detached one whose folder is named for a branch checked out elsewhere, which Find takes to be the branch's.
@@ -211,11 +166,11 @@ func named(checkouts []Branch, name string) Branch {
 
 // DefaultBranch is the branch origin's HEAD names, or main when the repo has no origin or origin names none.
 func DefaultBranch(repo Repo) string {
-	head, err := git.Run(repo.primary(), "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
+	head, err := git.OriginHead(repo.primary())
 	if err != nil {
 		return "main"
 	}
-	return strings.TrimPrefix(strings.TrimSpace(head.Stdout), "origin/")
+	return head
 }
 
 // Find is the checkout a name names: the one on that branch, or else a detached one by its folder.
@@ -228,19 +183,12 @@ func Find(repo Repo, name string) (Branch, bool, error) {
 	return found, found.Name != "", nil
 }
 
-func assertBranchName(dir, name string) error {
-	if _, err := git.Run(dir, "check-ref-format", "--branch", name); err != nil || strings.HasPrefix(name, "-") {
-		return apperr.Invalidf("%q is not a name git takes for a branch.", name)
-	}
-	return nil
-}
-
 func assertFolderFree(repo Repo, folder string) error {
 	_, err := os.Lstat(repo.path(folder))
 	if err == nil {
 		return apperr.Takenf("The folder %s is already taken in this project.", folder)
 	}
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	return err
@@ -249,10 +197,10 @@ func assertFolderFree(repo Repo, folder string) error {
 // Create cuts a new branch off another, the local one or else origin's, into a checkout of its own.
 func Create(repo Repo, from, name string) (Branch, error) {
 	primary := repo.primary()
-	if err := assertBranchName(primary, name); err != nil {
+	if err := git.CheckBranchName(primary, name); err != nil {
 		return Branch{}, err
 	}
-	if _, err := git.Run(primary, "rev-parse", "--verify", "--quiet", "refs/heads/"+name); err == nil {
+	if HasBranch(repo, name) {
 		return Branch{}, apperr.Takenf("The branch %s already exists.", name)
 	}
 	startPoint, err := startPointOf(primary, from)
@@ -262,7 +210,7 @@ func Create(repo Repo, from, name string) (Branch, error) {
 	if err := assertFolderFree(repo, repo.folderFor(name)); err != nil {
 		return Branch{}, err
 	}
-	if _, err := git.Run(primary, "worktree", "add", "-b", name, repo.path(repo.folderFor(name)), startPoint); err != nil {
+	if err := git.AddWorktreeOnNewBranch(primary, repo.path(repo.folderFor(name)), name, startPoint); err != nil {
 		return Branch{}, err
 	}
 	branch, _, err := Find(repo, name)
@@ -271,17 +219,15 @@ func Create(repo Repo, from, name string) (Branch, error) {
 
 func startPointOf(primary, branch string) (string, error) {
 	for _, ref := range []string{"refs/heads/" + branch, "refs/remotes/origin/" + branch} {
-		if _, err := git.Run(primary, "rev-parse", "--verify", "--quiet", ref); err == nil {
+		if git.HasRef(primary, ref) {
 			return ref, nil
 		}
 	}
 	return "", apperr.Invalidf("There is no branch %s to cut a new branch from.", branch)
 }
 
-// HasBranch answers whether a repo has a local branch of that name.
 func HasBranch(repo Repo, name string) bool {
-	_, err := git.Run(repo.primary(), "rev-parse", "--verify", "--quiet", "refs/heads/"+name)
-	return err == nil
+	return git.HasRef(repo.primary(), "refs/heads/"+name)
 }
 
 // Open is a branch's checkout, made if it has none. One branch can be checked out in only one worktree, so a branch with a checkout answers with that one. A branch only on origin is fetched first, and git makes a local branch tracking it.
@@ -295,18 +241,18 @@ func Open(repo Repo, name string) (Branch, error) {
 	}
 	primary := repo.primary()
 	if exists {
-		if _, err := git.Run(primary, "worktree", "prune"); err != nil {
+		if err := git.PruneWorktrees(primary); err != nil {
 			return Branch{}, err
 		}
 	}
-	if err := assertBranchName(primary, name); err != nil {
+	if err := git.CheckBranchName(primary, name); err != nil {
 		return Branch{}, err
 	}
 	if err := assertFolderFree(repo, repo.folderFor(name)); err != nil {
 		return Branch{}, err
 	}
-	git.RunFor(fetchTimeout, primary, "fetch", "origin", name)
-	if _, err := git.Run(primary, "worktree", "add", repo.path(repo.folderFor(name)), name); err != nil {
+	git.FetchFromOrigin(primary, name)
+	if err := git.AddWorktree(primary, repo.path(repo.folderFor(name)), name); err != nil {
 		return Branch{}, err
 	}
 	branch, _, err := Find(repo, name)
@@ -326,9 +272,9 @@ func Remove(repo Repo, name string) (Branch, error) {
 	case found.Outside:
 		return Branch{}, apperr.Invalidf("%s was made outside the project, at %s, and is left where it is.", name, found.Folder)
 	case found.Prunable:
-		_, err = git.Run(repo.primary(), "worktree", "prune")
+		err = git.PruneWorktrees(repo.primary())
 	default:
-		_, err = git.Run(repo.primary(), "worktree", "remove", repo.path(found.Folder))
+		err = git.RemoveWorktree(repo.primary(), repo.path(found.Folder))
 	}
 	return found, err
 }
@@ -342,21 +288,12 @@ func Rename(repo Repo, to string) error {
 		}
 	}
 	linked := []string{}
-	if isDir(filepath.Join(repo.primary(), ".git")) {
+	if git.IsRepository(repo.primary()) {
 		checkouts, err := git.Worktrees(repo.primary())
 		if err != nil {
 			return err
 		}
-		inWorktrees := home.Real(repo.path(repo.worktrees()))
-		for _, checkout := range checkouts {
-			switch {
-			case checkout.Prunable || checkout.Path == home.Real(repo.primary()):
-			case filepath.Dir(checkout.Path) == inWorktrees:
-				linked = append(linked, renamed.path(filepath.Join(renamed.worktrees(), filepath.Base(checkout.Path))))
-			default:
-				linked = append(linked, checkout.Path)
-			}
-		}
+		linked = moved(checkouts, fs.Real(repo.path(repo.worktrees())), renamed.path(renamed.worktrees()))
 	}
 	if err := os.Rename(repo.primary(), renamed.primary()); err != nil {
 		return err
@@ -366,11 +303,47 @@ func Rename(repo Repo, to string) error {
 			return errors.Join(err, os.Rename(renamed.primary(), repo.primary()))
 		}
 	}
-	if err := repair(renamed.primary(), linked); err != nil {
+	if err := git.RepairWorktrees(renamed.primary(), linked); err != nil {
 		return err
 	}
 	if isDir(repo.path(repo.asleep())) {
 		return os.Rename(repo.path(repo.asleep()), renamed.path(renamed.asleep()))
 	}
 	return nil
+}
+
+// Relocated tells git where every checkout of a project went when its folder moved: each one that was inside the old folder is at the same place in the new one, and one made outside it stays where it is. from is the old folder with its links resolved, as git recorded it.
+func Relocated(from, to string) error {
+	to = fs.Real(to)
+	repos, err := project.Repos(to)
+	if err != nil {
+		return err
+	}
+	for _, name := range repos {
+		primary := project.PrimaryOf(to, name)
+		if !git.IsRepository(primary) {
+			continue
+		}
+		checkouts, err := git.Worktrees(primary)
+		if err != nil {
+			return err
+		}
+		if err := git.RepairWorktrees(primary, moved(checkouts, from, to)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// moved is where each of a repository's worktrees is after the folder from moved to to: one that was inside it is at the same place in to, and one outside it stays where it is.
+func moved(checkouts []git.Worktree, from, to string) []string {
+	linked := []string{}
+	for _, checkout := range checkouts[1:] {
+		if relative, inside := fs.Within(from, checkout.Path); inside {
+			linked = append(linked, filepath.Join(to, relative))
+		} else if !checkout.Prunable {
+			linked = append(linked, checkout.Path)
+		}
+	}
+	return linked
 }

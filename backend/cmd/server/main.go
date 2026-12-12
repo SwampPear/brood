@@ -16,7 +16,6 @@ import (
 	"github.com/SwampPear/brood/backend/internal/api"
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/config"
-	"github.com/SwampPear/brood/backend/internal/settings"
 	"github.com/SwampPear/brood/backend/internal/terminal"
 	"github.com/SwampPear/brood/backend/internal/watch"
 )
@@ -57,11 +56,11 @@ func webOrigins() []string {
 }
 
 func run() error {
-	userDataDir, err := folderFromEnv("BROOD_USER_DATA_DIR", settings.DefaultUserDataDir)
+	userDataDir, err := folderFromEnv("BROOD_USER_DATA_DIR", config.DefaultUserDataDir)
 	if err != nil {
 		return err
 	}
-	userData, err := settings.Ensure(userDataDir)
+	userData, err := config.EnsureUserDataDir(userDataDir)
 	if err != nil {
 		return err
 	}
@@ -96,8 +95,7 @@ func run() error {
 		return watch.Target{Project: project, Checkouts: checkouts}
 	})
 	defer watcher.Close()
-	broker := a2a.NewBroker(a2a.Hooks{Alive: shells.Holds, CheckPassphrase: workspace.CheckMotherPassphrase, NudgesOn: workspace.NudgesOn, Nudge: shells.Nudge})
-	go settleRulingsOnChange(events, broker)
+	broker := a2a.NewBroker(a2a.Hooks{Alive: shells.Holds, NudgesOn: workspace.NudgesOn, Nudge: shells.Nudge})
 	server, err := api.Start(api.Options{Port: chosen, WebOrigins: webOrigins(), SiteDir: siteDir, Workspace: workspace, Shells: shells, Broker: broker, Events: events})
 	if err != nil {
 		return err
@@ -110,7 +108,7 @@ func run() error {
 		fmt.Fprintf(os.Stderr, "brood: putting dormant worktrees to sleep: %s\n", err)
 	})
 	defer stopSweeping()
-	defer server.Automations.Stop()
+	defer server.Agents.Stop()
 	stopWatching := server.Automations.Watch(api.OpenProject(workspace), func(err error) {
 		fmt.Fprintf(os.Stderr, "brood: running automations: %s\n", err)
 	})
@@ -122,16 +120,6 @@ func run() error {
 	// A second signal ends the process at once, rather than waiting on a sweep that is stuck.
 	signal.Stop(stop)
 	return server.Close(context.Background())
-}
-
-// settleRulingsOnChange has the broker look for a ruling the person wrote into an escalated dispute whenever the project's notes change on disk.
-func settleRulingsOnChange(events *watch.Hub, broker *a2a.Broker) {
-	heard, _ := events.Listen()
-	for event := range heard {
-		if event.Root == watch.ProjectRoot {
-			broker.SettlePersonsRulings()
-		}
-	}
 }
 
 func main() {

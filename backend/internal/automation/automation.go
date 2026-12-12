@@ -1,175 +1,314 @@
-// Package automation is a project's automations, each a markdown file under automations/ whose frontmatter says which agent runs it and what triggers it, and whose body is what the agent is told; and the runs brood has made of them.
+// Package automation is a project's automations, each a markdown file under automations/ whose frontmatter is a graph of triggers and the saved agents they run, each node naming the nodes it comes after; and the runs brood has made of them.
 package automation
 
 import (
 	"errors"
-	"io/fs"
-	"os"
-	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/SwampPear/brood/backend/internal/apperr"
-	"github.com/SwampPear/brood/backend/internal/config"
+	"github.com/SwampPear/brood/backend/internal/utils/apperr"
+	"github.com/SwampPear/brood/backend/internal/utils/fs"
+	"github.com/SwampPear/brood/backend/internal/utils/markdown"
 )
 
 const Dir = "automations"
 
-const fileSuffix = ".md"
+var store = fs.Named[Automation]{Dir: Dir, Noun: "automation", NounWithArticle: "an automation", Parse: Parse}
 
-type Automation struct {
-	Name   string `json:"name"`
-	Active bool   `json:"active"`
-	Agent  string `json:"agent"`
-	// Model is the model the agent starts on, as its --model takes it, and empty for the agent's own.
-	Model string `json:"model,omitempty"`
-	// Triggers are the ways an active automation starts on its own, any one of which starts it; none runs it only when asked.
-	Triggers     []Trigger `json:"triggers"`
-	Instructions string    `json:"instructions"`
-	// Problem is why the file cannot run as it stands, and empty when it can.
-	Problem string `json:"problem"`
+type Kind string
+
+const (
+	TriggerNode Kind = "trigger"
+	AgentNode   Kind = "agent"
+)
+
+// A Node is one trigger or step of an automation: a trigger, or a step that runs a saved agent by name.
+type Node struct {
+	Name    string   `json:"name"`
+	After   []string `json:"after"`
+	Trigger *Trigger `json:"trigger,omitempty"`
+	Agent   string   `json:"agent,omitempty"`
+	// Choose is a step whose agent chooses which of the steps after it continue.
+	Choose bool `json:"choose,omitempty"`
 }
 
-// header is an automation's frontmatter. Every is how a file from before triggers said its one schedule, read as an every trigger and never written.
-type header struct {
-	Active   bool      `yaml:"active"`
-	Agent    string    `yaml:"agent"`
-	Model    string    `yaml:"model,omitempty"`
-	Triggers []Trigger `yaml:"triggers"`
-	Every    string    `yaml:"every,omitempty"`
+func (node Node) kinds() []Kind {
+	kinds := []Kind{}
+	if node.Trigger != nil {
+		kinds = append(kinds, TriggerNode)
+	}
+	if node.Agent != "" {
+		kinds = append(kinds, AgentNode)
+	}
+	return kinds
 }
 
-var frontmatter = regexp.MustCompile(`(?s)\A---\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\z)`)
-
-func Parse(name, text string) Automation {
-	automation := Automation{Name: name, Triggers: []Trigger{}}
-	found := frontmatter.FindStringSubmatch(text)
-	if found == nil {
-		automation.Problem = "It has no frontmatter: start it with --- lines naming its agent."
-		automation.Instructions = strings.TrimSpace(text)
-		return automation
-	}
-	automation.Instructions = strings.TrimSpace(text[len(found[0]):])
-	var read header
-	if err := yaml.Unmarshal([]byte(found[1]), &read); err != nil {
-		automation.Problem = "Its frontmatter does not read: " + err.Error()
-		return automation
-	}
-	automation.Active, automation.Agent, automation.Model = read.Active, read.Agent, read.Model
-	if read.Triggers != nil {
-		automation.Triggers = read.Triggers
-	} else if read.Every != "" {
-		automation.Triggers = []Trigger{{Kind: EveryKind, Config: read.Every}}
-	}
-	automation.Problem = problemOf(automation)
-	return automation
-}
-
-func problemOf(automation Automation) string {
-	if _, known := config.AgentByID(automation.Agent); !known {
-		return "Its agent " + strconv.Quote(automation.Agent) + " is not one brood runs."
-	}
-	if strings.ContainsFunc(automation.Model, unicode.IsSpace) {
-		return "Its model " + strconv.Quote(automation.Model) + " has a space in it: name one model."
-	}
-	if automation.Instructions == "" {
-		return "It has no instructions."
-	}
-	for _, trigger := range automation.Triggers {
-		if err := checkTrigger(trigger); err != nil {
-			return err.Error()
-		}
+// Kind is what the node is, and empty when it is not exactly one thing.
+func (node Node) Kind() Kind {
+	if kinds := node.kinds(); len(kinds) == 1 {
+		return kinds[0]
 	}
 	return ""
 }
 
+type Automation struct {
+	Name   string `json:"name"`
+	Active bool   `json:"active"`
+	// Nodes are in the order the file gives them.
+	Nodes []Node `json:"nodes"`
+	// Notes is the file's body, kept as it is.
+	Notes string `json:"notes"`
+	// Problem is why the file cannot run as it stands, and empty when it can.
+	Problem string `json:"problem"`
+}
+
+type header struct {
+	Active bool      `yaml:"active"`
+	Nodes  yaml.Node `yaml:"nodes"`
+}
+
+type nodeFields struct {
+	After   []string  `yaml:"after"`
+	Trigger yaml.Node `yaml:"trigger"`
+	Agent   string    `yaml:"agent"`
+	Choose  bool      `yaml:"choose"`
+}
+
+func Parse(name, text string) Automation {
+	automation := Automation{Name: name, Nodes: []Node{}}
+	var read header
+	body, err := markdown.ReadFrontmatter(text, &read)
+	automation.Notes = body
+	if errors.Is(err, markdown.ErrNoFrontmatter) {
+		automation.Problem = "It has no frontmatter: start it with --- lines holding its nodes."
+		return automation
+	}
+	if err != nil {
+		automation.Problem = err.Error()
+		return automation
+	}
+	automation.Active = read.Active
+	nodes, err := nodesOf(read.Nodes)
+	if err != nil {
+		automation.Problem = err.Error()
+		return automation
+	}
+	automation.Nodes = nodes
+	automation.Problem = problemOf(automation)
+	return automation
+}
+
+func nodesOf(mapping yaml.Node) ([]Node, error) {
+	nodes := []Node{}
+	if mapping.Kind == 0 {
+		return nodes, nil
+	}
+	if mapping.Kind != yaml.MappingNode {
+		return nil, errors.New("Its nodes are a map of each node's name to what it is, such as triage: { after: [nightly], agent: triage-issues }.")
+	}
+	for index := 0; index+1 < len(mapping.Content); index += 2 {
+		name := mapping.Content[index].Value
+		var fields nodeFields
+		if err := mapping.Content[index+1].Decode(&fields); err != nil {
+			return nil, errors.New("Its node " + strconv.Quote(name) + " does not read: " + err.Error())
+		}
+		node := Node{Name: name, After: fields.After, Agent: fields.Agent, Choose: fields.Choose}
+		if node.After == nil {
+			node.After = []string{}
+		}
+		trigger, err := triggerOf(fields.Trigger)
+		if err != nil {
+			return nil, errors.New("Its trigger " + strconv.Quote(name) + " does not read: " + err.Error())
+		}
+		node.Trigger = trigger
+		nodes = append(nodes, node)
+	}
+	return nodes, nil
+}
+
+func triggerOf(written yaml.Node) (*Trigger, error) {
+	if written.Kind == 0 {
+		return nil, nil
+	}
+	var trigger Trigger
+	if err := written.Decode(&trigger); err != nil {
+		return nil, err
+	}
+	return &trigger, nil
+}
+
+func problemOf(automation Automation) string {
+	names := map[string]Node{}
+	for _, node := range automation.Nodes {
+		if strings.TrimSpace(node.Name) == "" || strings.Contains(node.Name, ",") {
+			return "A node's name " + strconv.Quote(node.Name) + " is empty or holds a comma."
+		}
+		if _, taken := names[node.Name]; taken {
+			return "Two nodes are named " + strconv.Quote(node.Name) + "."
+		}
+		names[node.Name] = node
+	}
+	for _, node := range automation.Nodes {
+		if problem := nodeProblemOf(node); problem != "" {
+			return problem
+		}
+		for _, after := range node.After {
+			if _, known := names[after]; !known {
+				return strconv.Quote(node.Name) + " comes after " + strconv.Quote(after) + ", which is no node of this automation."
+			}
+		}
+	}
+	if cycle := cycleOf(automation.Nodes); cycle != nil {
+		return "Its nodes come after each other in a loop: " + strings.Join(cycle, " → ") + "."
+	}
+	return ""
+}
+
+func nodeProblemOf(node Node) string {
+	quoted := strconv.Quote(node.Name)
+	switch node.Kind() {
+	case TriggerNode:
+		if len(node.After) > 0 {
+			return "The trigger " + quoted + " comes after other nodes: a trigger starts an automation, so it comes after none."
+		}
+		if node.Choose {
+			return "The trigger " + quoted + " is set to choose: only a step's agent chooses which steps continue."
+		}
+		if err := CheckTrigger(*node.Trigger); err != nil {
+			return "The trigger " + quoted + ": " + err.Error()
+		}
+	case AgentNode:
+	default:
+		return "The node " + quoted + " is not one thing: give it a trigger or an agent."
+	}
+	return ""
+}
+
+// cycleOf is a loop of nodes each coming after the next, the first one met, and nil when there is none.
+func cycleOf(nodes []Node) []string {
+	after := map[string][]string{}
+	for _, node := range nodes {
+		after[node.Name] = node.After
+	}
+	const (
+		unseen = iota
+		onPath
+		done
+	)
+	state := map[string]int{}
+	path := []string{}
+	var visit func(name string) []string
+	visit = func(name string) []string {
+		state[name] = onPath
+		path = append(path, name)
+		for _, next := range after[name] {
+			switch state[next] {
+			case onPath:
+				start := slices.Index(path, next)
+				return append(slices.Clone(path[start:]), next)
+			case unseen:
+				if cycle := visit(next); cycle != nil {
+					return cycle
+				}
+			}
+		}
+		path = path[:len(path)-1]
+		state[name] = done
+		return nil
+	}
+	for _, node := range nodes {
+		if state[node.Name] == unseen {
+			if cycle := visit(node.Name); cycle != nil {
+				return cycle
+			}
+		}
+	}
+	return nil
+}
+
 func Format(automation Automation) (string, error) {
+	nodes := &yaml.Node{Kind: yaml.MappingNode}
+	for _, node := range automation.Nodes {
+		nodes.Content = append(nodes.Content, scalar(node.Name), nodeOf(node))
+	}
+	document := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{scalar("active"), {Kind: yaml.ScalarNode, Tag: "!!bool", Value: strconv.FormatBool(automation.Active)}, scalar("nodes"), nodes}}
 	var written strings.Builder
 	encoder := yaml.NewEncoder(&written)
 	encoder.SetIndent(2)
-	triggers := automation.Triggers
-	if triggers == nil {
-		triggers = []Trigger{}
-	}
-	if err := encoder.Encode(header{Active: automation.Active, Agent: automation.Agent, Model: automation.Model, Triggers: triggers}); err != nil {
+	if err := encoder.Encode(document); err != nil {
 		return "", err
 	}
-	return "---\n" + written.String() + "---\n\n" + strings.TrimSpace(automation.Instructions) + "\n", nil
+	text := "---\n" + written.String() + "---\n"
+	if notes := strings.TrimSpace(automation.Notes); notes != "" {
+		text += "\n" + notes + "\n"
+	}
+	return text, nil
 }
 
-func fileOf(projectDir, name string) (string, error) {
-	if name == "" || strings.ContainsAny(name, `/\:`) || strings.HasPrefix(name, ".") || strings.TrimSpace(name) != name {
-		return "", apperr.Invalidf("%q cannot name an automation: use no slash, colon or leading dot.", name)
+func scalar(value string) *yaml.Node {
+	return &yaml.Node{Kind: yaml.ScalarNode, Value: value}
+}
+
+// nodeOf writes a node on one line, as a person would by hand.
+func nodeOf(node Node) *yaml.Node {
+	fields := &yaml.Node{Kind: yaml.MappingNode, Style: yaml.FlowStyle}
+	add := func(key string, value *yaml.Node) { fields.Content = append(fields.Content, scalar(key), value) }
+	if len(node.After) > 0 {
+		after := &yaml.Node{Kind: yaml.SequenceNode, Style: yaml.FlowStyle}
+		for _, name := range node.After {
+			after.Content = append(after.Content, scalar(name))
+		}
+		add("after", after)
 	}
-	return filepath.Join(projectDir, Dir, name+fileSuffix), nil
+	if node.Trigger != nil {
+		trigger := &yaml.Node{}
+		trigger.Encode(node.Trigger)
+		trigger.Style = yaml.FlowStyle
+		add("trigger", trigger)
+	}
+	if node.Agent != "" {
+		add("agent", scalar(node.Agent))
+	}
+	if node.Choose {
+		add("choose", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"})
+	}
+	return fields
 }
 
 func Read(projectDir, name string) (Automation, error) {
-	file, err := fileOf(projectDir, name)
-	if err != nil {
-		return Automation{}, err
-	}
-	text, err := os.ReadFile(file)
-	if errors.Is(err, fs.ErrNotExist) {
-		return Automation{}, apperr.NotFoundf("There is no automation named %s.", name)
-	}
-	if err != nil {
-		return Automation{}, err
-	}
-	return Parse(name, string(text)), nil
+	return store.Read(projectDir, name)
 }
 
 func List(projectDir string) ([]Automation, error) {
-	items, err := os.ReadDir(filepath.Join(projectDir, Dir))
-	if errors.Is(err, fs.ErrNotExist) {
-		return []Automation{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	automations := []Automation{}
-	for _, item := range items {
-		name, isOne := strings.CutSuffix(item.Name(), fileSuffix)
-		if !isOne || item.IsDir() || strings.HasPrefix(name, ".") {
-			continue
-		}
-		automation, err := Read(projectDir, name)
-		if err != nil {
-			return nil, err
-		}
-		automations = append(automations, automation)
-	}
-	slices.SortFunc(automations, func(a, b Automation) int { return strings.Compare(a.Name, b.Name) })
-	return automations, nil
+	return store.List(projectDir)
 }
 
-// Create saves a new automation, refusing a name whose file is there already, so a draft cannot overwrite one saved. On a disk that ignores case, a name that differs only in case finds the same file and is refused as well.
+// Create saves a new automation, refusing a name whose file is there already, in any case on a disk that ignores case.
 func Create(projectDir string, automation Automation) (Automation, error) {
-	file, err := fileOf(projectDir, automation.Name)
-	if err != nil {
+	if err := store.RefuseTaken(projectDir, automation.Name); err != nil {
 		return Automation{}, err
-	}
-	if _, err := os.Stat(file); err == nil {
-		return Automation{}, apperr.Takenf("%s is taken.", automation.Name)
 	}
 	return Write(projectDir, automation)
 }
 
-// Write saves an automation as its file, refusing one that could not run, so the page cannot write what the schedule would skip.
+// Write saves an automation as its file, refusing one that could not run.
 func Write(projectDir string, automation Automation) (Automation, error) {
-	file, err := fileOf(projectDir, automation.Name)
-	if err != nil {
+	if err := store.CheckName(automation.Name); err != nil {
 		return Automation{}, err
 	}
-	automation.Instructions = strings.TrimSpace(automation.Instructions)
-	if automation.Triggers == nil {
-		automation.Triggers = []Trigger{}
+	if automation.Nodes == nil {
+		automation.Nodes = []Node{}
 	}
+	for index := range automation.Nodes {
+		if automation.Nodes[index].After == nil {
+			automation.Nodes[index].After = []string{}
+		}
+	}
+	automation.Notes = strings.TrimSpace(automation.Notes)
+	automation.Problem = ""
 	if problem := problemOf(automation); problem != "" {
 		return Automation{}, apperr.Invalidf("%s", problem)
 	}
@@ -177,23 +316,12 @@ func Write(projectDir string, automation Automation) (Automation, error) {
 	if err != nil {
 		return Automation{}, err
 	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		return Automation{}, err
-	}
-	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+	if err := store.Write(projectDir, automation.Name, text); err != nil {
 		return Automation{}, err
 	}
 	return automation, nil
 }
 
 func Delete(projectDir, name string) error {
-	file, err := fileOf(projectDir, name)
-	if err != nil {
-		return err
-	}
-	if err := os.Remove(file); errors.Is(err, fs.ErrNotExist) {
-		return apperr.NotFoundf("There is no automation named %s.", name)
-	} else {
-		return err
-	}
+	return store.Delete(projectDir, name)
 }

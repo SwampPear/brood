@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { cx } from '@/utils/Cx'
+import { cx } from '@/utils/core/Cx'
 
 const SHAPE =
   'group relative isolate w-fit self-start overflow-hidden rounded-sm border border-current/10 px-[0.55rem] py-[0.22rem] text-[0.8rem] transition-colors hover:border-current/20 focus-visible:outline-none'

@@ -10,15 +10,13 @@ import (
 	"time"
 )
 
-const passphrase = "correct horse battery staple"
-
 type nudged struct {
 	id          string
 	line        string
 	stillWanted func() bool
 }
 
-type agents struct {
+type terminalAgents struct {
 	t      *testing.T
 	broker *Broker
 	dir    string
@@ -29,20 +27,19 @@ type agents struct {
 	quieted map[string]bool
 }
 
-func newAgents(t *testing.T) *agents {
+func newTerminalAgents(t *testing.T) *terminalAgents {
 	t.Helper()
-	held := &agents{t: t, dir: t.TempDir(), nudges: make(chan nudged, 64), gone: map[string]bool{}, quieted: map[string]bool{}}
+	held := &terminalAgents{t: t, dir: t.TempDir(), nudges: make(chan nudged, 64), gone: map[string]bool{}, quieted: map[string]bool{}}
 	held.broker = NewBroker(Hooks{
 		Alive: func(id string) bool {
 			held.mutex.Lock()
 			defer held.mutex.Unlock()
 			return !held.gone[id]
 		},
-		CheckPassphrase: func(profile, given string) bool { return profile == "you" && given == passphrase },
-		NudgesOn: func(profile, agent string) bool {
+		NudgesOn: func(profile, terminalAgent string) bool {
 			held.mutex.Lock()
 			defer held.mutex.Unlock()
-			return !held.quieted[agent]
+			return !held.quieted[terminalAgent]
 		},
 		Nudge: func(id, line string, stillWanted func() bool) { held.nudges <- nudged{id, line, stillWanted} },
 	})
@@ -51,19 +48,12 @@ func newAgents(t *testing.T) *agents {
 }
 
 // open files a card for a shell opened as agent, its token named for its id.
-func (held *agents) open(id, agent string) Seat {
-	held.broker.File("token-"+id, Card{ID: id, Agent: agent, Profile: "you", Project: "p", Dir: held.dir})
+func (held *terminalAgents) open(id, terminalAgent string) Seat {
+	held.broker.File("token-"+id, Card{ID: id, TerminalAgent: terminalAgent, Profile: "you", Project: "p", Dir: held.dir})
 	return held.broker.As("token-" + id)
 }
 
-func (held *agents) mother(id string) Seat {
-	held.t.Helper()
-	seat := held.open(id, "claude")
-	ok(held.t)(seat.ClaimMother(passphrase))
-	return seat
-}
-
-func (held *agents) close(id string) {
+func (held *terminalAgents) close(id string) {
 	held.mutex.Lock()
 	defer held.mutex.Unlock()
 	held.gone[id] = true
@@ -93,8 +83,8 @@ func inbox(t *testing.T, seat Seat) string {
 	return ok(t)(seat.Inbox(context.Background(), 0))
 }
 
-func TestAMessageReachesItsAgentOnceAndTheInboxEmpties(t *testing.T) {
-	held := newAgents(t)
+func TestAMessageReachesItsTerminalAgentOnceAndTheInboxEmpties(t *testing.T) {
+	held := newTerminalAgents(t)
 	codex, muse := held.open("a1", "codex"), held.open("b2", "muse")
 
 	sent := ok(t)(codex.Send("b2", "I am taking notes/sync.md", ""))
@@ -116,65 +106,46 @@ func TestAMessageReachesItsAgentOnceAndTheInboxEmpties(t *testing.T) {
 	}
 }
 
-func TestMailToAllReachesEveryOtherAgentAndMailToMotherReachesMother(t *testing.T) {
-	held := newAgents(t)
-	codex, muse, mother := held.open("a1", "codex"), held.open("b2", "muse"), held.mother("m0")
+func TestMailToAllReachesEveryOtherTerminalAgent(t *testing.T) {
+	held := newTerminalAgents(t)
+	codex, muse, claude := held.open("a1", "codex"), held.open("b2", "muse"), held.open("c3", "claude")
 
 	ok(t)(codex.Send("all", "standup", ""))
-	for _, seat := range []Seat{muse, mother} {
+	for _, seat := range []Seat{muse, claude} {
 		if got := inbox(t, seat); !strings.Contains(got, "message m1") || !strings.Contains(got, "standup") {
 			t.Errorf("got %q", got)
 		}
 	}
-	ok(t)(muse.Send("mother", "who owns sync?", ""))
-	if got := inbox(t, mother); !strings.Contains(got, "] from muse#2 to mother:\nwho owns sync?") || strings.Contains(got, "cc") {
-		t.Errorf("got %q", got)
-	}
 	if got := inbox(t, codex); got != "Nothing new." {
-		t.Errorf("mail to mother reached a worker: %q", got)
-	}
-}
-
-func TestMotherSeesMailBetweenTwoWorkersAsACc(t *testing.T) {
-	held := newAgents(t)
-	codex, muse, mother := held.open("a1", "codex"), held.open("b2", "muse"), held.mother("m0")
-
-	ok(t)(codex.Send("b2", "I will rename the module", ""))
-	if got := inbox(t, mother); !strings.Contains(got, "cc m1, thread m1] from codex#1 to b2:\nI will rename the module") {
-		t.Errorf("got %q", got)
-	}
-	if got := inbox(t, muse); !strings.Contains(got, "message m1") {
-		t.Errorf("the cc took the message from its recipient: %q", got)
+		t.Errorf("the sender got its own message: %q", got)
 	}
 }
 
 func TestSendingToNobodyHereIsRefusedWithWhoIs(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	codex := held.open("a1", "codex")
 	held.open("b2", "muse")
 	_, err := codex.Send("zz", "hi", "")
-	refused(t, "", err, "There is no agent zz in this project. Send to mother, to all, or to one of: codex#1, muse#2")
-	_, err = codex.Send("mother", "hi", "")
-	refused(t, "", err, "There is no mother in this project right now.")
+	refused(t, "", err, "There is no agent zz in this project. Send to all, or to one of: codex#1, muse#2")
 	_, err = codex.Send("b2", "  ", "")
 	refused(t, "", err, "the message is empty")
 }
 
-func TestAPlainShellCannotReachTheAgents(t *testing.T) {
-	held := newAgents(t)
+func TestAPlainShellCannotReachTheTerminalAgents(t *testing.T) {
+	held := newTerminalAgents(t)
 	plain := held.open("s1", "")
 	held.open("a1", "codex")
 	_, err := plain.Send("a1", "hi", "")
 	refused(t, "", err, "This shell is not one of brood's agents")
 	_, err = plain.Inbox(context.Background(), 0)
 	refused(t, "", err, "This shell is not one of brood's agents")
-	if listed := ok(t)(held.open("a2", "muse").Agents()); strings.Contains(listed, "s1") {
+	if listed := ok(t)(held.open("a2", "muse").TerminalAgents()); strings.Contains(listed, "s1") {
 		t.Errorf("a plain shell is listed: %q", listed)
 	}
 }
 
 func TestACardWhoseShellIsGoneIsDropped(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	codex := held.open("a1", "codex")
 	held.open("b2", "muse")
 	held.close("b2")
@@ -182,7 +153,7 @@ func TestACardWhoseShellIsGoneIsDropped(t *testing.T) {
 	if _, known := held.broker.Card("token-b2"); known {
 		t.Error("the card outlived its shell")
 	}
-	if listed := ok(t)(codex.Agents()); strings.Contains(listed, "b2") {
+	if listed := ok(t)(codex.TerminalAgents()); strings.Contains(listed, "b2") {
 		t.Errorf("got %q", listed)
 	}
 	_, err := codex.Send("b2", "hi", "")
@@ -190,7 +161,7 @@ func TestACardWhoseShellIsGoneIsDropped(t *testing.T) {
 }
 
 func TestAnInboxHoldsTheLatest500(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	codex, muse := held.open("a1", "codex"), held.open("b2", "muse")
 	for range 510 {
 		ok(t)(codex.Send("b2", "again", ""))
@@ -202,7 +173,7 @@ func TestAnInboxHoldsTheLatest500(t *testing.T) {
 }
 
 func TestAnInboxWaitsForMailWhenAsked(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	codex, muse := held.open("a1", "codex"), held.open("b2", "muse")
 	go func() {
 		time.Sleep(100 * time.Millisecond)
@@ -219,7 +190,7 @@ func TestAnInboxWaitsForMailWhenAsked(t *testing.T) {
 }
 
 func TestAWaitThatEndsWithNothingSaysHowTheNextMailWillComeAsTheNudgesNowStand(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	muse := held.open("b2", "muse")
 	if got := ok(t)(muse.Inbox(context.Background(), 0)); got != "Nothing new." {
 		t.Errorf("a read with no wait should say only that: %q", got)
@@ -236,7 +207,7 @@ func TestAWaitThatEndsWithNothingSaysHowTheNextMailWillComeAsTheNudgesNowStand(t
 }
 
 func TestANameWhoseModelIsNotTheCardsReachesNobody(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	codex := held.open("a1", "codex")
 	held.open("b2", "muse")
 	_, err := codex.Send("codex#2", "meant for codex", "")
@@ -246,13 +217,13 @@ func TestANameWhoseModelIsNotTheCardsReachesNobody(t *testing.T) {
 	ok(t)(codex.Send("Muse#2", "a name is matched as hello cleans it", ""))
 }
 
-func TestAnAgentIsNamedForTheModelItSaysAndStillReachedByItsOldName(t *testing.T) {
-	held := newAgents(t)
+func TestATerminalAgentIsNamedForTheModelItSaysAndStillReachedByItsOldName(t *testing.T) {
+	held := newTerminalAgents(t)
 	codex, muse := held.open("a1", "codex"), held.open("b2", "muse")
 	if got := ok(t)(codex.Hello("  GPT-5 Codex (high) ")); got != "You are gpt-5-codex-high#1." {
 		t.Errorf("got %q", got)
 	}
-	if listed := ok(t)(muse.Agents()); !strings.Contains(listed, "gpt-5-codex-high#1  a1  worker") || !strings.Contains(listed, "muse#2  b2  worker  (you)") {
+	if listed := ok(t)(muse.TerminalAgents()); !strings.Contains(listed, "gpt-5-codex-high#1  a1") || !strings.Contains(listed, "muse#2  b2  (you)") {
 		t.Errorf("got %q", listed)
 	}
 	ok(t)(muse.Send("codex#1", "said before it named its model", ""))
@@ -266,28 +237,24 @@ func TestAnAgentIsNamedForTheModelItSaysAndStillReachedByItsOldName(t *testing.T
 	refused(t, "", err, "Say the model you run on")
 }
 
-func TestWhoamiSaysWhoMotherIs(t *testing.T) {
-	held := newAgents(t)
+func TestWhoamiSaysTheCallersNameCardAndProject(t *testing.T) {
+	held := newTerminalAgents(t)
 	codex := held.open("a1", "codex")
-	if got := ok(t)(codex.Whoami()); !strings.Contains(got, "You are codex#1 (card a1), a worker, in project p.") || !strings.Contains(got, "no mother") {
-		t.Errorf("got %q", got)
-	}
-	held.mother("m0")
-	if got := ok(t)(codex.Whoami()); !strings.Contains(got, "Mother is claude#2.") {
+	if got := ok(t)(codex.Whoami()); !strings.Contains(got, "You are codex#1 (card a1), in project p.") {
 		t.Errorf("got %q", got)
 	}
 }
 
 func TestAShellReopenedUnderItsOldIdReplacesItsOldCard(t *testing.T) {
-	held := newAgents(t)
+	held := newTerminalAgents(t)
 	codex := held.open("a1", "codex")
 	held.open("b2", "muse")
-	held.broker.File("token-b2-again", Card{ID: "b2", Agent: "muse", Profile: "you", Project: "p", Dir: held.dir})
+	held.broker.File("token-b2-again", Card{ID: "b2", TerminalAgent: "muse", Profile: "you", Project: "p", Dir: held.dir})
 
 	if _, known := held.broker.Card("token-b2"); known {
 		t.Error("the old card lived on beside the new one")
 	}
-	if listed := ok(t)(codex.Agents()); strings.Count(listed, "b2") != 1 {
+	if listed := ok(t)(codex.TerminalAgents()); strings.Count(listed, "b2") != 1 {
 		t.Errorf("got %q", listed)
 	}
 	ok(t)(codex.Send("b2", "hi", ""))
@@ -296,9 +263,11 @@ func TestAShellReopenedUnderItsOldIdReplacesItsOldCard(t *testing.T) {
 	}
 }
 
-func TestARenamedProfilesCardsKeepTheirMotherPassphrase(t *testing.T) {
-	held := newAgents(t)
-	held.broker.File("token-m0", Card{ID: "m0", Agent: "claude", Profile: "before", Project: "p", Dir: held.dir})
+func TestARenamedProfilesCardsMoveToItsNewName(t *testing.T) {
+	held := newTerminalAgents(t)
+	held.broker.File("token-c3", Card{ID: "c3", TerminalAgent: "claude", Profile: "before", Project: "p", Dir: held.dir})
 	held.broker.RenameProfile("before", "you")
-	ok(t)(held.broker.As("token-m0").ClaimMother(passphrase))
+	if card, _ := held.broker.Card("token-c3"); card.Profile != "you" {
+		t.Errorf("got %q", card.Profile)
+	}
 }

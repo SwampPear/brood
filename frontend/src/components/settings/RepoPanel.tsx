@@ -4,23 +4,26 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { DeleteConfirm } from '@/components/core/dialog/DeleteConfirm'
 import { Button } from '@/components/core/form/Button'
+import { Caption, Hint } from '@/components/core/form/Caption'
 import { Failure } from '@/components/core/form/Failure'
 import { Select } from '@/components/core/menu/Select'
+import { FormColumn } from '@/components/core/form/FormColumn'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import { repoRoot } from '@/types/Doc'
+import { messageOf } from '@/utils/core/Errors'
+import { repoRoot } from '@/utils/doc/Roots'
+import { repoSectionId, settingsUrlOf } from '@/utils/settings/Sections'
 import type { Refusal } from '@/types/Refusal'
 import type { RepoDetails } from '@/types/Repo'
-import { Caption, Group, Hint, Panel } from './Layout'
+import { Group } from './Layout'
 import { RenameForm } from './RenameForm'
 
 const MONO = 'font-normal break-all text-ink-soft [font-family:ui-monospace,monospace]'
-
-export const repoSectionId = (name: string) => `repo:${name}`
 
 export function RepoPanel({ name }: { name: string }) {
   const workspace = useWorkspace()
   const router = useRouter()
   const [details, setDetails] = useState<RepoDetails | null>(null)
+  const [readFailure, setReadFailure] = useState<string | null>(null)
   const [localBranches, setLocalBranches] = useState<string[]>([])
   const [defaultBranchRefusal, setDefaultBranchRefusal] = useState<Refusal>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -30,11 +33,15 @@ export function RepoPanel({ name }: { name: string }) {
       .repoDetails(name)
       .then(async (found) => {
         setDetails(found)
+        setReadFailure(null)
         if (!found.isRepository) return
         const { branches } = await workspace.branches(repoRoot(name))
         setLocalBranches(branches.filter((branch) => !branch.remoteOnly && !branch.detached).map((branch) => branch.name))
       })
-      .catch(() => setDetails(null))
+      .catch((error) => {
+        setDetails(null)
+        setReadFailure(messageOf(error))
+      })
 
   useEffect(() => void readDetails(), [name])
 
@@ -46,13 +53,14 @@ export function RepoPanel({ name }: { name: string }) {
 
   const rename = async (to: string) => {
     const refusal = await workspace.renameRepo(name, to)
-    if (refusal === null) router.replace(`/settings?section=${repoSectionId(to)}`)
+    if (refusal === null) router.replace(settingsUrlOf(repoSectionId(to)))
     return refusal
   }
 
   return (
-    <Panel>
+    <FormColumn>
       <RenameForm name={name} placeholder="api" onRename={rename} />
+      <Failure message={readFailure} />
 
       {details && !details.isRepository && <Hint>Not a git repo.</Hint>}
       {details?.isRepository && (
@@ -91,6 +99,6 @@ export function RepoPanel({ name }: { name: string }) {
           onClose={() => setConfirmingDelete(false)}
         />
       )}
-    </Panel>
+    </FormColumn>
   )
 }
