@@ -9,12 +9,18 @@ import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Extension } from '@/types/Extension'
 import { PanelRow, PanelTable } from './PanelTable'
 
-const SOURCE_LABELS: Record<Extension['source'], string> = { user: 'Yours', project: 'Project' }
+const SOURCE_LABELS: Record<Extension['source'], string> = { builtin: 'Built in', user: 'Yours', project: 'Project' }
 
 const iconOf = (extension: Extension) => {
-  const viewIcon = extension.views[0]?.icon
+  const viewIcon = (extension.views[0] ?? extension.files?.[0])?.icon
   return viewIcon && isIconName(viewIcon) ? viewIcon : 'puzzle'
 }
+
+const showsOf = (extension: Extension) =>
+  [
+    ...extension.views.map((view) => view.title),
+    ...(extension.files ?? []).flatMap((handler) => handler.extensions.map((one) => `.${one} files`)),
+  ].join(', ')
 
 export function ExtensionsPanel() {
   const workspace = useWorkspace()
@@ -35,7 +41,7 @@ export function ExtensionsPanel() {
                 key={`${extension.source}:${extension.name}`}
                 icon={<Icon name={iconOf(extension)} size={18} />}
                 label={extension.title}
-                hint={extension.error ?? extension.views.map((view) => view.title).join(', ')}
+                hint={extension.error ?? showsOf(extension)}
                 meta={SOURCE_LABELS[extension.source]}
               />
             ))}

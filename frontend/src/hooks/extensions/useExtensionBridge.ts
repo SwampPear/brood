@@ -8,6 +8,7 @@ import { answerOf, EXTENSION_METHODS, requestOf, type ExtensionHost } from '@/ut
 export function useExtensionBridge(frame: RefObject<HTMLIFrameElement | null>, granted: readonly ExtensionPermission[], host: ExtensionHost) {
   const latest = useRef({ granted, host })
   latest.current = { granted, host }
+  const postToFirstPage = useRef<(message: object) => void>(() => {})
 
   useEffect(() => {
     let events: { close: () => void } | null = null
@@ -25,6 +26,7 @@ export function useExtensionBridge(frame: RefObject<HTMLIFrameElement | null>, g
     let loads = 0
     const onLoad = () => loads++
     frame.current?.addEventListener('load', onLoad)
+    postToFirstPage.current = (message) => loads <= 1 && post(message)
     const onMessage = (event: MessageEvent) => {
       const page = frame.current?.contentWindow
       const request = requestOf(event.data)
@@ -38,4 +40,6 @@ export function useExtensionBridge(frame: RefObject<HTMLIFrameElement | null>, g
       events?.close()
     }
   }, [])
+
+  return (event: 'file', payload: object) => postToFirstPage.current({ event, payload })
 }

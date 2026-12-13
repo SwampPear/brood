@@ -4,6 +4,7 @@ package extension
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/url"
 	"os"
@@ -20,6 +21,7 @@ const (
 	Folder       = "extensions"
 	ManifestFile = "brood.json"
 
+	BuiltinSource = "builtin"
 	UserSource    = "user"
 	ProjectSource = "project"
 
@@ -27,7 +29,9 @@ const (
 	ServesCheckout = "checkout"
 )
 
-var Permissions = []string{"docs:read", "docs:write", "tabs", "events"}
+const FilePermission = "file"
+
+var Permissions = []string{"docs:read", "docs:write", "tabs", "events", FilePermission}
 
 type View struct {
 	ID     string `json:"id"`
@@ -37,11 +41,19 @@ type View struct {
 	Serves string `json:"serves"`
 }
 
+// FileHandler is a page shown in place of brood's editor for every file with one of its extensions.
+type FileHandler struct {
+	Extensions []string `json:"extensions"`
+	Entry      string   `json:"entry"`
+	Icon       string   `json:"icon"`
+}
+
 type Manifest struct {
-	Name        string   `json:"name"`
-	Title       string   `json:"title"`
-	Permissions []string `json:"permissions"`
-	Views       []View   `json:"views"`
+	Name        string        `json:"name"`
+	Title       string        `json:"title"`
+	Permissions []string      `json:"permissions"`
+	Views       []View        `json:"views"`
+	Files       []FileHandler `json:"files,omitempty"`
 }
 
 type Listed struct {
@@ -67,8 +79,11 @@ func Parse(folderName string, text []byte) (Manifest, error) {
 			return Manifest{}, apperr.Invalidf("brood.json asks for the permission %q, which brood does not have.", permission)
 		}
 	}
-	if len(manifest.Views) == 0 {
+	if len(manifest.Views) == 0 && len(manifest.Files) == 0 {
 		return Manifest{}, apperr.Invalidf("brood.json names no views.")
+	}
+	if manifest.Views == nil {
+		manifest.Views = []View{}
 	}
 	if manifest.Title == "" {
 		manifest.Title = manifest.Name
@@ -86,7 +101,37 @@ func Parse(folderName string, text []byte) (Manifest, error) {
 			manifest.Views[index].Title = manifest.Title
 		}
 	}
+	if len(manifest.Files) > 0 && !slices.Contains(manifest.Permissions, FilePermission) {
+		return Manifest{}, apperr.Invalidf("brood.json has a file handler but does not ask for the permission %q, which a file handler needs.", FilePermission)
+	}
+	for _, handler := range manifest.Files {
+		if err := assertFileHandler(handler); err != nil {
+			return Manifest{}, err
+		}
+	}
 	return manifest, nil
+}
+
+func assertFileHandler(handler FileHandler) error {
+	if len(handler.Extensions) == 0 {
+		return apperr.Invalidf("brood.json has a file handler with no extensions.")
+	}
+	for _, fileExtension := range handler.Extensions {
+		if fileExtension == "" || fileExtension != strings.ToLower(fileExtension) || strings.ContainsAny(fileExtension, "./") {
+			return apperr.Invalidf("A file handler names the extension %q, which must be lower case with no dot or slash, such as %q.", fileExtension, "ipynb")
+		}
+	}
+	return assertEntry("file handler for "+strings.Join(handler.Extensions, ", "), handler.Entry)
+}
+
+func assertEntry(owner, entry string) error {
+	switch {
+	case entry == "":
+		return apperr.Invalidf("The %s has no entry.", owner)
+	case path.IsAbs(entry) || !filepath.IsLocal(entry):
+		return apperr.Invalidf("The %s has the entry %q, which must be a path inside the extension's folder.", owner, entry)
+	}
+	return nil
 }
 
 func assertView(view View, seenViewIDs map[string]bool) error {
@@ -95,14 +140,30 @@ func assertView(view View, seenViewIDs map[string]bool) error {
 		return apperr.Invalidf("brood.json has a view with no id.")
 	case seenViewIDs[view.ID]:
 		return apperr.Invalidf("brood.json has two views with the id %q.", view.ID)
-	case view.Entry == "":
-		return apperr.Invalidf("The view %q has no entry.", view.ID)
-	case path.IsAbs(view.Entry) || !filepath.IsLocal(view.Entry):
-		return apperr.Invalidf("The view %q has the entry %q, which must be a path inside the extension's folder.", view.ID, view.Entry)
-	case view.Serves != ServesProject && view.Serves != ServesCheckout:
+	}
+	if err := assertEntry(fmt.Sprintf("view %q", view.ID), view.Entry); err != nil {
+		return err
+	}
+	if view.Serves != ServesProject && view.Serves != ServesCheckout {
 		return apperr.Invalidf("The view %q serves %q, which must be %q or %q.", view.ID, view.Serves, ServesProject, ServesCheckout)
 	}
 	return nil
+}
+
+// ListBuiltin is the extensions brood ships with, each a folder of builtinExtensionsDir; an empty builtinExtensionsDir lists none.
+func ListBuiltin(builtinExtensionsDir string) ([]Listed, error) {
+	if builtinExtensionsDir == "" {
+		return []Listed{}, nil
+	}
+	return listSource(builtinExtensionsDir, BuiltinSource, "/extensions/builtin/")
+}
+
+// BuiltinDir is the folder of one extension brood ships with, for serving its files.
+func BuiltinDir(builtinExtensionsDir, name string) (string, error) {
+	if builtinExtensionsDir == "" {
+		return "", apperr.NotFoundf("There is no extension named %s.", name)
+	}
+	return find(builtinExtensionsDir, name)
 }
 
 // List is the user's extensions, then the open project's; with no project open, projectDir is empty and the user's are listed alone.

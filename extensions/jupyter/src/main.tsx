@@ -1,0 +1,36 @@
+import './notebook.css'
+import { useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { NotebookView } from '@/components/NotebookView'
+import type { Theme } from '@/types/Theme'
+import { brood } from '@/utils/Brood'
+import { paintPage } from '@/utils/Theme'
+
+const imageUrls = new Map<string, Promise<string>>()
+
+// Asked of brood once for each link, however often the markdown that holds it is rendered.
+function fileImageUrl(link: string): Promise<string> {
+  const asked = imageUrls.get(link) ?? brood.file.imageUrl(link)
+  imageUrls.set(link, asked)
+  return asked
+}
+
+function OpenNotebook({ openedAs, theme }: { openedAs: string; theme: Theme }) {
+  const [text, setText] = useState(openedAs)
+
+  useEffect(() => {
+    const listening = brood.file.onChange((change) => setText(change.text))
+    return () => void listening.then((stop) => stop())
+  }, [])
+
+  function change(next: string) {
+    setText(next)
+    void brood.file.write(next)
+  }
+
+  return <NotebookView text={text} onChange={change} theme={theme} fileImageUrl={fileImageUrl} />
+}
+
+const [theme, file] = await Promise.all([brood.context(), brood.file.read()])
+paintPage(theme)
+createRoot(document.getElementById('notebook') as HTMLElement).render(<OpenNotebook openedAs={file.text} theme={theme} />)

@@ -5,7 +5,7 @@ export const EXTENSION_GRANTS_KEY = 'brood.extensionGrants'
 
 export type ExtensionGrants = Record<string, ExtensionPermission[]>
 
-const PERMISSIONS: readonly ExtensionPermission[] = ['docs:read', 'docs:write', 'tabs', 'events']
+const PERMISSIONS: readonly ExtensionPermission[] = ['docs:read', 'docs:write', 'tabs', 'events', 'file']
 
 const isPermission = (value: unknown): value is ExtensionPermission => PERMISSIONS.includes(value as ExtensionPermission)
 
@@ -19,8 +19,9 @@ export function parseStoredGrants(stored: string | null): ExtensionGrants {
   )
 }
 
+// An extension brood ships with is brood's own code, so it is never asked about.
 export const isGranted = (grants: ExtensionGrants, extension: Extension, project: string) =>
-  extension.permissions.every((permission) => grants[grantKeyOf(extension, project)]?.includes(permission))
+  extension.source === 'builtin' || extension.permissions.every((permission) => grants[grantKeyOf(extension, project)]?.includes(permission))
 
 export const withGrant = (grants: ExtensionGrants, extension: Extension, project: string): ExtensionGrants => ({
   ...grants,

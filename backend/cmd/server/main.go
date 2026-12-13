@@ -85,6 +85,9 @@ func run() error {
 	if workspace.ClaudeStateFile, err = folderFromEnv("BROOD_CLAUDE_STATE_FILE", func() (string, error) { return "", nil }); err != nil {
 		return err
 	}
+	if workspace.BuiltinExtensionsDir, err = folderFromEnv("BROOD_BUILTIN_EXTENSIONS_DIR", func() (string, error) { return "", nil }); err != nil {
+		return err
+	}
 	siteDir, err := folderFromEnv("BROOD_SITE_DIR", func() (string, error) { return "", nil })
 	if err != nil {
 		return err

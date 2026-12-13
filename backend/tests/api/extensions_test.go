@@ -196,3 +196,28 @@ func TestAFileRouteAnswersOnlyToLocalhost(t *testing.T) {
 		t.Errorf("another host was answered %d %q", recorder.Code, recorder.Body.String())
 	}
 }
+
+func TestABuiltinExtensionIsListedFirstAndItsFilesServedSandboxed(t *testing.T) {
+	c := extensionsClient(t)
+	c.workspace.BuiltinExtensionsDir = t.TempDir()
+	writeFiles(t, c.workspace.BuiltinExtensionsDir, map[string]string{
+		"jupyter/brood.json": `{"name": "jupyter", "title": "Jupyter", "permissions": ["file"], "files": [{"extensions": ["ipynb"], "entry": "index.html", "icon": "notebook"}]}`,
+		"jupyter/index.html": "notebook page",
+	})
+
+	first := c.ok("GET", "/api/extensions", "")["extensions"].([]any)[0]
+	var want any
+	json.Unmarshal([]byte(`{"source": "builtin", "name": "jupyter", "title": "Jupyter", "permissions": ["file"], "views": [], "files": [{"extensions": ["ipynb"], "entry": "index.html", "icon": "notebook"}], "baseUrl": "/extensions/builtin/jupyter/"}`), &want)
+	if !jsonEqual(first, want) {
+		t.Errorf("listed first %v", first)
+	}
+
+	recorder := getFrom(c.handler, "http://127.0.0.1:4242/extensions/builtin/jupyter/index.html")
+	if recorder.Code != http.StatusOK || recorder.Body.String() != "notebook page" {
+		t.Errorf("answered %d %s", recorder.Code, recorder.Body.String())
+	}
+	assertSandboxHeaders(t, "builtin", recorder.Header())
+	if recorder := getFrom(c.handler, "http://127.0.0.1:4242/extensions/builtin/missing/index.html"); recorder.Code != http.StatusNotFound {
+		t.Errorf("a missing builtin extension answered %d", recorder.Code)
+	}
+}

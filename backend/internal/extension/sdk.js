@@ -3,12 +3,14 @@
 let lastId = 0
 const waiting = new Map()
 const treeHandlers = new Set()
+const fileHandlers = new Set()
 let subscribedToTree = null
 
 window.addEventListener('message', (event) => {
   const message = event.data
   if (event.source !== window.parent || message?.brood !== 1) return
   if (message.event === 'tree') return treeHandlers.forEach((handler) => handler(message.payload))
+  if (message.event === 'file') return fileHandlers.forEach((handler) => handler(message.payload))
   const answer = waiting.get(message.id)
   if (!answer || !('result' in message || 'error' in message)) return
   waiting.delete(message.id)
@@ -31,6 +33,17 @@ export const brood = {
     list: () => call('docs.list'),
     read: (root, path) => call('docs.read', root, path),
     write: (root, path, text) => call('docs.write', root, path, text),
+  },
+  file: {
+    read: () => call('file.read'),
+    write: (text) => call('file.write', text),
+    imageUrl: (link) => call('file.imageUrl', link),
+    async onChange(handler) {
+      fileHandlers.add(handler)
+      return () => {
+        fileHandlers.delete(handler)
+      }
+    },
   },
   tabs: {
     openDoc: (root, path) => call('tabs.openDoc', root, path),

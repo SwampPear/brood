@@ -51,6 +51,7 @@ function requiredEnv(name: string): string {
 
 const apiPort = requiredEnv('BROOD_E2E_API_PORT')
 const backendBinary = requiredEnv('BROOD_E2E_BACKEND')
+const builtinExtensionsDir = requiredEnv('BROOD_E2E_BUILTIN_EXTENSIONS')
 const webOrigin = `http://127.0.0.1:${requiredEnv('BROOD_E2E_WEB_PORT')}`
 const keepSandbox = process.env.E2E_KEEP_SANDBOX === '1'
 
@@ -136,6 +137,7 @@ export const test = base.extend<{ sandbox: Sandbox; backend: Backend; api: Brood
             BROOD_WEB_ORIGINS: webOrigin,
             BROOD_USER_DATA_DIR: sandbox.userDataDir,
             BROOD_CLAUDE_STATE_FILE: join(sandbox.root, 'claude.json'),
+            BROOD_BUILTIN_EXTENSIONS_DIR: builtinExtensionsDir,
             GIT_CONFIG_GLOBAL: sandbox.gitConfig,
             GIT_CONFIG_NOSYSTEM: '1',
           },

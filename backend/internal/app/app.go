@@ -18,6 +18,8 @@ type Workspace struct {
 	WorkingFolders func() ([]string, error)
 	// ClaudeStateFile is Claude Code's state file, in which a folder is marked trusted before an agent's Claude starts in it; empty, as it is unless BROOD_CLAUDE_STATE_FILE names one, leaves trust alone.
 	ClaudeStateFile string
+	// BuiltinExtensionsDir holds the extensions brood ships with, each in a folder of its own; empty, as it is unless BROOD_BUILTIN_EXTENSIONS_DIR names one, ships none.
+	BuiltinExtensionsDir string
 
 	// repoLocks holds a mutex per repo, by its key, so changes to its worktrees, a sweep's included, run one at a time.
 	repoLocks sync.Map

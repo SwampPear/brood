@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ansiSegmentsOf } from '@/utils/notebook/Ansi'
+import { ansiSegmentsOf } from '@/utils/Ansi'
 
 describe('ANSI colours', () => {
   it('leaves text with no escapes as one plain run', () => {

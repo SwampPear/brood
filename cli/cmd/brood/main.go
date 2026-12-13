@@ -32,12 +32,12 @@ func run() error {
 	defer log.Close()
 	fmt.Print(screen.Starting())
 
-	install := exec.Command("make", "frontend/node_modules")
+	install := exec.Command("make", "frontend/node_modules", "builtin-extensions")
 	install.Dir = repoRoot
 	install.Stdout = log
 	install.Stderr = log
 	if err := install.Run(); err != nil {
-		return failed(log.Name(), fmt.Errorf("installing the site's packages failed: %w", err))
+		return failed(log.Name(), fmt.Errorf("installing the site's packages and building brood's own extensions failed: %w", err))
 	}
 
 	apiPort, err := launch.FreePort()
@@ -54,6 +54,7 @@ func run() error {
 	backend, err := launch.Start("backend", filepath.Join(repoRoot, "backend"), append(os.Environ(),
 		fmt.Sprintf("BROOD_PORT=%d", apiPort),
 		fmt.Sprintf("BROOD_WEB_ORIGINS=%s,http://localhost:%d", siteURL, webPort),
+		"BROOD_BUILTIN_EXTENSIONS_DIR="+filepath.Join(repoRoot, "extensions", "dist"),
 	), log, "go", "run", "./cmd/server")
 	if err != nil {
 		return err

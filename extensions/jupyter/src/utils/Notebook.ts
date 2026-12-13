@@ -1,6 +1,5 @@
 import type { CellType, MultilineText, Notebook, NotebookCell } from '@/types/Notebook'
-import { messageOf } from '@/utils/core/Errors'
-import { isRecord } from '@/utils/core/Records'
+import { isRecord, messageOf } from '@/utils/Records'
 
 const EMPTY_NOTEBOOK: Notebook = { cells: [], metadata: {}, nbformat: 4, nbformat_minor: 5 }
 

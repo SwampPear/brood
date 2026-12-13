@@ -62,9 +62,3 @@ export async function loadShikiGrammar(shiki: Highlighter, languageId: string): 
   }
   return true
 }
-
-export async function highlightToHtml(code: string, languageId: string, themeId: string): Promise<string> {
-  const shiki = await shikiHighlighter()
-  const known = await loadShikiGrammar(shiki, languageId)
-  return shiki.codeToHtml(code, { lang: known ? shikiIdFor(languageId) : 'text', theme: themeId })
-}

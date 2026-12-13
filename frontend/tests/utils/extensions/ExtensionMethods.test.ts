@@ -8,6 +8,7 @@ const hostOf = (): BridgedHost => ({
   project: 'notes',
   root: 'repo:brood',
   theme: 'dark',
+  colors: { ink: '#2b2419' },
   extension: 'word-count',
   view: 'main',
   api: {
@@ -15,6 +16,7 @@ const hostOf = (): BridgedHost => ({
     readDoc: vi.fn(async () => 'hello'),
     writeDoc: vi.fn(async () => ({ ok: true as const })),
     events: vi.fn(),
+    imageDataUrl: vi.fn(async () => 'data:image/png;base64,AAAA'),
   },
   openDoc: vi.fn(),
   subscribe: vi.fn(),
@@ -27,7 +29,7 @@ describe('extension methods', () => {
   it('tells the page where it is, with no permission needed', async () => {
     expect(await ask(hostOf(), 'context', [], [])).toEqual({
       id: 7,
-      result: { project: 'notes', root: 'repo:brood', theme: 'dark', extension: 'word-count', view: 'main' },
+      result: { project: 'notes', root: 'repo:brood', theme: 'dark', colors: { ink: '#2b2419' }, extension: 'word-count', view: 'main' },
     })
   })
 
@@ -133,5 +135,49 @@ describe('extension methods', () => {
     expect(requestOf({ brood: 1, id: '1', method: 'context', params: [] })).toBeNull()
     expect(requestOf({ brood: 1, id: 1, method: 'context' })).toBeNull()
     expect(requestOf('context')).toBeNull()
+  })
+})
+
+describe('extension methods for a file handler', () => {
+  const askFile = (host: BridgedHost, method: string, params: unknown[]) => ask(host, method, params, ['file'])
+
+  const fileHostOf = () => {
+    const file = { path: 'docs/analysis.ipynb', read: vi.fn(() => '{}'), write: vi.fn() }
+    return { ...hostOf(), file }
+  }
+
+  it('hands the page the file its tab is on, and takes back what is typed', async () => {
+    const host = fileHostOf()
+    expect(await askFile(host, 'file.read', [])).toEqual({ id: 7, result: { root: 'repo:brood', path: 'docs/analysis.ipynb', text: '{}' } })
+    expect(await askFile(host, 'file.write', ['{"cells": []}'])).toEqual({ id: 7, result: undefined })
+    expect(host.file.write).toHaveBeenCalledWith('{"cells": []}')
+  })
+
+  it('loads an image linked beside the file, and leaves a URL of its own as written', async () => {
+    const host = fileHostOf()
+    expect(await askFile(host, 'file.imageUrl', ['images/plot.png'])).toEqual({ id: 7, result: 'data:image/png;base64,AAAA' })
+    expect(host.api.imageDataUrl).toHaveBeenCalledWith('notes', 'repo:brood', 'docs/images/plot.png')
+    expect(await askFile(host, 'file.imageUrl', ['https://example.com/a.png'])).toEqual({ id: 7, result: 'https://example.com/a.png' })
+    expect(host.api.imageDataUrl).toHaveBeenCalledTimes(1)
+  })
+
+  it('loads no image from a hidden folder', async () => {
+    const host = fileHostOf()
+    const answer = await askFile(host, 'file.imageUrl', ['../.git/logo.png'])
+    expect(answer).toEqual({ id: 7, error: expect.stringContaining('file.imageUrl cannot reach .git/logo.png') })
+    expect(host.api.imageDataUrl).not.toHaveBeenCalled()
+  })
+
+  it('refuses a page opened as a tab of its own, and one without the grant', async () => {
+    expect(await askFile(hostOf(), 'file.read', [])).toEqual({
+      id: 7,
+      error: expect.stringContaining('file.read is for a page brood opened on a file'),
+    })
+    const host = fileHostOf()
+    expect(await ask(host, 'file.read', [], ['docs:read'])).toEqual({
+      id: 7,
+      error: 'file.read needs the file permission, which this extension was not granted.',
+    })
+    expect(host.file.read).not.toHaveBeenCalled()
   })
 })

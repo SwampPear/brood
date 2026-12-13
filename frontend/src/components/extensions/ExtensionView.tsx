@@ -25,11 +25,12 @@ export function ExtensionView({ extension, view, project, root }: ExtensionViewP
   const tabs = useTabs()
   const { granted, grant } = useExtensionGrant(extension, project)
   const frame = useRef<HTMLIFrameElement>(null)
-  const theme = themeOf(workspace.profile?.theme ?? SAND.id).scheme
+  const theme = themeOf(workspace.profile?.theme ?? SAND.id)
   useExtensionBridge(frame, granted ? extension.permissions : [], {
     project,
     root,
-    theme,
+    theme: theme.scheme,
+    colors: theme.colors,
     extension: extension.name,
     view: view.id,
     api: broodApi,

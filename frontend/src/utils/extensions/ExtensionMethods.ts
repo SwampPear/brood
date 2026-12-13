@@ -4,14 +4,24 @@ import { isRoot } from '@/utils/doc/Roots'
 import type { ExtensionPermission } from '@/types/Extension'
 import { AGENTS_FOLDER } from '@/types/Agent'
 import { AUTOMATIONS_FOLDER } from '@/types/Automation'
+import { resolveFrom } from '@/utils/core/Path'
+
+// The file a file handler's page was opened on. Its text is the tab's own, saved and followed on disk by brood.
+export interface HostedFile {
+  path: string
+  read: () => string
+  write: (text: string) => void
+}
 
 export interface ExtensionHost {
   project: string
   root?: DocRoot
   theme: 'light' | 'dark'
+  colors: Record<string, string>
+  file?: HostedFile
   extension: string
   view: string
-  api: Pick<typeof broodApi, 'tree' | 'readDoc' | 'writeDoc' | 'events'>
+  api: Pick<typeof broodApi, 'tree' | 'readDoc' | 'writeDoc' | 'events' | 'imageDataUrl'>
   openDoc: (ref: DocRef) => void
 }
 
@@ -55,9 +65,14 @@ function pathOf(method: string, root: DocRoot, value: unknown, changing: boolean
   return path
 }
 
+function fileOf(method: string, host: BridgedHost): HostedFile & { root: DocRoot } {
+  if (!host.file || !host.root) throw new Error(`${method} is for a page brood opened on a file, and this one was opened as a tab of its own.`)
+  return { ...host.file, root: host.root }
+}
+
 export const EXTENSION_METHODS: Record<string, ExtensionMethod> = {
   context: {
-    call: async ({ project, root, theme, extension, view }) => ({ project, root, theme, extension, view }),
+    call: async ({ project, root, theme, colors, extension, view }) => ({ project, root, theme, colors, extension, view }),
   },
   'docs.list': {
     permission: 'docs:read',
@@ -75,6 +90,27 @@ export const EXTENSION_METHODS: Record<string, ExtensionMethod> = {
     call: async (host, [root, path, text]) => {
       const writtenRoot = rootOf('docs.write', root)
       await host.api.writeDoc(host.project, writtenRoot, pathOf('docs.write', writtenRoot, path, true), textOf('docs.write', 'text', text))
+    },
+  },
+  'file.read': {
+    permission: 'file',
+    call: async (host) => {
+      const { root, path, read } = fileOf('file.read', host)
+      return { root, path, text: read() }
+    },
+  },
+  'file.write': {
+    permission: 'file',
+    call: async (host, [text]) => fileOf('file.write', host).write(textOf('file.write', 'text', text)),
+  },
+  // A link that is a URL of its own is answered as written, for the page to load itself.
+  'file.imageUrl': {
+    permission: 'file',
+    call: async (host, [link]) => {
+      const { root, path } = fileOf('file.imageUrl', host)
+      const written = textOf('file.imageUrl', 'link', link)
+      const linked = resolveFrom(path, written)
+      return linked === null ? written : host.api.imageDataUrl(host.project, root, pathOf('file.imageUrl', root, linked, false))
     },
   },
   'tabs.openDoc': {

@@ -1,24 +1,16 @@
-'use client'
-
-import './Notebook.css'
 import { useMemo, useState } from 'react'
-import { broodApi } from '@/api/BroodApi'
-import { Icon } from '@/components/core/icon/Icon'
-import { Failure } from '@/components/core/form/Failure'
-import { Editor } from '@/components/editor/Editor'
-import type { DocRoot } from '@/types/Doc'
 import type { CellType, Notebook, NotebookCell as Cell } from '@/types/Notebook'
-import { insertCell, languageOf, moveCell, parseNotebook, removeCell, serializeNotebook, setCellSource, setCellType } from '@/utils/notebook/Notebook'
-import { resolveFrom } from '@/utils/core/Path'
+import type { Theme } from '@/types/Theme'
+import { insertCell, languageOf, moveCell, parseNotebook, removeCell, serializeNotebook, setCellSource, setCellType } from '@/utils/Notebook'
+import { Editor } from './Editor'
+import { Icon } from './Icon'
 import { NotebookCell } from './NotebookCell'
 
 interface NotebookViewProps {
-  project: string
-  root: DocRoot
   text: string
   onChange: (text: string) => void
-  path: string
-  themeId: string
+  theme: Theme
+  fileImageUrl: (link: string) => Promise<string>
 }
 
 type Parsed = { notebook: Notebook; failure: null } | { notebook: null; failure: string }
@@ -34,26 +26,22 @@ function parse(text: string): Parsed {
 // A cell keeps its key across writes from disk, so an agent's write does not take the caret out of the cell being edited.
 const keyOf = (cell: Cell, index: number) => cell.id ?? `at ${index}`
 
-export function NotebookView({ project, root, text, onChange, path, themeId }: NotebookViewProps) {
+export function NotebookView({ text, onChange, theme, fileImageUrl }: NotebookViewProps) {
   const parsed = useMemo(() => parse(text), [text])
   const [focusedKey, setFocusedKey] = useState<string | null>(null)
 
   if (parsed.notebook === null) {
     return (
-      <>
-        <Failure message={parsed.failure} className="px-3 py-1 text-xs" />
-        <div className="min-h-0 flex-1">
-          <Editor text={text} onChange={onChange} path={path} themeId={themeId} />
-        </div>
-      </>
+      <div className="notebook-as-text">
+        <p className="failure" role="alert">
+          {parsed.failure}
+        </p>
+        <Editor text={text} onChange={onChange} language="json" theme={theme} />
+      </div>
     )
   }
 
   const notebook = parsed.notebook
-  const fileImageUrl = (link: string) => {
-    const linked = resolveFrom(path, link)
-    return linked === null ? link : broodApi.imageUrl(project, root, linked)
-  }
   const language = languageOf(notebook)
   const save = (next: Notebook) => onChange(serializeNotebook(next))
 
@@ -71,8 +59,8 @@ export function NotebookView({ project, root, text, onChange, path, themeId }: N
   }
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex max-w-4xl flex-col gap-5 py-8 pr-6">
+    <div className="notebook">
+      <div className="notebook-cells">
         {notebook.cells.map((cell, index) => {
           const key = keyOf(cell, index)
           return (
@@ -83,9 +71,8 @@ export function NotebookView({ project, root, text, onChange, path, themeId }: N
               isFirst={index === 0}
               isLast={index === notebook.cells.length - 1}
               language={language}
+              theme={theme}
               fileImageUrl={fileImageUrl}
-              path={path}
-              themeId={themeId}
               focused={focusedKey === key}
               actions={{
                 focus: () => setFocusedKey(key),
@@ -103,7 +90,7 @@ export function NotebookView({ project, root, text, onChange, path, themeId }: N
             />
           )
         })}
-        <div className="flex gap-1 pl-12 text-xs text-ink/45">
+        <div className="add-cells">
           <AddCell label="Add code cell" onClick={() => add(notebook.cells.length, 'code')}>
             Code
           </AddCell>
@@ -118,12 +105,7 @@ export function NotebookView({ project, root, text, onChange, path, themeId }: N
 
 function AddCell({ label, onClick, children }: { label: string; onClick: () => void; children: string }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      onClick={onClick}
-      className="flex cursor-pointer items-center gap-1 rounded-sm px-2 py-1 hover:bg-ink/6 hover:text-ink/80"
-    >
+    <button type="button" aria-label={label} onClick={onClick} className="add-cell">
       <Icon name="plus" size={12} />
       {children}
     </button>

@@ -164,3 +164,66 @@ func TestAProjectsExtensionsFolderThatIsALinkIsRefused(t *testing.T) {
 		t.Fatal("an extension was found through a linked extensions folder")
 	}
 }
+
+const notebookManifest = `{"name": "jupyter", "title": "Jupyter", "permissions": ["file"], "files": [{"extensions": ["ipynb"], "entry": "index.html", "icon": "notebook"}]}`
+
+func TestAFileHandlerAloneMakesAnExtension(t *testing.T) {
+	manifest, err := Parse("jupyter", []byte(notebookManifest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []FileHandler{{Extensions: []string{"ipynb"}, Entry: "index.html", Icon: "notebook"}}
+	if !reflect.DeepEqual(manifest.Files, want) || manifest.Views == nil || len(manifest.Views) != 0 {
+		t.Errorf("parsed %+v", manifest)
+	}
+}
+
+func TestAFileHandlerThatCannotBeServedIsRefused(t *testing.T) {
+	refused := map[string]string{
+		"no extensions":      `{"name": "x", "permissions": ["file"], "files": [{"extensions": [], "entry": "index.html"}]}`,
+		"a dotted one":       `{"name": "x", "permissions": ["file"], "files": [{"extensions": [".ipynb"], "entry": "index.html"}]}`,
+		"an upper case one":  `{"name": "x", "permissions": ["file"], "files": [{"extensions": ["IPYNB"], "entry": "index.html"}]}`,
+		"no entry":           `{"name": "x", "permissions": ["file"], "files": [{"extensions": ["ipynb"]}]}`,
+		"no file permission": `{"name": "x", "files": [{"extensions": ["ipynb"], "entry": "index.html"}]}`,
+		"a climbing entry":   `{"name": "x", "permissions": ["file"], "files": [{"extensions": ["ipynb"], "entry": "../index.html"}]}`,
+	}
+	for name, manifest := range refused {
+		if _, err := Parse("x", []byte(manifest)); err == nil {
+			t.Errorf("%s was not refused", name)
+		}
+	}
+}
+
+func TestTheBuiltinExtensionsAreTheFoldersOfTheirDirectory(t *testing.T) {
+	builtinExtensionsDir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(builtinExtensionsDir, "jupyter"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(builtinExtensionsDir, "jupyter", ManifestFile), []byte(notebookManifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	listed, err := ListBuiltin(builtinExtensionsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 1 || listed[0].Source != "builtin" || listed[0].BaseURL != "/extensions/builtin/jupyter/" || listed[0].Error != "" {
+		t.Errorf("listed %+v", listed)
+	}
+	if dir, err := BuiltinDir(builtinExtensionsDir, "jupyter"); err != nil || dir != filepath.Join(builtinExtensionsDir, "jupyter") {
+		t.Errorf("found %q, %v", dir, err)
+	}
+	if _, err := BuiltinDir(builtinExtensionsDir, "missing"); err == nil {
+		t.Error("an extension that is not there was found")
+	}
+}
+
+func TestWithNoBuiltinDirectoryNoneAreListedOrFound(t *testing.T) {
+	listed, err := ListBuiltin("")
+	if err != nil || listed == nil || len(listed) != 0 {
+		t.Errorf("listed %#v, %v", listed, err)
+	}
+	if _, err := BuiltinDir("", "jupyter"); err == nil {
+		t.Error("an extension was found with no directory to find it in")
+	}
+}

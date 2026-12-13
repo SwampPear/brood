@@ -17,6 +17,7 @@ const closeEvents = vi.fn()
 const host: ExtensionHost = {
   project: 'notes',
   theme: 'light',
+  colors: { ink: '#2b2419' },
   extension: 'word-count',
   view: 'main',
   api: {
@@ -27,6 +28,7 @@ const host: ExtensionHost = {
       heard = handlers.onMessage
       return { send: vi.fn(), close: closeEvents }
     }),
+    imageDataUrl: vi.fn(),
   },
   openDoc: vi.fn(),
 }
@@ -48,7 +50,11 @@ describe('useExtensionBridge', () => {
     send({ brood: 1, id: 1, method: 'context', params: [] })
     await settled()
     expect(page.postMessage).toHaveBeenCalledWith(
-      { brood: 1, id: 1, result: { project: 'notes', root: undefined, theme: 'light', extension: 'word-count', view: 'main' } },
+      {
+        brood: 1,
+        id: 1,
+        result: { project: 'notes', root: undefined, theme: 'light', colors: { ink: '#2b2419' }, extension: 'word-count', view: 'main' },
+      },
       '*',
     )
   })
@@ -109,5 +115,16 @@ describe('useExtensionBridge', () => {
     send({ brood: 1, id: 2, method: 'docs.list', params: [] })
     await settled()
     expect(host.api.tree).not.toHaveBeenCalled()
+  })
+
+  it('sends an event to the page first loaded and to no page the frame goes to after it', () => {
+    const view = bridge(['file'])
+    frameElement.dispatchEvent(new Event('load'))
+    view.result('file', { text: 'written on disk' })
+    expect(page.postMessage).toHaveBeenLastCalledWith({ brood: 1, event: 'file', payload: { text: 'written on disk' } }, '*')
+
+    frameElement.dispatchEvent(new Event('load'))
+    view.result('file', { text: 'written again' })
+    expect(page.postMessage).toHaveBeenCalledTimes(1)
   })
 })

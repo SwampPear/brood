@@ -15,7 +15,7 @@ const port = await new Promise((resolve) => {
   })
 })
 const backend = spawn(join(folder, 'bin', 'brood-backend'), [], {
-  env: { ...process.env, BROOD_PORT: String(port), BROOD_SITE_DIR: join(folder, 'site'), BROOD_USER_DATA_DIR: mkdtempSync(join(tmpdir(), 'brood-smoke-')) },
+  env: { ...process.env, BROOD_PORT: String(port), BROOD_SITE_DIR: join(folder, 'site'), BROOD_BUILTIN_EXTENSIONS_DIR: join(folder, 'extensions'), BROOD_USER_DATA_DIR: mkdtempSync(join(tmpdir(), 'brood-smoke-')) },
   stdio: ['ignore', 'ignore', 'inherit'],
 })
 
@@ -50,6 +50,7 @@ try {
   const get = (path) => fetch(`http://127.0.0.1:${port}${path}`)
   await check('the home page is served', get('/').then(async (response) => response.ok && (await response.text()).includes('<title>brood')))
   await check('the settings page is served', get('/settings?section=general').then((response) => response.ok))
+  await check("brood's own notebook extension is served", get('/extensions/builtin/jupyter/index.html').then((response) => response.ok))
   await check('the api answers beside the site', get('/api/health').then((response) => response.ok))
   await check('the events socket opens from the site on 127.0.0.1', opensEventsSocket(`http://127.0.0.1:${port}`))
   await check('the events socket opens from the site on localhost', opensEventsSocket(`http://localhost:${port}`))

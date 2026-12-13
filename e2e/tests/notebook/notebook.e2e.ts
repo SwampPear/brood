@@ -80,7 +80,10 @@ async function waitForCells(disk: Fixtures['disk'], expected: (cells: CellOnDisk
   }
 }
 
-const cell = (screen: Fixtures['screen'], number: number) => screen.getByRole('tabpanel', 'analysis.ipynb').getByRole('region', `Cell ${number}`)
+// The notebook is the page of brood's own Jupyter extension, in a frame named for the file.
+const notebookOn = (browser: Fixtures['browser'], name = 'analysis.ipynb') => browser.frameLocator(`iframe[title="${name}"]`)
+
+const cell = (browser: Fixtures['browser'], number: number) => notebookOn(browser).getByRole('region', `Cell ${number}`)
 
 test.beforeEach(async ({ api }) => {
   await api.createProfile('tester')
@@ -88,25 +91,25 @@ test.beforeEach(async ({ api }) => {
   await api.createRepo('r')
 })
 
-test('a notebook opens as its cells, with their outputs and colours rather than escape codes', async ({ app, screen, sandbox }) => {
+test('a notebook opens as its cells, with their outputs and colours rather than escape codes', async ({ app, screen, browser, sandbox }) => {
   await writeIntoRepo(sandbox.projectsDir, { 'analysis.ipynb': notebookOf(ANALYSIS) })
   await openFromTree(app, screen, 'analysis.ipynb')
 
-  await expect(cell(screen, 1).getByRole('heading', 'Analysis')).toBeVisible()
-  await expect(cell(screen, 2).getByText("print('hello')")).toBeVisible()
-  await expect(cell(screen, 2).getByRole('region', 'Outputs').getByText('hello')).toBeVisible()
-  await expect(cell(screen, 3).getByRole('region', 'Outputs').getByText('ZeroDivisionError: division by zero')).toBeVisible()
-  await expect(cell(screen, 3).getByText('[0;31m', { exact: false })).toHaveCount(0)
-  await expect(cell(screen, 4).getByRole('img', '<Figure size 1x1>')).toBeVisible()
+  await expect(cell(browser, 1).getByRole('heading', 'Analysis')).toBeVisible()
+  await expect(cell(browser, 2).getByText("print('hello')")).toBeVisible()
+  await expect(cell(browser, 2).getByRole('region', 'Outputs').getByText('hello')).toBeVisible()
+  await expect(cell(browser, 3).getByRole('region', 'Outputs').getByText('ZeroDivisionError: division by zero')).toBeVisible()
+  await expect(cell(browser, 3).getByText('[0;31m', { exact: false })).toHaveCount(0)
+  await expect(cell(browser, 4).getByRole('img', '<Figure size 1x1>')).toBeVisible()
 })
 
 test('typing in a cell reaches disk as notebook JSON, its outputs and the other cells unchanged', async ({ app, screen, browser, disk, sandbox }) => {
   await writeIntoRepo(sandbox.projectsDir, { 'analysis.ipynb': notebookOf(ANALYSIS) })
   await openFromTree(app, screen, 'analysis.ipynb')
 
-  await cell(screen, 2).getByText("print('hello')").click()
-  await expect(cell(screen, 2).getByRole('textbox')).toBeFocused()
-  await cell(screen, 2).getByText("print('hello')").click()
+  await cell(browser, 2).getByText("print('hello')").click()
+  await expect(cell(browser, 2).getByRole('textbox')).toBeFocused()
+  await cell(browser, 2).getByText("print('hello')").click()
   await browser.keyboard.press('End')
   await browser.keyboard.press('Enter')
   await browser.keyboard.type('x = 2')
@@ -118,17 +121,17 @@ test('typing in a cell reaches disk as notebook JSON, its outputs and the other 
   expect(await disk.read(NOTEBOOK_ON_DISK)).toMatch(/^\{\n "cells": \[\n {2}\{\n {3}"cell_type": "markdown",[\s\S]*\}\n$/)
 })
 
-test('cells can be added, moved, turned into markdown and deleted, and each change reaches disk', async ({ app, screen, disk, sandbox }) => {
+test('cells can be added, moved, turned into markdown and deleted, and each change reaches disk', async ({ app, screen, browser, disk, sandbox }) => {
   await writeIntoRepo(sandbox.projectsDir, { 'analysis.ipynb': notebookOf(ANALYSIS) })
   await openFromTree(app, screen, 'analysis.ipynb')
 
-  await cell(screen, 4).getByRole('button', 'Delete cell').click()
+  await cell(browser, 4).getByRole('button', 'Delete cell').click()
   await waitForCells(disk, (cells) => cells.map((one) => one.id).join() === 'intro,greet,fails')
 
-  await cell(screen, 3).getByRole('button', 'Move cell up').click()
+  await cell(browser, 3).getByRole('button', 'Move cell up').click()
   await waitForCells(disk, (cells) => cells.map((one) => one.id).join() === 'intro,fails,greet')
 
-  await cell(screen, 2).getByRole('button', 'Turn into markdown').click()
+  await cell(browser, 2).getByRole('button', 'Turn into markdown').click()
   const turned = await waitForCells(disk, (cells) => cells[1].cell_type === 'markdown')
   expect(turned[1]).toEqual({
     cell_type: 'markdown',
@@ -137,7 +140,7 @@ test('cells can be added, moved, turned into markdown and deleted, and each chan
     source: ['1/0'],
   })
 
-  await screen.getByRole('button', 'Add markdown cell').click()
+  await notebookOn(browser).getByRole('button', 'Add markdown cell').click()
   const added = await waitForCells(disk, (cells) => cells.length === 4)
   expect(added[3]).toMatchObject({
     cell_type: 'markdown',
@@ -147,20 +150,21 @@ test('cells can be added, moved, turned into markdown and deleted, and each chan
   expect(added[3].id).toMatch(/^[0-9a-f]{8}$/)
 })
 
-test('a notebook written on disk while it is open shows the new output', async ({ app, screen, sandbox }) => {
+test('a notebook written on disk while it is open shows the new output', async ({ app, screen, browser, sandbox }) => {
   await writeIntoRepo(sandbox.projectsDir, { 'analysis.ipynb': notebookOf([codeCell('run', ['run()'], [stdout('first run\n')])]) })
   await openFromTree(app, screen, 'analysis.ipynb')
-  await expect(cell(screen, 1).getByText('first run')).toBeVisible()
+  await expect(cell(browser, 1).getByText('first run')).toBeVisible()
 
   await writeIntoRepo(sandbox.projectsDir, { 'analysis.ipynb': notebookOf([codeCell('run', ['run()'], [stdout('second run\n')])]) })
-  await expect(cell(screen, 1).getByText('second run')).toBeVisible()
+  await expect(cell(browser, 1).getByText('second run')).toBeVisible()
 })
 
-test('a notebook that cannot open as cells opens as text and says why', async ({ app, screen, sandbox }) => {
+test('a notebook that cannot open as cells opens as text and says why', async ({ app, screen, browser, sandbox }) => {
   await writeIntoRepo(sandbox.projectsDir, { 'old.ipynb': '{"cells": [], "nbformat": 3}\n' })
   await openFromTree(app, screen, 'old.ipynb')
 
-  const panel = screen.getByRole('tabpanel', 'old.ipynb')
+  // Monaco keeps alerts of its own beside the notebook, so the notebook's are looked for inside it.
+  const panel = notebookOn(browser, 'old.ipynb').getByRole('main')
   await expect(panel.getByRole('alert')).toHaveText('This notebook is nbformat 3; only nbformat 4 opens as cells. It opens as text.')
   await expect(panel.getByRole('textbox')).toHaveCount(1)
 })
@@ -185,7 +189,7 @@ test('a script in an HTML output does not run', async ({ app, screen, browser, s
   })
   await openFromTree(app, screen, 'analysis.ipynb')
 
-  const frame = browser.frameLocator('iframe[title="HTML output"]')
+  const frame = notebookOn(browser).frameLocator('iframe[title="HTML output"]')
   await expect(frame.getByText('table here')).toBeVisible()
   await expect(frame.getByText('script ran')).toHaveCount(0)
   expect(await browser.evaluate(() => document.body.dataset.ran ?? null)).toBeNull()
@@ -205,24 +209,24 @@ test('a markdown cell shows rendered, opens as its source to edit, and renders a
   await writeIntoRepo(sandbox.projectsDir, { 'analysis.ipynb': notebookOf([markdownCell('notes', source), codeCell('after', ['x'])]) })
   await openFromTree(app, screen, 'analysis.ipynb')
 
-  await expect(cell(screen, 1).getByRole('heading', 'Findings')).toBeVisible()
-  await expect(cell(screen, 1).getByText('bold')).toBeVisible()
-  await expect(cell(screen, 1).getByRole('link', 'docs')).toHaveAttribute('target', '_blank')
-  await expect(cell(screen, 1).getByText('## Findings')).toHaveCount(0)
+  await expect(cell(browser, 1).getByRole('heading', 'Findings')).toBeVisible()
+  await expect(cell(browser, 1).getByText('bold')).toBeVisible()
+  await expect(cell(browser, 1).getByRole('link', 'docs')).toHaveAttribute('target', '_blank')
+  await expect(cell(browser, 1).getByText('## Findings')).toHaveCount(0)
   expect(await browser.evaluate(() => document.body.dataset.ran ?? null)).toBeNull()
   expect(await browser.evaluate(() => getComputedStyle(document.body).visibility)).toBe('visible')
 
-  await cell(screen, 1).getByRole('heading', 'Findings').click()
-  await expect(cell(screen, 1).getByRole('textbox')).toBeFocused()
-  await expect(cell(screen, 1).getByText('## Findings')).toBeVisible()
-  await cell(screen, 1).getByText('## Findings').click()
+  await cell(browser, 1).getByRole('heading', 'Findings').click()
+  await expect(cell(browser, 1).getByRole('textbox')).toBeFocused()
+  await expect(cell(browser, 1).getByText('## Findings')).toBeVisible()
+  await cell(browser, 1).getByText('## Findings').click()
   await browser.keyboard.press('End')
   await browser.keyboard.type(' today')
   await waitForCells(disk, (cells) => cells[0].source[0] === '## Findings today\n')
 
-  await cell(screen, 2).getByText('x').click()
-  await expect(cell(screen, 1).getByRole('heading', 'Findings today')).toBeVisible()
-  await expect(cell(screen, 1).getByRole('textbox')).toHaveCount(0)
+  await cell(browser, 2).getByText('x').click()
+  await expect(cell(browser, 1).getByRole('heading', 'Findings today')).toBeVisible()
+  await expect(cell(browser, 1).getByRole('textbox')).toHaveCount(0)
 })
 
 test('an image the markdown links to by a path beside the notebook shows', async ({ app, screen, browser, sandbox }) => {
@@ -233,9 +237,7 @@ test('an image the markdown links to by a path beside the notebook shows', async
   await openFromTree(app, screen, 'docs', 'analysis.ipynb')
 
   for (const alt of ['the data flow', 'raw tag']) {
-    await expect(cell(screen, 1).getByRole('img', alt)).toBeVisible()
-    await expect
-      .poll(() => browser.evaluate((wanted: string) => document.querySelector<HTMLImageElement>(`img[alt="${wanted}"]`)?.naturalWidth ?? 0, alt))
-      .toBe(1)
+    await expect(cell(browser, 1).getByRole('img', alt)).toBeVisible()
+    await expect(cell(browser, 1).getByRole('img', alt)).toHaveAttribute('src', `data:image/png;base64,${ONE_PIXEL_PNG}`)
   }
 })

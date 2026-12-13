@@ -11,7 +11,7 @@ import {
   setCellSource,
   setCellType,
   textOf,
-} from '@/utils/notebook/Notebook'
+} from '@/utils/Notebook'
 
 // Written by nbformat 5.10's own writer, as Jupyter saves.
 const WRITTEN_BY_JUPYTER = readFileSync(new URL('./fixtures/jupyter.ipynb', import.meta.url), 'utf8')

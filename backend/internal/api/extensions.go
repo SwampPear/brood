@@ -31,8 +31,12 @@ func extensionRoutes(mux *http.ServeMux, workspace *app.Workspace, userDataDir s
 			}
 			project, projectDir = *open, dir
 		}
+		builtin, err := extension.ListBuiltin(workspace.BuiltinExtensionsDir)
+		if err != nil {
+			return extensionsView{}, err
+		}
 		listed, err := extension.List(userDataDir, project, projectDir)
-		return extensionsView{Extensions: listed}, err
+		return extensionsView{Extensions: append(builtin, listed...)}, err
 	}))
 }
 
@@ -42,6 +46,10 @@ func servingExtensionFiles(workspace *app.Workspace, userDataDir string, next ht
 	files.HandleFunc("GET /extensions.js", func(writer http.ResponseWriter, request *http.Request) {
 		writer.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		http.ServeContent(writer, request, "extensions.js", sdkServedSince, bytes.NewReader(extension.SDK))
+	})
+	files.HandleFunc("GET /extensions/builtin/{name}/{path...}", func(writer http.ResponseWriter, request *http.Request) {
+		dir, err := extension.BuiltinDir(workspace.BuiltinExtensionsDir, request.PathValue("name"))
+		serveFileIn(writer, request, dir, err)
 	})
 	files.HandleFunc("GET /extensions/user/{name}/{path...}", func(writer http.ResponseWriter, request *http.Request) {
 		serveExtensionFile(writer, request, userDataDir, "", extension.UserSource)
@@ -76,9 +84,13 @@ func servingExtensionFiles(workspace *app.Workspace, userDataDir string, next ht
 	})
 }
 
-// serveExtensionFile opens the file through a root on the extension's folder, so neither a path nor a link inside the folder can reach a file outside it.
 func serveExtensionFile(writer http.ResponseWriter, request *http.Request, userDataDir, projectDir, source string) {
 	dir, err := extension.Dir(userDataDir, projectDir, source, request.PathValue("name"))
+	serveFileIn(writer, request, dir, err)
+}
+
+// serveFileIn opens the file through a root on the extension's folder, so neither a path nor a link inside the folder can reach a file outside it.
+func serveFileIn(writer http.ResponseWriter, request *http.Request, dir string, err error) {
 	if err != nil {
 		write(writer, http.StatusNotFound, noSuchFile)
 		return

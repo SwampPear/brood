@@ -45,3 +45,10 @@ describe('extension grants', () => {
     expect(parseStoredGrants('{"user::a":["tabs","root"],"user::b":"tabs"}')).toEqual({ 'user::a': ['tabs'] })
   })
 })
+
+describe('grants of an extension brood ships with', () => {
+  it('needs no grant, in any project', () => {
+    expect(isGranted({}, extension(['file'], 'builtin'), 'notes')).toBe(true)
+    expect(isGranted({}, extension(['file'], 'project'), 'notes')).toBe(false)
+  })
+})

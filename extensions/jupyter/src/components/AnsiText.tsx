@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
-import { ansiSegmentsOf, type AnsiStyle } from '@/utils/notebook/Ansi'
-import { cx } from '@/utils/core/Cx'
+import { ansiSegmentsOf, type AnsiStyle } from '@/utils/Ansi'
+import { cx } from '@/utils/Cx'
 
 const cssOf = (style: AnsiStyle): CSSProperties => ({
   color: style.color,
@@ -10,9 +10,9 @@ const cssOf = (style: AnsiStyle): CSSProperties => ({
   textDecoration: style.underline ? 'underline' : undefined,
 })
 
-export function AnsiText({ text, className }: { text: string; className?: string }) {
+export function AnsiText({ text, failed = false }: { text: string; failed?: boolean }) {
   return (
-    <pre className={cx('m-0 overflow-x-auto px-3 py-2 font-mono text-xs leading-5 whitespace-pre-wrap', className)}>
+    <pre className={cx('output-text', failed && 'output-failed')}>
       {ansiSegmentsOf(text).map((segment, index) => (
         <span key={index} style={cssOf(segment.style)}>
           {segment.text}

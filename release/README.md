@@ -2,7 +2,7 @@
 
 A push to the `release` branch publishes `@swamppear/brood` to npm and tags the commit, through `.github/workflows/release.yml`.
 
-- `build.mjs <version>` builds the packages into `dist/`: the site as a static export, the backend for each Mac chip, and a launcher that picks the one for the machine. `@swamppear/brood-darwin-arm64` and `@swamppear/brood-darwin-x64` hold a backend and the site; `@swamppear/brood` is the launcher and depends on both.
+- `build.mjs <version>` builds the packages into `dist/`: the site as a static export, the backend for each Mac chip, and a launcher that picks the one for the machine. `@swamppear/brood-darwin-arm64` and `@swamppear/brood-darwin-x64` hold a backend, the site and, in `extensions/`, the extensions brood ships with, which the launcher names to the backend as `BROOD_BUILTIN_EXTENSIONS_DIR`; `@swamppear/brood` is the launcher and depends on both.
 - `next-version.mjs <current> [message]` is the version after current: a patch, or a minor or major when the commit message holds a line that is only `release:minor` or `release:major`.
 - `smoke.mjs` runs the built backend for this machine and checks the pages, the api and the events socket the way a person's browser would reach them; the workflow runs it before anything is tagged or published.
 - `launcher/` is the launcher's own files.
