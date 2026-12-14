@@ -9,6 +9,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/automation"
 	"github.com/SwampPear/brood/backend/internal/config"
+	"github.com/SwampPear/brood/backend/internal/extension"
 	"github.com/SwampPear/brood/backend/internal/file"
 	"github.com/SwampPear/brood/backend/internal/mcp"
 	"github.com/SwampPear/brood/backend/internal/terminal"
@@ -128,9 +129,20 @@ func appRoutes(workspace *app.Workspace, shells *terminal.Shells, events *watch.
 	}))
 	mux.HandleFunc("POST /api/projects/open", withBody(func(body named) (configView, error) { return asView(workspace.OpenProject(body.Name)) }))
 	mux.HandleFunc("POST /api/projects/link", withBody(func(body located) (configView, error) { return asView(workspace.LinkProject(body.Path)) }))
-	mux.HandleFunc("PUT /api/projects", withBody(func(body renaming) (configView, error) { return asView(workspace.RenameProject(body.From, body.To)) }))
+	mux.HandleFunc("PUT /api/projects", withBody(func(body renaming) (configView, error) {
+		renamed, err := workspace.RenameProject(body.From, body.To)
+		if err == nil && body.From != body.To {
+			err = extension.MoveProjectSettings(userDataDir, body.From, body.To)
+		}
+		return asView(renamed, err)
+	}))
 	mux.HandleFunc("DELETE /api/projects", answer(func(request *http.Request) (configView, error) {
-		return asView(workspace.DeleteProject(request.URL.Query().Get("name")))
+		name := request.URL.Query().Get("name")
+		deleted, err := workspace.DeleteProject(name)
+		if err == nil {
+			err = extension.MoveProjectSettings(userDataDir, name, "")
+		}
+		return asView(deleted, err)
 	}))
 
 	mux.HandleFunc("POST /api/folders/choose", answer(func(request *http.Request) (chosen, error) {

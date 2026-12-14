@@ -22,6 +22,15 @@ function OpenChart({ openedAs, settings }: { openedAs: string; settings: ChartSe
   return <ChartView text={text} onChange={change} settings={settings} />
 }
 
-const [theme, file, settings] = await Promise.all([brood.context(), brood.file.read(), brood.settings.read()])
-paintPage(theme)
-createRoot(document.getElementById('chart') as HTMLElement).render(<OpenChart openedAs={file.text} settings={settings} />)
+paintPage(await brood.context())
+const root = createRoot(document.getElementById('chart') as HTMLElement)
+try {
+  const [file, settings] = await Promise.all([brood.file.read(), brood.settings.read()])
+  root.render(<OpenChart openedAs={file.text} settings={settings} />)
+} catch (error) {
+  root.render(
+    <p className="failure" role="alert">
+      {(error as Error).message}
+    </p>,
+  )
+}

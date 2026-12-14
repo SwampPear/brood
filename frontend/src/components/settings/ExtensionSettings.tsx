@@ -29,6 +29,7 @@ const TEXT_FIELD =
 // A whole number is saved once it is one the setting takes; a string when the field is left or Enter is pressed.
 function SettingField({ setting, value, onSave }: SettingFieldProps) {
   const [draft, setDraft] = useState(String(value))
+  useEffect(() => setDraft(String(value)), [value])
   switch (setting.type) {
     case 'boolean':
       return <Switch label={setting.title} labelHidden checked={value === true} onChange={onSave} />
@@ -38,7 +39,7 @@ function SettingField({ setting, value, onSave }: SettingFieldProps) {
           <Select
             label={setting.title}
             value={String(value)}
-            options={setting.options.map((option) => ({ value: option.value, label: option.title ?? option.value }))}
+            options={setting.options.map((option) => ({ value: option.value, label: option.title }))}
             onChange={onSave}
           />
         </div>
@@ -75,7 +76,6 @@ function SettingField({ setting, value, onSave }: SettingFieldProps) {
   }
 }
 
-// Brood draws an extension's settings from the list its manifest declares, and saves each one as it changes.
 export function ExtensionSettings({ extension, onBack }: ExtensionSettingsProps) {
   const [saved, setSaved] = useState<SavedSettings | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
@@ -85,11 +85,13 @@ export function ExtensionSettings({ extension, onBack }: ExtensionSettingsProps)
   }, [extension.source, extension.name])
 
   const save = async (id: string, value: unknown) => {
+    const before = saved?.[id]
     setSaved((current) => ({ ...current, [id]: value }))
     try {
       await broodApi.writeExtensionSettings(extension.source, extension.name, { [id]: value })
       setFailure(null)
     } catch (error) {
+      setSaved((current) => ({ ...current, [id]: before }))
       setFailure(messageOf(error))
     }
   }

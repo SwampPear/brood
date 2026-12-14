@@ -259,3 +259,20 @@ func TestSettingsAreRefusedForAnExtensionNotInstalledOrThatItDoesNotDeclare(t *t
 	c.refused("PUT", "/api/extensions/settings", `{"source": "user", "name": "tuned", "settings": {"colour": "red"}}`, http.StatusBadRequest)
 	c.refused("PUT", "/api/extensions/settings", `{"source": "user", "name": "tuned", "settings": {"count": 10}}`, http.StatusBadRequest)
 }
+
+func TestAProjectsExtensionSettingsFollowItsRenameAndGoWithItsDeletion(t *testing.T) {
+	c := tunedClient(t)
+	c.ok("PUT", "/api/extensions/settings", `{"source": "project", "name": "tuned", "settings": {"count": 3}}`)
+	c.ok("PUT", "/api/projects", `{"from": "notes", "to": "journal"}`)
+	if settings := c.ok("GET", "/api/extensions/settings?source=project&name=tuned", "")["settings"]; !jsonEqual(settings, map[string]any{"count": 3, "greeting": "hi"}) {
+		t.Errorf("after the rename read %v", settings)
+	}
+
+	c.ok("DELETE", "/api/projects?name=journal", "")
+	c.ok("POST", "/api/projects", c.newProject("journal"))
+	writeFiles(t, filepath.Join(c.projectsDir, "journal"), map[string]string{"extensions/tuned/brood.json": tunedManifest})
+	c.ok("POST", "/api/projects/open", `{"name": "journal"}`)
+	if settings := c.ok("GET", "/api/extensions/settings?source=project&name=tuned", "")["settings"]; !jsonEqual(settings, map[string]any{"count": 1, "greeting": "hi"}) {
+		t.Errorf("a new project under a deleted one's name read %v", settings)
+	}
+}

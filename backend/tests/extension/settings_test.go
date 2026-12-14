@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sync"
 	"testing"
 )
 
@@ -120,5 +121,52 @@ func TestSettingsTheManifestDoesNotDeclareOrCannotTakeAreRefused(t *testing.T) {
 		if err := WriteSettings(userDataDir, UserSource, "", manifest, changed); err == nil {
 			t.Errorf("settings with %s were saved", name)
 		}
+	}
+}
+
+func TestAChoiceOptionWithNoTitleIsTitledByItsValue(t *testing.T) {
+	manifest := tuned(t, `[{"id": "units", "type": "choice", "options": [{"value": "mm"}, {"value": "in", "title": "Inches"}], "default": "mm"}]`)
+	if options := manifest.Settings[0].Options; options[0].Title != "mm" || options[1].Title != "Inches" {
+		t.Errorf("titled the options %v", options)
+	}
+}
+
+func TestSettingsChangedAtOnceAllLand(t *testing.T) {
+	userDataDir := t.TempDir()
+	manifest := tuned(t, `[{"id": "a", "type": "boolean", "default": false}, {"id": "b", "type": "boolean", "default": false}, {"id": "c", "type": "boolean", "default": false}, {"id": "d", "type": "boolean", "default": false}]`)
+	var writes sync.WaitGroup
+	for _, id := range []string{"a", "b", "c", "d"} {
+		writes.Go(func() {
+			if err := WriteSettings(userDataDir, UserSource, "", manifest, raw(map[string]string{id: "true"})); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	writes.Wait()
+	settings, err := ReadSettings(userDataDir, UserSource, "", manifest)
+	if want := raw(map[string]string{"a": "true", "b": "true", "c": "true", "d": "true"}); err != nil || !reflect.DeepEqual(settings, want) {
+		t.Errorf("read %v, %v, want %v", settings, err, want)
+	}
+}
+
+func TestAProjectsSettingsMoveWithItsNameAndGoWhenItIsDeleted(t *testing.T) {
+	userDataDir, manifest := t.TempDir(), tuned(t, everyKind)
+	if err := WriteSettings(userDataDir, ProjectSource, "notes", manifest, raw(map[string]string{"units": `"in"`})); err != nil {
+		t.Fatal(err)
+	}
+	if err := MoveProjectSettings(userDataDir, "notes", "journal"); err != nil {
+		t.Fatal(err)
+	}
+	if settings, _ := ReadSettings(userDataDir, ProjectSource, "journal", manifest); string(settings["units"]) != `"in"` {
+		t.Errorf("after the move read %v", settings)
+	}
+	if err := MoveProjectSettings(userDataDir, "journal", ""); err != nil {
+		t.Fatal(err)
+	}
+	if settings, _ := ReadSettings(userDataDir, ProjectSource, "journal", manifest); string(settings["units"]) != `"mm"` {
+		t.Errorf("after the removal read %v", settings)
+	}
+	if err := MoveProjectSettings(userDataDir, "never-had-any", "other"); err != nil {
+		t.Errorf("moving a project with no settings failed: %v", err)
 	}
 }

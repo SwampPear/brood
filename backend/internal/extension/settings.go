@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 
 	"github.com/SwampPear/brood/backend/internal/utils/apperr"
 	broodfs "github.com/SwampPear/brood/backend/internal/utils/fs"
@@ -23,6 +24,9 @@ const (
 )
 
 var settingTypes = []string{BooleanSetting, StringSetting, NumberSetting, ChoiceSetting}
+
+// settingsWrites holds each write to the settings while it reads, merges and writes, so two changes made at once both land.
+var settingsWrites sync.Mutex
 
 // SettingOption is one value a choice setting can take, and the words brood shows for it.
 type SettingOption struct {
@@ -56,11 +60,14 @@ func assertSetting(setting Setting, seenSettingIDs map[string]bool) error {
 		return apperr.Invalidf("The choice setting %q has no options.", setting.ID)
 	}
 	seenValues := map[string]bool{}
-	for _, option := range setting.Options {
+	for index, option := range setting.Options {
 		if option.Value == "" || seenValues[option.Value] {
 			return apperr.Invalidf("The choice setting %q has an option with no value, or two with the value %q.", setting.ID, option.Value)
 		}
 		seenValues[option.Value] = true
+		if option.Title == "" {
+			setting.Options[index].Title = option.Value
+		}
 	}
 	if setting.Default == nil || !fits(setting, setting.Default) {
 		return apperr.Invalidf("The setting %q has the default %s, which is not a %s it can take.", setting.ID, string(setting.Default), setting.Type)
@@ -127,6 +134,8 @@ func WriteSettings(userDataDir, source, projectName string, manifest Manifest, c
 	if changed == nil {
 		return apperr.Invalidf("An extension's settings are a JSON object, such as {\"units\": \"mm\"}.")
 	}
+	settingsWrites.Lock()
+	defer settingsWrites.Unlock()
 	for id, value := range changed {
 		index := slices.IndexFunc(manifest.Settings, func(setting Setting) bool { return setting.ID == id })
 		if index < 0 {
@@ -148,4 +157,22 @@ func WriteSettings(userDataDir, source, projectName string, manifest Manifest, c
 		return err
 	}
 	return broodfs.WriteJSON(file, settings)
+}
+
+// MoveProjectSettings carries a project's extension settings to its new name, or with to empty removes them, so a project made later under the old name starts with none.
+func MoveProjectSettings(userDataDir, from, to string) error {
+	settingsWrites.Lock()
+	defer settingsWrites.Unlock()
+	projects := filepath.Join(userDataDir, settingsFolder, ProjectSource)
+	if to == "" {
+		return os.RemoveAll(filepath.Join(projects, from))
+	}
+	if err := os.RemoveAll(filepath.Join(projects, to)); err != nil {
+		return err
+	}
+	err := os.Rename(filepath.Join(projects, from), filepath.Join(projects, to))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
 }

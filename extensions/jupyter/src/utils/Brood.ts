@@ -18,7 +18,6 @@ export interface BroodFile {
 
 interface Brood {
   context: () => Promise<BroodContext>
-  // brood fills in each setting brood.json declares, with its default until the person changes it.
   settings: { read: () => Promise<NotebookSettings> }
   file: {
     read: () => Promise<BroodFile>

@@ -27,10 +27,9 @@ interface SettingCommon {
 
 export interface SettingOption {
   value: string
-  title?: string
+  title: string
 }
 
-// One value the person sets for an extension, drawn by brood from its type.
 export type ExtensionSetting = SettingCommon &
   (
     | { type: 'boolean'; default: boolean }
