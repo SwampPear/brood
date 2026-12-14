@@ -84,6 +84,32 @@ test("a file written on disk while it is open shows in the extension's page", as
   await expect(page.getByRole('textbox', 'Tally')).toHaveValue('one\ntwo\nthree\n')
 })
 
+// This page listens for changes only when asked, so the test can write the file on disk between the page reading it and listening.
+const lateListenerPage = `<!doctype html>
+<textarea aria-label="Tally"></textarea>
+<p role="status"></p>
+<button>Listen</button>
+<script type="module">
+  import { brood } from '/extensions.js'
+  const box = document.querySelector('textarea')
+  box.value = (await brood.file.read()).text
+  addEventListener('message', (event) => {
+    if (event.data?.event === 'file') document.querySelector('p').textContent = 'Changed on disk'
+  })
+  document.querySelector('button').addEventListener('click', () => brood.file.onChange(({ text }) => (box.value = text)))
+</script>
+`
+
+test('a file written on disk before the page listens still reaches the page', async ({ app, screen, browser, sandbox }) => {
+  await writeFile(join(projectDirOf(sandbox), 'extensions', 'tally', 'index.html'), lateListenerPage)
+  const page = await openTallyAllowed(app, screen, browser)
+
+  await writeFile(join(projectDirOf(sandbox), 'count.tally'), 'one\ntwo\n')
+  await expect(page.getByRole('status')).toHaveText('Changed on disk')
+  await page.getByRole('button', 'Listen').click()
+  await expect(page.getByRole('textbox', 'Tally')).toHaveValue('one\ntwo\n')
+})
+
 test('a file no extension claims still opens in the editor', async ({ app, screen, browser, sandbox }) => {
   await writeFile(join(projectDirOf(sandbox), 'plain.txt'), 'plain\n')
   await openNote(app, screen, 'plain.txt')

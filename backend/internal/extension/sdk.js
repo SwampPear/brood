@@ -4,13 +4,17 @@ let lastId = 0
 const waiting = new Map()
 const treeHandlers = new Set()
 const fileHandlers = new Set()
+let unheardFileChange = null
 let subscribedToTree = null
 
 window.addEventListener('message', (event) => {
   const message = event.data
   if (event.source !== window.parent || message?.brood !== 1) return
   if (message.event === 'tree') return treeHandlers.forEach((handler) => handler(message.payload))
-  if (message.event === 'file') return fileHandlers.forEach((handler) => handler(message.payload))
+  if (message.event === 'file') {
+    if (fileHandlers.size === 0) unheardFileChange = message.payload
+    return fileHandlers.forEach((handler) => handler(message.payload))
+  }
   const answer = waiting.get(message.id)
   if (!answer || !('result' in message || 'error' in message)) return
   waiting.delete(message.id)
@@ -38,8 +42,11 @@ export const brood = {
     read: () => call('file.read'),
     write: (text) => call('file.write', text),
     imageUrl: (link) => call('file.imageUrl', link),
+    // A change that came before any page listened is handed to the first that does, or the page would write its stale text over it.
     async onChange(handler) {
       fileHandlers.add(handler)
+      if (unheardFileChange) handler(unheardFileChange)
+      unheardFileChange = null
       return () => {
         fileHandlers.delete(handler)
       }

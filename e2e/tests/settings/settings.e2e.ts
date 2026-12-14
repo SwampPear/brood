@@ -446,17 +446,24 @@ test("the extensions section under Workflow lists yours and the project's, and s
 
   await screen.getByRole('tablist', 'Workflow settings').getByRole('tab', 'Extensions').tap()
   const rows = screen.getByRole('tabpanel', 'Extensions').getByRole('listitem')
-  await expect(rows).toHaveCount(2)
-  await expect(rows.nth(0)).toContainText('Hello')
-  await expect(rows.nth(0)).toContainText('Yours')
-  await expect(rows.nth(1)).toContainText('broken')
-  await expect(rows.nth(1)).toContainText('brood.json is not JSON that parses')
-  await expect(rows.nth(1)).toContainText('Project')
+  await expect(rows).toHaveCount(4)
+  await expect(rows.nth(2)).toContainText('Hello')
+  await expect(rows.nth(2)).toContainText('Yours')
+  await expect(rows.nth(3)).toContainText('broken')
+  await expect(rows.nth(3)).toContainText('brood.json is not JSON that parses')
+  await expect(rows.nth(3)).toContainText('Project')
 })
 
-test('the extensions section says when none are installed', async ({ app, screen, api }) => {
+test('the extensions section lists the ones brood ships with when no other is installed', async ({ app, screen, api }) => {
   await api.createProfile()
   await app.open('/settings?section=extensions')
-  await expect(screen.getByRole('tabpanel', 'Extensions')).toContainText('No extensions are installed.')
+  const rows = screen.getByRole('tabpanel', 'Extensions').getByRole('listitem')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.nth(0)).toContainText('Charts')
+  await expect(rows.nth(0)).toContainText('.chart files')
+  await expect(rows.nth(0)).toContainText('Built in')
+  await expect(rows.nth(1)).toContainText('Jupyter')
+  await expect(rows.nth(1)).toContainText('.ipynb files')
+  await expect(rows.nth(1)).toContainText('Built in')
 })
 

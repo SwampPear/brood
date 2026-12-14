@@ -1,4 +1,3 @@
-import type { RefObject } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useExtensionBridge } from '@/hooks/extensions/useExtensionBridge'
 import type { WorkspaceEvent } from '@/types/Event'
@@ -9,8 +8,7 @@ import { renderHook } from '../renderHook'
 vi.mock('react', async (original) => ({ ...(await original<object>()), ...(await import('../renderHook')).fakeHooks }))
 
 const page = { postMessage: vi.fn() }
-const frameElement = Object.assign(new EventTarget(), { contentWindow: page })
-const frame = { current: frameElement } as unknown as RefObject<HTMLIFrameElement | null>
+const frameElement = Object.assign(new EventTarget(), { contentWindow: page }) as unknown as HTMLIFrameElement
 let heard: ((event: WorkspaceEvent) => void) | null = null
 const closeEvents = vi.fn()
 
@@ -35,7 +33,11 @@ const host: ExtensionHost = {
 
 const send = (data: unknown, source: unknown = page) => window.dispatchEvent(Object.assign(new Event('message'), { data, source }))
 const settled = () => new Promise((resolve) => setTimeout(resolve))
-const bridge = (granted: ExtensionPermission[]) => renderHook(() => useExtensionBridge(frame, granted, host))
+const bridge = (granted: ExtensionPermission[]) => {
+  const view = renderHook(() => useExtensionBridge(granted, host))
+  view.result.frameRef(frameElement)
+  return view
+}
 
 describe('useExtensionBridge', () => {
   beforeEach(() => vi.stubGlobal('window', new EventTarget()))
@@ -68,6 +70,32 @@ describe('useExtensionBridge', () => {
 
     frameElement.dispatchEvent(new Event('load'))
     send({ brood: 1, id: 2, method: 'docs.list', params: [] })
+    await settled()
+    expect(host.api.tree).toHaveBeenCalledTimes(1)
+  })
+
+  it('counts loads again for a frame mounted after the bridge, as when the grant is read late', async () => {
+    const view = renderHook(() => useExtensionBridge(['docs:read'], host))
+    send({ brood: 1, id: 1, method: 'docs.list', params: [] })
+    await settled()
+    expect(host.api.tree).not.toHaveBeenCalled()
+
+    view.result.frameRef(frameElement)
+    frameElement.dispatchEvent(new Event('load'))
+    frameElement.dispatchEvent(new Event('load'))
+    send({ brood: 1, id: 2, method: 'docs.list', params: [] })
+    await settled()
+    expect(host.api.tree).not.toHaveBeenCalled()
+  })
+
+  it('answers a frame mounted again, which has loaded only once', async () => {
+    const view = renderHook(() => useExtensionBridge(['docs:read'], host))
+    const unmountFrame = view.result.frameRef(frameElement)
+    frameElement.dispatchEvent(new Event('load'))
+    unmountFrame()
+    view.result.frameRef(frameElement)
+    frameElement.dispatchEvent(new Event('load'))
+    send({ brood: 1, id: 1, method: 'docs.list', params: [] })
     await settled()
     expect(host.api.tree).toHaveBeenCalledTimes(1)
   })
@@ -120,11 +148,11 @@ describe('useExtensionBridge', () => {
   it('sends an event to the page first loaded and to no page the frame goes to after it', () => {
     const view = bridge(['file'])
     frameElement.dispatchEvent(new Event('load'))
-    view.result('file', { text: 'written on disk' })
+    view.result.postEvent('file', { text: 'written on disk' })
     expect(page.postMessage).toHaveBeenLastCalledWith({ brood: 1, event: 'file', payload: { text: 'written on disk' } }, '*')
 
     frameElement.dispatchEvent(new Event('load'))
-    view.result('file', { text: 'written again' })
+    view.result.postEvent('file', { text: 'written again' })
     expect(page.postMessage).toHaveBeenCalledTimes(1)
   })
 })

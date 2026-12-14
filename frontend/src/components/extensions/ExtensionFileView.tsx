@@ -19,12 +19,11 @@ interface ExtensionFileViewProps extends DocRef, FileHandling {
 export function ExtensionFileView({ extension, handler, project, root, path, text, onChange }: ExtensionFileViewProps) {
   const workspace = useWorkspace()
   const tabs = useTabs()
-  const frame = useRef<HTMLIFrameElement>(null)
   const latest = useRef({ text, onChange })
   latest.current = { text, onChange }
   const pageHolds = useRef<string | null>(null)
 
-  const postEvent = useExtensionBridge(frame, extension.permissions, {
+  const { frameRef, postEvent } = useExtensionBridge(extension.permissions, {
     project,
     root,
     theme: workspace.theme.scheme,
@@ -51,7 +50,7 @@ export function ExtensionFileView({ extension, handler, project, root, path, tex
 
   return (
     <iframe
-      ref={frame}
+      ref={frameRef}
       sandbox="allow-scripts"
       title={basename(path)}
       src={broodApi.extensionFileUrl(extension, handler.entry)}

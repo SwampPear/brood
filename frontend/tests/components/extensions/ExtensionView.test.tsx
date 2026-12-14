@@ -6,7 +6,7 @@ import type { Extension } from '@/types/Extension'
 import { renderHook } from '../../hooks/renderHook'
 
 vi.mock('react', async (original) => ({ ...(await original<object>()), ...(await import('../../hooks/renderHook')).fakeHooks }))
-vi.mock('@/hooks/workspace/useWorkspace', () => ({ useWorkspace: () => ({ active: { name: 'notes' }, profile: null }) }))
+vi.mock('@/hooks/workspace/useWorkspace', () => ({ useWorkspace: () => ({ active: { name: 'notes' }, theme: { scheme: 'light', colors: {} } }) }))
 vi.mock('@/hooks/tabs/useTabs', () => ({ useTabs: () => ({ openDoc: () => {} }) }))
 
 const extension: Extension = {
