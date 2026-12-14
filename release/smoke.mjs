@@ -51,6 +51,7 @@ try {
   await check('the home page is served', get('/').then(async (response) => response.ok && (await response.text()).includes('<title>brood')))
   await check('the settings page is served', get('/settings?section=general').then((response) => response.ok))
   await check("brood's own notebook extension is served", get('/extensions/builtin/jupyter/index.html').then((response) => response.ok))
+  await check("brood's own charts extension is served", get('/extensions/builtin/charts/index.html').then((response) => response.ok))
   await check('the api answers beside the site', get('/api/health').then((response) => response.ok))
   await check('the events socket opens from the site on 127.0.0.1', opensEventsSocket(`http://127.0.0.1:${port}`))
   await check('the events socket opens from the site on localhost', opensEventsSocket(`http://localhost:${port}`))

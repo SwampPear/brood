@@ -5,6 +5,7 @@ export function iconFor(path: string): IconName {
   const extension = extensionOf(path)
   if (isImagePath(path)) return 'image'
   if (extension === 'ipynb') return 'notebook'
+  if (extension === 'chart') return 'workflow'
   return extension === 'md' || extension === 'pdf' ? 'file-text' : 'file'
 }
 
