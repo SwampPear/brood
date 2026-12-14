@@ -96,7 +96,6 @@
     <script type="module">
       import { brood } from '/extensions.js'
 
-      const LINE = 'Hello from an extension.'
       const PROJECT_ROOT = 'project'
 
       const notesList = document.getElementById('notes')
@@ -159,7 +158,8 @@
         const path = notePathOnShow
         const text = await brood.docs.read(PROJECT_ROOT, path)
         const separator = text === '' || text.endsWith('\n') ? '' : '\n'
-        await brood.docs.write(PROJECT_ROOT, path, `${text}${separator}${LINE}\n`)
+        const settings = await brood.settings.read()
+        await brood.docs.write(PROJECT_ROOT, path, `${text}${separator}${settings.line}\n`)
         await showNote(path)
       }
 

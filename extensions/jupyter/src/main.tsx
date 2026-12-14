@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { NotebookView } from '@/components/NotebookView'
 import type { Theme } from '@/types/Theme'
 import { brood } from '@/utils/Brood'
+import { applySettings } from '@/utils/Monaco'
 import { paintPage } from '@/utils/Theme'
 
 const imageUrls = new Map<string, Promise<string>>()
@@ -31,6 +32,7 @@ function OpenNotebook({ openedAs, theme }: { openedAs: string; theme: Theme }) {
   return <NotebookView text={text} onChange={change} theme={theme} fileImageUrl={fileImageUrl} />
 }
 
-const [theme, file] = await Promise.all([brood.context(), brood.file.read()])
+const [theme, file, settings] = await Promise.all([brood.context(), brood.file.read(), brood.settings.read()])
 paintPage(theme)
+applySettings(settings)
 createRoot(document.getElementById('notebook') as HTMLElement).render(<OpenNotebook openedAs={file.text} theme={theme} />)

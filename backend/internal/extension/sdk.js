@@ -52,6 +52,9 @@ export const brood = {
       }
     },
   },
+  settings: {
+    read: () => call('settings.read'),
+  },
   tabs: {
     openDoc: (root, path) => call('tabs.openDoc', root, path),
   },

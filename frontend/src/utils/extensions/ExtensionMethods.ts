@@ -1,7 +1,7 @@
 import type { broodApi } from '@/api/BroodApi'
 import { PROJECT_ROOT, type DocRef, type DocRoot } from '@/types/Doc'
 import { isRoot } from '@/utils/doc/Roots'
-import type { ExtensionPermission } from '@/types/Extension'
+import type { ExtensionPermission, ExtensionSource } from '@/types/Extension'
 import { AGENTS_FOLDER } from '@/types/Agent'
 import { AUTOMATIONS_FOLDER } from '@/types/Automation'
 import { resolveFrom } from '@/utils/core/Path'
@@ -19,9 +19,10 @@ export interface ExtensionHost {
   theme: 'light' | 'dark'
   colors: Record<string, string>
   file?: HostedFile
+  source: ExtensionSource
   extension: string
   view: string
-  api: Pick<typeof broodApi, 'tree' | 'readDoc' | 'writeDoc' | 'events' | 'imageDataUrl'>
+  api: Pick<typeof broodApi, 'tree' | 'readDoc' | 'writeDoc' | 'events' | 'imageDataUrl' | 'extensionSettings'>
   openDoc: (ref: DocRef) => void
 }
 
@@ -112,6 +113,10 @@ export const EXTENSION_METHODS: Record<string, ExtensionMethod> = {
       const linked = resolveFrom(path, written)
       return linked === null ? written : host.api.imageDataUrl(host.project, root, pathOf('file.imageUrl', root, linked, false))
     },
+  },
+  // An extension's settings are its own, so reading them needs no permission; the person sets them in brood's Settings.
+  'settings.read': {
+    call: (host) => host.api.extensionSettings(host.source, host.extension),
   },
   'tabs.openDoc': {
     permission: 'tabs',

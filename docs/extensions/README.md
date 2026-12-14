@@ -2,7 +2,7 @@
 
 An extension is a folder of plain web files that brood shows in a tab. It needs no build step and no change to brood's code. Its pages reach the project's notes and brood's tabs through one small API, `brood`, and only as far as the person allows.
 
-These pages describe extensions as of commit `1ea90be` on the `extensions` branch: views in tabs, and the `docs:read`, `docs:write`, `tabs` and `events` permissions. File handlers, the `file` permission, `brood.file` and built-in extensions are not covered yet.
+These pages describe extensions as of commit `1ea90be` on the `extensions` branch: views in tabs, and the `docs:read`, `docs:write`, `tabs` and `events` permissions, along with settings declared in `brood.json` and `brood.settings.read`, added on the `extensions-settings` branch. File handlers, the `file` permission, `brood.file` and built-in extensions are not covered yet.
 
 ## Pages
 

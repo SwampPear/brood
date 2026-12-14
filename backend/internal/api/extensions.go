@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/extension"
+	"github.com/SwampPear/brood/backend/internal/utils/apperr"
 )
 
 var noSuchFile = map[string]string{"error": "There is no such file."}
@@ -19,6 +21,47 @@ var sdkServedSince = time.Now()
 
 type extensionsView struct {
 	Extensions []extension.Listed `json:"extensions"`
+}
+
+type extensionSettingsView struct {
+	Settings map[string]json.RawMessage `json:"settings"`
+}
+
+type extensionSettingsWrite struct {
+	Source   string                     `json:"source"`
+	Name     string                     `json:"name"`
+	Settings map[string]json.RawMessage `json:"settings"`
+}
+
+// installedOf refuses an extension that is not installed, so nothing is saved for a name made up, and answers its manifest and the open project a project's extension is in.
+func installedOf(workspace *app.Workspace, userDataDir, source, name string) (extension.Manifest, string, error) {
+	project, dir, err := installedDirOf(workspace, userDataDir, source, name)
+	if err != nil {
+		return extension.Manifest{}, "", err
+	}
+	manifest, err := extension.Read(dir, name)
+	return manifest, project, err
+}
+
+func installedDirOf(workspace *app.Workspace, userDataDir, source, name string) (string, string, error) {
+	if source == extension.BuiltinSource {
+		dir, err := extension.BuiltinDir(workspace.BuiltinExtensionsDir, name)
+		return "", dir, err
+	}
+	if source != extension.ProjectSource {
+		dir, err := extension.Dir(userDataDir, "", source, name)
+		return "", dir, err
+	}
+	open := workspace.Store.Config().OpenProjectName()
+	if open == nil {
+		return "", "", apperr.NotFoundf("No project is open, so there is no project extension named %s.", name)
+	}
+	projectDir, err := workspace.ProjectDir()
+	if err != nil {
+		return "", "", err
+	}
+	dir, err := extension.Dir(userDataDir, projectDir, source, name)
+	return *open, dir, err
 }
 
 func extensionRoutes(mux *http.ServeMux, workspace *app.Workspace, userDataDir string) {
@@ -37,6 +80,22 @@ func extensionRoutes(mux *http.ServeMux, workspace *app.Workspace, userDataDir s
 		}
 		listed, err := extension.List(userDataDir, project, projectDir)
 		return extensionsView{Extensions: append(builtin, listed...)}, err
+	}))
+	mux.HandleFunc("GET /api/extensions/settings", answer(func(request *http.Request) (extensionSettingsView, error) {
+		source, name := request.URL.Query().Get("source"), request.URL.Query().Get("name")
+		manifest, project, err := installedOf(workspace, userDataDir, source, name)
+		if err != nil {
+			return extensionSettingsView{}, err
+		}
+		settings, err := extension.ReadSettings(userDataDir, source, project, manifest)
+		return extensionSettingsView{Settings: settings}, err
+	}))
+	mux.HandleFunc("PUT /api/extensions/settings", withBody(func(body extensionSettingsWrite) (done, error) {
+		manifest, project, err := installedOf(workspace, userDataDir, body.Source, body.Name)
+		if err != nil {
+			return done{}, err
+		}
+		return done{Ok: true}, extension.WriteSettings(userDataDir, body.Source, project, manifest, body.Settings)
 	}))
 }
 

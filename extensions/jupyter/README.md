@@ -16,6 +16,16 @@ npm run fmt:check
 
 From the repo root, `make dev` and `make e2e` build it first, and `make test` runs its checks. Its end-to-end tests are `e2e/tests/notebook/notebook.e2e.ts`.
 
+## Settings
+
+Declared in `brood.json`, and set in brood under Settings, Extensions, with the gear on the Jupyter row. A notebook takes them when its tab next opens.
+
+| Setting               | Default | Does                                          |
+| --------------------- | ------- | --------------------------------------------- |
+| Wrap long lines       | on      | Code wraps at the edge of its cell            |
+| Line numbers in cells | off     | Numbers the lines of each cell                |
+| Tab size              | 2       | Spaces a tab stands for in the editor: 1 to 8 |
+
 ## Layout
 
 ```

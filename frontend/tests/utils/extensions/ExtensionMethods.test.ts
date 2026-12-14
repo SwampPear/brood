@@ -9,6 +9,7 @@ const hostOf = (): BridgedHost => ({
   root: 'repo:brood',
   theme: 'dark',
   colors: { ink: '#2b2419' },
+  source: 'user',
   extension: 'word-count',
   view: 'main',
   api: {
@@ -17,6 +18,7 @@ const hostOf = (): BridgedHost => ({
     writeDoc: vi.fn(async () => ({ ok: true as const })),
     events: vi.fn(),
     imageDataUrl: vi.fn(async () => 'data:image/png;base64,AAAA'),
+    extensionSettings: vi.fn(async () => ({ units: 'mm' })),
   },
   openDoc: vi.fn(),
   subscribe: vi.fn(),
@@ -48,6 +50,13 @@ describe('extension methods', () => {
     expect(host.openDoc).toHaveBeenCalledWith({ root: 'project', path: 'today.md' })
     await ask(host, 'events.subscribe', ['tree'])
     expect(host.subscribe).toHaveBeenCalledWith('tree')
+  })
+
+  it("reads the extension's own settings, with no permission needed, and offers no way to write them", async () => {
+    const host = hostOf()
+    expect(await ask(host, 'settings.read', [], [])).toEqual({ id: 7, result: { units: 'mm' } })
+    expect(host.api.extensionSettings).toHaveBeenCalledWith('user', 'word-count')
+    expect(await ask(host, 'settings.write', [{ units: 'in' }], [])).toHaveProperty('error')
   })
 
   it('refuses each method without its permission, naming it, and does none of it', async () => {

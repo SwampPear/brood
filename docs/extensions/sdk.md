@@ -10,6 +10,7 @@ An extension page reaches brood through one object, `brood`, which it imports fr
 | [`brood.docs.write(root, path, text)`](#brooddocswriteroot-path-text) | `docs:write` | `undefined` |
 | [`brood.tabs.openDoc(root, path)`](#broodtabsopendocroot-path) | `tabs` | `undefined` |
 | [`brood.events.on('tree', handler)`](#broodeventsontree-handler) | `events` | `() => void`, a function that stops the handler |
+| [`brood.settings.read()`](#broodsettingsread) | none | `Record<string, unknown>` |
 
 That is the whole SDK. [What the SDK does not offer](#what-the-sdk-does-not-offer) lists what is missing.
 
@@ -334,6 +335,34 @@ const stop = await brood.events.on('tree', (payload) => {
 stop()
 ```
 
+## `brood.settings.read()`
+
+```ts
+brood.settings.read(): Promise<Record<string, unknown>>
+```
+
+Answers the extension's settings: one key for each setting its manifest declares (see [The manifest](manifest.md#settings)), holding what the person set in Settings, or the setting's `default` until they set it or when what was saved is no longer a value the setting takes. A key the manifest does not declare is never answered. Needs no permission, since the settings are the extension's own. Every page of the extension reads the same settings: its views and its file handlers. A page cannot change them: the person sets them in the form brood draws in Settings.
+
+Brood keeps them on disk in its user data folder, not in the browser, so they last across reloads, browsers and the address brood is served from:
+
+| Source | File |
+|---|---|
+| `builtin` | `<user data dir>/extension-settings/builtin/<name>.json` |
+| `user` | `<user data dir>/extension-settings/user/<name>.json` |
+| `project` | `<user data dir>/extension-settings/project/<project>/<name>.json` |
+
+So a project's extension keeps settings for that project alone, and the person's own extension keeps one set for every project. A page reads them when it wants them: brood sends no event when they change. A page open in a tab is reloaded after the person leaves Settings, so reading once at load is enough.
+
+| Cause | Error |
+|---|---|
+| The extension is not installed any more. | `There is no extension named <name>.` |
+| The saved file is not a JSON object. | `The settings saved for <name>, in <file>, are not a JSON object.` |
+
+```js
+const settings = await brood.settings.read()
+const units = settings.units
+```
+
 ## What the SDK does not offer
 
 These are not in `brood` today. A page cannot do them another way either, since brood refuses requests from an extension page that do not go through the bridge; see [Permissions and the sandbox](permissions-and-sandbox.md).
@@ -344,7 +373,7 @@ These are not in `brood` today. A page cannot do them another way either, since 
 - Listing projects, or a repo's branches beyond the checkouts `docs.list` answers.
 - Any event but `tree`: none for the theme, the active tab, the tab being shown or hidden, or terminals.
 - Terminals, agents, a2a and automations.
-- Storage that lasts across reloads. The sandbox has no `localStorage` and no cookies of brood's.
+- Storage that lasts across reloads beyond [`brood.settings`](#broodsettingsread). The sandbox has no `localStorage` and no cookies of brood's.
 - Closing tabs, or opening anything but a file in a tab.
 - A view that runs with no tab on show.
 - Version checks or locks on a write.

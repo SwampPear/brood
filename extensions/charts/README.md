@@ -16,6 +16,16 @@ npm run fmt:check
 
 From the repo root, `make dev` and `make e2e` build it first, and `make test` runs its checks. Its end-to-end tests are `e2e/tests/charts/charts.e2e.ts`.
 
+## Settings
+
+Declared in `brood.json`, and set in brood under Settings, Extensions, with the gear on the Charts row. A chart takes them when its tab next opens.
+
+| Setting          | Default | Does                                                                      |
+| ---------------- | ------- | ------------------------------------------------------------------------- |
+| Show the grid    | on      | Dots behind the chart, one grid step apart                                |
+| Snap to the grid | on      | A shape being moved lands on a grid step                                  |
+| Alignment guides | on      | Lines show when a moved shape lines up with another, and it snaps to them |
+
 ## Layout
 
 ```

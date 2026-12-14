@@ -313,7 +313,7 @@ test('the settings sidebar lists its sections under group headings', async ({ ap
   await app.open('/settings')
   const sidebar = screen.getByRole('navigation', 'Settings')
   await expect(sidebar.getByRole('tab', 'Profile')).toBeVisible()
-  await expect(sidebar.getByRole('heading')).toHaveText(['General', 'Workflow'])
+  await expect(sidebar.getByRole('heading')).toHaveText(['General', 'Workflow', 'Extensions'])
 })
 
 test('Profile settings caption the name field the way they caption the theme', async ({ app, screen, api, browser }) => {
@@ -435,7 +435,7 @@ test('the default branch is picked in a repo’s settings, saved, and new branch
   )
 })
 
-test("the extensions section under Workflow lists yours and the project's, and says why one is refused", async ({ app, screen, api, sandbox }) => {
+test("the Extensions section lists yours and the project's, and says why one is refused", async ({ app, screen, api, sandbox }) => {
   await api.createProfile()
   await api.createProject('handbook')
   const hello = fileURLToPath(new URL('../../../extensions/hello', import.meta.url))
@@ -444,14 +444,12 @@ test("the extensions section under Workflow lists yours and the project's, and s
   await writeFile(join(sandbox.projectsDir, 'handbook', 'extensions', 'broken', 'brood.json'), '{')
   await app.open('/settings')
 
-  await screen.getByRole('tablist', 'Workflow settings').getByRole('tab', 'Extensions').tap()
+  await screen.getByRole('tablist', 'Extensions settings').getByRole('tab', 'Extensions').tap()
   const rows = screen.getByRole('tabpanel', 'Extensions').getByRole('listitem')
   await expect(rows).toHaveCount(4)
   await expect(rows.nth(2)).toContainText('Hello')
-  await expect(rows.nth(2)).toContainText('Yours')
   await expect(rows.nth(3)).toContainText('broken')
   await expect(rows.nth(3)).toContainText('brood.json is not JSON that parses')
-  await expect(rows.nth(3)).toContainText('Project')
 })
 
 test('the extensions section lists the ones brood ships with when no other is installed', async ({ app, screen, api }) => {
@@ -461,9 +459,8 @@ test('the extensions section lists the ones brood ships with when no other is in
   await expect(rows).toHaveCount(2)
   await expect(rows.nth(0)).toContainText('Charts')
   await expect(rows.nth(0)).toContainText('.chart files')
-  await expect(rows.nth(0)).toContainText('Built in')
   await expect(rows.nth(1)).toContainText('Jupyter')
   await expect(rows.nth(1)).toContainText('.ipynb files')
-  await expect(rows.nth(1)).toContainText('Built in')
+  await expect(screen.getByRole('tabpanel', 'Extensions')).not.toContainText('Built in')
 })
 

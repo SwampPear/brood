@@ -28,6 +28,7 @@ export function ExtensionFileView({ extension, handler, project, root, path, tex
     root,
     theme: workspace.theme.scheme,
     colors: workspace.theme.colors,
+    source: extension.source,
     extension: extension.name,
     view: handler.entry,
     api: broodApi,

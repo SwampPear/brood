@@ -221,3 +221,41 @@ func TestABuiltinExtensionIsListedFirstAndItsFilesServedSandboxed(t *testing.T) 
 		t.Errorf("a missing builtin extension answered %d", recorder.Code)
 	}
 }
+
+const tunedManifest = `{"name": "tuned", "views": [{"id": "main", "entry": "index.html", "serves": "project"}], "settings": [
+	{"id": "greeting", "type": "string", "default": "hi"},
+	{"id": "count", "type": "number", "min": 0, "max": 9, "default": 1}
+]}`
+
+func tunedClient(t *testing.T) client {
+	t.Helper()
+	c := extensionsClient(t)
+	writeFiles(t, c.userDataDir, map[string]string{"extensions/tuned/brood.json": tunedManifest})
+	writeFiles(t, filepath.Join(c.projectsDir, "notes"), map[string]string{"extensions/tuned/brood.json": tunedManifest})
+	return c
+}
+
+func TestAnExtensionsSettingsReadAsTheirDefaultsUntilSavedAndApartForEachSource(t *testing.T) {
+	c := tunedClient(t)
+	if settings := c.ok("GET", "/api/extensions/settings?source=user&name=tuned", "")["settings"]; !jsonEqual(settings, map[string]any{"count": 1, "greeting": "hi"}) {
+		t.Errorf("read %v before any were saved", settings)
+	}
+	c.ok("PUT", "/api/extensions/settings", `{"source": "user", "name": "tuned", "settings": {"count": 2}}`)
+	if settings := c.ok("GET", "/api/extensions/settings?source=user&name=tuned", "")["settings"]; !jsonEqual(settings, map[string]any{"count": 2, "greeting": "hi"}) {
+		t.Errorf("read %v back", settings)
+	}
+	if settings := c.ok("GET", "/api/extensions/settings?source=project&name=tuned", "")["settings"]; !jsonEqual(settings, map[string]any{"count": 1, "greeting": "hi"}) {
+		t.Errorf("the project's tuned read the user's settings: %v", settings)
+	}
+}
+
+func TestSettingsAreRefusedForAnExtensionNotInstalledOrThatItDoesNotDeclare(t *testing.T) {
+	c := tunedClient(t)
+	c.refused("GET", "/api/extensions/settings?source=user&name=missing", "", http.StatusNotFound)
+	c.refused("PUT", "/api/extensions/settings", `{"source": "user", "name": "missing", "settings": {}}`, http.StatusNotFound)
+	c.refused("PUT", "/api/extensions/settings", `{"source": "nowhere", "name": "tuned", "settings": {}}`, http.StatusNotFound)
+	c.refused("PUT", "/api/extensions/settings", `{"source": "user", "name": "tuned", "settings": [1]}`, http.StatusBadRequest)
+	c.refused("PUT", "/api/extensions/settings", `{"source": "user", "name": "tuned"}`, http.StatusBadRequest)
+	c.refused("PUT", "/api/extensions/settings", `{"source": "user", "name": "tuned", "settings": {"colour": "red"}}`, http.StatusBadRequest)
+	c.refused("PUT", "/api/extensions/settings", `{"source": "user", "name": "tuned", "settings": {"count": 10}}`, http.StatusBadRequest)
+}

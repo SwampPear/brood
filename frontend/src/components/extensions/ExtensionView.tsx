@@ -28,6 +28,7 @@ export function ExtensionView({ extension, view, project, root }: ExtensionViewP
     root,
     theme: workspace.theme.scheme,
     colors: workspace.theme.colors,
+    source: extension.source,
     extension: extension.name,
     view: view.id,
     api: broodApi,

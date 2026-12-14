@@ -5,7 +5,7 @@ import type { TreeRoot } from '@/types/Tree'
 import type { WorkspaceEvent } from '@/types/Event'
 import type { Agent, AgentList, AgentRun } from '@/types/Agent'
 import type { Automation, AutomationList, AutomationRun } from '@/types/Automation'
-import type { Extension } from '@/types/Extension'
+import type { Extension, ExtensionSettings, ExtensionSource } from '@/types/Extension'
 import type { Profile, ProfileChanges } from '@/types/Profile'
 import type { Project } from '@/types/Project'
 import type { Refusal } from '@/types/Refusal'
@@ -140,6 +140,10 @@ export const broodApi = {
 
   terminalAgents: () => request<{ terminalAgents: TerminalAgentInfo[] }>('GET', '/api/terminal-agents').then((answer) => answer.terminalAgents),
   extensions: () => request<{ extensions: Extension[] }>('GET', '/api/extensions').then((answer) => answer.extensions),
+  extensionSettings: (source: ExtensionSource, name: string) =>
+    request<{ settings: ExtensionSettings }>('GET', `/api/extensions/settings?${query({ source, name })}`).then((answer) => answer.settings),
+  writeExtensionSettings: (source: ExtensionSource, name: string, settings: ExtensionSettings) =>
+    request<{ ok: true }>('PUT', '/api/extensions/settings', { source, name, settings }),
 
   agents: () => request<AgentList>('GET', '/api/agents'),
   createAgent: (agent: Agent) => request<Agent>('POST', '/api/agents', agent),

@@ -30,7 +30,7 @@ interface Section {
 
 // The profile's settings follow you into every project; the project's and its repos' belong to everyone in it, so they have a page of their own.
 const GROUPS: Record<SettingsScope, string[]> = {
-  profile: ['General', 'Workflow'],
+  profile: ['General', 'Workflow', 'Extensions'],
   project: ['Project', 'Repos'],
 }
 
@@ -68,7 +68,7 @@ const PROFILE_SECTIONS: Section[] = [
     id: 'extensions',
     label: 'Extensions',
     icon: 'puzzle',
-    group: 'Workflow',
+    group: 'Extensions',
     shown: (workspace) => workspace.profile !== null,
     subject: (workspace) => workspace.active?.name ?? '',
     panel: () => <ExtensionsPanel />,
