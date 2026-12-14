@@ -1,14 +1,19 @@
 import type { DocRef, DocRoot } from './Doc'
+import type { ExtensionSource } from './Extension'
 
 // A terminal with no agent is a plain shell. It starts in its root's checkout, and in the project's folder when it has no root.
+// An extension's view carries the title and icon it had when it opened, so the strip can name it before the list of extensions has loaded and after its extension has gone.
 export type Tab =
   | { kind: 'terminal'; id: string; agent?: string; root?: DocRoot }
   | ({ kind: 'doc'; id: string } & DocRef)
   | { kind: 'agent'; id: string; name: string; root?: undefined }
   | { kind: 'automation'; id: string; name: string; root?: undefined }
   | { kind: 'inbox'; id: string; root?: undefined }
+  | { kind: 'extension'; id: string; source: ExtensionSource; extension: string; view: string; title: string; icon: string; root?: DocRoot }
 
 export type DocTab = Extract<Tab, { kind: 'doc' }>
+
+export type ExtensionTab = Extract<Tab, { kind: 'extension' }>
 
 export type TabKindName = Tab['kind']
 

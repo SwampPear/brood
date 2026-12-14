@@ -9,7 +9,9 @@ import { useWorkspace, type Workspace } from '@/hooks/workspace/useWorkspace'
 import { isRepoRoot, repoOf, worktreeBranchOf } from '@/utils/doc/Roots'
 import { cx } from '@/utils/core/Cx'
 import { repoSectionId, settingsUrlOf } from '@/utils/settings/Sections'
+import type { SettingsScope } from '@/types/Settings'
 import { TerminalAgentsPanel } from './TerminalAgentsPanel'
+import { ExtensionsPanel } from './ExtensionsPanel'
 import { GeneralPanel } from './GeneralPanel'
 import { ProjectPanel } from './ProjectPanel'
 import { RepoPanel } from './RepoPanel'
@@ -19,17 +21,22 @@ interface Section {
   id: string
   label: string
   icon: IconName
-  // General is the profile's and follows you everywhere; Workflow is how the profile gets work done; Organization is the open project's and belongs to everyone in it.
-  group: (typeof GROUPS)[number]
+  group: string
   shown: (workspace: Workspace) => boolean
   // Remounting a panel when this changes throws away a draft made for the profile or project that is no longer open.
   subject: (workspace: Workspace) => string
   panel: () => ReactNode
 }
 
-const GROUPS = ['General', 'Workflow', 'Organization'] as const
+// The profile's settings follow you into every project; the project's and its repos' belong to everyone in it, so they have a page of their own.
+const GROUPS: Record<SettingsScope, string[]> = {
+  profile: ['General', 'Workflow'],
+  project: ['Project', 'Repos'],
+}
 
-const SECTIONS: Section[] = [
+const NAV_LABELS: Record<SettingsScope, string> = { profile: 'Settings', project: 'Project Settings' }
+
+const PROFILE_SECTIONS: Section[] = [
   {
     id: 'general',
     label: 'Profile',
@@ -58,17 +65,26 @@ const SECTIONS: Section[] = [
     panel: () => <WorktreesPanel />,
   },
   {
-    id: 'project',
-    label: 'Project',
-    icon: 'book',
-    group: 'Organization',
-    shown: (workspace) => workspace.active !== null,
+    id: 'extensions',
+    label: 'Extensions',
+    icon: 'puzzle',
+    group: 'Workflow',
+    shown: (workspace) => workspace.profile !== null,
     subject: (workspace) => workspace.active?.name ?? '',
-    panel: () => <ProjectPanel />,
+    panel: () => <ExtensionsPanel />,
   },
 ]
 
-// One section for each repo of the open project, under the project's.
+const PROJECT_SECTION: Section = {
+  id: 'project',
+  label: 'Project',
+  icon: 'book',
+  group: 'Project',
+  shown: (workspace) => workspace.active !== null,
+  subject: (workspace) => workspace.active?.name ?? '',
+  panel: () => <ProjectPanel />,
+}
+
 const repoSections = (workspace: Workspace): Section[] =>
   workspace.roots
     .filter((tree) => isRepoRoot(tree.root) && worktreeBranchOf(tree.root) === undefined)
@@ -77,7 +93,7 @@ const repoSections = (workspace: Workspace): Section[] =>
       id: repoSectionId(name),
       label: name,
       icon: 'branch',
-      group: 'Organization',
+      group: 'Repos',
       shown: () => true,
       subject: (workspace) => `${workspace.active?.name}#${name}`,
       panel: () => <RepoPanel name={name} />,
@@ -89,18 +105,22 @@ const PAGE =
 
 const RAIL = 'sticky top-0 col-start-1 row-start-1 flex w-44 flex-col gap-4 justify-self-end max-[64rem]:w-auto max-[64rem]:justify-self-stretch'
 
-export function SettingsView({ section }: { section: string | null }) {
+const sectionsOf = (scope: SettingsScope, workspace: Workspace) =>
+  (scope === 'profile' ? PROFILE_SECTIONS : [PROJECT_SECTION, ...repoSections(workspace)]).filter((candidate) => candidate.shown(workspace))
+
+export function SettingsView({ scope, section }: { scope: SettingsScope; section: string | null }) {
   const workspace = useWorkspace()
   const router = useRouter()
-  const sections = [...SECTIONS, ...repoSections(workspace)].filter((candidate) => candidate.shown(workspace))
-  // A section that went away, the project closed from the sidebar, falls back to the first rather than to nothing.
+  const sections = sectionsOf(scope, workspace)
+  // A section that went away, a repo deleted from the sidebar, falls back to the first rather than to nothing.
   const current = sections.find((candidate) => candidate.id === section) ?? sections[0]
-  if (!current) return null
+  if (!current)
+    return scope === 'project' ? <main className="flex flex-1 items-center justify-center text-xs text-ink-faint">No project is open.</main> : null
 
   return (
     <main className={PAGE}>
-      <nav className={RAIL} aria-label="Settings">
-        {GROUPS.map((group) => {
+      <nav className={RAIL} aria-label={NAV_LABELS[scope]}>
+        {GROUPS[scope].map((group) => {
           const rows = sections.filter((candidate) => candidate.group === group)
           if (rows.length === 0) return null
           return (
@@ -114,7 +134,7 @@ export function SettingsView({ section }: { section: string | null }) {
                     role="tab"
                     aria-selected={row.id === current.id}
                     aria-controls="settings-panel"
-                    onClick={() => router.replace(settingsUrlOf(row.id))}
+                    onClick={() => router.replace(settingsUrlOf(scope, row.id))}
                     className={cx(SELECTABLE_ROW, 'w-full text-left text-sm')}
                   >
                     <Icon name={row.icon} size={14} className="shrink-0" />

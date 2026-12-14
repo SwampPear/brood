@@ -55,7 +55,7 @@ func newTools(t *testing.T) tools {
 	broker.File("test-token", a2a.Card{ID: "plain", Profile: "you", Project: "p", Dir: filepath.Join(projectsDir, "p")})
 	events := watch.NewHub()
 	agents := api.NewAgents(workspace, shells, broker, events, "http://127.0.0.1")
-	server := httptest.NewServer(api.Routes(workspace, shells, events, broker, agents, api.NewAutomations(agents, events), []string{"http://site.test"}))
+	server := httptest.NewServer(api.Routes(workspace, shells, events, broker, agents, api.NewAutomations(agents, events), []string{"http://site.test"}, t.TempDir()))
 	t.Cleanup(server.Close)
 
 	held := tools{t: t, url: server.URL, projectsDir: projectsDir, workspace: workspace, repo: filepath.Join(projectsDir, "p", ".repos", "r"), broker: broker}

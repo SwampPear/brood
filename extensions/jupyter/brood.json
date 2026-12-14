@@ -1,0 +1,6 @@
+{
+  "name": "jupyter",
+  "title": "Jupyter",
+  "permissions": ["file"],
+  "files": [{ "extensions": ["ipynb"], "entry": "index.html", "icon": "notebook" }]
+}

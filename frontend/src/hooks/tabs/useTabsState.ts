@@ -3,7 +3,8 @@
 import { useEffect } from 'react'
 import { usePersistedState } from '@/hooks/core/usePersistedState'
 import { PROJECT_ROOT, type DocChange, type DocRef, type DocRoot } from '@/types/Doc'
-import { isRootRemovedBy } from '@/utils/doc/Roots'
+import { isRepoRoot, isRootRemovedBy } from '@/utils/doc/Roots'
+import type { Extension, ExtensionView } from '@/types/Extension'
 import type { ScopeChange } from '@/types/Project'
 import type { OpenTabs, Tab } from '@/types/Tab'
 import {
@@ -19,6 +20,7 @@ import {
   withNamedTabRenamed,
   withDocOpened,
   withDocsMoved,
+  withExtensionOpened,
   withRepoTabsRenamed,
   withScopeRenamed,
   withScopesRemoved,
@@ -103,6 +105,22 @@ export function useTabsState(
     },
     openInbox() {
       if (scope !== null) setOpenTabs((current) => withInboxOpened(current, scope))
+    },
+    // A view that serves a checkout takes the one on show, else the project's first repo.
+    openExtension(extension: Extension, view: ExtensionView) {
+      if (scope === null) return
+      const checkout = view.serves === 'checkout' ? (isRepoRoot(root) ? root : knownRoots.find(isRepoRoot)) : undefined
+      setOpenTabs((current) =>
+        withExtensionOpened(current, scope, {
+          kind: 'extension',
+          source: extension.source,
+          extension: extension.name,
+          view: view.id,
+          title: view.title,
+          icon: view.icon,
+          ...(checkout && { root: checkout }),
+        }),
+      )
     },
     pick(id: string) {
       if (scope !== null) setOpenTabs((current) => withTabPicked(current, scope, id))

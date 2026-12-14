@@ -2,8 +2,9 @@
 
 import { ContextMenu } from '@/components/core/menu/ContextMenu'
 import { Menu, type MenuSection, type MenuAction } from '@/components/core/menu/Menu'
-import { Icon } from '@/components/core/icon/Icon'
+import { Icon, isIconName } from '@/components/core/icon/Icon'
 import { ICON_BUTTON_ANCHOR, IconButton } from '@/components/core/surface/IconButton'
+import { useExtensions } from '@/hooks/extensions/useExtensions'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Tab } from '@/types/Tab'
@@ -21,11 +22,23 @@ const TAB =
 export function TabStrip() {
   const tabs = useTabs()
   const workspace = useWorkspace()
+  const listed = useExtensions(tabs.scope)
   if (tabs.scope === null) return <div className="flex-1" />
 
   const branchRoot = branchRootOf(workspace.roots, tabs.root)
   const terminalRoot = terminalRootOf(workspace.roots, tabs.root)
   const openTerminal = (terminalAgent?: string) => tabs.open((current) => newTerminalTab(current, terminalAgent, terminalRoot))
+  const views = listed.extensions
+    .filter((extension) => extension.error === undefined)
+    .flatMap((extension) => extension.views.map((view) => ({ extension, view })))
+  const extensionActions = views.map(
+    ({ extension, view }): MenuAction => ({
+      id: `extension:${extension.source}:${extension.name}:${view.id}`,
+      label: views.filter((other) => other.view.title === view.title).length > 1 ? `${view.title} · ${extension.title}` : view.title,
+      icon: isIconName(view.icon) ? view.icon : 'file',
+      onSelect: () => tabs.openExtension(extension, view),
+    }),
+  )
   const newTabMenu: MenuSection[] = [
     {
       actions: [
@@ -33,6 +46,7 @@ export function TabStrip() {
         ...workspace.terminalAgents.map(({ id }): MenuAction => ({ id, ...terminalAgentLookOf(id), onSelect: () => openTerminal(id) })),
       ],
     },
+    ...(extensionActions.length > 0 ? [{ actions: extensionActions }] : []),
   ]
 
   const menuFor = (tab: Tab, index: number): MenuSection<MenuAction>[] => {

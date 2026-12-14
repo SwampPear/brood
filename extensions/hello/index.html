@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Hello</title>
+    <style>
+      :root {
+        --background: #faf8f3;
+        --text: #2b2a27;
+        --muted: #77736b;
+        --border: #e2ddd2;
+        --accent: #8a6d3b;
+        --error: #b3261e;
+      }
+      :root[data-theme='dark'] {
+        --background: #1c1b19;
+        --text: #ebe7df;
+        --muted: #a29d93;
+        --border: #3a3833;
+        --accent: #d4b77e;
+        --error: #f2b8b5;
+      }
+      body {
+        margin: 0;
+        padding: 16px;
+        display: grid;
+        grid-template-columns: minmax(160px, 240px) 1fr;
+        gap: 16px;
+        background: var(--background);
+        color: var(--text);
+        font: 14px/1.5 system-ui, sans-serif;
+      }
+      h1 {
+        grid-column: 1 / -1;
+        margin: 0;
+        font-size: 16px;
+      }
+      ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 4px 8px;
+        cursor: pointer;
+      }
+      button:disabled {
+        color: var(--muted);
+        cursor: default;
+      }
+      #notes button {
+        width: 100%;
+        margin-bottom: 4px;
+        text-align: left;
+        border-color: transparent;
+      }
+      #notes button[aria-current='true'] {
+        border-color: var(--accent);
+      }
+      #note pre {
+        margin: 8px 0 0;
+        padding: 8px;
+        min-height: 4em;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        white-space: pre-wrap;
+      }
+      #error {
+        grid-column: 1 / -1;
+        margin: 0;
+        color: var(--error);
+      }
+      .muted {
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Hello</h1>
+    <nav aria-label="Notes">
+      <ul id="notes"></ul>
+      <p id="no-notes" class="muted" hidden>No notes in this project yet.</p>
+    </nav>
+    <section id="note" aria-label="Note">
+      <button type="button" id="add-line" disabled>Add a line</button>
+      <button type="button" id="open-in-tab" disabled>Open in a tab</button>
+      <pre id="note-text" class="muted">Choose a note.</pre>
+    </section>
+    <p id="error" role="alert"></p>
+
+    <script type="module">
+      import { brood } from '/extensions.js'
+
+      const LINE = 'Hello from an extension.'
+      const PROJECT_ROOT = 'project'
+
+      const notesList = document.getElementById('notes')
+      const noNotes = document.getElementById('no-notes')
+      const noteText = document.getElementById('note-text')
+      const addLineButton = document.getElementById('add-line')
+      const openInTabButton = document.getElementById('open-in-tab')
+      const errorMessage = document.getElementById('error')
+
+      let notePathOnShow = null
+
+      async function run(action) {
+        errorMessage.textContent = ''
+        try {
+          await action()
+        } catch (error) {
+          errorMessage.textContent = error instanceof Error ? error.message : String(error)
+        }
+      }
+
+      function markdownPaths(entries) {
+        return entries.flatMap((entry) => {
+          if (entry.kind === 'dir') return markdownPaths(entry.children)
+          return entry.path.endsWith('.md') ? [entry.path] : []
+        })
+      }
+
+      async function listNotes() {
+        const roots = await brood.docs.list()
+        const project = roots.find((treeRoot) => treeRoot.root === PROJECT_ROOT)
+        const paths = project ? markdownPaths(project.entries) : []
+        notesList.replaceChildren(
+          ...paths.map((path) => {
+            const button = document.createElement('button')
+            button.type = 'button'
+            button.textContent = path
+            button.setAttribute('aria-current', String(path === notePathOnShow))
+            button.addEventListener('click', () => run(() => showNote(path)))
+            const item = document.createElement('li')
+            item.append(button)
+            return item
+          }),
+        )
+        noNotes.hidden = paths.length > 0
+      }
+
+      async function showNote(path) {
+        const text = await brood.docs.read(PROJECT_ROOT, path)
+        notePathOnShow = path
+        noteText.textContent = text
+        noteText.classList.remove('muted')
+        addLineButton.disabled = false
+        openInTabButton.disabled = false
+        for (const button of notesList.querySelectorAll('button')) {
+          button.setAttribute('aria-current', String(button.textContent === path))
+        }
+      }
+
+      async function addLine() {
+        const path = notePathOnShow
+        const text = await brood.docs.read(PROJECT_ROOT, path)
+        const separator = text === '' || text.endsWith('\n') ? '' : '\n'
+        await brood.docs.write(PROJECT_ROOT, path, `${text}${separator}${LINE}\n`)
+        await showNote(path)
+      }
+
+      addLineButton.addEventListener('click', () => run(addLine))
+      openInTabButton.addEventListener('click', () => run(() => brood.tabs.openDoc(PROJECT_ROOT, notePathOnShow)))
+
+      await run(async () => {
+        const context = await brood.context()
+        document.documentElement.dataset.theme = context.theme
+        await listNotes()
+        await brood.events.on('tree', (payload) => {
+          if (payload.root === PROJECT_ROOT) run(listNotes)
+        })
+      })
+    </script>
+  </body>
+</html>

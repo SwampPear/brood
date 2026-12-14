@@ -50,6 +50,18 @@ func fromBroodPage(request *http.Request, webOrigins []string) bool {
 	return err == nil && slices.Contains(webOrigins, referrer.Scheme+"://"+referrer.Host)
 }
 
+// A browser sends a POST as text/plain from any page without asking first, so withholding the CORS headers hides the answer but the route still runs. An agent sends no Origin.
+func onlyKnownOrigins(webOrigins []string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		origin := request.Header.Get("Origin")
+		if origin != "" && !slices.Contains(webOrigins, origin) {
+			write(writer, http.StatusForbidden, map[string]string{"error": "This page cannot reach brood."})
+			return
+		}
+		next.ServeHTTP(writer, request)
+	})
+}
+
 func allowOrigins(webOrigins []string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		origin := request.Header.Get("Origin")

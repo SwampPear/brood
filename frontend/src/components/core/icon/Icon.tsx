@@ -54,6 +54,9 @@ const ICONS = {
   minus: { d: 'M5 12h14' },
   branch: { d: 'M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9' },
   terminal: { d: 'M4 17l6-6-6-6M12 19h8' },
+  puzzle: {
+    d: 'M15.39 4.39a1 1 0 0 0 1.68-.47 2.5 2.5 0 1 1 3.01 3.01 1 1 0 0 0-.47 1.68l1.68 1.68a2.41 2.41 0 0 1 0 3.41l-1.68 1.69a1 1 0 0 1-1.68-.47 2.5 2.5 0 1 0-3.01 3.01 1 1 0 0 1 .47 1.68l-1.68 1.68a2.41 2.41 0 0 1-3.41 0l-1.69-1.68a1 1 0 0 0-1.68.47 2.5 2.5 0 1 1-3.01-3.01 1 1 0 0 0 .47-1.68l-1.68-1.69a2.41 2.41 0 0 1 0-3.41L4.39 8.61a1 1 0 0 1 1.68.47 2.5 2.5 0 1 0 3.01-3.01 1 1 0 0 1-.47-1.68l1.68-1.68a2.41 2.41 0 0 1 3.41 0z',
+  },
   bot: { d: 'M12 8V4H8M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM2 14h2M20 14h2M15 13v2M9 13v2' },
   'ellipsis-vertical': {
     d: 'M12 3.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 1 1 0-2.8zM12 10.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 1 1 0-2.8zM12 17.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 1 1 0-2.8z',
@@ -85,6 +88,8 @@ const ICONS = {
 } as const satisfies Record<string, IconSpec>
 
 export type IconName = keyof typeof ICONS
+
+export const isIconName = (name: string): name is IconName => Object.hasOwn(ICONS, name)
 
 interface IconProps {
   name: IconName

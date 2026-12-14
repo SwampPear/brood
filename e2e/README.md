@@ -10,7 +10,7 @@ make e2e ARGS=tests/project/projects.e2e.ts  # one file
 E2E_KEEP_SANDBOX=1 make e2e               # keep each test's sandbox and print where it is
 ```
 
-`make e2e` builds the backend into `.e2e/bin/`, builds the site with the backend's address baked in, and runs `next start` for the length of the run. Run output (logs, traces) lands in `.e2e/`.
+`make e2e` builds the backend into `.e2e/bin/`, builds the extensions brood ships with into `extensions/dist/`, which every test's backend is pointed at, builds the site with the backend's address baked in, and runs `next start` for the length of the run. Run output (logs, traces) lands in `.e2e/`.
 
 ## Sandboxes
 

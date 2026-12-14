@@ -92,8 +92,12 @@ type docMove struct {
 
 func asView(held config.Config, err error) (configView, error) { return viewOf(held), err }
 
-// Routes serves the app, and its MCP tools under /mcp/<token>/<project> for the shells brood launches, each handed a token of its own and its project.
-func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub, broker *a2a.Broker, agents *agent.Runner, automations *automation.Runner, webOrigins []string) http.Handler {
+// Routes serves the app, and its MCP tools under /mcp/<token>/<project> for the shells brood launches, each handed a token of its own and its project. The extensions' files sit in front of the app's routes, outside the origin checks, since a sandboxed extension page asks for them with the origin null.
+func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub, broker *a2a.Broker, agents *agent.Runner, automations *automation.Runner, webOrigins []string, userDataDir string) http.Handler {
+	return servingExtensionFiles(workspace, userDataDir, appRoutes(workspace, shells, events, broker, agents, automations, webOrigins, userDataDir))
+}
+
+func appRoutes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub, broker *a2a.Broker, agents *agent.Runner, automations *automation.Runner, webOrigins []string, userDataDir string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", answer(func(*http.Request) (done, error) { return done{Ok: true}, nil }))
 
@@ -245,9 +249,10 @@ func Routes(workspace *app.Workspace, shells *terminal.Shells, events *watch.Hub
 		}
 		return map[string]bool{"closed": shells.Finish(session)}, nil
 	}))
+	extensionRoutes(mux, workspace, userDataDir)
 	mux.Handle("/mcp/{token}/{project}", onlyTerminalAgents(workspace, broker, mcp.Handler(workspace, broker, inProcess(mux), handOffOf(broker, agents), askPersonOf(broker, agents))))
 	a2aRoutes(mux, workspace, broker, handOffOf(broker, agents), askPersonOf(broker, agents))
 	agentRoutes(mux, workspace, agents)
 	automationRoutes(mux, workspace, broker, automations)
-	return onlyLoopback(allowOrigins(webOrigins, refreshingWatches(events, mux)))
+	return onlyLoopback(onlyKnownOrigins(webOrigins, allowOrigins(webOrigins, refreshingWatches(events, mux))))
 }

@@ -45,6 +45,8 @@ export function useWorkspaceState() {
   const [agentsHeard, setAgentsHeard] = useState(0)
   // Counts what may change the project's automations: an automation run changing, or a file under the project's notes.
   const [automationsHeard, setAutomationsHeard] = useState(0)
+  // Counts what may change the project's extensions: a file under the project's notes.
+  const [extensionsHeard, setExtensionsHeard] = useState(0)
   const [terminalStates, setTerminalStates] = useState<Record<string, TerminalState>>({})
   const [renaming, setRenaming] = useState<DocRef | null>(null)
   // What went wrong that nobody asked to be told about in a field: the server down, or an answer that was not a refusal.
@@ -151,6 +153,7 @@ export function useWorkspaceState() {
         if (event.type === 'tree' && event.root === PROJECT_ROOT) {
           setAgentsHeard((count) => count + 1)
           setAutomationsHeard((count) => count + 1)
+          setExtensionsHeard((count) => count + 1)
         }
         if (event.type === 'slept') {
           const repo = repoOf(event.root)
@@ -219,6 +222,7 @@ export function useWorkspaceState() {
     terminalAgents,
     agentsHeard,
     automationsHeard,
+    extensionsHeard,
     terminalStates,
     profiles,
     profile,

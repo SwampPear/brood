@@ -53,7 +53,7 @@ export function RepoPanel({ name }: { name: string }) {
 
   const rename = async (to: string) => {
     const refusal = await workspace.renameRepo(name, to)
-    if (refusal === null) router.replace(settingsUrlOf(repoSectionId(to)))
+    if (refusal === null) router.replace(settingsUrlOf('project', repoSectionId(to)))
     return refusal
   }
 

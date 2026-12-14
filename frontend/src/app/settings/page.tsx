@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { SettingsView } from '@/components/settings/SettingsView'
 
 function SettingsFromAddress() {
-  return <SettingsView section={useSearchParams().get('section')} />
+  return <SettingsView scope="profile" section={useSearchParams().get('section')} />
 }
 
 export default function SettingsPage() {

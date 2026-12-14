@@ -37,6 +37,8 @@ run('npm', ['run', '--silent', 'build'], {
   env: { ...process.env, BROOD_STATIC_EXPORT: '1', NEXT_PUBLIC_API_URL: '' },
 })
 
+for (const name of ['jupyter', 'charts']) run('npm', ['run', '--silent', 'build'], { cwd: join(root, 'extensions', name) })
+
 const optionalDependencies = {}
 for (const { platform, cpu, goarch } of targets) {
   const name = `@swamppear/brood-${platform}-${cpu}`
@@ -48,12 +50,13 @@ for (const { platform, cpu, goarch } of targets) {
   })
   chmodSync(join(folder, 'bin', 'brood-backend'), 0o755)
   cpSync(join(root, 'frontend', 'out'), join(folder, 'site'), { recursive: true })
+  cpSync(join(root, 'extensions', 'dist'), join(folder, 'extensions'), { recursive: true })
   writePackage(folder, {
     name,
     description: `The ${platform} ${cpu} build of brood.`,
     os: [platform],
     cpu: [cpu],
-    files: ['bin', 'site'],
+    files: ['bin', 'site', 'extensions'],
   })
   optionalDependencies[name] = version
 }

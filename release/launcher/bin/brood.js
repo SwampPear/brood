@@ -40,7 +40,7 @@ const folder = folderOfPlatformPackage()
 const port = await freePort()
 const url = `http://127.0.0.1:${port}`
 const backend = spawn(join(folder, 'bin', 'brood-backend'), [], {
-  env: { ...process.env, BROOD_PORT: String(port), BROOD_SITE_DIR: join(folder, 'site') },
+  env: { ...process.env, BROOD_PORT: String(port), BROOD_SITE_DIR: join(folder, 'site'), BROOD_BUILTIN_EXTENSIONS_DIR: join(folder, 'extensions') },
   stdio: ['ignore', 'ignore', 'inherit'],
 })
 backend.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)))

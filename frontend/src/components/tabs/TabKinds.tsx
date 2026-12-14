@@ -1,9 +1,10 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import type { IconName } from '@/components/core/icon/Icon'
+import { isIconName, type IconName } from '@/components/core/icon/Icon'
 import { AgentView } from '@/components/agents/AgentView'
 import { DocView } from '@/components/doc/DocView'
+import { ExtensionPane } from '@/components/extensions/ExtensionPane'
 import { InboxView } from '@/components/inbox/InboxView'
 import { AutomationView } from '@/components/automations/AutomationView'
 import { displayName, iconFor } from '@/components/explorer/Files'
@@ -65,6 +66,12 @@ const TAB_KINDS: TabKinds = {
     label: () => 'Inbox',
     icon: () => 'inbox',
     Pane: ({ project }) => <InboxView project={project} />,
+    closed: () => {},
+  },
+  extension: {
+    label: (tab) => tab.title,
+    icon: (tab) => (isIconName(tab.icon) ? tab.icon : 'file'),
+    Pane: ({ tab, project, active }) => <ExtensionPane tab={tab} project={project} active={active} />,
     closed: () => {},
   },
 }

@@ -1,5 +1,6 @@
-import { chmod, writeFile } from 'node:fs/promises'
+import { chmod, cp, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { expect } from 'e2e'
 import { test, type Disk } from '../../fixtures/brood.ts'
 import { git, type Screen } from '../../fixtures/helpers.ts'
@@ -36,8 +37,34 @@ test('settings open from the profile menu on general and from the project menu o
 
   await screen.getByRole('button', 'Projects').tap()
   await screen.getByRole('menuitem', 'Settings').tap()
+  await expect(browser).toHaveURL('/settings/project?section=project')
   await expect(screen.getByRole('tab', 'Project')).toHaveAttribute('aria-selected', 'true')
   await expect(screen.getByRole('tabpanel', 'Project').getByLabel('Name')).toHaveValue('handbook')
+  await expect(screen.getByRole('tab', 'Profile')).toBeHidden()
+})
+
+test('the project settings page holds the project and its repos, and the profile settings page holds neither', async ({ app, screen, api }) => {
+  await api.createProfile()
+  await api.createProject('handbook')
+  await api.request('POST', '/api/repos', { name: 'api', git: 'local' })
+
+  await app.open('/settings/project')
+  const projectSidebar = screen.getByRole('navigation', 'Project Settings')
+  await expect(projectSidebar.getByRole('heading')).toHaveText(['Project', 'Repos'])
+  await expect(projectSidebar.getByRole('tab')).toHaveText(['Project', 'api'])
+
+  await app.open('/settings')
+  const profileSidebar = screen.getByRole('navigation', 'Settings')
+  await expect(profileSidebar.getByRole('tab', 'Profile')).toBeVisible()
+  await expect(profileSidebar.getByRole('tab', 'Project')).toBeHidden()
+  await expect(profileSidebar.getByRole('tab', 'api')).toBeHidden()
+})
+
+test('the project settings page with no project open says so', async ({ app, screen, api }) => {
+  await api.createProfile()
+  await app.open('/settings/project')
+  await expect(screen.getByText('No project is open.')).toBeVisible()
+  await expect(screen.getByRole('navigation', 'Project Settings')).toBeHidden()
 })
 
 test('with no project open there is no project section', async ({ app, screen, api }) => {
@@ -170,7 +197,7 @@ test('a profile saved before themes existed opens on sand with its colour kept',
 test('a delete the disk refuses says why on the settings page and leaves the project open', async ({ app, screen, api, sandbox, disk }) => {
   await api.createProfile()
   await api.createProject('handbook')
-  await app.open('/settings?section=project')
+  await app.open('/settings/project?section=project')
   // The home is made read-only so the project folder cannot be unlinked from it; it is made writable again so the sandbox can be removed.
   await chmod(sandbox.projectsDir, 0o555)
   try {
@@ -286,7 +313,7 @@ test('the settings sidebar lists its sections under group headings', async ({ ap
   await app.open('/settings')
   const sidebar = screen.getByRole('navigation', 'Settings')
   await expect(sidebar.getByRole('tab', 'Profile')).toBeVisible()
-  await expect(sidebar.getByRole('heading')).toHaveText(['General', 'Workflow', 'Organization'])
+  await expect(sidebar.getByRole('heading')).toHaveText(['General', 'Workflow'])
 })
 
 test('Profile settings caption the name field the way they caption the theme', async ({ app, screen, api, browser }) => {
@@ -314,6 +341,7 @@ test('a repo’s settings open from its row and show its origin and default bran
   screen,
   api,
   sandbox,
+  browser,
 }) => {
   await api.createProfile()
   await api.createProject('handbook')
@@ -323,6 +351,7 @@ test('a repo’s settings open from its row and show its origin and default bran
   await app.open('/')
 
   await openRepoSettings(screen, 'api')
+  await expect(browser).toHaveURL('/settings/project?section=repo%3Aapi')
   const panel = screen.getByRole('tabpanel', 'api')
   await expect(screen.getByRole('tab', 'api')).toHaveAttribute('aria-selected', 'true')
   await expect(panel.getByText('git@example.com:you/api.git')).toBeVisible()
@@ -405,3 +434,36 @@ test('the default branch is picked in a repo’s settings, saved, and new branch
     git(repo, 'rev-parse', 'develop'),
   )
 })
+
+test("the extensions section under Workflow lists yours and the project's, and says why one is refused", async ({ app, screen, api, sandbox }) => {
+  await api.createProfile()
+  await api.createProject('handbook')
+  const hello = fileURLToPath(new URL('../../../extensions/hello', import.meta.url))
+  await cp(hello, join(sandbox.userDataDir, 'extensions', 'hello'), { recursive: true })
+  await mkdir(join(sandbox.projectsDir, 'handbook', 'extensions', 'broken'), { recursive: true })
+  await writeFile(join(sandbox.projectsDir, 'handbook', 'extensions', 'broken', 'brood.json'), '{')
+  await app.open('/settings')
+
+  await screen.getByRole('tablist', 'Workflow settings').getByRole('tab', 'Extensions').tap()
+  const rows = screen.getByRole('tabpanel', 'Extensions').getByRole('listitem')
+  await expect(rows).toHaveCount(4)
+  await expect(rows.nth(2)).toContainText('Hello')
+  await expect(rows.nth(2)).toContainText('Yours')
+  await expect(rows.nth(3)).toContainText('broken')
+  await expect(rows.nth(3)).toContainText('brood.json is not JSON that parses')
+  await expect(rows.nth(3)).toContainText('Project')
+})
+
+test('the extensions section lists the ones brood ships with when no other is installed', async ({ app, screen, api }) => {
+  await api.createProfile()
+  await app.open('/settings?section=extensions')
+  const rows = screen.getByRole('tabpanel', 'Extensions').getByRole('listitem')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.nth(0)).toContainText('Charts')
+  await expect(rows.nth(0)).toContainText('.chart files')
+  await expect(rows.nth(0)).toContainText('Built in')
+  await expect(rows.nth(1)).toContainText('Jupyter')
+  await expect(rows.nth(1)).toContainText('.ipynb files')
+  await expect(rows.nth(1)).toContainText('Built in')
+})
+

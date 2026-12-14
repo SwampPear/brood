@@ -85,6 +85,9 @@ func run() error {
 	if workspace.ClaudeStateFile, err = folderFromEnv("BROOD_CLAUDE_STATE_FILE", func() (string, error) { return "", nil }); err != nil {
 		return err
 	}
+	if workspace.BuiltinExtensionsDir, err = folderFromEnv("BROOD_BUILTIN_EXTENSIONS_DIR", func() (string, error) { return "", nil }); err != nil {
+		return err
+	}
 	siteDir, err := folderFromEnv("BROOD_SITE_DIR", func() (string, error) { return "", nil })
 	if err != nil {
 		return err
@@ -96,7 +99,7 @@ func run() error {
 	})
 	defer watcher.Close()
 	broker := a2a.NewBroker(a2a.Hooks{Alive: shells.Holds, NudgesOn: workspace.NudgesOn, Nudge: shells.Nudge})
-	server, err := api.Start(api.Options{Port: chosen, WebOrigins: webOrigins(), SiteDir: siteDir, Workspace: workspace, Shells: shells, Broker: broker, Events: events})
+	server, err := api.Start(api.Options{Port: chosen, WebOrigins: webOrigins(), SiteDir: siteDir, Workspace: workspace, Shells: shells, Broker: broker, Events: events, UserDataDir: userData.Dir})
 	if err != nil {
 		return err
 	}
