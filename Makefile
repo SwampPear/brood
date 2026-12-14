@@ -12,7 +12,8 @@ dev: frontend/node_modules builtin-extensions
 	echo "backend http://127.0.0.1:$$api — site http://127.0.0.1:$$web"; \
 	(cd backend && BROOD_BUILTIN_EXTENSIONS_DIR=$(builtin_extensions) BROOD_PORT=$$api BROOD_WEB_ORIGINS=http://127.0.0.1:$$web,http://localhost:$$web exec go run ./cmd/server) & backend=$$!; \
 	(cd frontend && PORT=$$web NEXT_PUBLIC_API_URL=http://127.0.0.1:$$api exec npm run --silent dev) & site=$$!; \
-	trap 'kill -TERM -$$backend -$$site 2>/dev/null' EXIT INT TERM; \
+	rebuilds=; for name in $(builtin_extension_names); do (cd extensions/$$name && exec node build.mjs --watch) & rebuilds="$$rebuilds -$$!"; done; \
+	trap 'kill -TERM -$$backend -$$site $$rebuilds 2>/dev/null' EXIT INT TERM; \
 	while kill -0 $$backend 2>/dev/null && kill -0 $$site 2>/dev/null; do sleep 1; done; exit 1
 
 test: frontend/node_modules $(builtin_extension_modules)

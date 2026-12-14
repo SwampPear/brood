@@ -16,6 +16,7 @@ import (
 	"github.com/SwampPear/brood/backend/internal/api"
 	"github.com/SwampPear/brood/backend/internal/app"
 	"github.com/SwampPear/brood/backend/internal/config"
+	"github.com/SwampPear/brood/backend/internal/extension"
 	"github.com/SwampPear/brood/backend/internal/terminal"
 	"github.com/SwampPear/brood/backend/internal/watch"
 )
@@ -53,6 +54,15 @@ func webOrigins() []string {
 		return defaultWebOrigins
 	}
 	return strings.FieldsFunc(raw, func(r rune) bool { return r == ',' })
+}
+
+// extensionFoldersOf is each folder of extensions to watch by its source; an empty one, brood's own when none ship or the project's when none is open, is not watched.
+func extensionFoldersOf(userDataDir, builtinExtensionsDir, project string) map[string]string {
+	folders := map[string]string{extension.UserSource: filepath.Join(userDataDir, extension.Folder), extension.BuiltinSource: builtinExtensionsDir}
+	if project != "" {
+		folders[extension.ProjectSource] = filepath.Join(project, extension.Folder)
+	}
+	return folders
 }
 
 func run() error {
@@ -95,7 +105,7 @@ func run() error {
 	events := watch.NewHub()
 	watcher := watch.Start(events, func() watch.Target {
 		project, checkouts := workspace.Watched()
-		return watch.Target{Project: project, Checkouts: checkouts}
+		return watch.Target{Project: project, Checkouts: checkouts, ExtensionFolders: extensionFoldersOf(userData.Dir, workspace.BuiltinExtensionsDir, project)}
 	})
 	defer watcher.Close()
 	broker := a2a.NewBroker(a2a.Hooks{Alive: shells.Holds, NudgesOn: workspace.NudgesOn, Nudge: shells.Nudge})

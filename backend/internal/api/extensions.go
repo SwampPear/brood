@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path"
@@ -171,5 +172,7 @@ func serveFileIn(writer http.ResponseWriter, request *http.Request, dir string, 
 		write(writer, http.StatusNotFound, noSuchFile)
 		return
 	}
+	// Last-Modified counts whole seconds, so a page saved twice in one second would be answered as unchanged; the tag holds the time to the nanosecond.
+	writer.Header().Set("ETag", fmt.Sprintf(`"%x-%x"`, info.ModTime().UnixNano(), info.Size()))
 	http.ServeContent(writer, request, info.Name(), info.ModTime(), file)
 }

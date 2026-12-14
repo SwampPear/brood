@@ -8,6 +8,7 @@ import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { DocRef } from '@/types/Doc'
 import type { FileHandling } from '@/utils/extensions/FileHandlers'
 import { basename } from '@/utils/core/Path'
+import { extensionKeyOf } from '@/utils/extensions/ExtensionLook'
 
 interface ExtensionFileViewProps extends DocRef, FileHandling {
   project: string
@@ -51,6 +52,7 @@ export function ExtensionFileView({ extension, handler, project, root, path, tex
 
   return (
     <iframe
+      key={workspace.extensionReloads[extensionKeyOf(extension)] ?? 0}
       ref={frameRef}
       sandbox="allow-scripts"
       title={basename(path)}

@@ -257,3 +257,76 @@ func TestAChangeAsACheckoutIsRenamedForItsNewBranchIsStillHeard(t *testing.T) {
 		t.Fatal("a change made as the checkout's root was renamed was never heard")
 	}
 }
+
+func watchingExtensions(t *testing.T, folders map[string]string) <-chan Event {
+	t.Helper()
+	hub := NewHub()
+	heard, stop := hub.Listen()
+	t.Cleanup(stop)
+	watcher := Start(hub, func() Target { return Target{ExtensionFolders: folders} })
+	t.Cleanup(watcher.Close)
+	time.Sleep(300 * time.Millisecond)
+	drain(heard)
+	return heard
+}
+
+func expectExtension(t *testing.T, heard <-chan Event, source, name string) {
+	t.Helper()
+	select {
+	case event := <-heard:
+		if event.Type != "extension" || event.Source != source || event.Name != name {
+			t.Fatalf("want an extension event for %s/%s, got %v", source, name, event)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatalf("no event for %s/%s", source, name)
+	}
+}
+
+func TestAWriteInAnExtensionNamesItsSourceAndName(t *testing.T) {
+	user := t.TempDir()
+	os.MkdirAll(filepath.Join(user, "hello", "src"), 0o755)
+	heard := watchingExtensions(t, map[string]string{"user": user})
+	for index := range 5 {
+		os.WriteFile(filepath.Join(user, "hello", "src", "page.js"), []byte{byte(index)}, 0o644)
+	}
+	expectExtension(t, heard, "user", "hello")
+	fixture{t: t, heard: heard}.expectQuiet()
+}
+
+func TestAnExtensionsFolderMadeLaterIsWatchedOnceItExists(t *testing.T) {
+	user := filepath.Join(t.TempDir(), "extensions")
+	heard := watchingExtensions(t, map[string]string{"user": user})
+	os.MkdirAll(filepath.Join(user, "hello"), 0o755)
+	time.Sleep(1500 * time.Millisecond)
+	drain(heard)
+	os.WriteFile(filepath.Join(user, "hello", "index.html"), []byte("hi"), 0o644)
+	expectExtension(t, heard, "user", "hello")
+}
+
+func TestAnExtensionInTheProjectIsHeardAsSoonAsItsFolderIsMade(t *testing.T) {
+	project := t.TempDir()
+	hub := NewHub()
+	heard, stop := hub.Listen()
+	t.Cleanup(stop)
+	watcher := Start(hub, func() Target {
+		return Target{Project: project, ExtensionFolders: map[string]string{"project": filepath.Join(project, "extensions")}}
+	})
+	t.Cleanup(watcher.Close)
+	time.Sleep(300 * time.Millisecond)
+	drain(heard)
+	os.MkdirAll(filepath.Join(project, "extensions", "hello"), 0o755)
+	os.WriteFile(filepath.Join(project, "extensions", "hello", "index.html"), []byte("hi"), 0o644)
+	for {
+		select {
+		case event := <-heard:
+			if event.Type == "extension" {
+				if event.Source != "project" || event.Name != "hello" {
+					t.Fatalf("want an extension event for project/hello, got %v", event)
+				}
+				return
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("no event for project/hello")
+		}
+	}
+}

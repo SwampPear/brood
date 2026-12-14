@@ -14,14 +14,14 @@ A `builtin` extension ships with brood and is never asked about: [`jupyter/`](ju
 
 The user data directory is `~/Library/Application Support/brood` on macOS, `$XDG_CONFIG_HOME/brood` or `~/.config/brood` on Linux, `%AppData%\brood` on Windows, or `$BROOD_USER_DATA_DIR` when it is set.
 
-Brood reads the folders on every request, so a new or edited extension shows up without a restart. A folder whose `brood.json` is missing or wrong is listed with its error and offers no views.
+Brood reads the folders on every request and watches them, so a new or edited extension shows up without a restart, and every open page of an extension loads again when a file in its folder changes. That is a fresh load: a file tab keeps its text, but the page's own state, such as where it was scrolled, starts over. Under `make dev`, `jupyter` and `charts` rebuild on every change to their source, so their pages load again too. A folder whose `brood.json` is missing or wrong is listed with its error and offers no views.
 
 ## Start from `hello`
 
 1. Copy `extensions/hello/` into one of the two folders above, for example `cp -R extensions/hello ~/Library/Application\ Support/brood/extensions/word-count`.
 2. Rename it: the folder's name and the `name` in its `brood.json` must be the same.
 3. In brood, open "New tab" and pick its view. The first time, brood asks you to allow the permissions it names.
-4. Edit `index.html`, then close the tab and open it again to see the change.
+4. Edit `index.html`: the tab loads it again as you save.
 
 `hello` lists the project's notes, shows one, adds a line to it, opens it in a tab, and lists the notes again when they change. Its one setting, `line`, declared in its `brood.json`, sets the line it adds. It uses every method below but `brood.file`.
 

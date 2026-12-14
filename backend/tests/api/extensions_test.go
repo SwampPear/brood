@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const helloManifest = `{"name": "hello", "title": "Hello", "permissions": ["docs:read", "events"], "views": [{"id": "main", "title": "Hello", "icon": "file", "entry": "index.html", "serves": "project"}]}`
@@ -274,5 +275,25 @@ func TestAProjectsExtensionSettingsFollowItsRenameAndGoWithItsDeletion(t *testin
 	c.ok("POST", "/api/projects/open", `{"name": "journal"}`)
 	if settings := c.ok("GET", "/api/extensions/settings?source=project&name=tuned", "")["settings"]; !jsonEqual(settings, map[string]any{"count": 1, "greeting": "hi"}) {
 		t.Errorf("a new project under a deleted one's name read %v", settings)
+	}
+}
+
+func TestAFileSavedAgainWithinTheSameSecondIsServedAfresh(t *testing.T) {
+	c := extensionsClient(t)
+	target := "http://127.0.0.1:4242/extensions/user/hello/index.html"
+	page := filepath.Join(c.userDataDir, "extensions", "hello", "index.html")
+	second := time.Now().Truncate(time.Second)
+	os.Chtimes(page, second, second.Add(250*time.Millisecond))
+	first := getFrom(c.handler, target)
+	os.WriteFile(page, []byte("user hello page, again"), 0o644)
+	os.Chtimes(page, second, second.Add(750*time.Millisecond))
+
+	request := httptest.NewRequest(http.MethodGet, target, nil)
+	request.Header.Set("If-Modified-Since", first.Header().Get("Last-Modified"))
+	request.Header.Set("If-None-Match", first.Header().Get("ETag"))
+	recorder := httptest.NewRecorder()
+	c.handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK || recorder.Body.String() != "user hello page, again" {
+		t.Errorf("got %d %q, want the page saved again", recorder.Code, recorder.Body.String())
 	}
 }

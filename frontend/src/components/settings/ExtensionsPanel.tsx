@@ -8,15 +8,13 @@ import { Icon } from '@/components/core/icon/Icon'
 import { IconButton } from '@/components/core/surface/IconButton'
 import { useExtensions } from '@/hooks/extensions/useExtensions'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import { hasSettings, iconOf, showsOf } from '@/utils/extensions/ExtensionLook'
+import { extensionKeyOf, hasSettings, iconOf, showsOf } from '@/utils/extensions/ExtensionLook'
 import type { Extension } from '@/types/Extension'
 import { settingsUrlOf } from '@/utils/settings/Sections'
 import { ExtensionSettings } from './ExtensionSettings'
 import { PanelRow, PanelTable } from './PanelTable'
 
 const EXTENSION_PARAM = 'extension'
-
-const keyOf = (extension: Extension) => `${extension.source}:${extension.name}`
 
 // An extension's settings page is named in the address, so it is still open after a reload.
 export function ExtensionsPanel() {
@@ -26,7 +24,7 @@ export function ExtensionsPanel() {
   const openKey = useSearchParams().get(EXTENSION_PARAM)
   const showSettingsOf = (key: string | null) => router.replace(settingsUrlOf('profile', 'extensions', key ? { [EXTENSION_PARAM]: key } : {}))
 
-  const open = listed.extensions.find((extension) => keyOf(extension) === openKey)
+  const open = listed.extensions.find((extension) => extensionKeyOf(extension) === openKey)
   if (open && hasSettings(open)) return <ExtensionSettings key={openKey} extension={open} onBack={() => showSettingsOf(null)} />
 
   return (
@@ -41,7 +39,7 @@ export function ExtensionsPanel() {
           <PanelTable>
             {listed.extensions.map((extension) => (
               <PanelRow
-                key={keyOf(extension)}
+                key={extensionKeyOf(extension)}
                 icon={<Icon name={iconOf(extension)} size={18} />}
                 label={extension.title}
                 hint={extension.error ?? showsOf(extension)}
@@ -52,7 +50,7 @@ export function ExtensionsPanel() {
                       iconSize={14}
                       label="Settings"
                       title={`${extension.title} settings`}
-                      onClick={() => showSettingsOf(keyOf(extension))}
+                      onClick={() => showSettingsOf(extensionKeyOf(extension))}
                     />
                   )
                 }

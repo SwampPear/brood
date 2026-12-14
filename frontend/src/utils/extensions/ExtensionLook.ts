@@ -1,6 +1,8 @@
 import { isIconName } from '@/components/core/icon/Icon'
 import type { Extension, ExtensionSetting } from '@/types/Extension'
 
+export const extensionKeyOf = (extension: Pick<Extension, 'source' | 'name'>) => `${extension.source}:${extension.name}`
+
 export const iconOf = (extension: Extension) => {
   const viewIcon = (extension.views[0] ?? extension.files?.[0])?.icon
   return viewIcon && isIconName(viewIcon) ? viewIcon : 'puzzle'

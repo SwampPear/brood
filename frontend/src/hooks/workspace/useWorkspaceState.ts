@@ -18,6 +18,7 @@ import { messageOf } from '@/utils/core/Errors'
 import { basename, joinPath, parentOf } from '@/utils/core/Path'
 import { OPAL_HUES, SAND, themeOf } from '@/utils/core/Themes'
 import { sleptNotice } from '@/utils/explorer/BranchSleep'
+import { extensionKeyOf } from '@/utils/extensions/ExtensionLook'
 import { withTerminalChange } from '@/utils/terminal/TerminalStates'
 import { folderOf, isNameTaken, untitledIn } from '@/utils/explorer/Tree'
 
@@ -47,6 +48,8 @@ export function useWorkspaceState() {
   const [automationsHeard, setAutomationsHeard] = useState(0)
   // Counts what may change the project's extensions: a file under the project's notes.
   const [extensionsHeard, setExtensionsHeard] = useState(0)
+  // Counts the changes heard in each extension's folder, by extensionKeyOf, for its open pages to load again.
+  const [extensionReloads, setExtensionReloads] = useState<Record<string, number>>({})
   const [terminalStates, setTerminalStates] = useState<Record<string, TerminalState>>({})
   const [renaming, setRenaming] = useState<DocRef | null>(null)
   // What went wrong that nobody asked to be told about in a field: the server down, or an answer that was not a refusal.
@@ -150,6 +153,11 @@ export function useWorkspaceState() {
         }
         if (event.type === 'agents') return setAgentsHeard((count) => count + 1)
         if (event.type === 'automations') return setAutomationsHeard((count) => count + 1)
+        if (event.type === 'extension') {
+          const key = extensionKeyOf(event)
+          setExtensionsHeard((count) => count + 1)
+          return setExtensionReloads((current) => ({ ...current, [key]: (current[key] ?? 0) + 1 }))
+        }
         if (event.type === 'tree' && event.root === PROJECT_ROOT) {
           setAgentsHeard((count) => count + 1)
           setAutomationsHeard((count) => count + 1)
@@ -223,6 +231,7 @@ export function useWorkspaceState() {
     agentsHeard,
     automationsHeard,
     extensionsHeard,
+    extensionReloads,
     terminalStates,
     profiles,
     profile,
