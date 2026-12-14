@@ -10,7 +10,7 @@ An extension is a folder of web files that brood shows in a tab, either as a tab
 | `user` | `<user data dir>/extensions/<name>/` | every project |
 | `project` | `<project>/extensions/<name>/` | that project only |
 
-A `builtin` extension ships with brood and is never asked about: [`jupyter/`](jupyter/README.md), which shows a notebook as its cells, is the first. `make dev`, `make e2e` and a release build it into `extensions/dist/jupyter/` and name `extensions/dist` to the backend.
+A `builtin` extension ships with brood and is never asked about: [`jupyter/`](jupyter/README.md) shows a notebook as its cells, and [`charts/`](charts/README.md) shows a `.chart` file as a diagram to draw on. `make dev`, `make e2e` and a release build each into a folder of its name under `extensions/dist/` and name `extensions/dist` to the backend.
 
 The user data directory is `~/Library/Application Support/brood` on macOS, `$XDG_CONFIG_HOME/brood` or `~/.config/brood` on Linux, `%AppData%\brood` on Windows, or `$BROOD_USER_DATA_DIR` when it is set.
 

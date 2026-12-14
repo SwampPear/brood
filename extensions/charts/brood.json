@@ -1,0 +1,6 @@
+{
+  "name": "charts",
+  "title": "Charts",
+  "permissions": ["file"],
+  "files": [{ "extensions": ["chart"], "entry": "index.html", "icon": "workflow" }]
+}

@@ -1,0 +1,335 @@
+@import '@xyflow/react/dist/style.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', ui-sans-serif, system-ui, sans-serif;
+  --color-raised: var(--color-sand-50);
+  --color-ground: var(--color-sand-200);
+  --color-accent: var(--color-opal-violet);
+}
+
+html,
+body,
+#chart {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+button,
+select,
+textarea {
+  color: inherit;
+  font: inherit;
+}
+button {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+
+.failure {
+  margin: 0;
+  padding: 0.25rem 0.75rem;
+  color: var(--color-danger);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.chart {
+  display: flex;
+  height: 100%;
+}
+.chart-main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.chart-canvas {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+}
+
+/* React Flow in brood's colours: the builder's ground, dots, controls and selection box, in light and dark alike, since the slots follow the theme. */
+.react-flow {
+  --xy-background-color: var(--color-ground);
+  --xy-background-pattern-color: var(--color-sand-500);
+  --xy-edge-stroke: var(--color-ink-faint);
+  --xy-edge-stroke-selected: var(--color-accent);
+  --xy-connectionline-stroke: var(--color-accent);
+  --xy-handle-background-color: var(--color-raised);
+  --xy-handle-border-color: var(--color-accent);
+  --xy-selection-background-color: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  --xy-selection-border: 1px dashed var(--color-accent);
+  --xy-resize-background-color: var(--color-accent);
+  --xy-controls-button-background-color: var(--color-raised);
+  --xy-controls-button-background-color-hover: var(--color-sand-100);
+  --xy-controls-button-color: color-mix(in srgb, var(--color-ink) 60%, transparent);
+  --xy-controls-button-color-hover: var(--color-ink);
+  --xy-controls-button-border-color: color-mix(in srgb, var(--color-ink) 15%, transparent);
+  --xy-controls-box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --xy-edge-label-color: var(--color-ink);
+}
+.react-flow__controls {
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--color-ink) 15%, transparent);
+  border-radius: 0.375rem;
+}
+.react-flow__controls-button:last-child {
+  border-bottom: 0;
+}
+
+/* AutomationDiagram's node card: rounded-md border border-ink/20 bg-raised text-xs shadow-sm. */
+.shape {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--color-ink) 20%, transparent);
+  border-radius: 0.375rem;
+  background: var(--color-raised);
+  color: var(--color-ink);
+  font-size: 0.75rem;
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+}
+.shape-terminator {
+  border-radius: 9999px;
+}
+.shape-note {
+  border-radius: 0.125rem;
+}
+.shape-text {
+  border-radius: 0.125rem;
+  box-shadow: none;
+}
+.shape-outlined {
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.shape-outline {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.05));
+}
+
+.shape-label {
+  position: relative;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  padding: 0.25rem 0.75rem;
+  line-height: 1.3;
+  text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.shape-decision .shape-label {
+  padding: 0.25rem 22%;
+}
+.shape-data .shape-label {
+  padding: 0.25rem 18%;
+}
+.shape-database .shape-label {
+  padding-top: 1rem;
+}
+.shape-document .shape-label {
+  padding-bottom: 0.75rem;
+}
+.shape-label-editing {
+  width: 100%;
+  height: 100%;
+  resize: none;
+  border: 0;
+  background: transparent;
+  outline: none;
+  align-content: center;
+}
+
+.react-flow__node-shape .react-flow__handle {
+  width: 8px;
+  height: 8px;
+  opacity: 0;
+  transition: opacity 150ms;
+}
+.react-flow__node-shape:hover .react-flow__handle,
+.react-flow__node-shape.selected .react-flow__handle {
+  opacity: 1;
+}
+.react-flow__resize-control.handle {
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--color-raised);
+  border-radius: 1px;
+}
+
+.line-label {
+  position: absolute;
+  border-radius: 0.25rem;
+  background: var(--color-ground);
+  padding: 0 0.25rem;
+  color: var(--color-ink);
+  line-height: 1.3;
+  white-space: pre-wrap;
+  pointer-events: all;
+}
+.line-text-editing {
+  display: block;
+  width: 10rem;
+  resize: none;
+  border: 1px solid var(--color-accent);
+  border-radius: 0.25rem;
+  background: var(--color-raised);
+  outline: none;
+  text-align: center;
+}
+
+.alignment-guides {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.alignment-guides line {
+  stroke: var(--color-opal-rose);
+  stroke-width: 1;
+}
+
+/* The builder's Add Node button and its menu: size-7 rounded-sm border border-ink/15 bg-raised text-ink/60 shadow-sm. */
+.shape-menu {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 10;
+}
+.shape-menu-button {
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--color-ink) 15%, transparent);
+  border-radius: 0.25rem;
+  background: var(--color-raised);
+  color: color-mix(in srgb, var(--color-ink) 60%, transparent);
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  cursor: pointer;
+  transition:
+    color 150ms,
+    border-color 150ms;
+}
+.shape-menu-button:hover,
+.shape-menu-button[data-state='open'] {
+  border-color: color-mix(in srgb, var(--color-ink) 25%, transparent);
+  color: var(--color-ink);
+}
+.shape-menu-list {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  display: flex;
+  width: 9rem;
+  max-height: calc(100vh - 3rem);
+  flex-direction: column;
+  gap: 0.125rem;
+  overflow-y: auto;
+  border: 1px solid color-mix(in srgb, var(--color-ink) 15%, transparent);
+  border-radius: 0.375rem;
+  background: var(--color-raised);
+  box-shadow:
+    0 4px 6px -1px rgb(0 0 0 / 0.1),
+    0 2px 4px -2px rgb(0 0 0 / 0.1);
+  padding: 0.25rem;
+}
+.shape-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 0.25rem;
+  padding: 0.25rem 0.375rem;
+  font-size: 0.75rem;
+  text-align: left;
+  cursor: grab;
+}
+.shape-menu-item:hover,
+.shape-menu-item:focus-visible {
+  background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+  outline: none;
+}
+.shape-menu-item svg {
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+/* Floats over the canvas, so showing it on a selection moves nothing beneath it. */
+.style-bar {
+  position: absolute;
+  top: 0.5rem;
+  left: 50%;
+  z-index: 10;
+  max-width: calc(100% - 5rem);
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--color-ink) 15%, transparent);
+  border-radius: 0.375rem;
+  background: var(--color-raised);
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  padding: 0.25rem 0.5rem;
+}
+.style-group {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+.style-tool {
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  place-items: center;
+  border-radius: 0.25rem;
+  color: color-mix(in srgb, var(--color-ink) 60%, transparent);
+  cursor: pointer;
+}
+.style-tool:hover {
+  background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+  color: var(--color-ink);
+}
+.style-tool[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--color-ink) 10%, transparent);
+  color: var(--color-ink);
+}
+.style-swatch {
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 1px solid color-mix(in srgb, var(--color-ink) 20%, transparent);
+  border-radius: 9999px;
+}
+.style-swatch-none {
+  background: linear-gradient(135deg, transparent 45%, var(--color-danger) 45%, var(--color-danger) 55%, transparent 55%);
+}
+.style-select {
+  border: 1px solid color-mix(in srgb, var(--color-ink) 15%, transparent);
+  border-radius: 0.25rem;
+  background: var(--color-raised);
+  padding: 0.125rem 0.25rem;
+  font-size: 0.75rem;
+}

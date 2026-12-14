@@ -37,7 +37,7 @@ run('npm', ['run', '--silent', 'build'], {
   env: { ...process.env, BROOD_STATIC_EXPORT: '1', NEXT_PUBLIC_API_URL: '' },
 })
 
-run('npm', ['run', '--silent', 'build'], { cwd: join(root, 'extensions', 'jupyter') })
+for (const name of ['jupyter', 'charts']) run('npm', ['run', '--silent', 'build'], { cwd: join(root, 'extensions', name) })
 
 const optionalDependencies = {}
 for (const { platform, cpu, goarch } of targets) {
