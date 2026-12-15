@@ -2,7 +2,7 @@
 
 import { Avatar } from '@/components/profile/Avatar'
 import { Container } from '@/components/core/Container'
-import { Icon } from '@/components/core/Icon'
+import { Icon } from '@/components/icon/Icon'
 import { Menu } from '@/components/core/Menu'
 import type { MenuSection } from '@/types/Menu'
 import type { Profile } from '@/types/Profile'

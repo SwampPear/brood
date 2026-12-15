@@ -1,4 +1,4 @@
-import type { IconName } from '@/components/core/Icon'
+import type { IconName } from '@/components/icon/Icon'
 
 interface MenuItem {
   id: string

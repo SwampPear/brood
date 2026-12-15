@@ -1,7 +1,7 @@
 'use client'
 
 import { Container } from '@/components/core/Container'
-import { Icon } from '@/components/core/Icon'
+import { Icon } from '@/components/icon/Icon'
 import { ProfileMenu } from '@/components/profile/ProfileMenu'
 
 const PROFILES = [

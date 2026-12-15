@@ -3,7 +3,7 @@
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
 import type { ReactNode } from 'react'
 import { Avatar } from '@/components/profile/Avatar'
-import { Icon } from '@/components/core/Icon'
+import { Icon } from '@/components/icon/Icon'
 import type { MenuAction, MenuBranch, MenuEntry, MenuSection } from '@/types/Menu'
 
 const isBranch = (entry: MenuEntry): entry is MenuBranch => 'sections' in entry
