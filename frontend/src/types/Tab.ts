@@ -3,10 +3,15 @@ import type { TerminalAgentId } from './Terminal'
 // A file of the open project, a shell in one of its roots, or a page of the app's own, shown in the strip and the pane under it. Other kinds join this union as they are ported.
 export type Tab =
   | { kind: 'doc'; id: string; root: string; path: string }
-  | { kind: 'terminal'; id: string; root: string; agent?: TerminalAgentId } // Its id is its shell's session; its root and agent are what a new shell opens as.
+  | { kind: 'terminal'; id: string; root: string; agent?: TerminalAgentId; layout?: PaneLayout } // Its id is its shell's session; its root and agent are what a new shell opens as.
   | { kind: 'settings'; id: 'settings' }
   | { kind: 'inbox'; id: 'inbox' }
   | { kind: 'project-settings'; id: 'project-settings' }
+
+export type SplitDirection = 'right' | 'down'
+
+// What a split terminal tab shows: one shell, by its session, or two sides with the first taking the ratio of the space. A tab never split has no layout, and its agent is the shell's that has the tab's id.
+export type PaneLayout = string | { direction: SplitDirection; ratio: number; first: PaneLayout; second: PaneLayout }
 
 export type TabOf<Kind extends Tab['kind']> = Extract<Tab, { kind: Kind }>
 

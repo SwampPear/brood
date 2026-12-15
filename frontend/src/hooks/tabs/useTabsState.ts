@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import { usePersistedState } from '@/hooks/core/usePersistedState'
 import { useProjects } from '@/hooks/explorer/useProjects'
 import { useTree } from '@/hooks/explorer/useTree'
-import type { Tab, TabSide } from '@/types/Tab'
+import type { PaneLayout, Tab, TabSide } from '@/types/Tab'
 import type { TerminalAgentId } from '@/types/Terminal'
 import {
   NO_TABS,
@@ -21,7 +21,9 @@ import {
   withTabsClosed,
   withProjectMoved,
   withTabsPruned,
+  withTerminalLaidOut,
 } from '@/utils/tabs/Tabs'
+import { layoutOf, sessionsOf } from '@/utils/terminal/PaneLayout'
 import { endShell, newSession } from '@/utils/terminal/Shells'
 
 const TABS_KEY = 'brood.tabs'
@@ -59,6 +61,9 @@ export function useTabsState() {
     projectMoved(from: string, to: string | null) {
       setOpenTabs((current) => withProjectMoved(current, from, to))
     },
+    layOutTerminal(id: string, change: (layout: PaneLayout) => PaneLayout | null) {
+      if (project !== null) setOpenTabs((current) => withTerminalLaidOut(current, project, id, change))
+    },
     pick(id: string) {
       if (project !== null) setOpenTabs((current) => withTabPicked(current, project, id))
     },
@@ -67,7 +72,7 @@ export function useTabsState() {
     },
     // A terminal's shell ends with its tab.
     close(closing: Tab[]) {
-      for (const tab of closing) if (tab.kind === 'terminal') endShell(tab.id)
+      for (const tab of closing) if (tab.kind === 'terminal') for (const session of sessionsOf(layoutOf(tab))) endShell(session)
       if (project !== null)
         setOpenTabs((current) =>
           withTabsClosed(

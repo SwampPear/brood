@@ -1,9 +1,10 @@
-import type { OpenTabs, Tab, TabSide } from '@/types/Tab'
+import type { OpenTabs, PaneLayout, Tab, TabSide } from '@/types/Tab'
 import type { TerminalAgentId } from '@/types/Terminal'
 import type { TreeEntry, TreeRoot } from '@/types/Tree'
 import { isRecord } from '@/utils/core/Records'
 import { parseStored } from '@/utils/core/Stored'
 import { rowKey } from '@/utils/explorer/Rows'
+import { isPaneLayout, layoutOf, sessionsOf } from '@/utils/terminal/PaneLayout'
 import { isTerminalAgentId } from '@/utils/terminal/TerminalAgents'
 
 export const NO_TABS: OpenTabs = { tabsByProject: {}, activeByProject: {} }
@@ -67,6 +68,18 @@ export function withTabsClosed(tabs: OpenTabs, project: string, closingIds: stri
   return withActive({ ...tabs, tabsByProject: { ...tabs.tabsByProject, [project]: rest } }, project, next)
 }
 
+// Lays out a terminal's panes anew. The last pane takes its tab with it, and an agent's goes with the agent, leaving a tab of plain shells.
+export function withTerminalLaidOut(tabs: OpenTabs, project: string, id: string, change: (layout: PaneLayout) => PaneLayout | null): OpenTabs {
+  const open = tabsOf(tabs, project)
+  const tab = open.find((one) => one.id === id)
+  if (tab?.kind !== 'terminal') return tabs
+  const layout = change(layoutOf(tab))
+  if (layout === null) return withTabsClosed(tabs, project, [id])
+  const { agent, ...rest } = tab
+  const laidOut: Tab = { ...rest, ...(agent && sessionsOf(layout).includes(id) && { agent }), layout }
+  return { ...tabs, tabsByProject: { ...tabs.tabsByProject, [project]: open.map((one) => (one.id === id ? laidOut : one)) } }
+}
+
 // A project's tabs follow it to the folder it was renamed to, or are dropped with it when it is deleted.
 export function withProjectMoved(tabs: OpenTabs, from: string, to: string | null): OpenTabs {
   const { [from]: moving = [], ...tabsByProject } = tabs.tabsByProject
@@ -96,7 +109,9 @@ const isTab = (value: unknown): value is Tab =>
   isRecord(value) &&
   ((typeof value.id === 'string' &&
     typeof value.root === 'string' &&
-    ((value.kind === 'terminal' && (value.agent === undefined || isTerminalAgentId(value.agent))) ||
+    ((value.kind === 'terminal' &&
+      (value.agent === undefined || isTerminalAgentId(value.agent)) &&
+      (value.layout === undefined || isPaneLayout(value.layout))) ||
       (value.kind === 'doc' && typeof value.path === 'string'))) ||
     SINGLETON_KINDS.some((kind) => value.kind === kind && value.id === kind))
 

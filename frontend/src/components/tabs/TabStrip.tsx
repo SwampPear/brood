@@ -10,6 +10,8 @@ import { useTerminals } from '@/hooks/terminal/useTerminals'
 import type { Tab } from '@/types/Tab'
 import type { MenuSection } from '@/types/Menu'
 import { menuOf, section } from '@/utils/core/Menus'
+import { layoutOf, sessionsOf } from '@/utils/terminal/PaneLayout'
+import { mostUrgentOf } from '@/utils/terminal/ShellStates'
 import { NewTabMenu } from './NewTabMenu'
 import { tabKindOf } from './TabKinds'
 
@@ -48,7 +50,7 @@ export function TabStrip() {
         {tabs.tabs.map((tab, index) => {
           const kind = tabKindOf(tab)
           const label = kind.label(tab)
-          const shell = terminals.find((one) => one.session === tab.id)
+          const state = tab.kind === 'terminal' && mostUrgentOf(terminals, sessionsOf(layoutOf(tab)))
           return (
             <ContextMenu key={tab.id} label={label} sections={menuFor(tab, index)}>
               <div
@@ -69,7 +71,7 @@ export function TabStrip() {
               >
                 <Icon name={kind.icon(tab)} size={12} className="shrink-0" />
                 <span className="min-w-0 truncate">{label}</span>
-                {shell && <StatusDot state={shell.state} />}
+                {state && <StatusDot state={state} />}
                 <button
                   type="button"
                   aria-label={`Close ${label}`}

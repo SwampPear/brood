@@ -2,11 +2,11 @@
 
 import { useTabs } from '@/hooks/tabs/useTabs'
 import type { TabOf } from '@/types/Tab'
-import { TerminalView } from './TerminalView'
+import { TerminalPanes } from './TerminalPanes'
 
-// A terminal's tab, whose shell has the tab's own id. The tab goes when its shell exits.
+// A terminal's tab, which goes when the last of its shells exits.
 export function TerminalTab({ tab, shown }: { tab: TabOf<'terminal'>; shown: boolean }) {
-  const tabs = useTabs()
-  if (tabs.project === null) return null
-  return <TerminalView session={tab.id} project={tabs.project} root={tab.root} agent={tab.agent} focused={shown} onExit={() => tabs.close([tab])} />
+  const { project } = useTabs()
+  if (project === null) return null
+  return <TerminalPanes tab={tab} project={project} shown={shown} />
 }

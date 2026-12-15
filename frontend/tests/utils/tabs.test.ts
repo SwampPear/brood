@@ -16,6 +16,7 @@ import {
   withTabPicked,
   withTabsClosed,
   withTabsPruned,
+  withTerminalLaidOut,
 } from '@/utils/tabs/Tabs'
 
 const P = '/p'
@@ -145,6 +146,15 @@ describe('the settings tab', () => {
 })
 
 describe('a terminal tab', () => {
+  it('keeps its panes in storage, loses its agent with the agent’s pane, and goes with the last', () => {
+    const agent = withTabOpened(NO_TABS, P, terminalTab('one', 'project', 'codex'))
+    const split = withTerminalLaidOut(agent, P, 'one', (layout) => ({ direction: 'right', ratio: 0.5, first: layout, second: 'two' }))
+    expect(parseStoredTabs(JSON.stringify(split))).toEqual(split)
+    const left = withTerminalLaidOut(split, P, 'one', () => 'two')
+    expect(left.tabsByProject[P]).toEqual([{ kind: 'terminal', id: 'one', root: 'project', layout: 'two' }])
+    expect(withTerminalLaidOut(left, P, 'one', () => null).tabsByProject[P]).toEqual([])
+  })
+
   it('comes back from storage as the agent it was opened as, and not as one there is no more', () => {
     const agent = withTabOpened(NO_TABS, P, terminalTab('a-shell', 'project', 'codex'))
     expect(parseStoredTabs(JSON.stringify(agent))).toEqual(agent)
