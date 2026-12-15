@@ -73,6 +73,11 @@ impl Config {
         self
     }
 
+    pub fn profile_open(&self) -> Option<&Profile> {
+        let name = self.profile.as_deref()?;
+        self.profiles.iter().find(|profile| profile.name == name)
+    }
+
     pub fn has_profile(&self, name: &str) -> bool {
         self.profiles.iter().any(|profile| profile.name == name)
     }

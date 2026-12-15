@@ -45,6 +45,7 @@ async fn run() -> Result<()> {
             shutdown().await;
             state.events.close(); // Ends each page's feed, which would otherwise hold the shutdown open.
             state.watcher.close();
+            state.shells.close(); // A shell is in a session of its own, so it would be left running.
         })
         .await?;
     Ok(())

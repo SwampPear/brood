@@ -13,7 +13,7 @@ name = "brood-daemon"
 path = "src/main.rs"
 
 [dependencies]
-axum = "0.8"
+axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"
 ignore = "0.4"
 notify = "8"
@@ -23,8 +23,11 @@ tokio-stream = { version = "0.1", features = ["sync"] }
 tower-http = { version = "0.6", features = ["cors"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
+portable-pty = "0.9.0"
+regex = "1.13.2"
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 futures-util = "0.3"
+tokio-tungstenite = "0.29"

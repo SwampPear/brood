@@ -113,6 +113,10 @@ pub async fn rename(
 ) -> Result<Json<Projects>> {
     let name = body.name.trim();
     assert_name("project", name)?;
+    let target = Path::new(&body.folder)
+        .with_file_name(name)
+        .to_string_lossy()
+        .into_owned();
     let config = state.store.update(|config| {
         if !config.project_folders.contains(&body.folder) {
             return Err(Error::NotFound(format!(
@@ -121,31 +125,30 @@ pub async fn rename(
             )));
         }
         let from = Path::new(&body.folder);
-        let to = from.with_file_name(name);
+        let to = Path::new(&target);
         if to == from {
             return Ok(());
         }
         // A disk that ignores case answers for the folder itself under another spelling.
-        let itself = std::fs::canonicalize(&to)
+        let itself = std::fs::canonicalize(to)
             .is_ok_and(|there| std::fs::canonicalize(from).is_ok_and(|here| there == here));
         if to.exists() && !itself {
             return Err(Error::Taken(format!("{name} already exists.")));
         }
-        let target = to.to_string_lossy().into_owned();
         let open = config.open_project.as_deref() == Some(body.folder.as_str());
         if open {
             state.watcher.follow(None)?;
         }
-        let moved = std::fs::rename(from, &to)
+        let moved = std::fs::rename(from, to)
             .map_err(Error::from)
             .and_then(|()| {
-                relocated(&to).inspect_err(|_| {
-                    let _ = std::fs::rename(&to, from);
+                relocated(to).inspect_err(|_| {
+                    let _ = std::fs::rename(to, from);
                 })
             });
         let followed = match moved {
-            Ok(()) if open => state.watcher.follow(Some(&to)).inspect_err(|_| {
-                let _ = std::fs::rename(&to, from);
+            Ok(()) if open => state.watcher.follow(Some(to)).inspect_err(|_| {
+                let _ = std::fs::rename(to, from);
             }),
             other => other,
         };
@@ -163,10 +166,11 @@ pub async fn rename(
             }
         }
         if open {
-            config.open_project = Some(target);
+            config.open_project = Some(target.clone());
         }
         Ok(())
     })?;
+    state.shells.project_moved(&body.folder, &target);
     Ok(Json(projects_of(&config)))
 }
 
@@ -192,6 +196,7 @@ pub async fn delete(
         if was_open {
             state.watcher.follow(None)?;
         }
+        state.shells.finish_project(&body.folder);
         let removed = match std::fs::metadata(folder) {
             Ok(_) if assert_project(folder).is_ok() => std::fs::remove_dir_all(folder),
             Ok(_) => Ok(()),

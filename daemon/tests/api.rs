@@ -515,3 +515,238 @@ async fn a_project_whose_folder_is_already_gone_is_forgotten_and_an_unknown_one_
     let (status, _) = send(app, "DELETE", "/api/projects?folder=%2Fnowhere", None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+mod terminals {
+    use super::*;
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Error, Message};
+    use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
+
+    const ORIGIN: &str = "http://localhost:3000";
+
+    type Socket = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
+
+    /// A daemon listening on a port of its own, since a socket cannot be opened on a router alone.
+    struct Served {
+        state: AppState,
+        app: axum::Router,
+        address: std::net::SocketAddr,
+        dir: tempfile::TempDir,
+        project: String,
+    }
+
+    impl Drop for Served {
+        fn drop(&mut self) {
+            self.state.shells.close();
+        }
+    }
+
+    async fn served() -> Served {
+        let dir = tempfile::tempdir().unwrap();
+        let state = AppState::new(Store::open(dir.path().join("config.json")).unwrap());
+        let app = router(state.clone(), web_origins(ORIGIN));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let serving = app.clone();
+        tokio::spawn(async move { axum::serve(listener, serving).await.unwrap() });
+        let project = project_folder(dir.path(), "handbook");
+        open_project(&app, &project).await;
+        Served {
+            state,
+            app,
+            address,
+            dir,
+            project,
+        }
+    }
+
+    async fn open_project(app: &axum::Router, folder: &str) {
+        let body = serde_json::json!({ "folder": folder });
+        let (status, _) = send(app.clone(), "PUT", "/api/projects/open", Some(body)).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+
+    impl Served {
+        async fn connect(&self, query: &str, origin: Option<&str>) -> Result<Socket, Error> {
+            let url = format!("ws://{}/api/terminals/socket?{query}", self.address);
+            let mut request = url.into_client_request().unwrap();
+            if let Some(origin) = origin {
+                request
+                    .headers_mut()
+                    .insert(header::ORIGIN, origin.parse().unwrap());
+            }
+            connect_async(request).await.map(|(socket, _)| socket)
+        }
+
+        async fn open(&self, session: &str, more: &str) -> Socket {
+            let query = format!("session={session}&project={}{more}", self.project);
+            self.connect(&query, Some(ORIGIN)).await.unwrap()
+        }
+    }
+
+    async fn type_in(socket: &mut Socket, line: &str) {
+        let frame = serde_json::json!({ "type": "input", "data": format!("{line}\n") });
+        socket.send(Message::text(frame.to_string())).await.unwrap();
+    }
+
+    /// Reads the socket until a shell says `want`, and answers the frames on the way.
+    async fn until_said(socket: &mut Socket, want: &str) -> Vec<serde_json::Value> {
+        let mut frames = vec![];
+        let mut said = String::new();
+        while !said.contains(want) {
+            let next = tokio::time::timeout(std::time::Duration::from_secs(15), socket.next())
+                .await
+                .unwrap_or_else(|_| panic!("never said {want:?}; it said {said:?}"));
+            let Some(Ok(Message::Text(text))) = next else {
+                panic!("closed before it said {want:?}: {next:?}");
+            };
+            let frame: serde_json::Value = serde_json::from_str(&text).unwrap();
+            said.push_str(frame["data"].as_str().unwrap_or(""));
+            frames.push(frame);
+        }
+        frames
+    }
+
+    async fn close_of(socket: &mut Socket) -> (u16, String) {
+        loop {
+            let next = tokio::time::timeout(std::time::Duration::from_secs(15), socket.next())
+                .await
+                .expect("the socket was not closed");
+            match next {
+                Some(Ok(Message::Close(Some(frame)))) => {
+                    return (frame.code.into(), frame.reason.to_string())
+                }
+                Some(Ok(_)) => {}
+                other => panic!("no close frame: {other:?}"),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn only_a_listed_origin_opens_a_shell() {
+        let served = served().await;
+        let query = format!("session=s&project={}", served.project);
+        for origin in [None, Some("http://evil.example"), Some("null")] {
+            match served.connect(&query, origin).await {
+                Err(Error::Http(response)) => assert_eq!(response.status(), StatusCode::FORBIDDEN),
+                other => panic!("{origin:?} was let in: {}", other.is_ok()),
+            }
+        }
+        assert!(served.state.shells.list().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_shell_opens_in_the_root_it_names_and_is_come_back_to() {
+        let served = served().await;
+        let mut socket = served.open("s", "&root=repo:site").await;
+        type_in(&mut socket, "touch made-here; echo typed-$((1+1))").await;
+        let frames = until_said(&mut socket, "typed-2").await;
+        assert_eq!(
+            frames[0],
+            serde_json::json!({ "type": "ready", "resumed": false })
+        );
+        assert!(served
+            .dir
+            .path()
+            .join("handbook/.repos/site/made-here")
+            .exists());
+        socket.close(None).await.unwrap();
+
+        let mut again = served.open("s", "").await;
+        let frames = until_said(&mut again, "typed-2").await;
+        assert_eq!(
+            frames[0],
+            serde_json::json!({ "type": "ready", "resumed": true })
+        );
+    }
+
+    #[tokio::test]
+    async fn a_new_shell_needs_a_project_a_root_and_an_agent_that_are_there() {
+        let served = served().await;
+        for (query, why) in [
+            ("session=s&project=/nowhere".to_string(), "no project"),
+            (
+                format!("session=s&project={}&root=repo:none", served.project),
+                "not a root",
+            ),
+            (
+                format!("session=s&project={}&agent=nobody", served.project),
+                "no terminal agent",
+            ),
+        ] {
+            let mut socket = served.connect(&query, Some(ORIGIN)).await.unwrap();
+            let (code, reason) = close_of(&mut socket).await;
+            assert_eq!(code, 4004);
+            assert!(reason.contains(why), "{reason}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_refusal_too_long_for_a_close_frame_still_says_not_to_come_back() {
+        let served = served().await;
+        let query = format!("session=s&project=/{}", "long".repeat(80));
+        let mut socket = served.connect(&query, Some(ORIGIN)).await.unwrap();
+        assert_eq!(close_of(&mut socket).await.0, 4004);
+    }
+
+    #[tokio::test]
+    async fn a_second_socket_takes_the_shell_and_the_first_is_told() {
+        let served = served().await;
+        let mut first = served.open("s", "").await;
+        until_said(&mut first, "").await;
+        let _second = served.open("s", "").await;
+        assert_eq!(close_of(&mut first).await.0, 4000);
+    }
+
+    #[tokio::test]
+    async fn ending_a_terminal_is_told_to_its_page_and_answers_whether_there_was_one() {
+        let served = served().await;
+        let mut socket = served.open("s", "").await;
+        type_in(&mut socket, "echo up-$((1+1))").await;
+        until_said(&mut socket, "up-2").await;
+        let (_, listed) = send(served.app.clone(), "GET", "/api/terminals", None).await;
+        assert_eq!(listed[0]["session"], "s");
+        assert_eq!(listed[0]["project"], served.project);
+        let path = "/api/terminals?session=s";
+        let (_, body) = send(served.app.clone(), "DELETE", path, None).await;
+        assert_eq!(body, serde_json::json!({ "closed": true }));
+        assert_eq!(close_of(&mut socket).await.0, 4001);
+        let (_, body) = send(served.app.clone(), "DELETE", path, None).await;
+        assert_eq!(body, serde_json::json!({ "closed": false }));
+    }
+
+    #[tokio::test]
+    async fn a_shell_that_exits_says_its_code() {
+        let served = served().await;
+        let mut socket = served.open("s", "").await;
+        type_in(&mut socket, "exit 3").await;
+        let mut last = serde_json::Value::Null;
+        while let Some(Ok(Message::Text(text))) = socket.next().await {
+            last = serde_json::from_str(&text).unwrap();
+        }
+        assert_eq!(last, serde_json::json!({ "type": "exit", "code": 3 }));
+    }
+
+    #[tokio::test]
+    async fn a_shell_follows_its_projects_rename_and_ends_when_it_is_deleted() {
+        let served = served().await;
+        let mut socket = served.open("s", "").await;
+        type_in(&mut socket, "echo up-$((1+1))").await;
+        until_said(&mut socket, "up-2").await;
+        let body = serde_json::json!({ "folder": served.project, "name": "renamed" });
+        let (status, _) = send(
+            served.app.clone(),
+            "PUT",
+            "/api/projects/rename",
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let renamed = served.project.replace("handbook", "renamed");
+        assert_eq!(served.state.shells.list()[0].project, renamed);
+        let path = format!("/api/projects?folder={renamed}");
+        let (status, _) = send(served.app.clone(), "DELETE", &path, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(close_of(&mut socket).await.0, 4001);
+    }
+}

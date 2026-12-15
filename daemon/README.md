@@ -9,8 +9,8 @@ The one brood backend that runs locally on the machine, written in Rust. It port
 - `src/file/`: a root's files as a sorted tree (`read_tree`, `read_root`).
 - `src/watch/`: one recursive watch on the open project, settled per root, that tells the events feed a root changed.
 - `src/project.rs`: how a project folder is laid out.
-- `src/terminal/`: the terminal agents a profile can open (the rest of the old `terminal` is not ported).
-- `src/utils/`: `error.rs` (a refusal worth showing the person who asked) and `fs.rs` (atomic JSON writes).
+- `src/terminal/`: login shells in ptys that outlive the pages watching them (`shells.rs` holds them, `shell.rs` is one, `spawn.rs` starts it), and the terminal agents one can open as (`agent.rs`). `GET /api/terminals/socket` attaches a page to one.
+- `src/utils/`: `error.rs` (a refusal worth showing the person who asked), `fs.rs` (atomic JSON writes) and `process.rs` (what is running on the machine).
 - `tests/`: one file per module under test.
 
 `make dev` runs it, `make build` writes `target/release/brood-daemon`, `make vet` and `make test` check it.

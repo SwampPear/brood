@@ -1,6 +1,6 @@
-use super::AppState;
+use super::{blocking, AppState};
 use crate::file::{read_text, resolve, write_text};
-use crate::project::{assert_project, roots};
+use crate::project::{assert_project, root_dir};
 use crate::utils::error::{Error, Result};
 use axum::{
     extract::{Query, State},
@@ -38,19 +38,7 @@ fn dir_of(state: &AppState, root: &str) -> Result<PathBuf> {
         .ok_or_else(|| Error::Invalid("No project is open.".into()))?;
     let project = PathBuf::from(project);
     assert_project(&project)?;
-    roots(&project)?
-        .into_iter()
-        .find(|one| one.name == root)
-        .map(|one| one.dir)
-        .ok_or_else(|| Error::NotFound(format!("{root} is not a root of this project.")))
-}
-
-async fn blocking<T: Send + 'static>(
-    work: impl FnOnce() -> Result<T> + Send + 'static,
-) -> Result<T> {
-    tokio::task::spawn_blocking(work)
-        .await
-        .map_err(|e| Error::Io(std::io::Error::other(e)))?
+    root_dir(&project, root)
 }
 
 /// A file's text.

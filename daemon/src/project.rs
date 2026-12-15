@@ -167,6 +167,15 @@ pub fn roots(project: &Path) -> Result<Vec<Root>> {
     Ok(roots)
 }
 
+/// The folder of one root of a project.
+pub fn root_dir(project: &Path, name: &str) -> Result<PathBuf> {
+    roots(project)?
+        .into_iter()
+        .find(|root| root.name == name)
+        .map(|root| root.dir)
+        .ok_or_else(|| Error::NotFound(format!("{name} is not a root of this project.")))
+}
+
 /// Tells git where a project's checkouts went after its folder was moved: a branch's worktree keeps the primary checkout's path and the primary keeps the worktree's, so each repo is repaired from its primary with the worktrees now beside the project. A repo that is not under git has nothing to repair.
 pub fn relocated(project: &Path) -> Result<()> {
     for repo in repos(project)? {

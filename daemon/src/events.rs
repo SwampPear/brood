@@ -11,6 +11,8 @@ const QUEUE: usize = 64;
 pub enum Event {
     /// A root's files changed.
     Tree { root: String },
+    /// A shell opened, ended, or is doing something else.
+    Terminals,
     /// Anything may have changed: read everything again.
     Resync,
 }
