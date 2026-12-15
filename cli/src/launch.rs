@@ -57,8 +57,7 @@ impl Process {
             return;
         }
         self.stopped = true;
-        // SAFETY: signalling a process group we created, which is not reaped until the wait below.
-        unsafe { libc::kill(-(self.child.id() as i32), libc::SIGTERM) };
+        unsafe { libc::kill(-(self.child.id() as i32), libc::SIGTERM) }; // SAFETY: signalling a process group we created, which is not reaped until the wait below.
         let _ = self.child.wait();
     }
 }

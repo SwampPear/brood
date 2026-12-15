@@ -91,8 +91,8 @@ fn start_services(frontend: &Path, urls: &Urls, log: &File) -> Result<(Process, 
 }
 
 fn run() -> Result<()> {
-    // SAFETY: the handler only stores to an atomic.
     unsafe {
+        // SAFETY: the handler only stores to an atomic.
         for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
             libc::signal(
                 signal,
@@ -113,8 +113,7 @@ fn run() -> Result<()> {
 
     install_site_packages(&frontend, &log, &log_path)?;
     let urls = Urls::new()?;
-    // Both stop when they go out of scope, however this returns.
-    let (mut daemon, mut site) = start_services(&frontend, &urls, &log)?;
+    let (mut daemon, mut site) = start_services(&frontend, &urls, &log)?; // Both stop when they go out of scope, however this returns.
     watch(&mut daemon, &mut site, &urls, &log_path)
 }
 

@@ -14,12 +14,9 @@ pub struct Profile {
     pub name: String,
     pub color: String,
     pub theme: String,
-    /// Custom command lines by agent id; a missing agent runs its default.
-    pub terminal_agent_commands: BTreeMap<String, String>,
-    /// Agents with nudges switched off, each as false; every other agent is nudged.
-    pub nudges: BTreeMap<String, bool>,
-    /// Idle days before a worktree is put to sleep; 0 turns the sweep off.
-    pub sleep_after_days: Option<i64>,
+    pub terminal_agent_commands: BTreeMap<String, String>, // Custom command lines by agent id; a missing agent runs its default.
+    pub nudges: BTreeMap<String, bool>, // Agents with nudges switched off, each as false; every other agent is nudged.
+    pub sleep_after_days: Option<i64>, // Idle days before a worktree is put to sleep; 0 turns the sweep off.
 }
 
 impl Profile {
@@ -45,9 +42,8 @@ impl Profile {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RepoSettings {
-    /// The branch new branches are cut from; empty defers to origin.
     #[serde(skip_serializing_if = "String::is_empty")]
-    pub default_branch: String,
+    pub default_branch: String, // The branch new branches are cut from; empty defers to origin.
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -55,14 +51,10 @@ pub struct RepoSettings {
 pub struct Config {
     pub profile: Option<String>,
     pub profiles: Vec<Profile>,
-    /// The open project's folder; it stays open across profile switches.
-    pub open_project: Option<String>,
-    /// Every project folder opened, most recent first.
-    pub project_folders: Vec<String>,
-    /// Opened branches per repo, in opening order, keyed `<project folder>#<repo>`.
-    pub open_worktrees: BTreeMap<String, Vec<String>>,
-    /// Per-repo settings, keyed like `open_worktrees`.
-    pub repos: BTreeMap<String, RepoSettings>,
+    pub open_project: Option<String>, // The open project's folder; it stays open across profile switches.
+    pub project_folders: Vec<String>, // Every project folder opened, most recent first.
+    pub open_worktrees: BTreeMap<String, Vec<String>>, // Opened branches per repo, in opening order, keyed `<project folder>#<repo>`.
+    pub repos: BTreeMap<String, RepoSettings>, // Per-repo settings, keyed like `open_worktrees`.
 }
 
 impl Config {

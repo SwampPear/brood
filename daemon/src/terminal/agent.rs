@@ -6,8 +6,7 @@
 pub struct Agent {
     pub id: &'static str,
     pub default_command: &'static str,
-    /// The models an agent is offered for this terminal agent, each as its --model takes it. A file may name one that is not listed.
-    pub models: &'static [&'static str],
+    pub models: &'static [&'static str], // The models an agent is offered for this terminal agent, each as its --model takes it. A file may name one that is not listed.
 }
 
 /// Every terminal agent, in the order they are offered. Each runs its default command until a profile writes its own. A default line hands its agent brood's brief and MCP tools from the shell's environment, the way that agent takes them: Muse has no system prompt, so its brief is its first message.

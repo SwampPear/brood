@@ -1,23 +1,18 @@
-use super::migrate::migrate;
 use super::types::Config;
 use super::user_data::{default_user_data_dir, ensure_user_data_dir, UserDataDir};
 use crate::utils::{error::Result, fs as fsutil};
-use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 /// Reads a saved config, or None when it will not parse.
 fn parse(body: &[u8]) -> Option<Config> {
-    let value = serde_json::from_slice::<Value>(body).ok()?;
-    serde_json::from_value(migrate(value)).ok()
+    serde_json::from_slice(body).ok()
 }
 
 pub struct Store {
     pub file: PathBuf,
-    /// Where a config.json that would not parse was moved, so the app can start on the defaults without the next save destroying it.
-    pub set_aside: Option<PathBuf>,
-    /// Never held across anything that can panic, so a poisoned lock is not expected.
-    current: Mutex<Config>,
+    pub set_aside: Option<PathBuf>, // Where a config.json that would not parse was moved, so the app can start on the defaults without the next save destroying it.
+    current: Mutex<Config>, // Never held across anything that can panic, so a poisoned lock is not expected.
 }
 
 impl Store {

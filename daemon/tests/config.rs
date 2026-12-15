@@ -258,24 +258,3 @@ fn renaming_a_repo_carries_what_it_saved_and_an_empty_name_forgets_it() {
     held.rename_repo(&repo_key("/project", "web"), "");
     assert!(held.open_worktrees.is_empty() && held.repos.is_empty());
 }
-
-#[test]
-fn a_config_from_before_terminal_agent_keys_were_renamed_keeps_its_lines() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("config.json");
-    write(
-        &file,
-        r#"{"profile":"you","profiles":[{"name":"you","agentCommands":{"codex":"codex --yolo"}}]}"#,
-    );
-    let store = Store::open(&file).unwrap();
-    assert_eq!(
-        store.config().profiles[0].terminal_agent_commands["codex"],
-        "codex --yolo"
-    );
-    store.update(noop).unwrap();
-    let body = std::fs::read_to_string(&file).unwrap();
-    assert!(
-        !body.contains(r#""agentCommands""#) && body.contains(r#""terminalAgentCommands""#),
-        "{body}"
-    );
-}
