@@ -94,11 +94,18 @@ impl AppState {
             events.clone(),
             Limits::default(),
         );
+        // Set beside the config.
+        let models = Arc::new(Models::new(store.file.parent().unwrap_or(Path::new(""))));
         AppState {
             triggers: Arc::new(automation::Triggers::new(GitHub::new("gh"), events.clone())),
-            automations: automation::Runner::new(runner.clone(), shells.clone(), events.clone()),
+            automations: automation::Runner::new(
+                runner.clone(),
+                shells.clone(),
+                models.clone(),
+                events.clone(),
+            ),
             runner,
-            models: Arc::new(Models::new(store.file.parent().unwrap_or(Path::new("")))), // Set beside the config.
+            models,
             inbox,
             broker: Arc::new(Broker::new(hooks(&shells, &store))),
             store,

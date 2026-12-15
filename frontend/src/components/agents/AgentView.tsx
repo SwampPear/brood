@@ -32,7 +32,8 @@ export function AgentView({ project, name, shown }: AgentViewProps) {
   const agent = agents.find((one) => one.name === name)
   const last = runs.find((one) => one.agent === name)
   const going = last?.outcome === 'running' ? last : null
-  const runnable = agent?.problem === null && doc.text !== null && readAgentText(doc.text).instructions.trim() !== ''
+  const read = doc.text === null ? null : readAgentText(doc.text)
+  const runnable = agent?.problem === null && read !== null && read.instructions.trim() !== ''
 
   async function rename(to: string) {
     if (going) throw new Error('Stop it before renaming it: its run is kept under its name.')
@@ -55,6 +56,8 @@ export function AgentView({ project, name, shown }: AgentViewProps) {
                 <ToolButton icon="terminal" label="Open terminal" onClick={() => tabs.watchShell(going.session, name)} />
                 <ToolButton icon="stop" label="Stop" onClick={() => stop(going)} />
               </>
+            ) : read?.isDecision ? (
+              <span className="text-fg-faint">Runs as a step of an automation</span>
             ) : (
               <ToolButton
                 icon="play"

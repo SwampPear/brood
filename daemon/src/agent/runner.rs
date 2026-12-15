@@ -5,6 +5,7 @@ use crate::inbox::Inbox;
 use crate::terminal::{Departure, Opening, Shells, State};
 use crate::utils::error::{Error, Result};
 use crate::utils::time::now;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -43,7 +44,7 @@ pub struct HandOff {
 }
 
 /// What a step of an automation handed off to those after it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Handoff {
     pub step: String,
     pub note: String,
@@ -225,6 +226,9 @@ impl Runner {
         let agent = read(Path::new(project), name)?;
         if let Some(refusal) = agent.refusal() {
             return Err(Error::Invalid(refusal));
+        }
+        if agent.is_decision {
+            return Err(Error::Invalid(format!("{name} is a decision, which runs only as a step of an automation, where it chooses among the steps after it.")));
         }
         let session = format!("agent-{}", Uuid::new_v4());
         let run = Run {

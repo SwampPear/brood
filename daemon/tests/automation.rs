@@ -1,19 +1,23 @@
-use brood_daemon::agent::{self, Agent, Cause, HandOff, Limits, Outcome};
+mod common;
+
+use brood_daemon::agent::{self, Agent, Cause, HandOff, Handoff, Limits, Outcome};
 use brood_daemon::automation::{
-    list, parse, settle, Automation, Firing, Kind, Node, Run, Runner, StartAgent, StepOutcome,
-    StepRun, Trigger,
+    list, parse, settle, Automation, Chosen, Firing, Kind, Node, Run, Runner, StartAgent,
+    StepOutcome, StepRun, Trigger,
 };
 use brood_daemon::events::Events;
 use brood_daemon::github::Opened;
 use brood_daemon::inbox::Inbox;
+use brood_daemon::models::Models;
 use brood_daemon::terminal::{Opening, Shells};
 use brood_daemon::utils::error::{Error, Result};
+use common::{decision_host, Route};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::time::sleep;
-use StepOutcome::{Pending, Ran, Skipped};
+use StepOutcome::{NotChosen, Pending, Ran, Skipped};
 
 const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -101,8 +105,8 @@ fn where_the_page_puts_nodes_is_no_part_of_the_graph() {
 }
 
 #[test]
-fn a_node_followed_by_two_cannot_run() {
-    let known = agents(&[
+fn only_a_decision_is_followed_by_two() {
+    let mut known = agents(&[
         "Suggestion Triage",
         "Suggestion Routing",
         "Suggestion Planning",
@@ -116,6 +120,8 @@ fn a_node_followed_by_two_cannot_run() {
         problem.contains(r#""agent 2" is followed by "agent 3" and "agent 4""#),
         "{problem}"
     );
+    known[1] = agent::parse("Suggestion Routing", "---\ntype: decision\n---\nRoute it.");
+    assert_eq!(parse("Suggestions", SUGGESTIONS, &known).problem, None);
 }
 
 #[test]
@@ -253,6 +259,48 @@ fn a_failed_step_skips_what_follows_it_and_not_a_branch_apart() {
     assert_eq!(settle("p", &nodes, &mut run)[0].step, "after apart");
 }
 
+#[test]
+fn a_decision_goes_on_only_to_what_it_chose_and_hands_that_its_share() {
+    let nodes = [
+        step("triage", &[]),
+        step("route", &["triage"]),
+        step("quick", &["route"]),
+        step("plan", &["route"]),
+        step("build", &["plan"]),
+        step("report", &["quick", "build", "triage"]),
+    ];
+    let ended = Ran(Outcome::Ended);
+    let mut run = steps(&[
+        ("triage", ended),
+        ("route", ended),
+        ("quick", Pending),
+        ("plan", Pending),
+        ("build", Pending),
+        ("report", Pending),
+    ]);
+    run[0].note = Some("all of it".into());
+    let share = Handoff {
+        step: "triage".into(),
+        note: "a typo".into(),
+    };
+    run[1].chose = Some(vec![Chosen {
+        step: "quick".into(),
+        handed: vec![share.clone()],
+    }]);
+    let ready = settle("p", &nodes, &mut run);
+    assert_eq!(ready.len(), 1);
+    assert_eq!(ready[0].cause.handoffs, [share]);
+    assert_eq!(
+        outcomes_of(&run)[2..],
+        [Ran(Outcome::Running), NotChosen, NotChosen, Pending]
+    );
+    run[2].outcome = ended;
+    let report = settle("p", &nodes, &mut run).remove(0);
+    let started_by = report.cause.started_by.as_deref();
+    assert_eq!(started_by, Some("p, step report, after quick, triage"));
+    assert_eq!(report.cause.handoffs[0].note, "all of it");
+}
+
 /// What each agent was run with, and the shell line it is to run as.
 #[derive(Default)]
 struct Scripts {
@@ -266,6 +314,7 @@ struct Setup {
     agents: Arc<agent::Runner>,
     runner: Arc<Runner>,
     scripts: Arc<Mutex<Scripts>>,
+    models: Arc<Models>,
     dir: tempfile::TempDir,
 }
 
@@ -284,8 +333,17 @@ impl Setup {
         let file = format!("---\nnodes:\n{nodes}---\n");
         std::fs::write(dir.path().join("automations/p.md"), file).unwrap();
         let agents = agent::Runner::new(shells.clone(), inbox, events.clone(), Limits::default());
+        let router = "---\ntype: decision\n---\nRoute it.";
+        std::fs::write(dir.path().join("agents/router.md"), router).unwrap();
+        let models = Arc::new(Models::new(dir.path()));
         Setup {
-            runner: Runner::new(agents.clone(), shells.clone(), events.clone()),
+            runner: Runner::new(
+                agents.clone(),
+                shells.clone(),
+                models.clone(),
+                events.clone(),
+            ),
+            models,
             agents,
             events,
             scripts: Arc::default(),
@@ -492,6 +550,7 @@ async fn a_run_left_by_a_daemon_that_stopped_is_interrupted() {
     let next = Runner::new(
         setup.agents.clone(),
         setup.shells.clone(),
+        setup.models.clone(),
         Arc::new(Events::new()),
     );
     let left = next.runs(setup.project()).unwrap().remove(0);
@@ -603,4 +662,80 @@ async fn no_step_starts_once_the_daemon_is_stopping() {
     setup.until("the step never ended", is_gone).await;
     sleep(Duration::from_millis(300)).await;
     assert_eq!(setup.told().len(), 1);
+}
+
+const SPLIT: &str = "  triage: {agent: one}
+  route: {after: [triage], agent: router}
+  quick: {after: [route], agent: two}
+  plan: {after: [route], agent: three}
+";
+
+impl Setup {
+    /// Runs SPLIT as far as its decision, which is handed this note.
+    async fn decide_on(&self, note: &str) {
+        self.script("one", "sleep 30");
+        self.script("two", "true");
+        self.script("three", "true");
+        self.run(None).unwrap();
+        let session = self.session_of(0).await;
+        let note = HandOff {
+            note: note.into(),
+            failed: false,
+        };
+        self.agents.hand_off(&session, note).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_run_goes_on_to_the_step_its_decision_chose_and_logs_what_that_was_handed() {
+    let setup = Setup::new(SPLIT);
+    let heard = decision_host(&setup.models, &[("A typo.", Route::To("1. quick", 0.9))]).await;
+    setup.decide_on("A typo.").await;
+    let run = setup.ended().await;
+    let ended = Ran(Outcome::Ended);
+    assert_eq!(outcomes_of(&run.steps), [ended, ended, ended, NotChosen]);
+    assert_eq!(run.outcome, Outcome::Ended);
+    let chose = run.steps[1].chose.as_ref().unwrap();
+    assert_eq!((chose.len(), chose[0].step.as_str()), (1, "quick"));
+    assert_eq!(chose[0].handed[0].note, "A typo.");
+    assert_eq!(setup.told().last().unwrap().1.handoffs[0].step, "triage");
+    assert_eq!(heard.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_decision_that_cannot_be_asked_fails_and_skips_those_after_it() {
+    let setup = Setup::new(SPLIT);
+    setup.decide_on("A typo.").await;
+    let run = setup.ended().await;
+    assert_eq!(
+        outcomes_of(&run.steps)[1..],
+        [Ran(Outcome::Failed), Skipped, Skipped]
+    );
+    let error = run.steps[1].error.as_ref().unwrap();
+    assert!(error.contains("needs a key"), "{error}");
+}
+
+#[tokio::test]
+async fn stopping_a_run_drops_the_decision_being_asked() {
+    let setup = Setup::new(SPLIT);
+    let heard = decision_host(&setup.models, &[("A typo.", Route::Never)]).await;
+    setup.decide_on("A typo.").await;
+    let is_asked = || !heard.lock().unwrap().is_empty();
+    setup.until("the model was never asked", is_asked).await;
+    setup.runner.stop(setup.project(), "p").unwrap();
+    let run = setup.ended().await;
+    assert_eq!(
+        outcomes_of(&run.steps)[1..],
+        [Ran(Outcome::Interrupted), Skipped, Skipped]
+    );
+}
+
+#[tokio::test]
+async fn a_decision_is_not_run_by_hand() {
+    let setup = Setup::new(SPLIT);
+    let refusal = setup
+        .agents
+        .run(setup.project(), "router", None, |_, _| unreachable!())
+        .unwrap_err();
+    assert!(refusal.to_string().contains("only as a step"), "{refusal}");
 }

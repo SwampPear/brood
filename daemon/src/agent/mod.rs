@@ -1,4 +1,4 @@
-//! A project's agents, each a markdown file in its agents folder that says which terminal agent runs it and what that is told, and the runs brood has made of them.
+//! A project's agents, each a markdown file in its agents folder that says which terminal agent runs it, or that the decision model answers it, and what that is told, and the runs brood has made of them.
 
 mod file;
 mod log;

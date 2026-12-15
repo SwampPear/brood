@@ -87,7 +87,7 @@ export function AutomationView({ project, name, shown }: AutomationViewProps) {
         (asText ? (
           <TextArea tall mono label="File" value={doc.text} onChange={doc.change} placeholder="" />
         ) : (
-          <AutomationDiagram text={doc.text} onChange={doc.change} steps={last?.steps ?? []} agents={agents.map((agent) => agent.name)} />
+          <AutomationDiagram text={doc.text} onChange={doc.change} steps={last?.steps ?? []} agents={agents} />
         ))}
       {last && (
         <div className="max-h-2/5 shrink-0 overflow-auto px-3 pb-3">

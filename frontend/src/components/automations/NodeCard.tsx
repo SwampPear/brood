@@ -4,6 +4,7 @@ import { CanvasText } from '@/canvas/CanvasText'
 import { Handles } from '@/canvas/Handles'
 import { Select } from '@/components/form/Select'
 import { Icon, type IconName } from '@/components/icon/Icon'
+import type { Agent } from '@/types/Agent'
 import type { AutomationNode, StepOutcome, Trigger } from '@/types/Automation'
 import { AGENT_FILES } from '@/utils/agents/Agents'
 import { RepoField } from './RepoField'
@@ -12,7 +13,7 @@ import { ScheduleField } from './ScheduleField'
 interface CardData extends Record<string, unknown> {
   node: AutomationNode
   outcome: StepOutcome | null
-  agents: string[]
+  agents: Agent[]
   onAgent: (agent: string) => void
   onTrigger: (trigger: Trigger) => void
 }
@@ -27,10 +28,11 @@ const OUTCOME_LOOKS: Record<StepOutcome, string> = {
   'timed out': 'border-danger bg-danger/10',
   interrupted: 'border-dashed border-danger',
   skipped: 'border-dashed border-fg/20 opacity-60',
+  'not chosen': 'border-dashed border-fg/20 opacity-60',
 }
 
-function iconOf({ trigger }: AutomationNode): IconName {
-  if (trigger === null) return AGENT_FILES.icon
+function iconOf({ trigger, agent }: AutomationNode, agents: Agent[]): IconName {
+  if (trigger === null) return agents.some((one) => one.isDecision && one.name === agent) ? 'branch' : AGENT_FILES.icon
   return trigger.kind === 'every' ? 'clock' : trigger.kind === 'github' ? 'plug' : 'play'
 }
 
@@ -40,7 +42,8 @@ function NodeField({ node, agents, onAgent, onTrigger }: CardData) {
   if (trigger?.kind === 'manual') return <span className="text-fg-faint">Run by hand</span>
   if (trigger?.kind === 'every') return <ScheduleField every={trigger.every} onChange={(every) => onTrigger({ kind: 'every', every })} />
   if (trigger?.kind === 'github') return <RepoField on={trigger.on} repo={trigger.repo} onChange={(repo) => onTrigger({ ...trigger, repo })} />
-  const named = agent === null || agents.includes(agent) ? agents : [agent, ...agents]
+  const names = agents.map((one) => one.name)
+  const named = agent === null || names.includes(agent) ? names : [agent, ...names]
   return <Select label="Agent" value={agent ?? ''} options={named.map((name) => ({ value: name, label: name }))} onChange={onAgent} />
 }
 
@@ -57,7 +60,7 @@ export function NodeCard({ id, data, selected }: NodeProps<CardNode>) {
       aria-selected={selected}
     >
       <span className="flex items-center gap-1.5 font-medium" onDoubleClick={() => startEditing({ id })}>
-        <Icon name={iconOf(node)} size={12} className="shrink-0" />
+        <Icon name={iconOf(node, data.agents)} size={12} className="shrink-0" />
         {editing?.id === id ? (
           <CanvasText
             label="Node name"

@@ -8,12 +8,15 @@ pub const AGENTS_FOLDER: &str = "agents";
 
 const TERMINAL_AGENT: &str = "terminalAgent";
 const MODEL: &str = "model";
+const TYPE: &str = "type";
+const DECISION: &str = "decision";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Agent {
     pub name: String,
-    pub terminal_agent: String,
+    pub terminal_agent: String, // Empty for a decision.
+    pub is_decision: bool, // Whether the decision model answers it, as a step of an automation, in place of a terminal agent.
     pub model: Option<String>, // As the terminal agent's --model takes it; None starts it on its own.
     #[serde(skip)]
     pub instructions: String,
@@ -30,9 +33,22 @@ impl Agent {
     }
 }
 
-fn problem_of(agent: &Agent, unknown_key: Option<&String>) -> Option<String> {
+fn problem_of(
+    agent: &Agent,
+    kind: Option<&String>,
+    unknown_key: Option<&String>,
+) -> Option<String> {
     if let Some(key) = unknown_key {
-        return Some(format!("Its frontmatter has {key}, which brood does not know: an agent has a {TERMINAL_AGENT} and may have a {MODEL}."));
+        return Some(format!("Its frontmatter has {key}, which brood does not know: an agent has a {TERMINAL_AGENT} and may have a {MODEL}, or else has {TYPE}: {DECISION}."));
+    }
+    if agent.is_decision {
+        let is_run = !agent.terminal_agent.is_empty() || agent.model.is_some();
+        return is_run.then(|| format!("It is a decision, which the decision model answers: take out its {TERMINAL_AGENT} and {MODEL}."));
+    }
+    if let Some(kind) = kind {
+        return Some(format!(
+            "Its type {kind:?} is not one brood knows: leave it out, or make it {DECISION}."
+        ));
     }
     if agent_by_id(&agent.terminal_agent).is_none() {
         return Some(format!(
@@ -67,14 +83,15 @@ pub fn parse(name: &str, text: &str) -> Agent {
     let mut agent = Agent {
         name: name.to_owned(),
         terminal_agent: keys.get(TERMINAL_AGENT).cloned().unwrap_or_default(),
+        is_decision: keys.get(TYPE).is_some_and(|kind| kind == DECISION),
         model: filled(MODEL),
         instructions: body.trim().to_owned(),
         problem: None,
     };
     let unknown_key = keys
         .keys()
-        .find(|key| ![TERMINAL_AGENT, MODEL].contains(&key.as_str()));
-    agent.problem = problem_of(&agent, unknown_key);
+        .find(|key| ![TERMINAL_AGENT, MODEL, TYPE].contains(&key.as_str()));
+    agent.problem = problem_of(&agent, filled(TYPE).as_ref(), unknown_key);
     agent
 }
 

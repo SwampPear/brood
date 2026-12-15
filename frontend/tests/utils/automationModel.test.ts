@@ -10,7 +10,10 @@ nodes:
 ---
 `
 
-const model = automationModel('fixer')
+const model = automationModel([
+  { name: 'chooser', isDecision: true },
+  { name: 'fixer', isDecision: false },
+])
 const pick = { at: { x: 0, y: 0 }, dropped: false }
 const afterOf = (text: string, name: string) => readNodes(text)?.find((node) => node.name === name)?.after
 

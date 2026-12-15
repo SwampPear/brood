@@ -219,7 +219,13 @@ fn loop_in(nodes: &[Node]) -> Option<Vec<&str>> {
 
 /// Why a graph that reads cannot run in a project with these agents.
 fn problem_among(agents: &[Agent], nodes: &[Node]) -> Option<String> {
-    for node in nodes {
+    let is_decision = |node: &Node| match &node.kind {
+        Kind::Agent(name) => agents
+            .iter()
+            .any(|agent| agent.name == *name && agent.is_decision),
+        Kind::Trigger(_) => false,
+    };
+    for node in nodes.iter().filter(|node| !is_decision(node)) {
         let followers: Vec<String> = nodes
             .iter()
             .filter(|one| one.after.contains(&node.name))
@@ -227,7 +233,7 @@ fn problem_among(agents: &[Agent], nodes: &[Node]) -> Option<String> {
             .collect();
         if followers.len() > 1 {
             return Some(format!(
-                "{:?} is followed by {}: a node goes on to one node alone.",
+                "{:?} is followed by {}: only a step that runs a decision goes on to more than one node, so put one after it.",
                 node.name,
                 followers.join(" and ")
             ));

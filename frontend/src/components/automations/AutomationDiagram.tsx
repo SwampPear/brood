@@ -4,6 +4,7 @@ import { Canvas } from '@/canvas/Canvas'
 import type { CanvasKind } from '@/canvas/CanvasMenu'
 import { useCanvasHistory } from '@/canvas/useCanvasHistory'
 import { Icon, type IconName } from '@/components/icon/Icon'
+import type { Agent } from '@/types/Agent'
 import type { StepRun } from '@/types/Automation'
 import { AGENT_FILES } from '@/utils/agents/Agents'
 import { withAgent, withTrigger } from '@/utils/automations/AutomationFile'
@@ -16,7 +17,7 @@ interface AutomationDiagramProps {
   text: string // The automation's file, whose nodes read.
   onChange: (text: string) => void
   steps: StepRun[] // The latest run's.
-  agents: string[]
+  agents: Agent[]
 }
 
 const NODE_TYPES = { automation: NodeCard }
@@ -75,7 +76,7 @@ export function AutomationDiagram({ text, onChange, steps, agents }: AutomationD
       <Canvas
         document={document}
         edits={edits}
-        model={automationModel(agents[0] ?? '')}
+        model={automationModel(agents)}
         flowOf={flowOf}
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}

@@ -1,9 +1,60 @@
-//! Real repositories for the tests, each in a temp folder, with a name and an email of its own and nothing read from the person's git config.
+//! What more than one test file needs: real repositories, each in a temp folder, with a name and an email of its own and nothing read from the person's git config, and a stand-in for the decision model's host.
 #![allow(dead_code)] // Each test file is a crate of its own, and takes only what it needs.
 
+use axum::{routing::post, Json, Router};
+use brood_daemon::models::{Change, Host, ModelChoice, Models};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Once;
+use std::sync::{Arc, Mutex, Once};
+
+/// What the stand-in says a part is for, and how sure it is.
+#[derive(Clone, Copy)]
+pub enum Route {
+    To(&'static str, f64),
+    Refused,
+    Never, // It does not answer.
+}
+
+/// Points the models at a host that answers of each part as its text is routed, and refuses any other. Answers what it hears.
+pub async fn decision_host(models: &Models, routes: &[(&str, Route)]) -> Arc<Mutex<Vec<Value>>> {
+    let heard: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let routes: BTreeMap<String, Route> = routes
+        .iter()
+        .map(|(part, route)| (part.to_string(), *route))
+        .collect();
+    let hearing = heard.clone();
+    let answer = move |Json(asked): Json<Value>| async move {
+        let part = asked["state"]["part"].as_str().unwrap_or_default();
+        let route = routes.get(part).copied().unwrap_or(Route::Refused);
+        hearing.lock().unwrap().push(asked);
+        let answer = match route {
+            Route::To(choice, sure) => {
+                json!({"type": "choice", "choice": choice, "probabilities": {choice: sure}})
+            }
+            Route::Refused => json!({"type": "refusal"}),
+            Route::Never => std::future::pending().await,
+        };
+        Json(json!({"answers": {"for": answer}}))
+    };
+    let host = Router::new().route("/decisions", post(answer));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base_url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, host).await });
+    models
+        .change(Change {
+            decision: Some(ModelChoice {
+                host: Host::Custom,
+                model: "jev".into(),
+            }),
+            keys: [(Host::Custom, "sk-test".into())].into(),
+            custom_base_url: Some(base_url),
+            ..Change::default()
+        })
+        .unwrap();
+    heard
+}
 
 /// Covers the git the daemon runs in this process as well as the tests' own.
 fn leave_the_persons_config_alone() {

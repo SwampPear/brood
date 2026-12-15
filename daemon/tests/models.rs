@@ -235,10 +235,10 @@ async fn questions_go_in_the_models_shape_and_come_back_typed() {
 }
 
 #[tokio::test]
-async fn an_answer_missing_or_not_offered_is_a_refusal() {
+async fn an_answer_missing_or_of_another_kind_is_a_refusal() {
     let stage = Stage::answering(
         StatusCode::OK,
-        json!({"answers": {"found": {"type": "refusal"}, "target": {"type": "choice", "choice": "nut"}}}),
+        json!({"answers": {"found": {"type": "refusal"}, "target": {"type": "score", "score": 1.0}}}),
     )
     .await;
     let answers = stage.decide(questions()).await.unwrap();

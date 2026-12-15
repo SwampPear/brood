@@ -26,15 +26,23 @@ describe('linkRefusalOf', () => {
   const chain = [{ ...node('go'), trigger: { kind: 'manual' as const }, agent: null }, node('review', 'go'), node('fix', 'review'), node('report')]
 
   it('lets a step come after the last of a chain', () => {
-    expect(linkRefusalOf(chain, 'fix', 'report')).toBeNull()
-    expect(linkRefusalOf(chain, 'review', 'fix')).toBeNull()
+    expect(linkRefusalOf(chain, ['router'], 'fix', 'report')).toBeNull()
+    expect(linkRefusalOf(chain, ['router'], 'review', 'fix')).toBeNull()
   })
 
   it('refuses a loop, a node before a trigger, and a second node after one', () => {
-    expect(linkRefusalOf(chain, 'fix', 'review')).toBe('review would come after itself.')
-    expect(linkRefusalOf(chain, 'fix', 'fix')).toBe('fix would come after itself.')
-    expect(linkRefusalOf(chain, 'report', 'go')).toContain('nothing comes before it')
-    expect(linkRefusalOf(chain, 'review', 'report')).toBe('review goes on to fix already, and a node goes on to one node alone.')
+    expect(linkRefusalOf(chain, ['router'], 'fix', 'review')).toBe('review would come after itself.')
+    expect(linkRefusalOf(chain, ['router'], 'fix', 'fix')).toBe('fix would come after itself.')
+    expect(linkRefusalOf(chain, ['router'], 'report', 'go')).toContain('nothing comes before it')
+    expect(linkRefusalOf(chain, ['router'], 'review', 'report')).toBe(
+      'review goes on to fix already, and only a step that runs a decision goes on to more than one node.',
+    )
+  })
+
+  it('lets a step whose agent is a decision go on to more than one', () => {
+    const routed = [...chain, { ...node('route', 'report'), agent: 'router' }, node('quick', 'route'), node('plan')]
+    expect(linkRefusalOf(routed, ['router'], 'route', 'plan')).toBeNull()
+    expect(linkRefusalOf(routed, [], 'route', 'plan')).toContain('route goes on to quick already')
   })
 })
 

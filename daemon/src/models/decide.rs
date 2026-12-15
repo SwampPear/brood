@@ -60,7 +60,7 @@ impl Question {
         Err(Error::Invalid(format!("The question {name:?} is {wrong}.")))
     }
 
-    /// An answer missing, of another kind or to something not offered counts as a refusal.
+    /// An answer missing or of another kind counts as a refusal. A choice is the model's word, which may be none of those offered.
     fn answer(&self, answered: Option<Value>) -> Answer {
         match (
             self,
@@ -70,12 +70,12 @@ impl Question {
                 Answer::Boolean { probability: noul }
             }
             (
-                Question::Choice { criteria, .. },
+                Question::Choice { .. },
                 Some(Wire::Choice {
                     choice,
                     probabilities,
                 }),
-            ) if criteria.contains_key(&choice) => Answer::Choice {
+            ) => Answer::Choice {
                 choice,
                 probabilities,
             },

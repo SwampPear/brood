@@ -1,8 +1,10 @@
+use super::decide::{decisions_of, Decision};
 use super::file::{read, Kind, Node};
-use super::graph::{outcome_of, settle, Start, StepOutcome, StepRun};
+use super::graph::{outcome_of, settle, Chosen, Start, StepOutcome, StepRun};
 use super::log::{self, Run};
 use crate::agent::{self, Cause, Outcome};
 use crate::events::{Event, Events};
+use crate::models::Models;
 use crate::terminal::Shells;
 use crate::utils::blocking::blocking;
 use crate::utils::error::{Error, Result};
@@ -11,7 +13,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use tokio::sync::{oneshot, Notify};
-use tokio::task::JoinSet;
+use tokio::task::{AbortHandle, JoinSet};
 use uuid::Uuid;
 
 /// Runs a project's agent, and answers what will say how its run ended.
@@ -26,6 +28,18 @@ pub struct Firing {
     pub subject: Option<String>, // What was opened on GitHub.
 }
 
+/// How a step that was started came out.
+enum Done {
+    Agent(Option<agent::Run>), // None for one nobody will say the end of.
+    Decision(Result<Vec<Chosen>>),
+}
+
+/// A run's nodes, and what its agents were as it started.
+struct Plan {
+    nodes: Vec<Node>,
+    decisions: Vec<Decision>,
+}
+
 struct Going {
     project: String,
     run: Run,
@@ -36,6 +50,7 @@ struct Going {
 pub struct Runner {
     agents: Arc<agent::Runner>,
     shells: Arc<Shells>,
+    models: Arc<Models>,
     events: Arc<Events>,
     going: Mutex<BTreeMap<String, Going>>, // By the run's id, and held while the log is written, so a project being deleted is not written to.
 }
@@ -68,15 +83,35 @@ fn fail(step: &mut StepRun, outcome: Outcome, error: Option<String>) {
     step.error = error;
 }
 
+fn finish(step: &mut StepRun, done: Done) {
+    match done {
+        Done::Agent(None) => fail(step, Outcome::Interrupted, None),
+        Done::Agent(Some(ended)) => {
+            step.ended_at = ended.ended_at;
+            step.outcome = StepOutcome::Ran(ended.outcome);
+            step.error = ended.error;
+            step.note = ended.note;
+        }
+        Done::Decision(Err(refusal)) => fail(step, Outcome::Failed, Some(refusal.to_string())),
+        Done::Decision(Ok(chose)) => {
+            step.ended_at = Some(now());
+            step.outcome = StepOutcome::Ran(Outcome::Ended);
+            step.chose = Some(chose);
+        }
+    }
+}
+
 impl Runner {
     pub fn new(
         agents: Arc<agent::Runner>,
         shells: Arc<Shells>,
+        models: Arc<Models>,
         events: Arc<Events>,
     ) -> Arc<Runner> {
         Arc::new(Runner {
             agents,
             shells,
+            models,
             events,
             going: Mutex::new(BTreeMap::new()),
         })
@@ -110,6 +145,7 @@ impl Runner {
         if let Some(problem) = automation.problem {
             return Err(Error::Invalid(problem));
         }
+        let decisions = decisions_of(name, &automation.nodes, &agent::list(Path::new(project))?);
         if let Some(Firing {
             trigger,
             subject: Some(_),
@@ -158,7 +194,11 @@ impl Runner {
         }
         self.events.publish(Event::Automations);
         let id = run.id.clone();
-        tokio::spawn(self.clone().follow(id, automation.nodes, stop, start_agent));
+        let plan = Plan {
+            nodes: automation.nodes,
+            decisions,
+        };
+        tokio::spawn(self.clone().follow(id, plan, stop, start_agent));
         Ok(run)
     }
 
@@ -192,40 +232,54 @@ impl Runner {
     async fn follow(
         self: Arc<Self>,
         id: String,
-        nodes: Vec<Node>,
+        plan: Plan,
         stop: Arc<Notify>,
         start_agent: StartAgent,
     ) {
-        let mut going = JoinSet::new();
+        let mut going: JoinSet<(String, Done)> = JoinSet::new();
+        let mut asking = vec![];
         let closing = self.events.closed();
-        while let Some(ready) = self.advance(&id, &nodes) {
+        while let Some(ready) = self.advance(&id, &plan.nodes) {
             if *closing.borrow() {
                 return; // So no shell opens after the rest are closed.
             }
             let has_started = !ready.is_empty();
             for start in ready {
+                let decision = plan.decisions.iter().find(|one| one.step == start.step);
+                if let Some(decision) = decision.cloned() {
+                    let models = self.models.clone();
+                    asking.push(going.spawn(async move {
+                        let chose = decision.decide(&models, &start.cause.handoffs).await;
+                        (start.step, Done::Decision(chose))
+                    }));
+                    continue;
+                }
                 let Some(ended) = self.start(&id, &start, &start_agent).await else {
                     continue;
                 };
-                going.spawn(async move { (start.step, ended.await.ok()) });
+                going.spawn(async move { (start.step, Done::Agent(ended.await.ok())) });
             }
             if has_started {
                 continue; // One that could not start settles those after it.
             }
             tokio::select! {
                 biased;
-                _ = stop.notified() => self.end_steps(&id).await,
-                Some(Ok((step, ended))) = going.join_next() => self.change(&id, |run| {
-                    change_step(run, &step, |step| match ended {
-                        Some(ended) => {
-                            step.ended_at = ended.ended_at;
-                            step.outcome = StepOutcome::Ran(ended.outcome);
-                            step.error = ended.error;
-                            step.note = ended.note;
-                        }
-                        None => fail(step, Outcome::Interrupted, None),
+                _ = stop.notified() => {
+                    asking.iter().for_each(AbortHandle::abort);
+                    self.end_steps(&id, &plan.decisions);
+                }
+                Some(joined) = going.join_next() => {
+                    let Ok((step, done)) = joined else {
+                        continue; // A decision dropped, which the stop has ended.
+                    };
+                    self.change(&id, |run| {
+                        change_step(run, &step, |step| {
+                            if !step.is_over() {
+                                finish(step, done);
+                            }
+                        });
                     });
-                }),
+                }
             }
         }
     }
@@ -272,12 +326,18 @@ impl Runner {
         going
     }
 
-    async fn end_steps(&self, id: &str) {
+    fn end_steps(&self, id: &str, decisions: &[Decision]) {
         let mut sessions = vec![];
         self.change(id, |run| {
             for step in &mut run.steps {
                 match step.outcome {
                     StepOutcome::Pending => step.outcome = StepOutcome::Skipped,
+                    StepOutcome::Ran(Outcome::Running)
+                        if decisions.iter().any(|one| one.step == step.node) =>
+                    {
+                        let why = "It was stopped before the decision model answered.";
+                        fail(step, Outcome::Interrupted, Some(why.into()));
+                    }
                     StepOutcome::Ran(Outcome::Running) => sessions.extend(step.session.clone()),
                     _ => {}
                 }

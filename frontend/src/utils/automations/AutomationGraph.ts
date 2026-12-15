@@ -61,13 +61,16 @@ function comesAfter(nodes: AutomationNode[], later: string, earlier: string): bo
 
 const followerOf = (nodes: AutomationNode[], name: string) => nodes.find((node) => node.after.includes(name))
 
-// Why one node cannot come after another, or null when it can. These are the daemon's rules, so what is drawn can run.
-export function linkRefusalOf(nodes: AutomationNode[], from: string, to: string): string | null {
+// Why one node cannot come after another, or null when it can. These are the daemon's rules, so what is drawn can run: only a step whose agent is one of the decisions goes on to more than one.
+export function linkRefusalOf(nodes: AutomationNode[], decisions: string[], from: string, to: string): string | null {
   const target = nodes.find((node) => node.name === to)
   if (target?.trigger) return 'A trigger starts an automation, so nothing comes before it.'
   if (from === to || comesAfter(nodes, from, to)) return `${to} would come after itself.`
+  if (nodes.some((node) => node.name === from && node.agent !== null && decisions.includes(node.agent))) return null
   const follower = followerOf(nodes, from)
-  return follower && follower.name !== to ? `${from} goes on to ${follower.name} already, and a node goes on to one node alone.` : null
+  return follower && follower.name !== to
+    ? `${from} goes on to ${follower.name} already, and only a step that runs a decision goes on to more than one node.`
+    : null
 }
 
 export function nameRefusalOf(nodes: AutomationNode[], current: string, name: string): string | null {

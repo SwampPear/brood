@@ -20,7 +20,17 @@ export interface Automation {
   notice: string | null // Why nothing on GitHub starts it, though it can be run.
 }
 
-export type StepOutcome = RunOutcome | 'pending' | 'skipped'
+export type StepOutcome = RunOutcome | 'pending' | 'skipped' | 'not chosen'
+
+export interface Handoff {
+  step: string // That handed it off.
+  note: string
+}
+
+export interface Chosen {
+  step: string
+  handed: Handoff[]
+}
 
 export interface StepRun {
   node: string
@@ -30,6 +40,7 @@ export interface StepRun {
   outcome: StepOutcome
   error: string | null
   note: string | null // What it handed to the steps after it.
+  chose?: Chosen[] | null // The steps a decision went on to; null for any other step, and absent from a run logged before there were decisions.
 }
 
 export interface AutomationRun {

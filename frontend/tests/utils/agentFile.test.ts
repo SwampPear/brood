@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { readAgentText, withInstructions, withModel, withTerminalAgent } from '@/utils/agents/AgentFile'
+import { asDecision, readAgentText, withInstructions, withModel, withTerminalAgent } from '@/utils/agents/AgentFile'
 import { AGENT_FILES } from '@/utils/agents/Agents'
 
 const TIDY = '---\nterminalAgent: claude\nmodel: "opus"\n---\n\nTidy.\n'
 
 describe('an agent’s file', () => {
   it('is read as what runs it and what that is told', () => {
-    expect(readAgentText(TIDY)).toEqual({ terminalAgent: 'claude', model: 'opus', instructions: 'Tidy.' })
-    expect(readAgentText(AGENT_FILES.newText)).toEqual({ terminalAgent: 'claude', model: '', instructions: '' })
-    expect(readAgentText('Tidy.\n')).toEqual({ terminalAgent: '', model: '', instructions: 'Tidy.' })
+    expect(readAgentText(TIDY)).toEqual({ isDecision: false, terminalAgent: 'claude', model: 'opus', instructions: 'Tidy.' })
+    expect(readAgentText(AGENT_FILES.newText)).toEqual({ isDecision: false, terminalAgent: 'claude', model: '', instructions: '' })
+    expect(readAgentText('Tidy.\n')).toEqual({ isDecision: false, terminalAgent: '', model: '', instructions: 'Tidy.' })
   })
 
   it('reads back exactly the instructions written, so nothing typed is lost', () => {
@@ -25,6 +25,13 @@ describe('an agent’s file', () => {
     expect(withTerminalAgent(TIDY, 'codex')).toBe('---\nterminalAgent: codex\n---\n\nTidy.\n')
     expect(withModel(TIDY, 'haiku')).toBe('---\nterminalAgent: claude\nmodel: haiku\n---\n\nTidy.\n')
     expect(withModel(TIDY, '')).toBe('---\nterminalAgent: claude\n---\n\nTidy.\n')
+  })
+
+  it('is a decision or run by a terminal agent, and never both', () => {
+    const decision = asDecision(TIDY)
+    expect(decision).toBe('---\ntype: decision\n---\n\nTidy.\n')
+    expect(readAgentText(decision).isDecision).toBe(true)
+    expect(withTerminalAgent(decision, 'claude')).toBe('---\nterminalAgent: claude\n---\n\nTidy.\n')
   })
 
   it('keeps the lines the form does not show', () => {

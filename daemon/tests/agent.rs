@@ -112,6 +112,7 @@ fn a_file_says_which_terminal_agent_runs_it_and_what_that_is_told() {
         Agent {
             name: "tidy".into(),
             terminal_agent: "claude".into(),
+            is_decision: false,
             model: Some("opus".into()),
             instructions: "Tidy.\n\n---\n\nAll of it.".into(),
             problem: None,
@@ -138,11 +139,22 @@ fn a_file_that_cannot_run_says_why() {
             "---\nterminalAgent: claude\nonIssue: o/r\n---\nTidy.",
             "onIssue",
         ),
-        ("---\ntype: decision\n---\nChoose.", "type"),
+        ("---\ntype: router\n---\nChoose.", "\"router\""),
+        (
+            "---\ntype: decision\nterminalAgent: claude\n---\nChoose.",
+            "take out its terminalAgent",
+        ),
     ] {
         let problem = parse("tidy", text).problem.expect(text);
         assert!(problem.contains(why), "{text:?} says {problem:?}");
     }
+}
+
+#[test]
+fn a_decision_reads_with_no_terminal_agent() {
+    let decision = parse("route", "---\ntype: decision\n---\nChoose.");
+    assert!(decision.is_decision);
+    assert_eq!(decision.refusal(), None);
 }
 
 #[test]
