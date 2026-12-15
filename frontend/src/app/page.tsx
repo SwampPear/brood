@@ -3,6 +3,7 @@
 import { Container } from '@/components/core/Container'
 import { Tree } from '@/components/explorer/Tree'
 import { ProjectSwitcher } from '@/components/project/ProjectSwitcher'
+import { InboxButton } from '@/components/inbox/InboxButton'
 import { ProfileMenu } from '@/components/profile/ProfileMenu'
 import { ProfilesProvider } from '@/components/profile/ProfilesProvider'
 import { TabPanes } from '@/components/tabs/TabPanes'
@@ -29,6 +30,7 @@ export default function IndexPage() {
           <Container bg={false} className="flex h-row shrink-0 items-center gap-gutter">
             <TabStrip />
             <OpenProfileMenu />
+            <InboxButton />
           </Container>
           <TabPanes empty="main" />
         </div>

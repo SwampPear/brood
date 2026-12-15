@@ -11,6 +11,9 @@ export const docTab = (root: string, path: string): Tab => ({ kind: 'doc', id: r
 // The settings are the profile's rather than a file's, so there is one of them to a project's strip.
 export const settingsTab = (): Tab => ({ kind: 'settings', id: 'settings' })
 
+// The project's inbox is one tab, as its settings are.
+export const inboxTab = (): Tab => ({ kind: 'inbox', id: 'inbox' })
+
 export const projectSettingsTab = (): Tab => ({ kind: 'project-settings', id: 'project-settings' })
 
 const tabsOf = (tabs: OpenTabs, project: string) => tabs.tabsByProject[project] ?? []

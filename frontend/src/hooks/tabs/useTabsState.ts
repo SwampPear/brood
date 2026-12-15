@@ -10,6 +10,7 @@ import {
   NO_TABS,
   docTab,
   parseStoredTabs,
+  inboxTab,
   projectSettingsTab,
   settingsTab,
   withTabMoved,
@@ -47,6 +48,9 @@ export function useTabsState() {
     },
     openSettings() {
       if (project !== null) setOpenTabs((current) => withTabOpened(current, project, settingsTab()))
+    },
+    openInbox() {
+      if (project !== null) setOpenTabs((current) => withTabOpened(current, project, inboxTab()))
     },
     openProjectSettings() {
       if (project !== null) setOpenTabs((current) => withTabOpened(current, project, projectSettingsTab()))

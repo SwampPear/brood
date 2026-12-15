@@ -2,6 +2,7 @@
 export type Tab =
   | { kind: 'doc'; id: string; root: string; path: string }
   | { kind: 'settings'; id: 'settings' }
+  | { kind: 'inbox'; id: 'inbox' }
   | { kind: 'project-settings'; id: 'project-settings' }
 
 export interface OpenTabs {
