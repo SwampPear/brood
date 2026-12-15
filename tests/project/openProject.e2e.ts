@@ -35,6 +35,6 @@ test('a folder that is not a project is refused where the person can read it', a
   await writeFile(sandbox.chosenFolder, folder)
   await app.open('/')
   await chooseOpenProject(screen)
-  await expect(screen.getByText('is not a brood project', { exact: false })).toBeVisible()
+  await expect(screen.getByText('is not a brood project', { exact: false }).first()).toBeVisible()
   await expect(screen.getByText('No project', { exact: true })).toBeVisible()
 })

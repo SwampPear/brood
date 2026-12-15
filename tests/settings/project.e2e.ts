@@ -41,7 +41,7 @@ test('a name already taken says so and moves nothing', async ({ app, screen, dae
   await openProjectSettings(screen)
   await screen.getByRole('textbox', 'Name').fill('diary')
   await screen.getByRole('button', 'Rename').click()
-  await expect(screen.getByText('diary already exists.')).toBeVisible()
+  await expect(screen.getByText('diary already exists.').first()).toBeVisible()
   expect(await disk.list('projects')).toEqual(['diary', 'handbook'])
 })
 

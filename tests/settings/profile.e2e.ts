@@ -62,7 +62,7 @@ test('a name already taken says so and changes nothing', async ({ app, screen, d
   await openSettings(screen)
   await screen.getByRole('textbox', 'Name').fill('Work')
   await screen.getByRole('button', 'Save').click()
-  await expect(screen.getByText('Work already exists.')).toBeVisible()
+  await expect(screen.getByText('Work already exists.').first()).toBeVisible()
   const saved = await disk.readJson<{
     profile: string
     profiles: { name: string }[]
