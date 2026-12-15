@@ -90,6 +90,17 @@ fn a_file_reads_as_its_graph_in_its_order() {
 }
 
 #[test]
+fn where_the_page_puts_nodes_is_no_part_of_the_graph() {
+    let known = agents(&["Refactor Suggestion"]);
+    let moved = REFACTOR.replace("\n---\n", "\nlayout:\n  agent: [320, -16]\n---\n");
+    assert_ne!(moved, REFACTOR);
+    assert_eq!(
+        parse("Refactor", &moved, &known),
+        parse("Refactor", REFACTOR, &known)
+    );
+}
+
+#[test]
 fn a_node_followed_by_two_cannot_run() {
     let known = agents(&[
         "Suggestion Triage",

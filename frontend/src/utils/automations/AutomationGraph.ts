@@ -1,21 +1,11 @@
+import type { Point } from '@/canvas/Model'
 import type { AutomationNode } from '@/types/Automation'
 
-export interface Point {
-  x: number
-  y: number
-}
-
-export interface Bounds {
-  x: number
-  y: number
-  width: number
-  height: number
-}
-
-export const NODE_WIDTH = 248
-export const NODE_HEIGHT = 72
+// Whole steps of the canvas's grid, as are the gaps, so a node laid out is on it.
+export const NODE_WIDTH = 240
+export const NODE_HEIGHT = 80
 const COLUMN_GAP = 80
-const ROW_GAP = 32
+const ROW_GAP = 48
 
 // Each node's column is the longest chain of nodes before it, so every link runs left to right. A loop is cut where it closes, since a file can hold one.
 function layersOf(nodes: AutomationNode[]): Map<string, number> {
@@ -56,11 +46,38 @@ export function layoutOf(nodes: AutomationNode[]): Record<string, Point> {
   return placed
 }
 
-export function boundsOf(placed: Point[]): Bounds {
-  if (placed.length === 0) return { x: 0, y: 0, width: NODE_WIDTH, height: NODE_HEIGHT }
-  const xs = placed.map((point) => point.x)
-  const ys = placed.map((point) => point.y)
-  const x = Math.min(...xs)
-  const y = Math.min(...ys)
-  return { x, y, width: Math.max(...xs) + NODE_WIDTH - x, height: Math.max(...ys) + NODE_HEIGHT - y }
+// Whether one node comes after another, directly or through others.
+function comesAfter(nodes: AutomationNode[], later: string, earlier: string): boolean {
+  const seen = new Set<string>()
+  const pending = [later]
+  for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
+    const before = nodes.find((node) => node.name === name)?.after ?? []
+    if (before.includes(earlier)) return true
+    pending.push(...before.filter((one) => !seen.has(one)))
+    before.forEach((one) => seen.add(one))
+  }
+  return false
+}
+
+const followerOf = (nodes: AutomationNode[], name: string) => nodes.find((node) => node.after.includes(name))
+
+// Why one node cannot come after another, or null when it can. These are the daemon's rules, so what is drawn can run.
+export function linkRefusalOf(nodes: AutomationNode[], from: string, to: string): string | null {
+  const target = nodes.find((node) => node.name === to)
+  if (target?.trigger) return 'A trigger starts an automation, so nothing comes before it.'
+  if (from === to || comesAfter(nodes, from, to)) return `${to} would come after itself.`
+  const follower = followerOf(nodes, from)
+  return follower && follower.name !== to ? `${from} goes on to ${follower.name} already, and a node goes on to one node alone.` : null
+}
+
+export function nameRefusalOf(nodes: AutomationNode[], current: string, name: string): string | null {
+  if (name === '' || /[,\n]/.test(name)) return "A node's name is not empty and has no comma."
+  return name !== current && nodes.some((node) => node.name === name) ? `Another node is named ${name}.` : null
+}
+
+export function unusedNodeName(nodes: AutomationNode[], base: string): string {
+  const taken = new Set(nodes.map((node) => node.name))
+  let name = base
+  for (let n = 2; taken.has(name); n++) name = `${base} ${n}`
+  return name
 }

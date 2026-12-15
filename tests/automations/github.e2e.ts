@@ -30,7 +30,8 @@ test('a pull request opened after the first poll starts the automation, whose ag
   await app.open('/')
   await row(screen, 'review').click()
   const page = screen.getByRole('region', 'Automation review')
-  await expect(page.getByRole('group', 'opened node')).toContainText('New pull request in acme/site')
+  await expect(page.getByRole('group', 'opened node')).toContainText('New PR in')
+  await expect(page.getByRole('group', 'opened node').getByLabel('Repo')).toHaveValue('acme/site')
   await new Promise((resolve) => setTimeout(resolve, 3000)) // The first poll marks where it starts from, and shows nowhere.
   expect(await disk.exists('projects/handbook/task.txt')).toBe(false)
 

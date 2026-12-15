@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { isActive, readNodes, withActive } from '@/utils/automations/AutomationFile'
+import {
+  isActive,
+  readNodes,
+  readPlaces,
+  withActive,
+  withAgent,
+  withLink,
+  withNodeRenamed,
+  withNodes,
+  withoutLink,
+  withoutNodes,
+  withPlaces,
+  withTrigger,
+} from '@/utils/automations/AutomationFile'
 
 const REVIEW = `---
 # Reviews each pull request.
@@ -48,5 +61,100 @@ describe('withActive', () => {
     expect(off).toBe(REVIEW.replace('active: true', 'active: false'))
     expect(isActive(off)).toBe(false)
     expect(withActive('---\nnodes: {}\n---\n', true)).toBe('---\nnodes: {}\nactive: true\n---\n')
+  })
+})
+
+// Nodes written over several lines, as a person might.
+const TALL = `---
+nodes:
+    # First, look.
+    review:
+        agent: "PR Review"
+        after:
+        - trigger
+    # Then mend.
+    fix:
+        after: [review] # once reviewed
+        agent: PR Fix
+    trigger:
+        trigger:
+            every: 1h
+active: true # on
+---
+Notes.
+`
+
+const step = (name: string, agent: string, ...after: string[]) => ({ name, after, trigger: null, agent })
+
+describe('edits', () => {
+  it('change one field and keep every other line', () => {
+    expect(withAgent(REVIEW, 'review', 'Other')).toBe(REVIEW.replace('PR Review', 'Other'))
+    expect(withTrigger(REVIEW, 'nightly', { kind: 'every', every: '2h' })).toBe(REVIEW.replace('24h', '2h'))
+    expect(withTrigger(REVIEW, 'trigger', { kind: 'github', on: 'issue', repo: 'a/b' })).toBe(
+      REVIEW.replace('pull_request, repo: swamppear/brood', 'issue, repo: a/b'),
+    )
+    expect(withAgent(TALL, 'review', 'Other')).toBe(TALL.replace('"PR Review"', 'Other'))
+    expect(withTrigger(TALL, 'trigger', { kind: 'every', every: '2h' })).toBe(TALL.replace('trigger:\n            every: 1h', 'trigger: {every: 2h}'))
+  })
+
+  it('make and cut links, however the node is written', () => {
+    expect(withoutLink(REVIEW, 'trigger', 'review')).toBe(REVIEW.replace('[trigger]', '[]'))
+    expect(withLink(withoutLink(REVIEW, 'trigger', 'review'), 'by hand', 'review')).toBe(REVIEW.replace('[trigger]', '[by hand]'))
+    expect(withLink(TALL, 'fix', 'review')).toBe(TALL.replace('after:\n        - trigger', 'after: [trigger, fix]'))
+    const block = '---\nnodes:\n  a:\n    agent: x # runs\n  b: {agent: y}\n---\n'
+    expect(withLink(block, 'b', 'a')).toBe(block.replace('    agent: x', '    after: [b]\n    agent: x'))
+    expect(withLink(block, 'a', 'b')).toBe(block.replace('{agent: y}', '{after: [a], agent: y}'))
+  })
+
+  it('add nodes after those there, at their indent', () => {
+    const added = step('fix', 'PR Fix', 'review')
+    expect(withNodes(REVIEW, [added])).toBe(REVIEW.replace('brood}}}\n', 'brood}}}\n  fix: {after: [review], agent: PR Fix}\n'))
+    expect(withNodes(TALL, [step('report', 'Report', 'fix')])).toBe(
+      TALL.replace('every: 1h\n', 'every: 1h\n    report: {after: [fix], agent: Report}\n'),
+    )
+    for (const empty of ['---\nnodes: {}\n---\n', '---\nnodes:\n---\n', '---\n---\n'])
+      expect(withNodes(empty, [step('a', 'x')])).toBe('---\nnodes:\n  a: {agent: x}\n---\n')
+    expect(withNodes('---\nnodes: {a: {agent: x}}\n---\n', [step('b', 'z', 'a')])).toBe(
+      '---\nnodes:\n  a: {agent: x}\n  b: {after: [a], agent: z}\n---\n',
+    )
+  })
+
+  it('remove nodes with their lines, their links and their places', () => {
+    expect(withoutNodes(REVIEW, ['by hand'])).toBe(REVIEW.replace(/  by hand.*\n/, ''))
+    const placed = withPlaces(TALL, { review: { x: 0, y: 16 }, fix: { x: 320, y: 0 } })
+    expect(withoutNodes(placed, ['review'])).toBe(
+      placed
+        .replace(/    review:[^#]*/, '    ')
+        .replace('[review] # once', '[] # once')
+        .replace('  review: [0, 16]\n', ''),
+    )
+    expect(withoutNodes('---\nnodes:\n  a: {agent: x}\n---\n', ['a'])).toBe('---\nnodes: {}\n---\n')
+    expect(withoutNodes('---\nnodes: {a: {agent: x}, b: {after: [a], agent: z}}\n---\n', ['a'])).toBe('---\nnodes: {b: {agent: z}}\n---\n')
+    expect(withoutNodes(REVIEW, ['ghost'])).toBe(REVIEW)
+  })
+
+  it('rename a node with its links and its place', () => {
+    const placed = withPlaces(REVIEW, { trigger: { x: 0, y: 16 } })
+    expect(withNodeRenamed(placed, 'trigger', 'opened')).toBe(
+      placed.replace('[trigger]', '[opened]').replace('  trigger: {trigger', '  opened: {trigger').replace('trigger: [0, 16]', 'opened: [0, 16]'),
+    )
+  })
+
+  it('put in quotes a word that would not read as itself', () => {
+    for (const name of ['on', 'true', '12', 'a: b', '#1', "it's", 'a "b"', '{x}', ' led', 'null', '- a']) {
+      const text = withNodes('---\nnodes: {}\n---\n', [step(name, name), step('next', 'x', name)])
+      expect(readNodes(text)).toEqual([step(name, name), step('next', 'x', name)])
+      expect(readNodes(withNodeRenamed(text, 'next', `${name} 2`))?.[1].name).toBe(`${name} 2`)
+    }
+  })
+})
+
+describe('places', () => {
+  it('are written after the rest, rewritten alone, and taken out with the last', () => {
+    const placed = withPlaces(TALL, { review: { x: -16, y: 32 } })
+    expect(placed).toBe(TALL.replace('on\n---', 'on\nlayout:\n  review: [-16, 32]\n---'))
+    expect(readPlaces(placed)).toEqual({ review: { x: -16, y: 32 } })
+    expect(withPlaces(placed, {})).toBe(TALL)
+    expect(readPlaces('---\nlayout: {a: [1], b: x, c: [1, 2]}\n---\n')).toEqual({ c: { x: 1, y: 2 } })
   })
 })

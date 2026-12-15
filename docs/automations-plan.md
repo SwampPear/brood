@@ -1,12 +1,12 @@
 # Plan: automations, and the decision and reasoning models
 
-**Status: every decision is taken. Steps 1 to 3 are built.** Port automations: a markdown file in a project's `automations/` folder whose frontmatter is a graph of triggers and the agents they run, each step told what the ones before it handed off. Port with them the two models the person sets in Settings: the decision model, which chooses where a run goes on to, and the reasoning model, which writes JSON for extensions. The old code is `old/backend/internal/{automation,models}`, `old/backend/internal/api/{automations,models}.go`, the `automations` folders under `old/frontend/src/{components,hooks,utils}`, and `ModelsPanel.tsx`, `ModelDialog.tsx` and `ModelHosts.ts`.
+**Status: every decision is taken. Steps 1 to 4 are built.** Port automations: a markdown file in a project's `automations/` folder whose frontmatter is a graph of triggers and the agents they run, each step told what the ones before it handed off. Port with them the two models the person sets in Settings: the decision model, which chooses where a run goes on to, and the reasoning model, which writes JSON for extensions. The old code is `old/backend/internal/{automation,models}`, `old/backend/internal/api/{automations,models}.go`, the `automations` folders under `old/frontend/src/{components,hooks,utils}`, and `ModelsPanel.tsx`, `ModelDialog.tsx` and `ModelHosts.ts`.
 
 ## Where this starts
 
 - Most of what a step needs is here already. `agent/runner.rs` runs an agent in a shell with no page, takes its `hand_off` note, times it out and logs it. `inbox/` takes its questions. `agent/triggers.rs` polls GitHub. An automation is a graph over those.
 - Three automations are in use in the brood project, and they set the order of work. `Refactor` is run by hand. `PR Review` starts on a pull request and is a chain of three. `Suggestions` is run by hand and has a decision that splits its work between two steps. None uses a schedule.
-- Those three files must work as they are. The old app reads the same folder, so the format does not change.
+- Those three files must work as they are. The old app reads the same folder, so nothing in the format changes, and the one key added, `layout:`, is for the page alone.
 - The worktrees plan is being built in this checkout and edits `watcher.rs` and `project.rs`, which step 1 here also edits. Its step 1 is committed first.
 
 ## Principles
@@ -79,7 +79,7 @@
 1. **`utils/automations/AutomationFile.ts`** reads the nodes out of the file's text and answers the text with one change made: a node added, changed, renamed or removed, a link made or cut, `active` switched. Text it cannot read is shown as text, with the daemon's problem over it.
 2. **The sidebar** lists the automations under the agents, with New Automation, and dims those that are not active. This is the second list of its kind, so `AgentsTree.tsx` and the helpers in `Agents.ts` become one `NamedFilesTree` that both use.
 3. **`AutomationView.tsx`** is the page for a file directly in `automations/`, which `DocView` picks as it picks `AgentView`. It has the name, Active, Run or Stop, Show as text and Delete, then the problem or notice, the diagram, and the latest run's steps.
-4. **The diagram** is as it was: laid out from the links, each node edited on its card, a link made by dragging, outcomes shown as colors, and an add button offering Schedule, Manual, GitHub and Agent. GitHub is always offered, since there is no connection to make first. A repo is written when it is left or Enter is pressed, so a name half typed is not polled.
+4. **The diagram** is drawn on the canvas charts are drawn on, `frontend/src/canvas`, so both select, move, join, name, copy, delete and undo alike. `AutomationModel.ts` is what that canvas asks of an automation's file. Nodes are laid out from their links until one is moved, whose place is then written under `layout:`, a key neither daemon reads and the old app drops when it saves the file. Each node is edited on its card, outcomes are shown as colors, and an add button offers Agent, Schedule, Manual, Pull Request and Issue. GitHub is always offered, since there is no connection to make first. A repo is written when it is left or Enter is pressed, so a name half typed is not polled.
 
 ## Order of work, one commit each
 

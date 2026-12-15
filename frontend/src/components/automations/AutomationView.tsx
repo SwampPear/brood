@@ -6,6 +6,7 @@ import { DeleteConfirm } from '@/components/dialog/DeleteConfirm'
 import { EditableTitle } from '@/components/form/EditableTitle'
 import { Failure } from '@/components/form/Failure'
 import { TextArea } from '@/components/form/TextArea'
+import { useAgents } from '@/hooks/agents/useAgents'
 import { useAutomations } from '@/hooks/automations/useAutomations'
 import { useAttempt } from '@/hooks/core/useAttempt'
 import { useNamedFile } from '@/hooks/doc/useNamedFile'
@@ -25,6 +26,7 @@ export function AutomationView({ project, name, shown }: AutomationViewProps) {
   const file = useNamedFile(AUTOMATION_FILES, name, shown)
   const { path, doc } = file
   const { automations, runs, error, run, stop } = useAutomations(project)
+  const { agents } = useAgents(project)
   const work = useAttempt()
   const [askedForText, setAskedForText] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -46,50 +48,52 @@ export function AutomationView({ project, name, shown }: AutomationViewProps) {
   }
 
   return (
-    <section className="min-h-0 flex-1 overflow-auto px-6 pt-12 pb-24 text-xs text-fg" aria-label={`Automation ${name}`}>
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
-        <div className="flex items-start gap-4">
-          <EditableTitle value={name} label="Automation name" onRename={rename} />
-          <div className="ml-auto flex items-center gap-2">
-            {doc.text !== null && (
-              <label className="flex items-center gap-2 text-fg/70" title="Its triggers start it while it is active">
-                <input
-                  type="checkbox"
-                  className="m-0 accent-accent"
-                  checked={isActive(doc.text)}
-                  onChange={(event) => doc.text !== null && doc.change(withActive(doc.text, event.target.checked))}
-                />
-                Active
-              </label>
-            )}
-            {going ? (
-              <ToolButton icon="stop" label="Stop" disabled={work.busy} onClick={() => void work.attempt(() => stop(name))} />
-            ) : (
-              <ToolButton
-                icon="play"
-                label="Run"
-                disabled={work.busy || !runnable}
-                onClick={() =>
-                  void work.attempt(async () => {
-                    await doc.flush()
-                    await run(name)
-                  })
-                }
+    <section className="flex min-h-0 flex-1 flex-col gap-3 p-3 text-xs text-fg" aria-label={`Automation ${name}`}>
+      <div className="flex items-start gap-4 px-3 pt-3">
+        <EditableTitle value={name} label="Automation name" onRename={rename} />
+        <div className="ml-auto flex items-center gap-2">
+          {doc.text !== null && (
+            <label className="flex items-center gap-2 text-fg/70" title="Its triggers start it while it is active">
+              <input
+                type="checkbox"
+                className="m-0 accent-accent"
+                checked={isActive(doc.text)}
+                onChange={(event) => doc.text !== null && doc.change(withActive(doc.text, event.target.checked))}
               />
-            )}
-            <ToolButton icon="file-text" label="Show as text" pressed={asText} onClick={() => setAskedForText(!asText)} />
-            <ToolButton icon="trash" label="Delete Automation" onClick={() => setConfirmingDelete(true)} />
-          </div>
-        </div>
-        <Failure message={doc.failure ?? work.failure ?? error ?? automation?.problem ?? automation?.notice ?? null} />
-        {doc.text !== null &&
-          (asText ? (
-            <TextArea tall mono label="File" value={doc.text} onChange={doc.change} placeholder="" />
+              Active
+            </label>
+          )}
+          {going ? (
+            <ToolButton icon="stop" label="Stop" disabled={work.busy} onClick={() => void work.attempt(() => stop(name))} />
           ) : (
-            <AutomationDiagram nodes={nodes} steps={last?.steps ?? []} />
-          ))}
-        {last && <LastRun run={last} />}
+            <ToolButton
+              icon="play"
+              label="Run"
+              disabled={work.busy || !runnable}
+              onClick={() =>
+                void work.attempt(async () => {
+                  await doc.flush()
+                  await run(name)
+                })
+              }
+            />
+          )}
+          <ToolButton icon="file-text" label="Show as text" pressed={asText} onClick={() => setAskedForText(!asText)} />
+          <ToolButton icon="trash" label="Delete Automation" onClick={() => setConfirmingDelete(true)} />
+        </div>
       </div>
+      <Failure message={doc.failure ?? work.failure ?? error ?? automation?.problem ?? automation?.notice ?? null} />
+      {doc.text !== null &&
+        (asText ? (
+          <TextArea tall mono label="File" value={doc.text} onChange={doc.change} placeholder="" />
+        ) : (
+          <AutomationDiagram text={doc.text} onChange={doc.change} steps={last?.steps ?? []} agents={agents.map((agent) => agent.name)} />
+        ))}
+      {last && (
+        <div className="max-h-2/5 shrink-0 overflow-auto px-3 pb-3">
+          <LastRun run={last} />
+        </div>
+      )}
       {confirmingDelete && (
         <DeleteConfirm
           name={name}
