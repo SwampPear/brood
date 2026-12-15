@@ -461,6 +461,23 @@ test('a decision is an agent made on its page with the decision model in place o
     'Go on to whichever step the first calls for.\n\nWhich step is this part of what the step "one" handed off for?',
   )
   expect(Object.keys(decisionModel.heard[0].questions.for.criteria ?? {}).sort()).toEqual(['1. agent 2', '2. agent 3', 'every step', 'no step'])
+
+  await panel.getByRole('button', 'Terminal Agents').tap()
+  await panel.getByRole('tab', 'agent', { exact: true }).tap()
+  const decision = panel.getByRole('tabpanel', 'agent decision')
+  await expect(decision.getByText('Continues with agent 3')).toBeVisible()
+  await expect(decision.getByText('From one: done with first')).toBeVisible()
+  await panel.getByRole('tab', 'one', { exact: true }).tap()
+  await expect(panel.getByRole('tabpanel', 'one terminal agent')).toBeVisible()
+  await expect(decision).toBeHidden()
+
+  await panel.getByRole('button', 'Terminal Agents').tap()
+  const name = panel.getByLabel('agent node, ended', { exact: true }).getByRole('textbox', 'Node name')
+  await name.fill('route')
+  await name.press('Enter')
+  await expect(panel.getByLabel('route node', { exact: true })).toBeVisible()
+  await panel.getByRole('button', 'Terminal Agents').tap()
+  await expect(panel.getByRole('tab', 'agent', { exact: true })).toBeVisible()
 })
 
 test('a decision with no key for its model fails where the page says why, and a node added after a step that has one stands apart with the reason', async ({
@@ -488,6 +505,11 @@ test('a decision with no key for its model fails where the page says why, and a 
   await expect(panel.getByLabel('route node, failed')).toBeVisible()
   await expect(panel.getByLabel('two node, skipped')).toBeVisible()
   await expect(panel.getByText(/^route failed: .*set in Settings/)).toBeVisible()
+
+  await panel.getByRole('button', 'Terminal Agents').tap()
+  await panel.getByRole('tab', 'route').tap()
+  await expect(panel.getByRole('tabpanel', 'route decision').getByText(/set in Settings/)).toBeVisible()
+  await panel.getByRole('button', 'Terminal Agents').tap()
 
   await panel.getByLabel('one node, ended').tap()
   await panel.getByRole('button', 'Add Node').tap()
