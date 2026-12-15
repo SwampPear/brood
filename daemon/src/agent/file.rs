@@ -39,9 +39,6 @@ fn problem_of(agent: &Agent, unknown_key: Option<&String>) -> Option<String> {
             "Its model {model:?} has a space in it: name one model."
         ));
     }
-    if agent.instructions.is_empty() {
-        return Some("It has no instructions.".into());
-    }
     None
 }
 

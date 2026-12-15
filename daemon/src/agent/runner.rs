@@ -189,6 +189,10 @@ impl Runner {
         if let Some(problem) = agent.problem {
             return Err(Error::Invalid(problem));
         }
+        // Not a problem with the file, which is only not written yet.
+        if agent.instructions.is_empty() {
+            return Err(Error::Invalid(format!("{name} has no instructions.")));
+        }
         let session = format!("agent-{}", Uuid::new_v4());
         let run = Run {
             agent: agent.name.clone(),

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Modal } from '@/components/dialog/Modal'
+import { DeleteConfirm } from '@/components/dialog/DeleteConfirm'
 import { Button } from '@/components/form/Button'
 import { Failure } from '@/components/form/Failure'
 import { Field } from '@/components/form/Field'
@@ -59,44 +59,18 @@ function DeleteDialog({ project, onClose }: { project: Project; onClose: () => v
   const projects = useProjects()
   const tabs = useTabs()
   const panels = usePanels()
-  const removal = useAttempt()
-  const [typed, setTyped] = useState('')
-  const matches = typed === project.name
-
-  const remove = async () => {
-    const removed = await removal.attempt(async () => {
-      await projects.deleteProject(project.folder)
-      tabs.projectMoved(project.folder, null)
-      panels.projectMoved(project.folder, null)
-    })
-    if (removed) onClose()
-  }
-
   return (
-    <Modal
-      title={`Delete ${project.name}?`}
+    <DeleteConfirm
+      name={project.name}
+      description="Deletes the project folder and every repo in it."
+      confirmLabel="Delete Project"
+      onDelete={async () => {
+        await projects.deleteProject(project.folder)
+        tabs.projectMoved(project.folder, null)
+        panels.projectMoved(project.folder, null)
+      }}
       onClose={onClose}
-      footer={
-        <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button danger disabled={!matches || removal.busy} onClick={() => void remove()}>
-            Delete Project
-          </Button>
-        </>
-      }
-    >
-      <form
-        className="flex flex-col gap-inset"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (matches) void remove()
-        }}
-      >
-        <p className="m-0 text-fg/60">Deletes the project folder and every repo in it.</p>
-        <TextField label={`Type ${project.name} to confirm`} value={typed} onChange={setTyped} placeholder={project.name} mono />
-        <Failure message={removal.failure} />
-      </form>
-    </Modal>
+    />
   )
 }
 

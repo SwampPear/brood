@@ -6,7 +6,7 @@ The one brood backend that runs locally on the machine, written in Rust. It port
 - `src/api/`: the routes, one module per concern (`health.rs`, `config.rs`), and `mod.rs` with `AppState` and the router. Only pages on the origins in `$BROOD_WEB_ORIGINS` (comma separated) may reach it, through CORS.
 - `src/config/`: the app's own state in the user data directory: `types.rs` (profiles, repo settings, the `<project>#<repo>` keys), `store.rs` (loading, migrating and saving config.json), `user_data.rs` (the user data folder).
 - `src/events.rs`: the one feed every page listens to (`GET /api/events`, server-sent events), whoever publishes to it.
-- `src/file/`: a root's files as a sorted tree (`read_tree`, `read_root`).
+- `src/file/`: a root's files as a sorted tree (`read_tree`, `read_root`), and one of them read, written, made, moved or deleted (`doc.rs`).
 - `src/watch/`: one recursive watch on the open project, settled per root, that tells the events feed a root changed.
 - `src/extension/`: the extensions in `$BROOD_EXTENSIONS_DIR`, their manifests, and `sdk.js`, which their pages import. [`../extensions/README.md`](../extensions/README.md) says what one is.
 - `src/project.rs`: how a project folder is laid out.

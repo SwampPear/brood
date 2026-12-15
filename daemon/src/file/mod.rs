@@ -4,6 +4,8 @@ mod doc;
 mod select;
 mod tree;
 
-pub use doc::{read_text, resolve, write_text, MAX_TEXT_BYTES};
+pub use doc::{
+    create_text, delete_file, move_file, read_text, resolve, write_text, MAX_TEXT_BYTES,
+};
 pub use select::select_folder;
 pub use tree::{read_root, read_tree, Entry, Kind, ReadOptions};

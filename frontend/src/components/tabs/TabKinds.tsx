@@ -6,6 +6,7 @@ import { InboxView } from '@/components/inbox/InboxView'
 import { ProjectSettings } from '@/components/settings/ProjectSettings'
 import { ProfileSettings } from '@/components/settings/ProfileSettings'
 import { TerminalTab } from '@/components/terminal/TerminalTab'
+import { AGENT_ICON, agentNameOf } from '@/utils/agents/Agents'
 import { basename } from '@/utils/core/Path'
 import { displayName, iconFor } from '@/utils/file/Files'
 import { TERMINAL_AGENT_LOOKS } from '@/utils/terminal/TerminalAgents'
@@ -22,7 +23,7 @@ type TabKinds = { [Kind in Tab['kind']]: TabKind<TabOf<Kind>> }
 const TAB_KINDS: TabKinds = {
   doc: {
     label: (tab) => displayName(basename(tab.path)),
-    icon: (tab) => iconFor(tab.path),
+    icon: (tab) => (agentNameOf(tab.root, tab.path) === null ? iconFor(tab.path) : AGENT_ICON),
     Pane: ({ tab, shown }) => <DocView key={`${tab.root}:${tab.path}`} root={tab.root} path={tab.path} shown={shown} />,
   },
   terminal: {

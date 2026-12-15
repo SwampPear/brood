@@ -11,6 +11,7 @@ import {
   terminalRootOf,
   terminalTab,
   watchingTab,
+  withFileMoved,
   withProjectMoved,
   withTabMoved,
   withTabOpened,
@@ -143,6 +144,19 @@ describe('the settings tab', () => {
   it('is read back from storage', () => {
     const open = withTabOpened(NO_TABS, P, settingsTab())
     expect(parseStoredTabs(JSON.stringify(open))).toEqual(open)
+  })
+})
+
+describe('a renamed file', () => {
+  it('keeps its tab where it was, and on show if it was', () => {
+    const open = [docTab('project', 'a.md'), docTab('project', 'b.md'), docTab('project', 'c.md')].reduce(
+      (tabs, tab) => withTabOpened(tabs, P, tab),
+      NO_TABS,
+    )
+    const moved = withFileMoved(withTabPicked(open, P, 'project:b.md'), P, 'project', 'b.md', 'd.md')
+    expect(moved.tabsByProject[P].map((tab) => tab.id)).toEqual(['project:a.md', 'project:d.md', 'project:c.md'])
+    expect(moved.activeByProject[P]).toBe('project:d.md')
+    expect(withFileMoved(open, P, 'project', 'b.md', 'd.md').activeByProject[P]).toBe('project:c.md')
   })
 })
 

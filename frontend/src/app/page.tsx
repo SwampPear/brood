@@ -1,5 +1,6 @@
 'use client'
 
+import { AgentsTree } from '@/components/agents/AgentsTree'
 import { Container } from '@/components/core/Container'
 import { Tree } from '@/components/explorer/Tree'
 import { EmptyView } from '@/components/layout/EmptyView'
@@ -36,6 +37,7 @@ export default function IndexPage() {
         <PanelsProvider>
           <Container className="flex w-72 shrink-0 flex-col gap-inset p-inset">
             <ProjectSwitcher />
+            <AgentsTree />
             <Tree />
           </Container>
           <div className="flex min-w-0 flex-1 flex-col gap-gutter">

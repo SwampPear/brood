@@ -16,6 +16,7 @@ import {
   terminalRootOf,
   terminalTab,
   watchingTab,
+  withFileMoved,
   withTabMoved,
   withTabOpened,
   withTabPicked,
@@ -63,6 +64,9 @@ export function useTabsState() {
     // The project at `from` was renamed to `to`, or deleted when `to` is null.
     projectMoved(from: string, to: string | null) {
       setOpenTabs((current) => withProjectMoved(current, from, to))
+    },
+    fileMoved(root: string, from: string, to: string) {
+      if (project !== null) setOpenTabs((current) => withFileMoved(current, project, root, from, to))
     },
     layOutTerminal(id: string, change: (layout: PaneLayout) => PaneLayout | null) {
       if (project !== null) setOpenTabs((current) => withTerminalLaidOut(current, project, id, change))

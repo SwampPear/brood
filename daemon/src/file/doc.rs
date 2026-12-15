@@ -7,10 +7,8 @@ use std::path::{Component, Path, PathBuf};
 /// Larger than this is refused rather than opened in an editor.
 pub const MAX_TEXT_BYTES: u64 = 2 * 1024 * 1024;
 
-/// The file `path` names inside `dir`, with every link followed; a path that is absolute, climbs with `..`, or ends outside `dir` by a link is refused.
-pub fn resolve(dir: &Path, path: &str) -> Result<PathBuf> {
-    let relative = Path::new(path);
-    let plain = relative
+fn assert_plain(path: &str) -> Result<()> {
+    let plain = Path::new(path)
         .components()
         .all(|part| matches!(part, Component::Normal(_)));
     if path.is_empty() || !plain {
@@ -18,8 +16,38 @@ pub fn resolve(dir: &Path, path: &str) -> Result<PathBuf> {
             "{path} is not a path in this folder."
         )));
     }
+    Ok(())
+}
+
+/// Where a file not there yet goes, with the folders it needs made; refused as `resolve` refuses.
+fn resolve_new(dir: &Path, path: &str) -> Result<PathBuf> {
+    assert_plain(path)?;
     let root = dir.canonicalize()?;
-    let file = match root.join(relative).canonicalize() {
+    let file = root.join(path);
+    let folder = file.parent().unwrap_or(&root);
+    // The nearest folder already there says where a link leads before anything is made through it.
+    let there = folder.ancestors().find_map(|one| one.canonicalize().ok());
+    if !there.is_some_and(|one| one.starts_with(&root)) {
+        return Err(Error::Invalid(format!("{path} is outside this folder.")));
+    }
+    std::fs::create_dir_all(folder)?;
+    Ok(file)
+}
+
+fn assert_fits(path: &str, text: &str) -> Result<()> {
+    if text.len() as u64 > MAX_TEXT_BYTES {
+        return Err(Error::Invalid(format!(
+            "{path} would be too large to save."
+        )));
+    }
+    Ok(())
+}
+
+/// The file `path` names inside `dir`, with every link followed; a path that is absolute, climbs with `..`, or ends outside `dir` by a link is refused.
+pub fn resolve(dir: &Path, path: &str) -> Result<PathBuf> {
+    assert_plain(path)?;
+    let root = dir.canonicalize()?;
+    let file = match root.join(path).canonicalize() {
         Ok(file) => file,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             return Err(Error::NotFound(format!("{path} is not there.")))
@@ -51,11 +79,7 @@ pub fn read_text(dir: &Path, path: &str) -> Result<String> {
 /// Replaces a file's text: written beside it and renamed over it, so a crash leaves the old text and no half file.
 pub fn write_text(dir: &Path, path: &str, text: &str) -> Result<()> {
     let file = resolve(dir, path)?;
-    if text.len() as u64 > MAX_TEXT_BYTES {
-        return Err(Error::Invalid(format!(
-            "{path} would be too large to save."
-        )));
-    }
+    assert_fits(path, text)?;
     let folder = file.parent().unwrap_or(dir);
     let mut temp = tempfile::NamedTempFile::new_in(folder)?;
     temp.write_all(text.as_bytes())?;
@@ -63,4 +87,35 @@ pub fn write_text(dir: &Path, path: &str, text: &str) -> Result<()> {
         .set_permissions(file.metadata()?.permissions())?;
     temp.persist(&file).map_err(|e| Error::Io(e.error))?;
     Ok(())
+}
+
+/// Makes a file that is not there yet; a name taken is refused.
+pub fn create_text(dir: &Path, path: &str, text: &str) -> Result<()> {
+    assert_fits(path, text)?;
+    let file = resolve_new(dir, path)?;
+    match std::fs::File::create_new(&file) {
+        Ok(mut made) => Ok(made.write_all(text.as_bytes())?),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err(Error::Taken(format!("{path} is taken.")))
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Moves a file within its root; a name another file has is refused.
+pub fn move_file(dir: &Path, from: &str, to: &str) -> Result<()> {
+    let file = resolve(dir, from)?;
+    let target = resolve_new(dir, to)?;
+    // On a disk that ignores case, a name that differs only in case finds the file itself.
+    let itself = target.canonicalize().is_ok_and(|there| there == file);
+    if target.symlink_metadata().is_ok() && !itself {
+        return Err(Error::Taken(format!("{to} is taken.")));
+    }
+    Ok(std::fs::rename(dir.join(from), target)?)
+}
+
+/// Deletes a file. A link is deleted rather than what it leads to.
+pub fn delete_file(dir: &Path, path: &str) -> Result<()> {
+    resolve(dir, path)?;
+    Ok(std::fs::remove_file(dir.join(path))?)
 }

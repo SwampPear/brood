@@ -4,6 +4,7 @@ export type TerminalAgentId = 'claude' | 'muse' | 'codex'
 export interface TerminalAgent {
   id: TerminalAgentId
   defaultCommand: string
+  models: string[] // Offered for an agent run on it, each as its --model takes it.
 }
 
 export type ShellState = 'waiting' | 'working' | 'idle' // Waiting is for the person: its program rang the bell and nobody has typed since.

@@ -2,7 +2,10 @@ use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use brood_daemon::api::{router, AppState};
 use brood_daemon::config::Store;
-use brood_daemon::file::{read_text, write_text, MAX_TEXT_BYTES};
+use brood_daemon::file::{
+    create_text, delete_file, move_file, read_text, write_text, MAX_TEXT_BYTES,
+};
+use brood_daemon::utils::error::Error;
 use http_body_util::BodyExt;
 use tower::ServiceExt;
 
@@ -107,6 +110,96 @@ fn setup() -> Setup {
         project,
         _config: config,
     }
+}
+
+#[test]
+fn a_file_is_made_with_its_folder_and_never_over_another() {
+    let dir = tempfile::tempdir().unwrap();
+    create_text(dir.path(), "a/n.md", "one").unwrap();
+    assert!(matches!(
+        create_text(dir.path(), "a/n.md", "two"),
+        Err(Error::Taken(_))
+    ));
+    assert_eq!(read_text(dir.path(), "a/n.md").unwrap(), "one");
+}
+
+#[test]
+fn a_file_moves_but_not_onto_another_and_may_change_only_its_case() {
+    let dir = tempfile::tempdir().unwrap();
+    create_text(dir.path(), "n.md", "one").unwrap();
+    create_text(dir.path(), "taken.md", "two").unwrap();
+    assert!(matches!(
+        move_file(dir.path(), "n.md", "taken.md"),
+        Err(Error::Taken(_))
+    ));
+    assert_eq!(read_text(dir.path(), "taken.md").unwrap(), "two");
+    move_file(dir.path(), "n.md", "N.md").unwrap();
+    move_file(dir.path(), "N.md", "a/m.md").unwrap();
+    assert_eq!(read_text(dir.path(), "a/m.md").unwrap(), "one");
+    assert!(move_file(dir.path(), "N.md", "again.md").is_err());
+}
+
+#[test]
+fn a_deleted_file_is_gone_and_a_folder_is_not_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    create_text(dir.path(), "a/n.md", "one").unwrap();
+    assert!(delete_file(dir.path(), "a").is_err());
+    delete_file(dir.path(), "a/n.md").unwrap();
+    assert!(matches!(
+        delete_file(dir.path(), "a/n.md"),
+        Err(Error::NotFound(_))
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn nothing_is_made_moved_or_deleted_outside_the_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let inner = dir.path().join("inner");
+    let outer = dir.path().join("outer");
+    std::fs::create_dir(&inner).unwrap();
+    std::fs::create_dir(&outer).unwrap();
+    std::fs::write(outer.join("s.md"), "s").unwrap();
+    std::fs::write(inner.join("n.md"), "n").unwrap();
+    std::os::unix::fs::symlink(&outer, inner.join("link")).unwrap();
+    for out in ["../outer/new.md", "link/new.md", "link/deep/new.md"] {
+        assert!(create_text(&inner, out, "x").is_err(), "{out} was made");
+        assert!(move_file(&inner, "n.md", out).is_err(), "moved to {out}");
+    }
+    assert!(delete_file(&inner, "link/s.md").is_err());
+    assert_eq!(std::fs::read_dir(&outer).unwrap().count(), 1);
+}
+
+#[tokio::test]
+async fn the_routes_make_move_and_delete_a_file() {
+    let s = setup();
+    let send = |request: axum::http::request::Builder, body: &'static str| {
+        let request = request
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body))
+            .unwrap();
+        let app = s.app.clone();
+        async move { app.oneshot(request).await.unwrap().status() }
+    };
+    let made = r#"{"root":"project","path":"a/n.md","text":"one"}"#;
+    assert_eq!(
+        send(Request::post("/api/doc"), made).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        send(Request::post("/api/doc"), made).await,
+        StatusCode::CONFLICT
+    );
+    let moved = r#"{"root":"project","from":"a/n.md","to":"a/m.md"}"#;
+    assert_eq!(
+        send(Request::put("/api/doc/move"), moved).await,
+        StatusCode::NO_CONTENT
+    );
+    let file = s.project.path().join("a/m.md");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "one");
+    let gone = Request::delete("/api/doc?root=project&path=a/m.md");
+    assert_eq!(send(gone, "").await, StatusCode::NO_CONTENT);
+    assert!(!file.exists());
 }
 
 #[tokio::test]

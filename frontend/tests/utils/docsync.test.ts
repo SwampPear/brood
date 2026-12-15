@@ -29,6 +29,22 @@ describe('DocSync', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
+  it('flushes what waits behind a write under way, and fails when it is refused', async () => {
+    const { state, sync } = setup()
+    let open = () => {}
+    state.gate = new Promise((resolve) => (open = resolve))
+    sync.change('a')
+    sync.save()
+    sync.change('ab')
+    const flushed = sync.flush()
+    open()
+    await flushed
+    expect(state.writes).toEqual(['a', 'ab'])
+    state.refuse = true
+    sync.change('abc')
+    await expect(sync.flush()).rejects.toThrow('could not be saved')
+  })
+
   it('writes once, a pause after typing stops, with the latest text', async () => {
     const { state, sync } = setup()
     sync.change('a')

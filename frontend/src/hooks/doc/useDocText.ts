@@ -49,5 +49,6 @@ export function useDocText(root: string, path: string, shown: boolean) {
       setText(next)
       sync.current?.change(next)
     },
+    flush: async () => sync.current?.flush(),
   }
 }

@@ -20,7 +20,7 @@ Already in the new app: `Shells::nudge`, which types a line only into the right 
 ## Decisions to confirm
 
 1. **Any terminal agent can use `ask_person`, not only an automation's step.** Recommended, for the reason above. The brief tells an agent in an ordinary tab to use it only when it is blocked, since the person may be looking at that tab.
-2. **An agent is edited as the file it is, with no form.** Recommended: `agents/*.md` already shows in the tree and opens in the editor, so the port adds a bar over the editor with Run, Stop, what is wrong with the file, and the last run. This drops the create, save, rename and delete routes, the form and the Agents folder in the sidebar. The cost: no menus for the terminal agent and the model, and no way to make the file inside the app until the tree can create files.
+2. **An agent has a page of its own, drawn over its file.** The person asked for the old interface after the first build, which had only a bar over the editor. The sidebar lists the agents apart from the files, with New Agent on that list. The page edits the same text the editor would, through the same save, and changes only the lines it edits, so there are no routes to save an agent. Making, renaming and deleting one are general file routes (`POST` and `DELETE /api/doc`, `PUT /api/doc/move`). Show as text gives the whole file.
 3. **brood stops editing `~/.claude.json`.** The old app marked the project as trusted there before each run, because Claude Code asks about trust in a folder it has not seen and an unwatched run would sit at that question. The file is Claude Code's own, and rewriting it can lose what a running Claude writes at the same moment. Recommended instead: a run that has not started working within a minute shows in the inbox, with a button that opens its terminal. It also covers a login prompt from any of the three programs. The cost: the first run in an untrusted folder needs one answer from the person.
 4. **The two open decisions in the terminals plan**: drop the document tools from MCP, and drop the `/a2a/{token}/…` routes. This plan assumes both. If the routes stay, step 2 grows by one route for each tool.
 5. **`rmcp` 3 as a new dependency**, for the MCP server, as the terminals plan recommends. No YAML library is added: both the agent files and the skills catalog need only flat `key: value` lines, which a small `utils/frontmatter.rs` reads. Automations will need real YAML, and the choice waits for them.
@@ -65,7 +65,7 @@ Already in the new app: `Shells::nudge`, which types a line only into the right 
 ## Frontend
 
 1. **Inbox.** `useInbox` is `useJson` on `/api/inbox`, reloaded on `inbox`, `terminals`, `agents` and `resync`. `InboxButton` shows `Inbox, 2 waiting` and the dot. `InboxView` lists each item with who asks, the question, an answer box with Send, Dismiss, and a button that opens its terminal. A stuck run has only the button.
-2. **`components/agents/AgentBar.tsx`** sits over the editor for a file directly in the project root's `agents/` folder: Run or Stop, the file's problem if it has one, and the last run's outcome, time, and note or error. While a run is going, Open shows its terminal.
+2. **`components/agents/`**: `AgentsTree.tsx` lists the agents over the files and makes new ones. `AgentView.tsx` is the page for a file directly in the project root's `agents/` folder: its name, Run or Stop, the file's problem if it has one, its instructions with the terminal agent and model under them, and the last run's outcome, time, and note or error. While a run is going, Open terminal shows it.
 3. **A run's terminal tab** is the `terminal` kind with `watching` set to the agent's name, as is one opened from a question whose shell has no tab here. Closing it only detaches, while closing any other terminal tab still ends its shell.
 
 ## Order of work, one commit each
@@ -75,7 +75,7 @@ Already in the new app: `Shells::nudge`, which types a line only into the right 
 3. Terminal agents in the New tab menu and in Profile Settings, which is step 5 of the terminals plan. **A2a is back here.**
 4. Questions: `ask_person`, the inbox routes, and the inbox button and tab. **The inbox is back here.**
 5. Agent files and the runner, with `hand_off`, `Shells::start` and the runs log, behind the routes.
-6. The agent bar, the run's tab, and stuck runs in the inbox. **Agents are back here.**
+6. The agent's page, the run's tab, and stuck runs in the inbox. **Agents are back here.**
 
 Steps 1 to 3 belong to the terminals plan too, so one agent should own them. Steps 4 and 5 do not depend on each other. Each step is usable when it lands, so the work can stop after any of them.
 

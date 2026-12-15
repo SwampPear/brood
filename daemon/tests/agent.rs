@@ -127,7 +127,6 @@ fn a_file_that_cannot_run_says_why() {
             "---\nterminalAgent: claude\nmodel: a b\n---\nTidy.",
             "a space",
         ),
-        ("---\nterminalAgent: claude\n---\n", "no instructions"),
         (
             "---\nterminalAgent: claude\ntriggers:\n  - every: 1h\n---\nTidy.",
             "triggers",
@@ -223,6 +222,16 @@ async fn an_agent_that_cannot_run_is_refused_and_not_logged() {
     std::fs::write(setup.dir.path().join("agents/tidy.md"), "Tidy.").unwrap();
     assert!(matches!(setup.run("true"), Err(Error::Invalid(_))));
     assert_eq!(setup.runner.runs(setup.project()).unwrap(), vec![]);
+}
+
+#[tokio::test]
+async fn an_agent_not_written_yet_has_no_problem_but_is_not_run() {
+    let setup = Setup::new(no_limits());
+    let unwritten = "---\nterminalAgent: claude\n---\n";
+    assert_eq!(parse("tidy", unwritten).problem, None);
+    std::fs::write(setup.dir.path().join("agents/tidy.md"), unwritten).unwrap();
+    let refused = setup.run("true").unwrap_err();
+    assert_eq!(refused.to_string(), "tidy has no instructions.");
 }
 
 #[tokio::test]

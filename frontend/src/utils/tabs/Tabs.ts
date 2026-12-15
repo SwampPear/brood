@@ -90,6 +90,14 @@ export function withProjectMoved(tabs: OpenTabs, from: string, to: string | null
   return { tabsByProject: { ...tabsByProject, [to]: moving }, activeByProject: { ...activeByProject, [to]: active } }
 }
 
+// A renamed file's tab stays where it was, on the new name.
+export function withFileMoved(tabs: OpenTabs, project: string, root: string, from: string, to: string): OpenTabs {
+  const left = rowKey(root, from)
+  const moved = docTab(root, to)
+  const tabsByProject = { ...tabs.tabsByProject, [project]: tabsOf(tabs, project).map((tab) => (tab.id === left ? moved : tab)) }
+  return tabs.activeByProject[project] === left ? withActive({ ...tabs, tabsByProject }, project, moved.id) : { ...tabs, tabsByProject }
+}
+
 function fileKeysOf(root: string, entries: TreeEntry[]): string[] {
   return entries.flatMap((entry) => (entry.kind === 'file' ? [rowKey(root, entry.path)] : fileKeysOf(root, entry.children ?? [])))
 }

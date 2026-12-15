@@ -1,5 +1,5 @@
 use super::{blocking, AppState};
-use crate::file::{read_text, resolve, write_text};
+use crate::file::{create_text, delete_file, move_file, read_text, resolve, write_text};
 use crate::project::{assert_project, root_dir};
 use crate::utils::error::{Error, Result};
 use axum::{
@@ -22,6 +22,13 @@ pub struct Write {
     root: String,
     path: String,
     text: String,
+}
+
+#[derive(Deserialize)]
+pub struct Move {
+    root: String,
+    from: String,
+    to: String,
 }
 
 #[derive(Serialize)]
@@ -52,6 +59,29 @@ pub async fn read(State(state): State<AppState>, Query(place): Query<Place>) -> 
 pub async fn write(State(state): State<AppState>, Json(body): Json<Write>) -> Result<StatusCode> {
     let dir = dir_of(&state, &body.root)?;
     blocking(move || write_text(&dir, &body.path, &body.text)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Makes a file; one already there is refused rather than written over.
+pub async fn create(State(state): State<AppState>, Json(body): Json<Write>) -> Result<StatusCode> {
+    let dir = dir_of(&state, &body.root)?;
+    blocking(move || create_text(&dir, &body.path, &body.text)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Moves a file within its root, which is how one is renamed.
+pub async fn relocate(State(state): State<AppState>, Json(body): Json<Move>) -> Result<StatusCode> {
+    let dir = dir_of(&state, &body.root)?;
+    blocking(move || move_file(&dir, &body.from, &body.to)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn delete(
+    State(state): State<AppState>,
+    Query(place): Query<Place>,
+) -> Result<StatusCode> {
+    let dir = dir_of(&state, &place.root)?;
+    blocking(move || delete_file(&dir, &place.path)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
