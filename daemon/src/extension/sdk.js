@@ -36,6 +36,8 @@ export const brood = {
   context: () => call('context'),
   onTheme: (handler) => on('theme', handler),
   settings: { read: () => call('settings.read') },
+  decide: (decision) => call('decide', decision),
+  generate: (generation) => call('generate', generation),
   file: {
     read: () => call('file.read'),
     write: (text) => call('file.write', text),

@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
-import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir, platform, tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { test as base } from '@e2e-dev/web'
@@ -24,6 +24,7 @@ export interface Sandbox {
   userDataDir: string
   projectsDir: string // The folder the tests make their projects in.
   openedOnGitHub: string // What the daemon is told was opened in any repo, as GitHub lists pull requests; nothing until it is written.
+  extensionsDir: string // A copy of the built extensions, which a test can add one of its own to.
   chosenFolder: string // The folder dialog the daemon opens is answered with the path written here, and cancelled while nothing is.
 }
 
@@ -47,7 +48,7 @@ function requiredEnv(name: string): string {
 
 const apiPort = requiredEnv('BROOD_E2E_API_PORT')
 const daemonBinary = requiredEnv('BROOD_E2E_DAEMON')
-const extensionsDir = requiredEnv('BROOD_E2E_EXTENSIONS')
+const builtExtensionsDir = requiredEnv('BROOD_E2E_EXTENSIONS')
 const webOrigin = `http://127.0.0.1:${requiredEnv('BROOD_E2E_WEB_PORT')}`
 const keepSandbox = process.env.E2E_KEEP_SANDBOX === '1'
 
@@ -92,8 +93,10 @@ export const test = base.extend<{ sandbox: Sandbox; daemon: Daemon; disk: Disk }
       userDataDir: join(root, 'userData'),
       projectsDir: join(root, 'projects'),
       openedOnGitHub: join(root, 'opened-on-github.json'),
+      extensionsDir: join(root, 'extensions'),
       chosenFolder: join(root, 'chosen-folder'),
     }
+    await cp(builtExtensionsDir, sandbox.extensionsDir, { recursive: true })
     await mkdir(join(root, 'bin'))
     const programs = { osascript: fakeFolderDialog, zenity: fakeFolderDialog, kdialog: fakeFolderDialog, gh: fakeGitHub }
     for (const [program, script] of Object.entries(programs)) {
@@ -130,7 +133,7 @@ export const test = base.extend<{ sandbox: Sandbox; daemon: Daemon; disk: Disk }
             BROOD_PORT: apiPort,
             BROOD_WEB_ORIGINS: webOrigin,
             BROOD_USER_DATA_DIR: sandbox.userDataDir,
-            BROOD_EXTENSIONS_DIR: extensionsDir,
+            BROOD_EXTENSIONS_DIR: sandbox.extensionsDir,
             BROOD_GITHUB_POLL_SECONDS: '1',
           },
         })

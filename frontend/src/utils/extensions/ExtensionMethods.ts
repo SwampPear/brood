@@ -1,5 +1,6 @@
 import type { Extension } from '@/types/Extension'
 import type { Theme } from '@/types/Theme'
+import { postJson } from '@/utils/core/Api'
 import { messageOf } from '@/utils/core/Errors'
 
 // What a page is answered from: the file it was opened on, whose text is the tab's own, and the theme it is painted in.
@@ -27,6 +28,9 @@ const METHODS: Record<string, (host: ExtensionHost, params: unknown[]) => unknow
     if (typeof text !== 'string') throw new Error(`file.write takes the text as a string, not ${JSON.stringify(text)}.`)
     file.write(text)
   },
+  // The daemon checks what is asked before it goes out, and the page sees the answer and never the key.
+  decide: (_, [decision]) => postJson('/api/decide', decision ?? null),
+  generate: (_, [generation]) => postJson('/api/generate', generation ?? null),
 }
 
 export function requestOf(data: unknown): ExtensionRequest | null {
@@ -36,10 +40,10 @@ export function requestOf(data: unknown): ExtensionRequest | null {
   return { id, method, params }
 }
 
-export function answerOf(host: ExtensionHost, { id, method, params }: ExtensionRequest): ExtensionAnswer {
+export async function answerOf(host: ExtensionHost, { id, method, params }: ExtensionRequest): Promise<ExtensionAnswer> {
   if (!Object.hasOwn(METHODS, method)) return { id, error: `brood has no method ${method}.` }
   try {
-    return { id, result: METHODS[method](host, params) }
+    return { id, result: await METHODS[method](host, params) }
   } catch (error) {
     return { id, error: messageOf(error) }
   }

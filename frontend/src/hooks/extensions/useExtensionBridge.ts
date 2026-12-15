@@ -27,9 +27,13 @@ export function useExtensionBridge(host: ExtensionHost) {
   }, [])
 
   useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
+    const onMessage = async (event: MessageEvent) => {
       const request = requestOf(event.data)
-      if (request && frame.current && event.source === frame.current.contentWindow && loads.current <= 1) post(answerOf(latest.current, request))
+      const isAsker = () => frame.current !== null && event.source === frame.current.contentWindow
+      if (!request || !isAsker() || loads.current > 1) return
+      const answer = await answerOf(latest.current, request)
+      // A model takes a while, and the frame may hold another page by then, whose own request can have the same id.
+      if (isAsker()) post(answer)
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)

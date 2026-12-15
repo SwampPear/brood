@@ -33,8 +33,22 @@ A page imports `brood` from `/extensions.js`, which is `daemon/src/extension/sdk
 - `brood.file.read()` answers `{ root, path, text }`, the file the tab is on.
 - `brood.file.write(text)` hands brood the file's new text, which it saves a moment after the last one.
 - `brood.file.onChange(handler)` calls `handler({ text })` when the file was changed on disk by something else.
+- `brood.decide({ state, questions })` asks the decision model about `state`, which is text or any JSON of at most 32,000 bytes, and answers `{ answers }`, one for each question by its name. It has 20 seconds.
+- `brood.generate({ instructions, state, schema })` has the reasoning model write one JSON value in a JSON schema, about a `state` of at most 200,000 bytes, and answers `{ value }`. It has 120 seconds.
 
 `onTheme` and `onChange` answer a function that stops them; the rest answer a promise.
+
+### Asking a model
+
+A question is one of three types, and takes `instructions` that say what is asked:
+
+- `boolean`: `criteria` may say what `true` and `false` mean. Its answer is `{ type: 'boolean', probability }`, the probability of yes.
+- `choice`: `criteria` maps each option, at most 255, to what it means. Its answer is `{ type: 'choice', choice, probabilities }`.
+- `score`: `criteria` lists the levels, lowest first. Its answer is `{ type: 'score', score, probabilities }`.
+
+Any of them can be answered `{ type: 'refusal' }`, so check `type` first. `choice` and `value` are the model's word: check that the choice is one you offered and that the value fits the schema before you use either.
+
+Both models are the person's, set in Profile Settings under Models, and each call is at their cost, so make one only when they ask for it. With no key set the promise is rejected with words that say where to set one. A page never sees the key.
 
 ## The sandbox
 
