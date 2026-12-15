@@ -1,6 +1,7 @@
 package automation
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -24,7 +25,7 @@ const (
 	Pending agent.Outcome = "pending"
 	// Skipped is a node that did not run: a trigger that did not fire, or a step after one that did not end well.
 	Skipped agent.Outcome = "skipped"
-	// NotChosen is a step that did not run because no step before it chose it, and a step after only such steps.
+	// NotChosen is a step that did not run because no decision before it chose it, and a step after only such steps.
 	NotChosen agent.Outcome = "not chosen"
 )
 
@@ -43,9 +44,37 @@ type StepRun struct {
 	// Question is what the step's agent last asked the person, and Answer what they said; a question with no answer holds the step until one comes.
 	Question string `json:"question,omitempty"`
 	Answer   string `json:"answer,omitempty"`
-	// Chose is the steps after it that a choosing step's agent said continue.
+	// Chose is the steps after a decision that it said the run goes on to.
 	Chose []string `json:"chose,omitempty"`
+	// Handed is what a decision handed each step it chose, of what it was handed itself.
+	Handed map[string][]agent.Handoff `json:"handed,omitempty"`
 }
+
+// An Option is a step the run may go on to after a decision, and the agent it runs.
+type Option struct {
+	Step  string
+	Agent string
+	// Instructions are those of the agent the step runs, which say what work is the step's.
+	Instructions string
+}
+
+// A Deciding is what a decision is asked: where it stands, its agent's instructions, what the steps before it handed it, and the options it chooses among.
+type Deciding struct {
+	Automation   string
+	Step         string
+	Instructions string
+	Handoffs     []agent.Handoff
+	Options      []Option
+}
+
+// A Chosen is a step a decision says the run goes on to, and what of the decision's handoffs that step is handed.
+type Chosen struct {
+	Step     string
+	Handoffs []agent.Handoff
+}
+
+// Decide asks the decision model which options a run goes on to, any of them or none, and what of its handoffs each is handed.
+type Decide func(ctx context.Context, deciding Deciding) ([]Chosen, error)
 
 type Run struct {
 	Automation string        `json:"automation"`
@@ -70,13 +99,21 @@ type flight struct {
 	project    string
 	projectDir string
 	automation Automation
-	run        Run
+	// decisions are the steps whose agent was a decision as the run started, each by its node's name.
+	decisions map[string]agent.Agent
+	// instructions are those of each step's agent as the run started, by its node's name, which a decision reads of the steps after it.
+	instructions map[string]string
+	run          Run
 	// stopped is a run somebody stopped, so a step whose shell opens after that is ended at once.
 	stopped bool
+	// deciding is what the run's decisions are asked under, and stop ends it, as stopping the run and its ending do.
+	deciding context.Context
+	stop     context.CancelFunc
 }
 
 type Runner struct {
 	agents *agent.Runner
+	decide Decide
 	// changed is told whenever a project's automation runs change, for the page to read them again.
 	changed func()
 	// failed is told what went wrong where no caller is waiting to be answered.
@@ -100,12 +137,12 @@ func copyOf(run Run) Run {
 	return run
 }
 
-// NewRunner runs automations' steps through the agents' runner.
-func NewRunner(agents *agent.Runner, changed func(), failed func(err error), now func() time.Time) *Runner {
+// NewRunner runs automations' steps through the agents' runner, and their decisions through decide.
+func NewRunner(agents *agent.Runner, decide Decide, changed func(), failed func(err error), now func() time.Time) *Runner {
 	if now == nil {
 		now = time.Now
 	}
-	return &Runner{agents: agents, changed: changed, failed: failed, now: now, running: map[string]*flight{}, runs: fs.NewCappedList(runsFile, keptRuns, copyOf)}
+	return &Runner{agents: agents, decide: decide, changed: changed, failed: failed, now: now, running: map[string]*flight{}, runs: fs.NewCappedList(runsFile, keptRuns, copyOf)}
 }
 
 // Runs is a project's automation runs, newest first. A run left running by a server that has since stopped is told as interrupted, with the steps it had not finished.
@@ -161,6 +198,17 @@ func (runner *Runner) Run(project, projectDir, name string, event agent.Event, f
 	if err == nil && automation.Problem != "" {
 		err = apperr.Invalidf("%s", automation.Problem)
 	}
+	decisions, instructions := map[string]agent.Agent{}, map[string]string{}
+	var agents map[string]agent.Agent
+	if err == nil {
+		agents, err = agentsOf(projectDir, automation.Nodes)
+	}
+	for step, one := range agents {
+		instructions[step] = one.Instructions
+		if one.Type == agent.DecisionType && one.Problem == "" {
+			decisions[step] = one
+		}
+	}
 	var runs []Run
 	if err == nil {
 		runs, err = runner.runsOf(projectDir)
@@ -174,7 +222,8 @@ func (runner *Runner) Run(project, projectDir, name string, event agent.Event, f
 	}
 	// Round(0) drops the monotonic reading, as a run read from the file has none: with it, a schedule measured from this start would not count the time the machine slept.
 	now := runner.now().Round(0)
-	one := &flight{project: project, projectDir: projectDir, automation: automation, run: Run{Automation: name, ID: "automation-" + rand.Text(), Event: event, StartedAt: now, Outcome: agent.Running, Steps: []StepRun{}}}
+	deciding, stop := context.WithCancel(context.Background())
+	one := &flight{project: project, projectDir: projectDir, automation: automation, decisions: decisions, instructions: instructions, deciding: deciding, stop: stop, run: Run{Automation: name, ID: "automation-" + rand.Text(), Event: event, StartedAt: now, Outcome: agent.Running, Steps: []StepRun{}}}
 	for _, node := range automation.Nodes {
 		step := StepRun{Node: node.Name, Outcome: Pending}
 		if node.Kind() == TriggerNode {
@@ -188,6 +237,7 @@ func (runner *Runner) Run(project, projectDir, name string, event agent.Event, f
 	runner.running[one.run.ID] = one
 	starts := runner.settled(one)
 	if err := runner.runs.Write(projectDir, append([]Run{one.run}, runs...)); err != nil {
+		stop()
 		delete(runner.running, one.run.ID)
 		runner.mutex.Unlock()
 		return Run{}, err
@@ -203,13 +253,14 @@ func (runner *Runner) Run(project, projectDir, name string, event agent.Event, f
 	return started, nil
 }
 
-// Stop ends an automation's run in flight: each step not yet started is skipped, and each one going has its shell ended, as stopping an agent's run does.
+// Stop ends an automation's run in flight: each step not yet started is skipped, each one going has its shell ended, as stopping an agent's run does, and a decision still being asked fails.
 func (runner *Runner) Stop(projectDir, name string) error {
 	runner.mutex.Lock()
 	id := ""
 	for one, flight := range runner.running {
 		if flight.projectDir == projectDir && flight.automation.Name == name {
 			id, flight.stopped = one, true
+			flight.stop()
 		}
 	}
 	runner.mutex.Unlock()
@@ -294,31 +345,51 @@ func (runner *Runner) advance(id string, change func(run *Run)) {
 
 // settled settles a run in flight, ends it once no step is left to wait on, and answers the steps made ready with what starts each. Called with the mutex held.
 func (runner *Runner) settled(one *flight) []starting {
-	ready := settle(&one.run, one.automation.Nodes, runner.now())
+	ready := settle(&one.run, one.automation.Nodes, one.decisions, runner.now())
 	if finished(one.run) {
 		ended := runner.now()
 		one.run.EndedAt, one.run.Outcome = &ended, outcomeOf(one.run)
+		one.stop()
 		delete(runner.running, one.run.ID)
 	}
 	starts := []starting{}
 	for _, node := range ready {
-		start := starting{node: node}
-		for _, after := range node.After {
-			if one.run.step(after).Outcome != agent.Ended || !continues(one.automation.Nodes, one.run, after, node.Name) {
-				continue
-			}
-			start.startedBy = append(start.startedBy, after)
-			if note := one.run.step(after).Note; note != "" {
-				start.handoffs = append(start.handoffs, agent.Handoff{Step: after, Note: note})
-			}
+		start := starting{node: node, startedBy: startedBy(one.decisions, one.run, node)}
+		for _, before := range start.startedBy {
+			start.handoffs = withHandoffsOf(start.handoffs, one.decisions, one.run, before, node.Name)
 		}
 		starts = append(starts, start)
 	}
 	return starts
 }
 
+// startedBy is the nodes before a step that started it: each ended and, where it is a decision, chose the step.
+func startedBy(decisions map[string]agent.Agent, run Run, node Node) []string {
+	started := []string{}
+	for _, after := range node.After {
+		if run.step(after).Outcome == agent.Ended && continues(decisions, run, after, node.Name) {
+			started = append(started, after)
+		}
+	}
+	return started
+}
+
+// withHandoffsOf adds what a node that ended hands the step after it: a step's own note, and from a decision what it handed that step of what it was handed itself, the same note once.
+func withHandoffsOf(handoffs []agent.Handoff, decisions map[string]agent.Agent, run Run, ended, next string) []agent.Handoff {
+	handed := run.step(ended).Handed[next]
+	if _, decides := decisions[ended]; !decides && run.step(ended).Note != "" {
+		handed = []agent.Handoff{{Step: ended, Note: run.step(ended).Note}}
+	}
+	for _, handoff := range handed {
+		if !slices.Contains(handoffs, handoff) {
+			handoffs = append(handoffs, handoff)
+		}
+	}
+	return handoffs
+}
+
 // settle moves each pending step as far as the nodes before it allow, and answers the steps made ready to start. A step after a node that did not end well is skipped at once. Otherwise it waits for every node before it, then starts when one of them ended and let it continue, and is not chosen when none did.
-func settle(run *Run, nodes []Node, now time.Time) []Node {
+func settle(run *Run, nodes []Node, decisions map[string]agent.Agent, now time.Time) []Node {
 	ready := []Node{}
 	for settling := true; settling; {
 		settling = false
@@ -331,7 +402,7 @@ func settle(run *Run, nodes []Node, now time.Time) []Node {
 			for _, after := range node.After {
 				switch run.step(after).Outcome {
 				case agent.Ended:
-					chosen = chosen || continues(nodes, *run, after, node.Name)
+					chosen = chosen || continues(decisions, *run, after, node.Name)
 				case NotChosen:
 				case Pending, agent.Running:
 					waiting = true
@@ -354,21 +425,18 @@ func settle(run *Run, nodes []Node, now time.Time) []Node {
 	return ready
 }
 
-// continues says whether a node that ended lets a step after it continue: a step that chose lets only the steps it chose, and any other node every step after it.
-func continues(nodes []Node, run Run, ended, next string) bool {
-	chooses := slices.ContainsFunc(nodes, func(node Node) bool { return node.Name == ended && len(optionsOf(nodes, node)) > 0 })
-	return !chooses || slices.Contains(run.step(ended).Chose, next)
+// continues says whether a node that ended lets a step after it continue: a decision lets only the steps it chose, and any other node the step after it.
+func continues(decisions map[string]agent.Agent, run Run, ended, next string) bool {
+	_, decides := decisions[ended]
+	return !decides || slices.Contains(run.step(ended).Chose, next)
 }
 
-// optionsOf is the steps a choosing step chooses among, those that come after it, and none for a step that does not choose.
-func optionsOf(nodes []Node, node Node) []agent.Option {
-	options := []agent.Option{}
-	if !node.Choose {
-		return options
-	}
+// optionsOf is the steps a decision chooses among, those that come after it, in the file's order.
+func optionsOf(nodes []Node, instructions map[string]string, decision Node) []Option {
+	options := []Option{}
 	for _, next := range nodes {
-		if slices.Contains(next.After, node.Name) {
-			options = append(options, agent.Option{Step: next.Name, Agent: next.Agent})
+		if slices.Contains(next.After, decision.Name) {
+			options = append(options, Option{Step: next.Name, Agent: next.Agent, Instructions: instructions[next.Name]})
 		}
 	}
 	return options
@@ -393,9 +461,38 @@ func outcomeOf(run Run) agent.Outcome {
 	return outcome
 }
 
-// start runs one step, the agent it names, told what the steps before it handed off. A step that cannot start fails, which skips the steps after it.
+// decided asks a decision which of the steps after it the run goes on to and what of the notes handed to it each is handed, by its agent's instructions, and ends it having chosen them. One with no step after it is not asked, and one that cannot be answered fails, which skips the steps after it.
+func (runner *Runner) decided(one *flight, node Node, decision agent.Agent, handoffs []agent.Handoff) {
+	options := optionsOf(one.automation.Nodes, one.instructions, node)
+	chose, handed, err := []string{}, map[string][]agent.Handoff{}, error(nil)
+	if len(options) > 0 {
+		var answered []Chosen
+		answered, err = runner.decide(one.deciding, Deciding{Automation: one.automation.Name, Step: node.Name, Instructions: decision.Instructions, Handoffs: handoffs, Options: options})
+		for _, option := range options {
+			if index := slices.IndexFunc(answered, func(chosen Chosen) bool { return chosen.Step == option.Step }); index >= 0 {
+				chose, handed[option.Step] = append(chose, option.Step), answered[index].Handoffs
+			}
+		}
+	}
+	runner.advance(one.run.ID, func(run *Run) {
+		step, ended := run.step(node.Name), runner.now()
+		step.EndedAt, step.Outcome, step.Chose, step.Handed = &ended, agent.Ended, chose, handed
+		if err != nil && one.deciding.Err() != nil {
+			err = errors.New("It was stopped before the decision model answered.")
+		}
+		if err != nil {
+			step.Outcome, step.Error, step.Chose, step.Handed = agent.Failed, err.Error(), nil, nil
+		}
+	})
+}
+
+// start runs one step: one whose agent is a decision is asked apart, so the steps beside it do not wait on its answer, and any other runs the agent it names, told what the steps before it handed off. A step that cannot start fails, which skips the steps after it.
 func (runner *Runner) start(one *flight, node Node, startedBy []string, handoffs []agent.Handoff) {
-	event := agent.Event{Kind: EventKind, Subject: subjectOf(one.automation.Name, node, startedBy), Handoffs: handoffs, Options: optionsOf(one.automation.Nodes, node)}
+	if decision, decides := one.decisions[node.Name]; decides {
+		go runner.decided(one, node, decision, handoffs)
+		return
+	}
+	event := agent.Event{Kind: EventKind, Subject: subjectOf(one.automation.Name, node, startedBy), Handoffs: handoffs}
 	told := agent.Told{
 		Asked: func(question string) {
 			runner.advance(one.run.ID, func(run *Run) {
@@ -406,7 +503,7 @@ func (runner *Runner) start(one *flight, node Node, startedBy []string, handoffs
 		Ended: func(ended agent.Run) {
 			runner.advance(one.run.ID, func(run *Run) {
 				step := run.step(node.Name)
-				step.Session, step.EndedAt, step.Outcome, step.Error, step.Note, step.Chose = ended.Session, ended.EndedAt, ended.Outcome, ended.Error, ended.Note, ended.Chose
+				step.Session, step.EndedAt, step.Outcome, step.Error, step.Note = ended.Session, ended.EndedAt, ended.Outcome, ended.Error, ended.Note
 			})
 		},
 	}

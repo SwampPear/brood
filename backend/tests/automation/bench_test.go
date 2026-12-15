@@ -5,6 +5,7 @@ import (
 
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,6 +26,10 @@ type stepScript struct {
 	answer        string
 	failsToLaunch bool
 	stopsTheRun   bool
+	// chose is what a decision is answered with, in place of every step after it.
+	chose []string
+	// cannotDecide is a decision the decision model does not answer.
+	cannotDecide bool
 }
 
 type scenario struct {
@@ -45,8 +50,12 @@ func handsOff(note string) stepScript {
 	return stepScript{handOff: &agent.HandingOff{Note: note}}
 }
 
-func chooses(note string, next ...string) stepScript {
-	return stepScript{handOff: &agent.HandingOff{Note: note, Next: append([]string{}, next...)}}
+func chooses(next ...string) stepScript {
+	return stepScript{chose: append([]string{}, next...)}
+}
+
+func cannotDecide() stepScript {
+	return stepScript{cannotDecide: true}
 }
 
 func asksThenHandsOff(question, answer, note string) stepScript {
@@ -87,21 +96,31 @@ func chainOf(length int) []Node {
 }
 
 func fanOutOf(width int) []Node {
-	nodes := []Node{step("start")}
+	nodes := []Node{step("start"), decision("split", "start")}
 	wide := []string{}
 	for index := range width {
 		name := fmt.Sprintf("wide %02d", index)
-		nodes, wide = append(nodes, step(name, "start")), append(wide, name)
+		nodes, wide = append(nodes, step(name, "split")), append(wide, name)
 	}
 	return append(nodes, step("join", wide...))
 }
 
+// decisionChainOf is a step, then a chain of decisions each going on to the next, then a last step, so what the first step handed off passes through every one of them.
+func decisionChainOf(length int) []Node {
+	linkName := func(index int) string { return fmt.Sprintf("decision %02d", index) }
+	nodes := []Node{step("start"), decision(linkName(0), "start")}
+	for index := 1; index < length; index++ {
+		nodes = append(nodes, decision(linkName(index), linkName(index-1)))
+	}
+	return append(nodes, step("last", linkName(length-1)))
+}
+
 func diamond() []Node {
-	return []Node{manualTrigger("go"), step("left", "go"), step("right", "go"), step("join", "left", "right")}
+	return []Node{manualTrigger("go"), decision("split", "go"), step("left", "split"), step("right", "split"), step("join", "left", "right")}
 }
 
 func choosingLayout() []Node {
-	return []Node{chooser("pick"), step("a", "pick"), step("b", "pick"), step("c", "pick"), step("join", "a", "b"), step("tail", "c")}
+	return []Node{step("triage"), decision("pick", "triage"), step("a", "pick"), step("b", "pick"), step("c", "pick"), step("join", "a", "b"), step("tail", "c")}
 }
 
 func scenarios() []scenario {
@@ -148,69 +167,117 @@ func scenarios() []scenario {
 			name: "exit 1 mid-branch beside an independent branch",
 			nodes: []Node{
 				step("start"),
-				step("broken", "start"),
+				decision("split", "start"),
+				step("broken", "split"),
 				step("after broken", "broken"),
-				step("apart", "start"),
+				step("apart", "split"),
 				step("after apart", "apart"),
 				step("join", "after broken", "after apart"),
 			},
 			scripts: map[string]stepScript{"broken": exitsWith(1)},
 			wantSteps: map[string]agent.Outcome{
-				"start": agent.Ended, "broken": agent.Failed, "after broken": Skipped,
+				"start": agent.Ended, "split": agent.Ended, "broken": agent.Failed, "after broken": Skipped,
 				"apart": agent.Ended, "after apart": agent.Ended, "join": Skipped,
 			},
 			wantRun: agent.Failed,
 		},
 		{
 			name:    "a step that fails to launch",
-			nodes:   []Node{step("first"), step("cannot launch", "first"), step("after it", "cannot launch"), step("fine", "first")},
+			nodes:   []Node{step("first"), decision("split", "first"), step("cannot launch", "split"), step("after it", "cannot launch"), step("fine", "split")},
 			scripts: map[string]stepScript{"cannot launch": {failsToLaunch: true}},
 			wantSteps: map[string]agent.Outcome{
-				"first": agent.Ended, "cannot launch": agent.Failed, "after it": Skipped, "fine": agent.Ended,
+				"first": agent.Ended, "split": agent.Ended, "cannot launch": agent.Failed, "after it": Skipped, "fine": agent.Ended,
 			},
 			wantRun: agent.Failed,
 		},
 		{
 			name:    "stopped mid-run",
-			nodes:   []Node{step("first"), step("going", "first"), step("beside", "first"), step("waiting", "going")},
+			nodes:   []Node{step("first"), decision("split", "first"), step("going", "split"), step("beside", "split"), step("waiting", "going")},
 			scripts: map[string]stepScript{"going": {stopsTheRun: true}},
 			wantSteps: map[string]agent.Outcome{
-				"first": agent.Ended, "going": agent.Ended, "beside": agent.Ended, "waiting": Skipped,
+				"first": agent.Ended, "split": agent.Ended, "going": agent.Ended, "beside": agent.Ended, "waiting": Skipped,
 			},
 			wantRun: agent.Ended,
 		},
 		{
-			name:    "a chooser picks one of three",
+			name:    "a decision picks one of three",
 			nodes:   choosingLayout(),
-			scripts: map[string]stepScript{"pick": chooses("Only a is needed.", "a"), "a": handsOff("a is done")},
+			scripts: map[string]stepScript{"triage": handsOff("Only a is needed."), "pick": chooses("a"), "a": handsOff("a is done")},
 			wantSteps: map[string]agent.Outcome{
-				"pick": agent.Ended, "a": agent.Ended, "b": NotChosen, "c": NotChosen, "join": agent.Ended, "tail": NotChosen,
+				"triage": agent.Ended, "pick": agent.Ended, "a": agent.Ended, "b": NotChosen, "c": NotChosen, "join": agent.Ended, "tail": NotChosen,
 			},
 			wantRun: agent.Ended,
 		},
 		{
-			name:      "a chooser picks none",
+			name:      "a decision picks none",
 			nodes:     choosingLayout(),
-			scripts:   map[string]stepScript{"pick": chooses("Nothing to do.")},
-			wantSteps: map[string]agent.Outcome{"pick": agent.Ended, "a": NotChosen, "b": NotChosen, "c": NotChosen, "join": NotChosen, "tail": NotChosen},
+			scripts:   map[string]stepScript{"triage": handsOff("Nothing to do."), "pick": chooses()},
+			wantSteps: map[string]agent.Outcome{"triage": agent.Ended, "pick": agent.Ended, "a": NotChosen, "b": NotChosen, "c": NotChosen, "join": NotChosen, "tail": NotChosen},
 			wantRun:   agent.Ended,
 		},
 		{
-			name: "nested choosers",
+			name: "nested decisions",
 			nodes: []Node{
-				chooser("outer"),
-				chooser("inner", "outer"),
+				step("triage"),
+				decision("outer", "triage"),
+				decision("inner", "outer"),
 				step("x", "outer"),
 				step("y", "inner"),
 				step("z", "inner"),
 				step("join", "x", "z"),
 				step("tail", "y"),
 			},
-			scripts: map[string]stepScript{"outer": chooses("Go inside.", "inner"), "inner": chooses("Only z.", "z")},
+			scripts: map[string]stepScript{"triage": handsOff("Go inside, only z."), "outer": chooses("inner"), "inner": chooses("z")},
 			wantSteps: map[string]agent.Outcome{
-				"outer": agent.Ended, "inner": agent.Ended, "x": NotChosen, "y": NotChosen, "z": agent.Ended, "join": agent.Ended, "tail": NotChosen,
+				"triage": agent.Ended, "outer": agent.Ended, "inner": agent.Ended, "x": NotChosen, "y": NotChosen, "z": agent.Ended, "join": agent.Ended, "tail": NotChosen,
 			},
 			wantRun: agent.Ended,
+		},
+		{
+			name:    "a decision the model does not answer, beside a branch apart",
+			nodes:   append(choosingLayout(), step("apart")),
+			scripts: map[string]stepScript{"triage": handsOff("Something to route."), "pick": cannotDecide()},
+			wantSteps: map[string]agent.Outcome{
+				"triage": agent.Ended, "pick": agent.Failed, "a": Skipped, "b": Skipped, "c": Skipped, "join": Skipped, "tail": Skipped, "apart": agent.Ended,
+			},
+			wantRun: agent.Failed,
+		},
+		{
+			name: "a decision after a join hands on what both branches handed it",
+			nodes: []Node{
+				manualTrigger("go"), decision("split", "go"), step("left", "split"), step("right", "split"),
+				decision("pick", "left", "right"), step("a", "pick"), step("b", "pick"),
+			},
+			scripts: map[string]stepScript{"left": handsOff("left found a bug"), "right": handsOff("right found a typo"), "pick": chooses("b")},
+			wantSteps: map[string]agent.Outcome{
+				"go": agent.Ended, "split": agent.Ended, "left": agent.Ended, "right": agent.Ended, "pick": agent.Ended, "a": NotChosen, "b": agent.Ended,
+			},
+			wantRun: agent.Ended,
+		},
+		{
+			name:    "a branch a decision chose fails beside one that ends",
+			nodes:   choosingLayout(),
+			scripts: map[string]stepScript{"triage": handsOff("a and c."), "pick": chooses("a", "c"), "a": exitsWith(1)},
+			wantSteps: map[string]agent.Outcome{
+				"triage": agent.Ended, "pick": agent.Ended, "a": agent.Failed, "b": NotChosen, "c": agent.Ended, "join": Skipped, "tail": agent.Ended,
+			},
+			wantRun: agent.Failed,
+		},
+		{
+			name:    "stopped before a decision is asked",
+			nodes:   []Node{step("first"), decision("split", "first"), step("going", "split"), decision("pick", "going"), step("a", "pick"), step("b", "pick")},
+			scripts: map[string]stepScript{"going": {stopsTheRun: true}},
+			wantSteps: map[string]agent.Outcome{
+				"first": agent.Ended, "split": agent.Ended, "going": agent.Ended, "pick": Skipped, "a": Skipped, "b": Skipped,
+			},
+			wantRun: agent.Ended,
+		},
+		{
+			name:      "30 decisions deep",
+			nodes:     decisionChainOf(30),
+			scripts:   map[string]stepScript{"start": handsOff("carried through every decision")},
+			wantSteps: allEnded(decisionChainOf(30)),
+			wantRun:   agent.Ended,
 		},
 		{
 			name:      "a step asks the person, is answered, then hands off",
@@ -264,12 +331,18 @@ func prepare(tb testing.TB, scene scenario) stage {
 		default:
 		}
 	}
-	runner := NewRunner(fake.runner, tellChanged, func(err error) { tb.Error(err) }, nil)
+	runner := NewRunner(fake.runner, fake.decide, tellChanged, func(err error) { tb.Error(err) }, nil)
 	for _, node := range scene.nodes {
+		switch {
+		case isDecision(node) && scene.scripts[node.Name].cannotDecide:
+			fake.cannotDecide(node.Name, errors.New("The decision model could not be reached."))
+		case isDecision(node):
+			fake.decides(node.Name, chosenIn(scene, node)...)
+		}
 		if node.Agent == "" {
 			continue
 		}
-		if _, err := agent.Write(project, agent.Agent{Name: node.Agent, TerminalAgent: "claude", Instructions: "do " + node.Agent}); err != nil {
+		if _, err := agent.Write(project, agentOf(node)); err != nil {
 			tb.Fatal(err)
 		}
 	}
@@ -278,6 +351,20 @@ func prepare(tb testing.TB, scene scenario) stage {
 	}
 	writeEarlierRuns(tb, project, scene)
 	return stage{scene: scene, project: project, runner: runner, fake: fake, launches: launches, changed: changed}
+}
+
+// chosenIn is what a scenario's decision is answered with: what its script says, or else every step after it.
+func chosenIn(scene scenario, decision Node) []string {
+	chose := []string{}
+	if script, scripted := scene.scripts[decision.Name]; scripted {
+		return append(chose, script.chose...)
+	}
+	for _, node := range scene.nodes {
+		if slices.Contains(node.After, decision.Name) {
+			chose = append(chose, node.Name)
+		}
+	}
+	return chose
 }
 
 func writeEarlierRuns(tb testing.TB, project string, scene scenario) {
@@ -425,14 +512,34 @@ func checkInvariants(tb testing.TB, stage stage, run Run) {
 	}
 	continues := func(before, next string) bool {
 		step := stepOf(run, before)
-		return step.Outcome == agent.Ended && (!nodes[before].Choose || slices.Contains(step.Chose, next))
+		return step.Outcome == agent.Ended && (!isDecision(nodes[before]) || slices.Contains(step.Chose, next))
+	}
+	var handedBy func(before, next string) []agent.Handoff
+	handedBy = func(before, next string) []agent.Handoff {
+		handed := []agent.Handoff{}
+		if !continues(before, next) {
+			return handed
+		}
+		if isDecision(nodes[before]) {
+			for _, earlier := range nodes[before].After {
+				handed = append(handed, handedBy(earlier, before)...)
+			}
+			return handed
+		}
+		if note := stepOf(run, before).Note; note != "" {
+			handed = append(handed, agent.Handoff{Step: before, Note: note})
+		}
+		return handed
 	}
 	for _, step := range run.Steps {
 		if step.Outcome == Pending || step.Outcome == agent.Running {
 			tb.Errorf("%s is left %s", step.Node, step.Outcome)
 		}
 		node := nodes[step.Node]
-		if node.Kind() != AgentNode || step.StartedAt == nil {
+		if isDecision(node) {
+			checkADecision(tb, stage, run, node, step)
+		}
+		if node.Kind() != AgentNode || isDecision(node) || step.StartedAt == nil {
 			continue
 		}
 		startedBy := len(node.After) == 0
@@ -456,15 +563,50 @@ func checkInvariants(tb testing.TB, stage stage, run Run) {
 		}
 		wantHandoffs := []agent.Handoff{}
 		for _, before := range nodes[one.name].After {
-			if note := stepOf(run, before).Note; note != "" && continues(before, one.name) {
-				wantHandoffs = append(wantHandoffs, agent.Handoff{Step: before, Note: note})
-			}
+			wantHandoffs = append(wantHandoffs, handedBy(before, one.name)...)
 		}
 		if !slices.Equal(one.event.Handoffs, wantHandoffs) {
 			tb.Errorf("%s was handed %+v, wanted %+v", one.name, one.event.Handoffs, wantHandoffs)
 		}
 	}
 	checkTheLogMatchesTheDisk(tb, stage, run)
+}
+
+// checkADecision checks a decision ran no terminal agent, chose only what it was answered with from among the steps after it, and left each step it did not choose, and that nothing else started, not chosen.
+func checkADecision(tb testing.TB, stage stage, run Run, decision Node, step StepRun) {
+	tb.Helper()
+	if step.Session != "" || step.Note != "" {
+		tb.Errorf("the decision %s is logged with the session %q and the note %q", decision.Name, step.Session, step.Note)
+	}
+	if step.Outcome != agent.Ended {
+		if len(step.Chose) != 0 {
+			tb.Errorf("the decision %s is %s yet chose %v", decision.Name, step.Outcome, step.Chose)
+		}
+		return
+	}
+	followers := []Node{}
+	for _, node := range stage.scene.nodes {
+		if slices.Contains(node.After, decision.Name) {
+			followers = append(followers, node)
+		}
+	}
+	answered := chosenIn(stage.scene, decision)
+	for _, follower := range followers {
+		chosen := slices.Contains(step.Chose, follower.Name)
+		if chosen != slices.Contains(answered, follower.Name) {
+			tb.Errorf("the decision %s was answered %v and is logged as choosing %v", decision.Name, answered, step.Chose)
+		}
+		startedByAnother := slices.ContainsFunc(follower.After, func(before string) bool {
+			earlier := stepOf(run, before)
+			return before != decision.Name && earlier.Outcome == agent.Ended && (len(earlier.Chose) == 0 || slices.Contains(earlier.Chose, follower.Name))
+		})
+		if outcome := stepOf(run, follower.Name).Outcome; !chosen && !startedByAnother && outcome != NotChosen && outcome != Skipped {
+			tb.Errorf("%s was not chosen by %s and is %s", follower.Name, decision.Name, outcome)
+		}
+	}
+	if len(step.Chose) > len(followers) {
+		tb.Errorf("the decision %s chose %v among %d steps", decision.Name, step.Chose, len(followers))
+	}
 }
 
 func checkTheLogMatchesTheDisk(tb testing.TB, stage stage, run Run) {

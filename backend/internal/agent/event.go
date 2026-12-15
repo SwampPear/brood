@@ -6,14 +6,6 @@ type Event struct {
 	Subject string `json:"subject,omitempty"`
 	// Handoffs are the notes handed on by the steps an automation's step comes after.
 	Handoffs []Handoff `json:"handoffs,omitempty"`
-	// Options are the steps an automation's step chooses among as it hands off: those it names continue, and the rest do not.
-	Options []Option `json:"options,omitempty"`
-}
-
-// An Option is a step that continues when the step before it chooses it, and the agent it runs.
-type Option struct {
-	Step  string `json:"step"`
-	Agent string `json:"agent"`
 }
 
 // A Handoff is the note a step's agent handed to whatever comes next.

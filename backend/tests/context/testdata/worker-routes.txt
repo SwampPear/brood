@@ -50,13 +50,13 @@ Never switch a repo's checkout onto another branch, with git checkout or git swi
 
 Brood may be running other agents in this project, each in a terminal of its own, each named for the model it runs on. You reach them through the routes below, under `$BROOD_A2A_URL`, which answers as you alone: JSON in, and the answer in `said`. As you start, say the model you run on with `/hello`, so your name holds it too. Use `/send` to coordinate with an agent before you touch something it owns or is working on, and when you disagree with one, tell it rather than undo or overwrite its work.
 
-  POST   /hello    {model}                 say the model you run on, as you start
-  GET    /whoami                           your name and card id
-  GET    /agents                           every agent here, by name and card id
-  POST   /send     {to, text, thread?}     to a name, a card id or all; answer a message with its thread
-  GET    /inbox    ?wait_seconds=          your unread mail, which reading empties
-  POST   /handoff  {note, failed?, next?}  only when you run one of the project's agents: end your run, with a note for whatever comes next, and the steps that continue when you were given options
-  POST   /ask      {question}              only when an automation started you: ask the person, and wait for their answer as mail
+  POST   /hello    {model}              say the model you run on, as you start
+  GET    /whoami                        your name and card id
+  GET    /agents                        every agent here, by name and card id
+  POST   /send     {to, text, thread?}  to a name, a card id or all; answer a message with its thread
+  GET    /inbox    ?wait_seconds=       your unread mail, which reading empties
+  POST   /handoff  {note, failed?}      only when you run one of the project's agents: end your run, with a note for whatever comes next
+  POST   /ask      {question}           only when an automation started you: ask the person, and wait for their answer as mail
 
 When a line starting `[brood a2a]` appears in your terminal, it is brood telling you there is mail: read your inbox. If your nudges are off no line comes, so read your inbox as well when you start a task, before you touch shared code, and when you finish a step.
 

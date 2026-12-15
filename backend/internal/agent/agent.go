@@ -1,4 +1,4 @@
-// Package agent is a project's agents, each a markdown file under agents/ whose frontmatter says which terminal agent runs it, and whose body is what that terminal agent is told; and the runs brood has made of them.
+// Package agent is a project's agents, each a markdown file under agents/ whose frontmatter says which terminal agent runs it, or that it is a decision, and whose body is what that terminal agent or the decision model is told; and the runs brood has made of them.
 package agent
 
 import (
@@ -18,10 +18,15 @@ import (
 
 const Dir = "agents"
 
+// DecisionType is an agent that runs no terminal agent: as an automation's step it has the decision model choose which of the steps after it the run goes on to, by its instructions.
+const DecisionType = "decision"
+
 var store = fs.Named[Agent]{Dir: Dir, Noun: "agent", NounWithArticle: "an agent", Parse: Parse}
 
 type Agent struct {
-	Name          string `json:"name"`
+	Name string `json:"name"`
+	// Type is DecisionType for a decision, and empty for an agent a terminal agent runs.
+	Type          string `json:"type,omitempty"`
 	TerminalAgent string `json:"terminalAgent"`
 	// Model is the model the agent starts on, as its --model takes it, and empty for the agent's own.
 	Model        string `json:"model,omitempty"`
@@ -32,7 +37,8 @@ type Agent struct {
 
 // header is an agent's frontmatter. Triggers and Every are how a file from before automations held every schedule said its own, read to say so and never written.
 type header struct {
-	TerminalAgent string      `yaml:"terminalAgent"`
+	Type          string      `yaml:"type,omitempty"`
+	TerminalAgent string      `yaml:"terminalAgent,omitempty"`
 	Model         string      `yaml:"model,omitempty"`
 	Triggers      []yaml.Node `yaml:"triggers,omitempty"`
 	Every         string      `yaml:"every,omitempty"`
@@ -59,7 +65,7 @@ func Parse(name, text string) Agent {
 		agent.Problem = err.Error()
 		return agent
 	}
-	agent.TerminalAgent, agent.Model = read.TerminalAgent, read.Model
+	agent.Type, agent.TerminalAgent, agent.Model = read.Type, read.TerminalAgent, read.Model
 	agent.Problem = problemOf(agent)
 	if agent.Problem == "" && read.isScheduled() {
 		agent.Problem = scheduledProblem
@@ -68,6 +74,18 @@ func Parse(name, text string) Agent {
 }
 
 func problemOf(agent Agent) string {
+	switch {
+	case agent.Type == DecisionType:
+		if agent.TerminalAgent != "" || agent.Model != "" {
+			return "It is a decision, which the decision model answers: take its terminal agent and model out."
+		}
+		if agent.Instructions == "" {
+			return "It has no instructions."
+		}
+		return ""
+	case agent.Type != "":
+		return "Its type " + strconv.Quote(agent.Type) + " is not one brood knows: leave it out, or make it " + DecisionType + "."
+	}
 	if _, known := terminal.AgentByID(agent.TerminalAgent); !known {
 		return "Its terminal agent " + strconv.Quote(agent.TerminalAgent) + " is not one brood runs."
 	}
@@ -84,7 +102,7 @@ func Format(agent Agent) (string, error) {
 	var written strings.Builder
 	encoder := yaml.NewEncoder(&written)
 	encoder.SetIndent(2)
-	if err := encoder.Encode(header{TerminalAgent: agent.TerminalAgent, Model: agent.Model}); err != nil {
+	if err := encoder.Encode(header{Type: agent.Type, TerminalAgent: agent.TerminalAgent, Model: agent.Model}); err != nil {
 		return "", err
 	}
 	return "---\n" + written.String() + "---\n\n" + strings.TrimSpace(agent.Instructions) + "\n", nil

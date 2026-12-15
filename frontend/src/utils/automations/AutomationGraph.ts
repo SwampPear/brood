@@ -80,12 +80,22 @@ export function comesAfter(nodes: AutomationNode[], later: string, earlier: stri
   return false
 }
 
-// Why a link from one node to another cannot be drawn, or null when it can: a trigger comes after nothing, and no node may come after itself, even through others.
-export function linkRefusalOf(nodes: AutomationNode[], from: string, to: string): string | null {
+// Whether a node is a step whose agent is a decision, given the names of the project's decision agents.
+export const isDecisionStep = (node: AutomationNode, decisionAgents: string[]): boolean =>
+  node.agent !== undefined && decisionAgents.includes(node.agent)
+
+// Whether another node may come after the one named: a decision step goes on to any number, and any other node to one.
+export const takesAnotherFollower = (nodes: AutomationNode[], name: string, decisionAgents: string[]): boolean =>
+  nodes.some((node) => node.name === name && isDecisionStep(node, decisionAgents)) || !nodes.some((node) => node.after.includes(name))
+
+// Why a link from one node to another cannot be drawn, or null when it can: a trigger comes after nothing, no node may come after itself, even through others, and only a step that runs a decision agent goes on to more than one node.
+export function linkRefusalOf(nodes: AutomationNode[], from: string, to: string, decisionAgents: string[]): string | null {
   const target = nodes.find((node) => node.name === to)
   if (!target) return `There is no node named ${to}.`
   if (target.trigger) return 'A trigger starts an automation, so nothing comes before it.'
   if (from === to || comesAfter(nodes, from, to)) return `${to} would come after itself.`
+  if (!target.after.includes(from) && !takesAnotherFollower(nodes, from, decisionAgents))
+    return `Only a step that runs a decision agent goes on to more than one node: put one after ${from}.`
   return null
 }
 

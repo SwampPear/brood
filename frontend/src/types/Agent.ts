@@ -13,9 +13,14 @@ export interface RunEvent {
   handoffs?: Handoff[]
 }
 
+// The type of an agent that runs no terminal agent: as an automation's step it has the decision model choose which of the steps after it the run goes on to, by its instructions.
+export const DECISION_TYPE = 'decision'
+
 // An agent is a markdown file under the project's agents/ folder, run by hand or as an automation's step.
 export interface Agent {
   name: string
+  // Set for a decision, which has no terminal agent or model.
+  type?: typeof DECISION_TYPE
   terminalAgent: string
   // The model the agent starts on, as its --model takes it; without one the agent starts on its own.
   model?: string

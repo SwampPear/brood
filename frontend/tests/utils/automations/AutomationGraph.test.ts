@@ -3,11 +3,13 @@ import type { AutomationNode } from '@/types/Automation'
 import {
   boundsOf,
   comesAfter,
+  isDecisionStep,
   layoutOf,
   linkRefusalOf,
   nameRefusalOf,
   NODE_HEIGHT,
   NODE_WIDTH,
+  takesAnotherFollower,
   unusedNodeName,
   withLink,
   withNodeRenamed,
@@ -17,6 +19,7 @@ import {
 const node = (name: string, ...after: string[]): AutomationNode => ({ name, after, agent: name })
 const trigger: AutomationNode = { name: 'nightly', after: [], trigger: { kind: 'every', config: '24h' } }
 const graph = [trigger, node('triage', 'nightly'), node('fix', 'triage'), node('report', 'triage', 'fix')]
+const routed = [node('triage'), { name: 'route', after: ['triage'], agent: 'router' }, node('fix', 'route'), node('plan', 'route'), node('more')]
 
 describe('AutomationGraph', () => {
   it('lays each node out in the column after the longest chain before it', () => {
@@ -37,10 +40,10 @@ describe('AutomationGraph', () => {
 
   it('refuses a link that would loop, or come before a trigger', () => {
     expect(comesAfter(graph, 'report', 'nightly')).toBe(true)
-    expect(linkRefusalOf(graph, 'report', 'triage')).toBe('triage would come after itself.')
-    expect(linkRefusalOf(graph, 'fix', 'fix')).toBe('fix would come after itself.')
-    expect(linkRefusalOf(graph, 'triage', 'nightly')).toMatch(/trigger/)
-    expect(linkRefusalOf(graph, 'nightly', 'fix')).toBeNull()
+    expect(linkRefusalOf(graph, 'report', 'triage', [])).toBe('triage would come after itself.')
+    expect(linkRefusalOf(graph, 'fix', 'fix', [])).toBe('fix would come after itself.')
+    expect(linkRefusalOf(graph, 'triage', 'nightly', [])).toMatch(/trigger/)
+    expect(linkRefusalOf(graph, 'report', 'fix', [])).toBe('fix would come after itself.')
     expect(withLink(graph, 'nightly', 'fix').find((one) => one.name === 'fix')?.after).toEqual(['triage', 'nightly'])
   })
 
@@ -49,6 +52,22 @@ describe('AutomationGraph', () => {
     expect(renamed.map((one) => one.name)).toEqual(['nightly', 'sort', 'fix', 'report'])
     expect(renamed.find((one) => one.name === 'report')?.after).toEqual(['sort', 'fix'])
     expect(withoutNode(graph, 'fix').find((one) => one.name === 'report')?.after).toEqual(['triage'])
+  })
+
+  it('lets only a step that runs a decision agent go on to more than one node', () => {
+    expect(routed.map((one) => isDecisionStep(one, ['router']))).toEqual([false, true, false, false, false])
+    expect(linkRefusalOf(routed, 'route', 'more', ['router'])).toBeNull()
+    expect(linkRefusalOf(routed, 'route', 'more', [])).toBe(
+      'Only a step that runs a decision agent goes on to more than one node: put one after route.',
+    )
+    expect(linkRefusalOf(routed, 'triage', 'more', ['router'])).toBe(
+      'Only a step that runs a decision agent goes on to more than one node: put one after triage.',
+    )
+    expect(linkRefusalOf(routed, 'triage', 'route', ['router'])).toBeNull()
+    expect(linkRefusalOf(routed, 'fix', 'more', ['router'])).toBeNull()
+    expect(takesAnotherFollower(routed, 'triage', ['router'])).toBe(false)
+    expect(takesAnotherFollower(routed, 'route', ['router'])).toBe(true)
+    expect(takesAnotherFollower(routed, 'plan', ['router'])).toBe(true)
   })
 
   it('names a new node past the names taken', () => {

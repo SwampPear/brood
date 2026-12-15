@@ -3,12 +3,14 @@ package automation
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/SwampPear/brood/backend/internal/agent"
 	"github.com/SwampPear/brood/backend/internal/utils/apperr"
 	"github.com/SwampPear/brood/backend/internal/utils/fs"
 	"github.com/SwampPear/brood/backend/internal/utils/markdown"
@@ -25,14 +27,12 @@ const (
 	AgentNode   Kind = "agent"
 )
 
-// A Node is one trigger or step of an automation: a trigger, or a step that runs a saved agent by name.
+// A Node is one trigger or step of an automation: a trigger, or a step that runs a saved agent by name. A step whose agent is a decision is the one node more than one node may come after: it chooses those the run goes on to.
 type Node struct {
 	Name    string   `json:"name"`
 	After   []string `json:"after"`
 	Trigger *Trigger `json:"trigger,omitempty"`
 	Agent   string   `json:"agent,omitempty"`
-	// Choose is a step whose agent chooses which of the steps after it continue.
-	Choose bool `json:"choose,omitempty"`
 }
 
 func (node Node) kinds() []Kind {
@@ -74,7 +74,8 @@ type nodeFields struct {
 	After   []string  `yaml:"after"`
 	Trigger yaml.Node `yaml:"trigger"`
 	Agent   string    `yaml:"agent"`
-	Choose  bool      `yaml:"choose"`
+	// Choose is how a file from before decisions had a step's agent choose what continues, read to say so and never written.
+	Choose bool `yaml:"choose"`
 }
 
 func Parse(name, text string) Automation {
@@ -115,7 +116,10 @@ func nodesOf(mapping yaml.Node) ([]Node, error) {
 		if err := mapping.Content[index+1].Decode(&fields); err != nil {
 			return nil, errors.New("Its node " + strconv.Quote(name) + " does not read: " + err.Error())
 		}
-		node := Node{Name: name, After: fields.After, Agent: fields.Agent, Choose: fields.Choose}
+		if fields.Choose {
+			return nil, errors.New("Its node " + strconv.Quote(name) + " is set to choose, which only a step that runs a decision agent does now: put one after it and take choose out.")
+		}
+		node := Node{Name: name, After: fields.After, Agent: fields.Agent}
 		if node.After == nil {
 			node.After = []string{}
 		}
@@ -174,9 +178,6 @@ func nodeProblemOf(node Node) string {
 		if len(node.After) > 0 {
 			return "The trigger " + quoted + " comes after other nodes: a trigger starts an automation, so it comes after none."
 		}
-		if node.Choose {
-			return "The trigger " + quoted + " is set to choose: only a step's agent chooses which steps continue."
-		}
 		if err := CheckTrigger(*node.Trigger); err != nil {
 			return "The trigger " + quoted + ": " + err.Error()
 		}
@@ -185,6 +186,58 @@ func nodeProblemOf(node Node) string {
 		return "The node " + quoted + " is not one thing: give it a trigger or an agent."
 	}
 	return ""
+}
+
+// followersOf is the names of the nodes that come straight after the one named, in the file's order.
+func followersOf(nodes []Node, name string) []string {
+	followers := []string{}
+	for _, node := range nodes {
+		if slices.Contains(node.After, name) {
+			followers = append(followers, node.Name)
+		}
+	}
+	return followers
+}
+
+func quotedList(names []string) string {
+	quoted := make([]string, len(names))
+	for index, name := range names {
+		quoted[index] = strconv.Quote(name)
+	}
+	return strings.Join(quoted, " and ")
+}
+
+// fanOutProblemOf is why the graph cannot run with the decisions it has, those of its steps whose agent is a decision: only such a step goes on to more than one node.
+func fanOutProblemOf(nodes []Node, decisions map[string]agent.Agent) string {
+	for _, node := range nodes {
+		followers := followersOf(nodes, node.Name)
+		if _, decides := decisions[node.Name]; !decides && len(followers) > 1 {
+			return strconv.Quote(node.Name) + " is followed by " + quotedList(followers) + ": only a step that runs a decision agent goes on to more than one node, so put one after it."
+		}
+	}
+	return ""
+}
+
+// decisionsOf is the steps among the nodes whose agent is a decision as the project's agents stand, each by its node's name.
+func decisionsOf(projectDir string, nodes []Node) (map[string]agent.Agent, error) {
+	agents, err := agentsOf(projectDir, nodes)
+	maps.DeleteFunc(agents, func(_ string, one agent.Agent) bool { return one.Type != agent.DecisionType || one.Problem != "" })
+	return agents, err
+}
+
+// agentsOf is the saved agent each step among the nodes runs as the project's agents stand, by its node's name.
+func agentsOf(projectDir string, nodes []Node) (map[string]agent.Agent, error) {
+	agents, err := agent.List(projectDir)
+	if err != nil {
+		return nil, err
+	}
+	run := map[string]agent.Agent{}
+	for _, node := range nodes {
+		if index := slices.IndexFunc(agents, func(one agent.Agent) bool { return one.Name == node.Agent }); index >= 0 {
+			run[node.Name] = agents[index]
+		}
+	}
+	return run, nil
 }
 
 // cycleOf is a loop of nodes each coming after the next, the first one met, and nil when there is none.
@@ -272,18 +325,36 @@ func nodeOf(node Node) *yaml.Node {
 	if node.Agent != "" {
 		add("agent", scalar(node.Agent))
 	}
-	if node.Choose {
-		add("choose", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"})
-	}
 	return fields
 }
 
+// Read is an automation as its file and the project's agents stand: a problem its file alone does not show, such as two nodes after a step whose agent is no decision, is told with the rest.
 func Read(projectDir, name string) (Automation, error) {
-	return store.Read(projectDir, name)
+	automation, err := store.Read(projectDir, name)
+	if err != nil || automation.Problem != "" {
+		return automation, err
+	}
+	decisions, err := decisionsOf(projectDir, automation.Nodes)
+	automation.Problem = fanOutProblemOf(automation.Nodes, decisions)
+	return automation, err
 }
 
 func List(projectDir string) ([]Automation, error) {
-	return store.List(projectDir)
+	automations, err := store.List(projectDir)
+	if err != nil {
+		return nil, err
+	}
+	for index, automation := range automations {
+		if automation.Problem != "" {
+			continue
+		}
+		decisions, err := decisionsOf(projectDir, automation.Nodes)
+		if err != nil {
+			return nil, err
+		}
+		automations[index].Problem = fanOutProblemOf(automation.Nodes, decisions)
+	}
+	return automations, nil
 }
 
 // Create saves a new automation, refusing a name whose file is there already, in any case on a disk that ignores case.
@@ -310,6 +381,13 @@ func Write(projectDir string, automation Automation) (Automation, error) {
 	automation.Notes = strings.TrimSpace(automation.Notes)
 	automation.Problem = ""
 	if problem := problemOf(automation); problem != "" {
+		return Automation{}, apperr.Invalidf("%s", problem)
+	}
+	decisions, err := decisionsOf(projectDir, automation.Nodes)
+	if err != nil {
+		return Automation{}, err
+	}
+	if problem := fanOutProblemOf(automation.Nodes, decisions); problem != "" {
 		return Automation{}, apperr.Invalidf("%s", problem)
 	}
 	text, err := Format(automation)

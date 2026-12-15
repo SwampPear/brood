@@ -26,9 +26,8 @@ type sending struct {
 }
 
 type handingOff struct {
-	Note   string   `json:"note"`
-	Failed bool     `json:"failed"`
-	Next   []string `json:"next"`
+	Note   string `json:"note"`
+	Failed bool   `json:"failed"`
 }
 
 // handOffOf ends the run of the shell a token names on its terminal agent's word: an agent's shell is filed under its run's session.
@@ -85,7 +84,7 @@ func a2aRoutes(mux *http.ServeMux, workspace *app.Workspace, broker *a2a.Broker,
 	}))
 	route("POST /a2a/{token}/{project}/handoff", func(writer http.ResponseWriter, request *http.Request) {
 		withBody(func(body handingOff) (said, error) {
-			return saying(handOff(request.PathValue("token"), agent.HandingOff{Note: body.Note, Failed: body.Failed, Next: body.Next}))
+			return saying(handOff(request.PathValue("token"), agent.HandingOff{Note: body.Note, Failed: body.Failed}))
 		})(writer, request)
 	})
 	route("POST /a2a/{token}/{project}/ask", func(writer http.ResponseWriter, request *http.Request) {

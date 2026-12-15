@@ -12,9 +12,9 @@ import (
 	"github.com/SwampPear/brood/backend/internal/watch"
 )
 
-// NewAutomations runs automations' steps through the agents' runner, and tells the events socket whenever an automation run changes.
-func NewAutomations(agents *agent.Runner, events *watch.Hub) *automation.Runner {
-	return automation.NewRunner(agents,
+// NewAutomations runs automations' steps through the agents' runner and their decisions through the decision model set in Settings, and tells the events socket whenever an automation run changes.
+func NewAutomations(agents *agent.Runner, events *watch.Hub, userDataDir string) *automation.Runner {
+	return automation.NewRunner(agents, automation.DecideWith(userDataDir),
 		func() { events.Publish(watch.Event{Type: "automations"}) },
 		func(err error) { fmt.Fprintf(os.Stderr, "brood: automations: %s\n", err) },
 		nil)
