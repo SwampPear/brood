@@ -18,4 +18,6 @@ async function request<Answer>(method: string, path: string, body?: unknown): Pr
 
 export const getJson = <Answer>(path: string) => request<Answer>('GET', path)
 
+export const postJson = <Answer>(path: string, body: unknown) => request<Answer>('POST', path, body)
+
 export const putJson = <Answer>(path: string, body: unknown) => request<Answer>('PUT', path, body)

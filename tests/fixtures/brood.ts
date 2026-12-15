@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir, platform, tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { test as base } from '@e2e-dev/web'
@@ -23,7 +23,14 @@ export interface Sandbox {
   root: string
   userDataDir: string
   projectsDir: string // The folder the tests make their projects in.
+  chosenFolder: string // The folder dialog the daemon opens is answered with the path written here, and cancelled while nothing is.
 }
+
+// Stands in for osascript and zenity on the daemon's PATH, so the native folder dialog never opens during a run.
+const fakeFolderDialog = `#!/bin/sh
+answer="$(dirname "$0")/../chosen-folder"
+if [ -f "$answer" ]; then cat "$answer"; else echo "execution error: User canceled. (-128)" >&2; exit 1; fi
+`
 
 function requiredEnv(name: string): string {
   const value = process.env[name]
@@ -72,7 +79,12 @@ async function stopDaemon(daemon: ChildProcess) {
 export const test = base.extend<{ sandbox: Sandbox; daemon: Daemon; disk: Disk }>({
   sandbox: async ({}, use) => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'brood-e2e-')))
-    const sandbox = { root, userDataDir: join(root, 'userData'), projectsDir: join(root, 'projects') }
+    const sandbox = { root, userDataDir: join(root, 'userData'), projectsDir: join(root, 'projects'), chosenFolder: join(root, 'chosen-folder') }
+    await mkdir(join(root, 'bin'))
+    for (const program of ['osascript', 'zenity', 'kdialog']) {
+      await writeFile(join(root, 'bin', program), fakeFolderDialog)
+      await chmod(join(root, 'bin', program), 0o755)
+    }
     await mkdir(sandbox.userDataDir)
     await mkdir(sandbox.projectsDir)
     assertInsideSandbox(root, sandbox.userDataDir)
@@ -95,7 +107,7 @@ export const test = base.extend<{ sandbox: Sandbox; daemon: Daemon; disk: Disk }
           detached: true,
           stdio: ['ignore', 'ignore', 'pipe'],
           env: {
-            PATH: process.env.PATH,
+            PATH: `${join(sandbox.root, 'bin')}:${process.env.PATH}`,
             HOME: process.env.HOME,
             BROOD_PORT: apiPort,
             BROOD_WEB_ORIGINS: webOrigin,

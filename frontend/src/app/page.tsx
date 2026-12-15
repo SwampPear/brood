@@ -2,7 +2,7 @@
 
 import { Container } from '@/components/core/Container'
 import { Tree } from '@/components/explorer/Tree'
-import { ProjectMenu } from '@/components/project/ProjectMenu'
+import { ProjectSwitcher } from '@/components/project/ProjectSwitcher'
 import { ProfileMenu } from '@/components/profile/ProfileMenu'
 import { useEvents } from '@/hooks/core/useEvents'
 import { useProjects } from '@/hooks/explorer/useProjects'
@@ -25,14 +25,7 @@ export default function IndexPage() {
   return (
     <>
       <Container className="flex w-72 shrink-0 flex-col gap-inset p-inset">
-        <ProjectMenu
-          projects={projects.projects}
-          activeFolder={projects.open}
-          onSelect={(folder) => void projects.openProject(folder).then(tree.reload)}
-          onOpen={() => {}}
-          onNew={() => {}}
-          onSettings={() => {}}
-        />
+        <ProjectSwitcher projects={projects} onOpened={() => void tree.reload()} />
         <Tree roots={tree.roots} />
       </Container>
       <div className="flex min-w-0 flex-1 flex-col gap-gutter">
