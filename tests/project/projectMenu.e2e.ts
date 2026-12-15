@@ -7,7 +7,7 @@ test('with no project opened the row says so and the menu offers no Settings', a
   await expect(screen.getByText('No project', { exact: true })).toBeVisible()
   await screen.getByRole('button', 'Projects').click()
   await expect(screen.getByRole('menuitem', 'Select Project')).toBeVisible()
-  await expect(screen.getByRole('menuitem', 'Settings')).toHaveCount(0)
+  await expect(screen.getByRole('menuitem', 'Project Settings')).toHaveCount(0)
 })
 
 test('the project row names the open project', async ({ app, screen, daemon, sandbox }) => {
@@ -16,12 +16,12 @@ test('the project row names the open project', async ({ app, screen, daemon, san
   await expect(screen.getByText('handbook', { exact: true }).first()).toBeVisible()
 })
 
-test('the project menu offers Select Project and Settings', async ({ app, screen, daemon, sandbox }) => {
+test('the project menu offers Select Project and Project Settings', async ({ app, screen, daemon, sandbox }) => {
   await seedProject({ daemon, sandbox }, 'handbook')
   await app.open('/')
   await screen.getByRole('button', 'Projects').click()
   await expect(screen.getByRole('menuitem', 'Select Project')).toBeVisible()
-  await expect(screen.getByRole('menuitem', 'Settings')).toBeVisible()
+  await expect(screen.getByRole('menuitem', 'Project Settings')).toBeVisible()
 })
 
 test('Select Project lists every project with the open one checked, then Open Project and New Project', async ({ app, screen, daemon, sandbox }) => {

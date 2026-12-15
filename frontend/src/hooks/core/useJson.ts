@@ -32,5 +32,5 @@ export function useJson<Answer>(path: string, reloadOn: readonly DaemonEvent['ty
   const kinds = reloadOn.join()
   useEffect(() => onDaemonEvent((event) => kinds.split(',').includes(event.type) && void reload()), [kinds, reload])
 
-  return { data, error }
+  return { data, error, reload }
 }

@@ -5,5 +5,5 @@ import { useJson } from '@/hooks/core/useJson'
 
 export function useTree() {
   const { data, error } = useJson<Tree>('/api/tree', ['tree', 'resync'])
-  return { roots: data?.roots ?? [], error }
+  return { project: data?.project ?? null, roots: data?.roots ?? [], error }
 }

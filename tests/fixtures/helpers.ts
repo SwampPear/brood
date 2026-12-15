@@ -32,3 +32,55 @@ export async function seedProject(fixtures: Pick<Fixtures, 'daemon' | 'sandbox'>
   if (!response.ok) throw new Error(`opening ${folder} answered ${response.status}`)
   return folder
 }
+
+// The locator's click has no button but the primary, so a right or middle click is sent to the element as the event the page would get.
+function clickWith(browser: Fixtures['browser'], role: string, name: string, kind: 'contextmenu' | 'auxclick') {
+  return browser.evaluate(
+    ({ role, name, kind }) => {
+      const element = document.querySelector(`[role="${role}"][aria-label="${name}"]`)
+      if (!element) throw new Error(`no ${role} named ${name}`)
+      const { left, top, width, height } = element.getBoundingClientRect()
+      const init = {
+        bubbles: true,
+        cancelable: true,
+        button: kind === 'auxclick' ? 1 : 2,
+        clientX: left + width / 2,
+        clientY: top + height / 2,
+      }
+      element.dispatchEvent(new MouseEvent(kind, init))
+      return true
+    },
+    { role, name, kind },
+  )
+}
+
+export const rightClick = (browser: Fixtures['browser'], role: string, name: string) => clickWith(browser, role, name, 'contextmenu')
+export const middleClick = (browser: Fixtures['browser'], role: string, name: string) => clickWith(browser, role, name, 'auxclick')
+
+type Element = ReturnType<Screen['getByRole']>
+
+// Drags one element onto another with the mouse, ending on its left edge, its right edge, or the strip just past it.
+export async function dragTab(browser: Fixtures['browser'], from: Element, to: Element, side: 'before' | 'after' | 'past') {
+  const start = (await from.boundingBox())!
+  const end = (await to.boundingBox())!
+  const y = start.y + start.height / 2
+  const x = side === 'before' ? end.x + 3 : side === 'after' ? end.x + end.width - 3 : end.x + end.width + 20
+  await browser.mouse.move(start.x + start.width / 3, y)
+  await browser.mouse.down()
+  await browser.mouse.move((start.x + x) / 2, y)
+  await browser.mouse.move(x, y)
+  await browser.mouse.move(x, y)
+  await browser.mouse.up()
+}
+
+// Writes the profiles the daemon opens on, Personal the open one, and restarts the daemon so it reads them.
+export async function seedProfiles(
+  fixtures: Pick<Fixtures, 'daemon' | 'sandbox'>,
+  profiles = [
+    { name: 'Personal', color: '#818cf8' },
+    { name: 'Work', color: '#34d399' },
+  ],
+) {
+  await writeFile(join(fixtures.sandbox.userDataDir, 'config.json'), JSON.stringify({ profile: profiles[0].name, profiles }))
+  await fixtures.daemon.restart()
+}

@@ -45,7 +45,10 @@ export function ProjectMenu({ projects, activeFolder, onSelect, onOpen, onNew, o
 
   const sections: MenuSection[] = [
     {
-      actions: [select, ...(activeFolder === null ? [] : [{ id: 'settings', label: 'Settings', icon: 'settings' as const, onSelect: onSettings }])],
+      actions: [
+        select,
+        ...(activeFolder === null ? [] : [{ id: 'settings', label: 'Project Settings', icon: 'settings' as const, onSelect: onSettings }]),
+      ],
     },
   ]
 

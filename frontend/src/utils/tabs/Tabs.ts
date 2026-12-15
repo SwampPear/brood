@@ -1,0 +1,91 @@
+import type { OpenTabs, Tab, TabSide } from '@/types/Tab'
+import type { TreeEntry, TreeRoot } from '@/types/Tree'
+import { parseStored } from '@/utils/core/Stored'
+import { rowKey } from '@/utils/explorer/Rows'
+
+export const NO_TABS: OpenTabs = { tabsByProject: {}, activeByProject: {} }
+
+// A tab is its file, so one file never has two.
+export const docTab = (root: string, path: string): Tab => ({ kind: 'doc', id: rowKey(root, path), root, path })
+
+// The settings are the profile's rather than a file's, so there is one of them to a project's strip.
+export const settingsTab = (): Tab => ({ kind: 'settings', id: 'settings' })
+
+const tabsOf = (tabs: OpenTabs, project: string) => tabs.tabsByProject[project] ?? []
+
+const withActive = (tabs: OpenTabs, project: string, id: string | null): OpenTabs => ({
+  ...tabs,
+  activeByProject: { ...tabs.activeByProject, [project]: id },
+})
+
+export function withTabOpened(tabs: OpenTabs, project: string, tab: Tab): OpenTabs {
+  const open = tabsOf(tabs, project)
+  const opened = open.some((one) => one.id === tab.id) ? tabs : { ...tabs, tabsByProject: { ...tabs.tabsByProject, [project]: [...open, tab] } }
+  return withActive(opened, project, tab.id)
+}
+
+export const withTabPicked = (tabs: OpenTabs, project: string, id: string): OpenTabs =>
+  tabsOf(tabs, project).some((tab) => tab.id === id) ? withActive(tabs, project, id) : tabs
+
+// Placed beside another tab rather than at an index.
+export function withTabMoved(tabs: OpenTabs, project: string, id: string, besideId: string, side: TabSide): OpenTabs {
+  const open = tabsOf(tabs, project)
+  const moving = open.find((tab) => tab.id === id)
+  const rest = open.filter((tab) => tab.id !== id)
+  const beside = rest.findIndex((tab) => tab.id === besideId)
+  if (!moving || beside < 0) return tabs
+  return { ...tabs, tabsByProject: { ...tabs.tabsByProject, [project]: rest.toSpliced(side === 'before' ? beside : beside + 1, 0, moving) } }
+}
+
+// The tab on show closing hands the strip to the one after it, else the one before it.
+export function withTabsClosed(tabs: OpenTabs, project: string, closingIds: string[]): OpenTabs {
+  const open = tabsOf(tabs, project)
+  const rest = open.filter((tab) => !closingIds.includes(tab.id))
+  const active = tabs.activeByProject[project] ?? null
+  let next = active
+  if (active !== null && closingIds.includes(active)) {
+    const at = open.findIndex((tab) => tab.id === active)
+    const remains = (tab: Tab) => !closingIds.includes(tab.id)
+    next = (open.slice(at + 1).find(remains) ?? open.slice(0, at).findLast(remains))?.id ?? null
+  }
+  return withActive({ ...tabs, tabsByProject: { ...tabs.tabsByProject, [project]: rest } }, project, next)
+}
+
+function fileKeysOf(root: string, entries: TreeEntry[]): string[] {
+  return entries.flatMap((entry) => (entry.kind === 'file' ? [rowKey(root, entry.path)] : fileKeysOf(root, entry.children ?? [])))
+}
+
+// Closes the tabs whose file the tree no longer has, which covers a delete, a rename and a move alike.
+export function withTabsPruned(tabs: OpenTabs, project: string, roots: TreeRoot[]): OpenTabs {
+  const files = new Set(roots.flatMap((tree) => fileKeysOf(tree.root, tree.entries)))
+  const gone = tabsOf(tabs, project).filter((tab) => tab.kind === 'doc' && !files.has(tab.id))
+  return gone.length === 0
+    ? tabs
+    : withTabsClosed(
+        tabs,
+        project,
+        gone.map((tab) => tab.id),
+      )
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const isTab = (value: unknown): value is Tab =>
+  isRecord(value) &&
+  ((value.kind === 'doc' && typeof value.id === 'string' && typeof value.root === 'string' && typeof value.path === 'string') ||
+    (value.kind === 'settings' && value.id === 'settings'))
+
+export function parseStoredTabs(stored: string | null): OpenTabs {
+  const parsed = parseStored(stored)
+  if (!isRecord(parsed) || !isRecord(parsed.tabsByProject) || !isRecord(parsed.activeByProject)) return NO_TABS
+  const tabsByProject = Object.fromEntries(
+    Object.entries(parsed.tabsByProject).map(([project, open]) => [project, Array.isArray(open) ? open.filter(isTab) : []]),
+  )
+  const activeByProject = Object.fromEntries(
+    Object.entries(parsed.activeByProject).map(([project, id]) => [
+      project,
+      typeof id === 'string' && tabsByProject[project]?.some((tab) => tab.id === id) ? id : null,
+    ]),
+  )
+  return { tabsByProject, activeByProject }
+}

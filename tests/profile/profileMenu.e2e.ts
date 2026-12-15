@@ -1,14 +1,17 @@
 import { expect } from 'e2e'
 import { test } from '../fixtures/brood.ts'
+import { seedProfiles } from '../fixtures/helpers.ts'
 
-test('the profile menu offers Select Profile and Settings', async ({ app, screen }) => {
+test('the profile menu offers Select Profile and Settings', async ({ app, screen, daemon, sandbox }) => {
+  await seedProfiles({ daemon, sandbox })
   await app.open('/')
   await screen.getByRole('button', 'Profiles').click()
   await expect(screen.getByRole('menuitem', 'Select Profile')).toBeVisible()
   await expect(screen.getByRole('menuitem', 'Settings')).toBeVisible()
 })
 
-test('Select Profile lists the other profiles and New Profile, not the current one', async ({ app, screen }) => {
+test('Select Profile lists the other profiles and New Profile, not the current one', async ({ app, screen, daemon, sandbox }) => {
+  await seedProfiles({ daemon, sandbox })
   await app.open('/')
   await screen.getByRole('button', 'Profiles').click()
   await screen.getByRole('menuitem', 'Select Profile').click()
@@ -17,21 +20,24 @@ test('Select Profile lists the other profiles and New Profile, not the current o
   await expect(screen.getByRole('menuitem', 'Personal')).toHaveCount(0)
 })
 
-test('a profile in the submenu shows its initial', async ({ app, screen }) => {
+test('a profile in the submenu shows its initial', async ({ app, screen, daemon, sandbox }) => {
+  await seedProfiles({ daemon, sandbox })
   await app.open('/')
   await screen.getByRole('button', 'Profiles').click()
   await screen.getByRole('menuitem', 'Select Profile').click()
   await expect(screen.getByRole('menuitem', 'Work')).toContainText('W')
 })
 
-test('choosing an item closes the menu', async ({ app, screen }) => {
+test('choosing an item closes the menu', async ({ app, screen, daemon, sandbox }) => {
+  await seedProfiles({ daemon, sandbox })
   await app.open('/')
   await screen.getByRole('button', 'Profiles').click()
   await screen.getByRole('menuitem', 'Settings').click()
   await expect(screen.getByRole('menu')).toHaveCount(0)
 })
 
-test('Escape closes the menu', async ({ app, screen }) => {
+test('Escape closes the menu', async ({ app, screen, daemon, sandbox }) => {
+  await seedProfiles({ daemon, sandbox })
   await app.open('/')
   await screen.getByRole('button', 'Profiles').click()
   await expect(screen.getByRole('menu')).toBeVisible()

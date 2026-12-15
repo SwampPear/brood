@@ -8,13 +8,13 @@ import type { MenuAction, MenuBranch, MenuEntry, MenuSection } from '@/types/Men
 
 const isBranch = (entry: MenuEntry): entry is MenuBranch => 'sections' in entry
 
-const SURFACE =
+export const SURFACE =
   'z-50 flex min-w-40 max-w-80 origin-(--radix-dropdown-menu-content-transform-origin) flex-col gap-px rounded-sm border border-fg/10 bg-surface-raised p-inset text-xs text-fg shadow-lg shadow-black/30 outline-none data-[state=open]:animate-menu-in'
 
-const ITEM =
+export const ITEM =
   'flex cursor-default select-none items-center gap-[0.35rem] rounded-sm px-[0.35rem] py-[0.2rem] font-medium text-fg/78 outline-none data-highlighted:bg-fg/6 data-highlighted:text-fg'
 
-function MenuRow({ entry }: { entry: Pick<MenuAction, 'label' | 'icon' | 'badge'> }) {
+export function MenuRow({ entry }: { entry: Pick<MenuAction, 'label' | 'icon' | 'badge'> }) {
   return (
     <>
       {entry.badge ? (
