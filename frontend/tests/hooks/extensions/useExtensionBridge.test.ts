@@ -16,6 +16,7 @@ const host: ExtensionHost = {
   project: 'notes',
   theme: 'light',
   colors: { ink: '#2b2419' },
+  source: 'user',
   extension: 'word-count',
   view: 'main',
   api: {
@@ -27,6 +28,9 @@ const host: ExtensionHost = {
       return { send: vi.fn(), close: closeEvents }
     }),
     imageDataUrl: vi.fn(),
+    extensionSettings: vi.fn(),
+    decide: vi.fn(),
+    generate: vi.fn(),
   },
   openDoc: vi.fn(),
 }

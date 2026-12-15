@@ -233,3 +233,28 @@ test('a broken chart shows its error and is left byte for byte', async ({ app, s
   await new Promise((resolve) => setTimeout(resolve, 1_000))
   expect(await disk.read(CHART_ON_DISK)).toBe(broken)
 })
+
+test('the grid turned off in Settings is not drawn behind a chart', async ({ app, screen, browser, disk, sandbox }) => {
+  await app.open('/settings?section=extensions&extension=builtin%3Acharts')
+  await screen.getByRole('tabpanel', 'Extensions').getByRole('switch', 'Show the grid').click()
+  await expect.poll(async () => JSON.parse(await disk.read('userData/extension-settings/builtin/charts.json'))).toMatchObject({ grid: false })
+
+  await writeIntoRepo(sandbox.projectsDir, { 'flow.chart': chartOf([START]) })
+  await openFromTree(app, screen, 'flow.chart')
+  await expect(shape(browser, 'Start')).toBeVisible()
+  await expect(chartOn(browser).locator('[data-testid="rf__background"]')).toHaveCount(0)
+})
+
+test('a chart open in a tab takes a setting changed in Settings once the person comes back to it', async ({ app, screen, browser, sandbox }) => {
+  await writeIntoRepo(sandbox.projectsDir, { 'flow.chart': chartOf([START]) })
+  await openFromTree(app, screen, 'flow.chart')
+  await expect(chartOn(browser).locator('[data-testid="rf__background"]')).toHaveCount(1)
+
+  await app.open('/settings?section=extensions&extension=builtin%3Acharts')
+  await screen.getByRole('tabpanel', 'Extensions').getByRole('switch', 'Show the grid').click()
+  await expect(screen.getByRole('tabpanel', 'Extensions').getByRole('switch', 'Show the grid')).toHaveAttribute('aria-checked', 'false')
+
+  await app.open('/')
+  await expect(shape(browser, 'Start')).toBeVisible()
+  await expect(chartOn(browser).locator('[data-testid="rf__background"]')).toHaveCount(0)
+})

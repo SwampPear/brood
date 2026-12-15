@@ -1,5 +1,6 @@
 import { shikiToMonaco, textmateThemeToMonacoTheme } from '@shikijs/monaco'
 import * as monaco from 'monaco-editor/editor/editor.api'
+import type { NotebookSettings } from '@/types/Settings'
 import type { Theme } from '@/types/Theme'
 import { loadShikiGrammar, shikiHighlighter } from '@/utils/Highlighter'
 import { syntaxOf, THEME_NAME } from '@/utils/Theme'
@@ -37,7 +38,23 @@ const CELL_OPTIONS: monaco.editor.IStandaloneEditorConstructionOptions = {
   scrollbar: { ...EDITOR_OPTIONS.scrollbar, alwaysConsumeMouseWheel: false },
 }
 
-export const optionsOf = (cell: boolean) => (cell ? CELL_OPTIONS : EDITOR_OPTIONS)
+// The person's settings are read once as the page opens, and brood reloads an open tab after they change.
+let chosen: NotebookSettings | null = null
+
+export function applySettings(settings: NotebookSettings) {
+  chosen = settings
+}
+
+export function optionsOf(cell: boolean): monaco.editor.IStandaloneEditorConstructionOptions {
+  const base = cell ? CELL_OPTIONS : EDITOR_OPTIONS
+  if (!chosen) return base
+  return {
+    ...base,
+    wordWrap: chosen.wordWrap ? 'on' : 'off',
+    tabSize: chosen.tabSize,
+    ...(cell && { lineNumbers: chosen.lineNumbers ? 'on' : 'off' }),
+  }
+}
 
 // A sandboxed page has the origin null, which may start a worker from no address but one it made itself, so the worker's script is fetched and started from a blob.
 globalThis.MonacoEnvironment = {

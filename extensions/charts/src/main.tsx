@@ -3,9 +3,10 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ChartView } from '@/components/ChartView'
 import { brood } from '@/utils/Brood'
+import type { ChartSettings } from '@/types/Settings'
 import { paintPage } from '@/utils/Theme'
 
-function OpenChart({ openedAs }: { openedAs: string }) {
+function OpenChart({ openedAs, settings }: { openedAs: string; settings: ChartSettings }) {
   const [text, setText] = useState(openedAs)
 
   useEffect(() => {
@@ -18,9 +19,18 @@ function OpenChart({ openedAs }: { openedAs: string }) {
     void brood.file.write(next)
   }
 
-  return <ChartView text={text} onChange={change} />
+  return <ChartView text={text} onChange={change} settings={settings} />
 }
 
-const [theme, file] = await Promise.all([brood.context(), brood.file.read()])
-paintPage(theme)
-createRoot(document.getElementById('chart') as HTMLElement).render(<OpenChart openedAs={file.text} />)
+paintPage(await brood.context())
+const root = createRoot(document.getElementById('chart') as HTMLElement)
+try {
+  const [file, settings] = await Promise.all([brood.file.read(), brood.settings.read()])
+  root.render(<OpenChart openedAs={file.text} settings={settings} />)
+} catch (error) {
+  root.render(
+    <p className="failure" role="alert">
+      {(error as Error).message}
+    </p>,
+  )
+}

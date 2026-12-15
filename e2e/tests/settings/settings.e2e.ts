@@ -217,7 +217,7 @@ const savedTerminalAgentCommands = async (disk: Disk) => (await savedProfile(dis
 test('each terminal agent is listed with the line it runs, its default until one is written', async ({ app, screen, api }) => {
   await api.createProfile()
   await app.open('/settings?section=agents')
-  const panel = screen.getByRole('tabpanel', 'Terminal Agents')
+  const panel = screen.getByRole('tabpanel', 'Agents')
 
   await expect(panel.getByText('Claude Code')).toBeVisible()
   await expect(
@@ -234,7 +234,7 @@ test("an agent's edit dialog is its command alone, with no description", async (
   await api.createProfile()
   await app.open('/settings?section=agents')
 
-  await screen.getByRole('tabpanel', 'Terminal Agents').getByRole('button', 'Options for Codex').click()
+  await screen.getByRole('tabpanel', 'Agents').getByRole('button', 'Options for Codex').click()
   await screen.getByRole('menuitem', 'Edit Terminal Agent').click()
   const dialog = screen.getByRole('dialog', 'Edit Codex')
   await expect(dialog.getByLabel('Command')).toBeVisible()
@@ -244,7 +244,7 @@ test("an agent's edit dialog is its command alone, with no description", async (
 test("an agent's line is edited from its menu, saved on the profile, and reset to the default", async ({ app, screen, api, disk, browser }) => {
   await api.createProfile()
   await app.open('/settings?section=agents')
-  const panel = screen.getByRole('tabpanel', 'Terminal Agents')
+  const panel = screen.getByRole('tabpanel', 'Agents')
 
   await panel.getByRole('button', 'Options for Claude Code').click()
   await expect(screen.getByRole('menuitem', 'Reset to Default')).toBeHidden()
@@ -270,7 +270,7 @@ test("an agent's line is edited from its menu, saved on the profile, and reset t
 test("an agent's edit dialog opens on the line it runs, and saving the default unchanged writes nothing", async ({ app, screen, api, disk }) => {
   await api.createProfile()
   await app.open('/settings?section=agents')
-  const panel = screen.getByRole('tabpanel', 'Terminal Agents')
+  const panel = screen.getByRole('tabpanel', 'Agents')
 
   await panel.getByRole('button', 'Options for Codex').click()
   await screen.getByRole('menuitem', 'Edit Terminal Agent').click()
@@ -313,7 +313,7 @@ test('the settings sidebar lists its sections under group headings', async ({ ap
   await app.open('/settings')
   const sidebar = screen.getByRole('navigation', 'Settings')
   await expect(sidebar.getByRole('tab', 'Profile')).toBeVisible()
-  await expect(sidebar.getByRole('heading')).toHaveText(['General', 'Workflow'])
+  await expect(sidebar.getByRole('heading')).toHaveText(['General', 'Workflow', 'Extensions'])
 })
 
 test('Profile settings caption the name field the way they caption the theme', async ({ app, screen, api, browser }) => {
@@ -435,7 +435,7 @@ test('the default branch is picked in a repo’s settings, saved, and new branch
   )
 })
 
-test("the extensions section under Workflow lists yours and the project's, and says why one is refused", async ({ app, screen, api, sandbox }) => {
+test("the Extensions section lists yours and the project's, and says why one is refused", async ({ app, screen, api, sandbox }) => {
   await api.createProfile()
   await api.createProject('handbook')
   const hello = fileURLToPath(new URL('../../../extensions/hello', import.meta.url))
@@ -444,14 +444,12 @@ test("the extensions section under Workflow lists yours and the project's, and s
   await writeFile(join(sandbox.projectsDir, 'handbook', 'extensions', 'broken', 'brood.json'), '{')
   await app.open('/settings')
 
-  await screen.getByRole('tablist', 'Workflow settings').getByRole('tab', 'Extensions').tap()
+  await screen.getByRole('tablist', 'Extensions settings').getByRole('tab', 'Extensions').tap()
   const rows = screen.getByRole('tabpanel', 'Extensions').getByRole('listitem')
   await expect(rows).toHaveCount(4)
   await expect(rows.nth(2)).toContainText('Hello')
-  await expect(rows.nth(2)).toContainText('Yours')
   await expect(rows.nth(3)).toContainText('broken')
   await expect(rows.nth(3)).toContainText('brood.json is not JSON that parses')
-  await expect(rows.nth(3)).toContainText('Project')
 })
 
 test('the extensions section lists the ones brood ships with when no other is installed', async ({ app, screen, api }) => {
@@ -461,9 +459,8 @@ test('the extensions section lists the ones brood ships with when no other is in
   await expect(rows).toHaveCount(2)
   await expect(rows.nth(0)).toContainText('Charts')
   await expect(rows.nth(0)).toContainText('.chart files')
-  await expect(rows.nth(0)).toContainText('Built in')
   await expect(rows.nth(1)).toContainText('Jupyter')
   await expect(rows.nth(1)).toContainText('.ipynb files')
-  await expect(rows.nth(1)).toContainText('Built in')
+  await expect(screen.getByRole('tabpanel', 'Extensions')).not.toContainText('Built in')
 })
 

@@ -1,30 +1,31 @@
 'use client'
 
+import { useRouter, useSearchParams } from 'next/navigation'
 import { Caption } from '@/components/core/form/Caption'
 import { Failure } from '@/components/core/form/Failure'
 import { FormColumn } from '@/components/core/form/FormColumn'
-import { Icon, isIconName } from '@/components/core/icon/Icon'
+import { Icon } from '@/components/core/icon/Icon'
+import { IconButton } from '@/components/core/surface/IconButton'
 import { useExtensions } from '@/hooks/extensions/useExtensions'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
+import { extensionKeyOf, hasSettings, iconOf, showsOf } from '@/utils/extensions/ExtensionLook'
 import type { Extension } from '@/types/Extension'
+import { settingsUrlOf } from '@/utils/settings/Sections'
+import { ExtensionSettings } from './ExtensionSettings'
 import { PanelRow, PanelTable } from './PanelTable'
 
-const SOURCE_LABELS: Record<Extension['source'], string> = { builtin: 'Built in', user: 'Yours', project: 'Project' }
+const EXTENSION_PARAM = 'extension'
 
-const iconOf = (extension: Extension) => {
-  const viewIcon = (extension.views[0] ?? extension.files?.[0])?.icon
-  return viewIcon && isIconName(viewIcon) ? viewIcon : 'puzzle'
-}
-
-const showsOf = (extension: Extension) =>
-  [
-    ...extension.views.map((view) => view.title),
-    ...(extension.files ?? []).flatMap((handler) => handler.extensions.map((one) => `.${one} files`)),
-  ].join(', ')
-
+// An extension's settings page is named in the address, so it is still open after a reload.
 export function ExtensionsPanel() {
   const workspace = useWorkspace()
+  const router = useRouter()
   const listed = useExtensions(workspace.active?.name ?? null)
+  const openKey = useSearchParams().get(EXTENSION_PARAM)
+  const showSettingsOf = (key: string | null) => router.replace(settingsUrlOf('profile', 'extensions', key ? { [EXTENSION_PARAM]: key } : {}))
+
+  const open = listed.extensions.find((extension) => extensionKeyOf(extension) === openKey)
+  if (open && hasSettings(open)) return <ExtensionSettings key={openKey} extension={open} onBack={() => showSettingsOf(null)} />
 
   return (
     <FormColumn>
@@ -38,11 +39,21 @@ export function ExtensionsPanel() {
           <PanelTable>
             {listed.extensions.map((extension) => (
               <PanelRow
-                key={`${extension.source}:${extension.name}`}
+                key={extensionKeyOf(extension)}
                 icon={<Icon name={iconOf(extension)} size={18} />}
                 label={extension.title}
                 hint={extension.error ?? showsOf(extension)}
-                meta={SOURCE_LABELS[extension.source]}
+                actions={
+                  hasSettings(extension) && (
+                    <IconButton
+                      icon="settings"
+                      iconSize={14}
+                      label="Settings"
+                      title={`${extension.title} settings`}
+                      onClick={() => showSettingsOf(extensionKeyOf(extension))}
+                    />
+                  )
+                }
               />
             ))}
           </PanelTable>

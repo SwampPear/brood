@@ -8,6 +8,7 @@ import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { DocRoot } from '@/types/Doc'
 import type { Extension, ExtensionView as View } from '@/types/Extension'
+import { extensionKeyOf } from '@/utils/extensions/ExtensionLook'
 import { ExtensionGrant } from './ExtensionGrant'
 
 interface ExtensionViewProps {
@@ -28,6 +29,7 @@ export function ExtensionView({ extension, view, project, root }: ExtensionViewP
     root,
     theme: workspace.theme.scheme,
     colors: workspace.theme.colors,
+    source: extension.source,
     extension: extension.name,
     view: view.id,
     api: broodApi,
@@ -37,7 +39,9 @@ export function ExtensionView({ extension, view, project, root }: ExtensionViewP
   if (workspace.active?.name !== project || granted === null) return null
   if (!granted) return <ExtensionGrant extension={extension} project={project} onAllow={grant} />
   return (
+    // A change in the extension's folder mounts a new frame rather than reloading this one, which the bridge would take for the page going somewhere else.
     <iframe
+      key={workspace.extensionReloads[extensionKeyOf(extension)] ?? 0}
       ref={frameRef}
       sandbox="allow-scripts"
       title={view.title}

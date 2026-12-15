@@ -10,6 +10,9 @@ An extension page reaches brood through one object, `brood`, which it imports fr
 | [`brood.docs.write(root, path, text)`](#brooddocswriteroot-path-text) | `docs:write` | `undefined` |
 | [`brood.tabs.openDoc(root, path)`](#broodtabsopendocroot-path) | `tabs` | `undefined` |
 | [`brood.events.on('tree', handler)`](#broodeventsontree-handler) | `events` | `() => void`, a function that stops the handler |
+| [`brood.settings.read()`](#broodsettingsread) | none | `Record<string, unknown>` |
+| [`brood.decide({ state, questions })`](#brooddecide-state-questions-) | `decide` | `{ answers: Record<string, DecisionAnswer> }` |
+| [`brood.generate({ instructions, state, schema })`](#broodgenerate-instructions-state-schema-) | `generate` | `{ value: unknown }` |
 
 That is the whole SDK. [What the SDK does not offer](#what-the-sdk-does-not-offer) lists what is missing.
 
@@ -334,6 +337,104 @@ const stop = await brood.events.on('tree', (payload) => {
 stop()
 ```
 
+## `brood.settings.read()`
+
+```ts
+brood.settings.read(): Promise<Record<string, unknown>>
+```
+
+Answers the extension's settings: one key for each setting its manifest declares (see [The manifest](manifest.md#settings)), holding what the person set in Settings, or the setting's `default` until they set it or when what was saved is no longer a value the setting takes. A key the manifest does not declare is never answered. Needs no permission, since the settings are the extension's own. Every page of the extension reads the same settings: its views and its file handlers. A page cannot change them: the person sets them in the form brood draws in Settings.
+
+Brood keeps them on disk in its user data folder, not in the browser, so they last across reloads, browsers and the address brood is served from:
+
+| Source | File |
+|---|---|
+| `builtin` | `<user data dir>/extension-settings/builtin/<name>.json` |
+| `user` | `<user data dir>/extension-settings/user/<name>.json` |
+| `project` | `<user data dir>/extension-settings/project/<project>/<name>.json` |
+
+So a project's extension keeps settings for that project alone, and the person's own extension keeps one set for every project. A page reads them when it wants them: brood sends no event when they change. A page open in a tab is reloaded after the person leaves Settings, so reading once at load is enough.
+
+| Cause | Error |
+|---|---|
+| The extension is not installed any more. | `There is no extension named <name>.` |
+| The saved file is not a JSON object. | `The settings saved for <name>, in <file>, are not a JSON object.` |
+
+```js
+const settings = await brood.settings.read()
+const units = settings.units
+```
+
+## `brood.decide({ state, questions })`
+
+```ts
+type DecisionQuestion =
+  | { type: 'boolean'; instructions?: string; criteria?: { true?: string; false?: string } }
+  | { type: 'choice'; instructions?: string; criteria: Record<string, string> }
+  | { type: 'score'; instructions?: string; criteria: string[] }
+
+type DecisionAnswer =
+  | { type: 'boolean'; probability: number }
+  | { type: 'choice'; choice: string; probabilities?: Record<string, number> }
+  | { type: 'score'; score: number; probabilities?: Record<string, number> }
+  | { type: 'refusal' }
+
+brood.decide(decision: { state: unknown; questions: Record<string, DecisionQuestion> }): Promise<{ answers: Record<string, DecisionAnswer> }>
+```
+
+Asks a decision model typed questions about a state the page supplies, and answers each by its name. The model picks among what the page offers and writes no free text. The shapes are the AI SDK's: a `boolean` answers the probability of yes; a `choice` takes `criteria` from each option to its description and answers the option chosen; a `score` takes its levels lowest first and answers a number from 0 to one less than their count. `state` is text or any JSON value. A question the model declines, or does not answer, comes back as `{ type: 'refusal' }`, and the page decides what to do.
+
+The page names no model, host or key. The person sets them in Settings, under Workflow, Models: the Decision Model's host (OpenRouter, the Vercel AI Gateway, or Other, a base URL laid out as OpenRouter's) and model id, Jev by default, and a key for each host. Brood keeps the keys in `<user data dir>/models.json`, which only its owner can read, sends the host's key with each call, and never hands it to a page. Each call costs the person whatever the host charges.
+
+| Failure | Message |
+|---|---|
+| No key is set for the Decision Model's host. | `brood.decide needs a key for <host>, which is set in Settings, under Models.` |
+| The state is over 32,000 bytes as JSON, where the model reads more slowly and less well. | `The state is <n> bytes, and brood.decide sends at most 32000.` |
+| A choice offers more than 255 options. | `The choice question "<name>" offers <n> options, and a decision model takes at most 255.` |
+| A question is of another type, or its criteria are not in its type's shape. | A message naming the question and the shape it takes. |
+| The host refuses the call. | `The decision model answered <status>: <the host's message>` |
+| The host does not answer within 20 seconds. | `The decision model could not be reached: <reason>` |
+
+```js
+const { answers } = await brood.decide({
+  state: rows,
+  questions: {
+    found: { type: 'boolean', instructions: 'Does the drawing hold the object described?' },
+    target: { type: 'choice', instructions: 'Which object is it?', criteria: { hole2: 'cylinder, cut, 6 mm across', slot: 'box, cut' } },
+  },
+})
+if (answers.target.type === 'choice') select(answers.target.choice)
+```
+
+## `brood.generate({ instructions, state, schema })`
+
+```ts
+brood.generate(generation: { instructions: string; state?: unknown; schema: object }): Promise<{ value: unknown }>
+```
+
+Asks a reasoning model to write one JSON value in `schema`, a JSON Schema object, from `instructions` about `state`, and answers the value it wrote. Brood asks the host for structured output in the schema, in strict mode, but does not itself check the value against it: the page checks it against its own format before using it, and treats anything that does not fit as a failed call. A model asked for strict output takes a schema in which every object has `additionalProperties: false` and lists every property in `required`.
+
+The person sets the Reasoning Model in Settings, under Workflow, Models, beside the Decision Model: a host and a model id, Claude Sonnet 5.5 on OpenRouter by default, using the same keys. A call can take a minute and costs far more than `brood.decide`, so a page asks for it on the person's word, not on every change.
+
+| Failure | Message |
+|---|---|
+| No key is set for the Reasoning Model's host. | `brood.generate needs a key for <host>, which is set in Settings, under Models.` |
+| No instructions, or a schema that is not a JSON object. | A message saying what it takes. |
+| The state is over 200,000 bytes as JSON. | `The state is <n> bytes, and brood.generate sends at most 200000.` |
+| The model ran out of room, at 16,000 tokens. | `The reasoning model stopped before it finished.` |
+| The model wrote something that is not JSON. | `The reasoning model answered with something that is not JSON.` |
+| The host refuses the call. | `The reasoning model answered <status>: <the host's message>` |
+| The host does not answer within 120 seconds. | `The reasoning model could not be reached: <reason>` |
+
+```js
+const { value } = await brood.generate({
+  instructions: 'Add four 6 mm holes on a 40 mm square, centred on the plate.',
+  state: rows,
+  schema: { type: 'object', properties: { holes: { type: 'array', items: hole } }, required: ['holes'], additionalProperties: false },
+})
+if (!fitsMyFormat(value)) throw new Error('The model wrote something this drawing cannot hold.')
+```
+
 ## What the SDK does not offer
 
 These are not in `brood` today. A page cannot do them another way either, since brood refuses requests from an extension page that do not go through the bridge; see [Permissions and the sandbox](permissions-and-sandbox.md).
@@ -344,7 +445,7 @@ These are not in `brood` today. A page cannot do them another way either, since 
 - Listing projects, or a repo's branches beyond the checkouts `docs.list` answers.
 - Any event but `tree`: none for the theme, the active tab, the tab being shown or hidden, or terminals.
 - Terminals, agents, a2a and automations.
-- Storage that lasts across reloads. The sandbox has no `localStorage` and no cookies of brood's.
+- Storage that lasts across reloads beyond [`brood.settings`](#broodsettingsread). The sandbox has no `localStorage` and no cookies of brood's.
 - Closing tabs, or opening anything but a file in a tab.
 - A view that runs with no tab on show.
 - Version checks or locks on a write.

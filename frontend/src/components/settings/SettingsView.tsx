@@ -11,6 +11,7 @@ import { cx } from '@/utils/core/Cx'
 import { repoSectionId, settingsUrlOf } from '@/utils/settings/Sections'
 import type { SettingsScope } from '@/types/Settings'
 import { TerminalAgentsPanel } from './TerminalAgentsPanel'
+import { ModelsPanel } from './ModelsPanel'
 import { ExtensionsPanel } from './ExtensionsPanel'
 import { GeneralPanel } from './GeneralPanel'
 import { ProjectPanel } from './ProjectPanel'
@@ -30,7 +31,7 @@ interface Section {
 
 // The profile's settings follow you into every project; the project's and its repos' belong to everyone in it, so they have a page of their own.
 const GROUPS: Record<SettingsScope, string[]> = {
-  profile: ['General', 'Workflow'],
+  profile: ['General', 'Workflow', 'Extensions'],
   project: ['Project', 'Repos'],
 }
 
@@ -48,7 +49,7 @@ const PROFILE_SECTIONS: Section[] = [
   },
   {
     id: 'agents',
-    label: 'Terminal Agents',
+    label: 'Agents',
     icon: 'bot',
     group: 'Workflow',
     shown: (workspace) => workspace.profile !== null,
@@ -65,10 +66,19 @@ const PROFILE_SECTIONS: Section[] = [
     panel: () => <WorktreesPanel />,
   },
   {
+    id: 'models',
+    label: 'Models',
+    icon: 'chip',
+    group: 'Workflow',
+    shown: (workspace) => workspace.profile !== null,
+    subject: () => '',
+    panel: () => <ModelsPanel />,
+  },
+  {
     id: 'extensions',
     label: 'Extensions',
     icon: 'puzzle',
-    group: 'Workflow',
+    group: 'Extensions',
     shown: (workspace) => workspace.profile !== null,
     subject: (workspace) => workspace.active?.name ?? '',
     panel: () => <ExtensionsPanel />,

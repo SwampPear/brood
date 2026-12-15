@@ -1,4 +1,4 @@
-import { cp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect } from 'e2e'
@@ -76,6 +76,17 @@ test('a reload keeps the extension tab open and does not ask again', async ({ ap
   await browser.reload()
   await expect(screen.getByRole('tab', 'Hello')).toHaveAttribute('aria-selected', 'true')
   await expect(helloPageOf(browser).getByRole('button', 'today.md')).toBeVisible()
+  await expect(screen.getByRole('region', 'Allow Hello')).toHaveCount(0)
+})
+
+test('an open extension page loads again when its folder changes, and keeps its grant', async ({ app, screen, browser, sandbox }) => {
+  await app.open('/')
+  const page = await openHelloAllowed(screen, browser)
+  const entry = join(installedHelloOf(sandbox), 'index.html')
+
+  await writeFile(entry, (await readFile(entry, 'utf8')).replace('<h1>Hello</h1>', '<h1>Hello again</h1>'))
+  await expect(page.getByRole('heading', 'Hello again')).toBeVisible()
+  await expect(page.getByRole('button', 'today.md')).toBeVisible()
   await expect(screen.getByRole('region', 'Allow Hello')).toHaveCount(0)
 })
 

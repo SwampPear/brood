@@ -7,6 +7,8 @@ export const PERMISSION_WORDS: Record<ExtensionPermission, string> = {
   tabs: 'Open documents in tabs.',
   events: 'Know when files change.',
   file: 'Show each file of its kind you open in place of the editor, change it, read the images beside it, and send what it reads anywhere.',
+  decide: 'Send what it chooses to a decision model, through the key you set in brood, at your cost.',
+  generate: 'Send what it chooses to a reasoning model, which writes an answer, through the key you set in brood, at your cost.',
 }
 
 export const sourceWordsOf = (extension: Extension, project: string) =>

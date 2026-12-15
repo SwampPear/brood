@@ -18,7 +18,10 @@ export function NumberField({ label, value, onChange, min, max, invalid = false 
 
   return (
     <span
-      className={cx('inline-flex items-center gap-[0.15rem] rounded-sm bg-ink/6 p-[0.2rem] focus-within:bg-ink/9', invalid && 'ring-1 ring-danger')}
+      className={cx(
+        'inline-flex w-fit items-center gap-[0.15rem] rounded-sm bg-ink/6 p-[0.2rem] focus-within:bg-ink/9',
+        invalid && 'ring-1 ring-danger',
+      )}
     >
       <StepButton icon="minus" label={`Decrease ${label}`} disabled={current <= min} onClick={() => stepTo(-1)} />
       <input

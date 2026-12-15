@@ -1,7 +1,9 @@
 import type { broodApi } from '@/api/BroodApi'
 import { PROJECT_ROOT, type DocRef, type DocRoot } from '@/types/Doc'
 import { isRoot } from '@/utils/doc/Roots'
-import type { ExtensionPermission } from '@/types/Extension'
+import type { DecisionRequest } from '@/types/Decide'
+import type { GenerateRequest } from '@/types/Models'
+import type { ExtensionPermission, ExtensionSource } from '@/types/Extension'
 import { AGENTS_FOLDER } from '@/types/Agent'
 import { AUTOMATIONS_FOLDER } from '@/types/Automation'
 import { resolveFrom } from '@/utils/core/Path'
@@ -19,9 +21,10 @@ export interface ExtensionHost {
   theme: 'light' | 'dark'
   colors: Record<string, string>
   file?: HostedFile
+  source: ExtensionSource
   extension: string
   view: string
-  api: Pick<typeof broodApi, 'tree' | 'readDoc' | 'writeDoc' | 'events' | 'imageDataUrl'>
+  api: Pick<typeof broodApi, 'tree' | 'readDoc' | 'writeDoc' | 'events' | 'imageDataUrl' | 'extensionSettings' | 'decide' | 'generate'>
   openDoc: (ref: DocRef) => void
 }
 
@@ -111,6 +114,27 @@ export const EXTENSION_METHODS: Record<string, ExtensionMethod> = {
       const written = textOf('file.imageUrl', 'link', link)
       const linked = resolveFrom(path, written)
       return linked === null ? written : host.api.imageDataUrl(host.project, root, pathOf('file.imageUrl', root, linked, false))
+    },
+  },
+  // An extension's settings are its own, so reading them needs no permission; the person sets them in brood's Settings.
+  'settings.read': {
+    call: (host) => host.api.extensionSettings(host.source, host.extension),
+  },
+  // brood checks what is asked before any call goes out; the page sees the answer and never the key.
+  decide: {
+    permission: 'decide',
+    call: (host, [decision]) => {
+      if (typeof decision !== 'object' || decision === null || Array.isArray(decision))
+        throw new Error(`decide takes { state, questions }, not ${JSON.stringify(decision)}.`)
+      return host.api.decide(decision as DecisionRequest)
+    },
+  },
+  generate: {
+    permission: 'generate',
+    call: (host, [generation]) => {
+      if (typeof generation !== 'object' || generation === null || Array.isArray(generation))
+        throw new Error(`generate takes { instructions, state, schema }, not ${JSON.stringify(generation)}.`)
+      return host.api.generate(generation as GenerateRequest)
     },
   },
   'tabs.openDoc': {

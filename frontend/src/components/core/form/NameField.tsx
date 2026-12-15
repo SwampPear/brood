@@ -13,6 +13,8 @@ interface NameFieldProps {
   // Set in the terminal's face, for a value read the way a shell shows it.
   mono?: boolean
   required?: boolean
+  // Typed and never shown, as a key is.
+  secret?: boolean
 }
 
 export function NameField({
@@ -25,6 +27,7 @@ export function NameField({
   labelHidden = false,
   mono = false,
   required = true,
+  secret = false,
 }: NameFieldProps) {
   return (
     <div className="flex flex-col gap-2">
@@ -36,6 +39,8 @@ export function NameField({
             mono && 'font-mono text-[0.72rem]',
           )}
           spellCheck={mono ? false : undefined}
+          type={secret ? 'password' : undefined}
+          autoComplete={secret ? 'off' : undefined}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           aria-invalid={refusal ? true : undefined}

@@ -9,6 +9,7 @@ const hostOf = (): BridgedHost => ({
   root: 'repo:brood',
   theme: 'dark',
   colors: { ink: '#2b2419' },
+  source: 'user',
   extension: 'word-count',
   view: 'main',
   api: {
@@ -17,6 +18,9 @@ const hostOf = (): BridgedHost => ({
     writeDoc: vi.fn(async () => ({ ok: true as const })),
     events: vi.fn(),
     imageDataUrl: vi.fn(async () => 'data:image/png;base64,AAAA'),
+    extensionSettings: vi.fn(async () => ({ units: 'mm' })),
+    decide: vi.fn(async () => ({ answers: { found: { type: 'boolean' as const, probability: 0.97 } } })),
+    generate: vi.fn(async () => ({ value: { holes: 4 } })),
   },
   openDoc: vi.fn(),
   subscribe: vi.fn(),
@@ -48,6 +52,42 @@ describe('extension methods', () => {
     expect(host.openDoc).toHaveBeenCalledWith({ root: 'project', path: 'today.md' })
     await ask(host, 'events.subscribe', ['tree'])
     expect(host.subscribe).toHaveBeenCalledWith('tree')
+  })
+
+  it("reads the extension's own settings, with no permission needed, and offers no way to write them", async () => {
+    const host = hostOf()
+    expect(await ask(host, 'settings.read', [], [])).toEqual({ id: 7, result: { units: 'mm' } })
+    expect(host.api.extensionSettings).toHaveBeenCalledWith('user', 'word-count')
+    expect(await ask(host, 'settings.write', [{ units: 'in' }], [])).toHaveProperty('error')
+  })
+
+  it('passes a decision to brood with the decide grant, and refuses one without it or not shaped as one', async () => {
+    const host = hostOf()
+    const decision = { state: 'a drawing', questions: { found: { type: 'boolean', instructions: 'Is there a hole?' } } }
+    expect(await ask(host, 'decide', [decision], [])).toEqual({
+      id: 7,
+      error: 'decide needs the decide permission, which this extension was not granted.',
+    })
+    expect(host.api.decide).not.toHaveBeenCalled()
+    expect(await ask(host, 'decide', ['a drawing'], ['decide'])).toHaveProperty('error')
+    expect(await ask(host, 'decide', [decision], ['decide'])).toEqual({
+      id: 7,
+      result: { answers: { found: { type: 'boolean', probability: 0.97 } } },
+    })
+    expect(host.api.decide).toHaveBeenCalledWith(decision)
+  })
+
+  it('passes a generation to brood with the generate grant, and refuses one without it or not shaped as one', async () => {
+    const host = hostOf()
+    const generation = { instructions: 'Four holes.', schema: { type: 'object' } }
+    expect(await ask(host, 'generate', [generation], ['decide'])).toEqual({
+      id: 7,
+      error: 'generate needs the generate permission, which this extension was not granted.',
+    })
+    expect(host.api.generate).not.toHaveBeenCalled()
+    expect(await ask(host, 'generate', ['Four holes.'], ['generate'])).toHaveProperty('error')
+    expect(await ask(host, 'generate', [generation], ['generate'])).toEqual({ id: 7, result: { value: { holes: 4 } } })
+    expect(host.api.generate).toHaveBeenCalledWith(generation)
   })
 
   it('refuses each method without its permission, naming it, and does none of it', async () => {

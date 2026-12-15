@@ -241,3 +241,14 @@ test('an image the markdown links to by a path beside the notebook shows', async
     await expect(cell(browser, 1).getByRole('img', alt)).toHaveAttribute('src', `data:image/png;base64,${ONE_PIXEL_PNG}`)
   }
 })
+
+test('line numbers turned on in Settings show in each cell', async ({ app, screen, browser, disk, sandbox }) => {
+  await app.open('/settings?section=extensions&extension=builtin%3Ajupyter')
+  await screen.getByRole('tabpanel', 'Extensions').getByRole('switch', 'Line numbers in cells').click()
+  await expect.poll(async () => JSON.parse(await disk.read('userData/extension-settings/builtin/jupyter.json'))).toMatchObject({ lineNumbers: true })
+
+  await writeIntoRepo(sandbox.projectsDir, { 'analysis.ipynb': notebookOf(ANALYSIS) })
+  await openFromTree(app, screen, 'analysis.ipynb')
+  await cell(browser, 2).getByText("print('hello')").click()
+  await expect(notebookOn(browser).locator('[aria-label="Cell 2"] .line-numbers').first()).toHaveText('1')
+})

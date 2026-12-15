@@ -7,8 +7,12 @@ const ROW = 'flex items-center justify-between gap-3 px-[0.7rem] py-[0.55rem] [&
 // The mark a row is picked out by, squared off so it reads as the thing's mark rather than part of the text beside it.
 const TILE = 'grid size-8 shrink-0 place-items-center rounded-sm border border-ink/10'
 
-export function PanelTable({ children }: { children: ReactNode }) {
-  return <ul className={CARD}>{children}</ul>
+export function PanelTable({ label, children }: { label?: string; children: ReactNode }) {
+  return (
+    <ul className={CARD} aria-label={label}>
+      {children}
+    </ul>
+  )
 }
 
 interface PanelRowProps {

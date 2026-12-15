@@ -1,6 +1,6 @@
 # The manifest: `brood.json`
 
-Every extension folder holds a `brood.json` at its top. It names the extension, the permissions it may ask for, and its views: the pages brood can open in tabs. Brood reads it each time it lists extensions (see [getting-started.md](getting-started.md#how-brood-finds-extensions)). If brood refuses it, the extension is listed with the error and offers no views.
+Every extension folder holds a `brood.json` at its top. It names the extension, the permissions it may ask for, its views (the pages brood can open in tabs), and optionally the settings the person can set for it. Brood reads it each time it lists extensions (see [getting-started.md](getting-started.md#how-brood-finds-extensions)). If brood refuses it, the extension is listed with the error and offers no views.
 
 ```json
 {
@@ -17,8 +17,9 @@ Every extension folder holds a `brood.json` at its top. It names the extension, 
 |---|---|---|---|---|
 | `name` | string | yes | none | Exactly the extension folder's name. Cannot hold a colon, a slash or a backslash, or start with a dot. |
 | `title` | string | no | the `name` | What the permission prompt, the settings panel and the New tab menu (when two views share a title) call the extension. |
-| `permissions` | array of strings | no | `[]` | Each one of `docs:read`, `docs:write`, `tabs`, `events`. |
+| `permissions` | array of strings | no | `[]` | Each one of `docs:read`, `docs:write`, `tabs`, `events`, `file`, `decide`, `generate`. |
 | `views` | array of view objects | yes | none | At least one. |
+| `settings` | array of setting objects | no | none | Each one a value the person sets in Settings; brood draws the form. |
 
 ### `name`
 
@@ -38,8 +39,39 @@ The most the extension's pages may do. The person grants the whole list the firs
 | `docs:write` | `brood.docs.write()` | Change any document in this project and its repos, apart from hidden files and brood's agents, automations and extensions. |
 | `tabs` | `brood.tabs.openDoc()` | Open documents in tabs. |
 | `events` | `brood.events.on('tree', handler)` | Know when files change. |
+| `decide` | `brood.decide()` | Send what it chooses to a decision model, through the key you set in brood, at your cost. |
+| `generate` | `brood.generate()` | Send what it chooses to a reasoning model, which writes an answer, through the key you set in brood, at your cost. |
 
 `docs:write` does not include `docs:read`: a page that reads before it writes needs both. A call without its permission rejects with `<method> needs the <permission> permission, which this extension was not granted.`, for example `docs.write needs the docs:write permission, which this extension was not granted.` [sdk.md](sdk.md) documents each method, and [permissions-and-sandbox.md](permissions-and-sandbox.md) what each permission reaches.
+
+### `settings`
+
+The values the person sets for the extension. Brood draws them as a form of its own under the extension in the Extensions section of Settings, behind the gear on the extension's row; an extension ships no settings page. Each change is saved as it is made: a switch, a choice or a number at once, and a text field when Enter is pressed or the field is left. The extension's pages read the values with [`brood.settings.read()`](sdk.md#broodsettingsread). An extension with no `settings`, or an empty list, has no gear.
+
+```json
+{
+  "name": "word-count",
+  "views": [{ "id": "main", "entry": "index.html", "serves": "project" }],
+  "settings": [
+    { "id": "units", "title": "Units", "type": "choice", "options": [{ "value": "mm", "title": "Millimetres" }, { "value": "in", "title": "Inches" }], "default": "mm" },
+    { "id": "grid", "title": "Show the grid", "description": "The grid behind the drawing.", "type": "boolean", "default": true },
+    { "id": "reach", "title": "Pick reach", "type": "number", "min": 1, "max": 20, "default": 5 },
+    { "id": "label", "title": "Label", "type": "string", "default": "" }
+  ]
+}
+```
+
+The form shows the settings in the order of the list.
+
+| Field | Type | Required | Default | Rules |
+|---|---|---|---|---|
+| `id` | string | yes | none | The key the setting is read by. Unique in the list. |
+| `title` | string | no | the `id` | The setting's name in the form. |
+| `description` | string | no | none | A line under the title. |
+| `type` | string | yes | none | One of `boolean` (a switch), `string` (a text field), `number` (a whole number between `min` and `max`) or `choice` (one of `options`). |
+| `default` | JSON value | yes | none | A value the setting takes: `true` or `false`, a string, a whole number in range, or one of the options' values. |
+| `options` | array of `{ "value", "title" }` | for `choice` | none | At least one. Each `value` a string, not empty, and unique; `title`, the words shown, defaults to the `value`. |
+| `min`, `max` | numbers | for `number` | none | `min` no more than `max`. |
 
 ## View fields
 
@@ -131,13 +163,21 @@ Brood checks the manifest in this order and reports the first problem it finds. 
 | A view with no `entry` | `The view "<id>" has no entry.` |
 | An `entry` that is absolute or climbs out | `The view "<id>" has the entry "<entry>", which must be a path inside the extension's folder.` |
 | `serves` missing or not `project` or `checkout` | `The view "<id>" serves "<serves>", which must be "project" or "checkout".` |
+| A setting with no `id` | `brood.json has a setting with no id.` |
+| Two settings with one `id` | `brood.json has two settings with the id "<id>".` |
+| A `type` brood does not have | `The setting "<id>" has the type "<type>", which must be one of "boolean", "string", "number" or "choice".` |
+| A `number` with no `min` or `max`, or `min` above `max` | `The number setting "<id>" needs a min and a max, with min no more than max.` |
+| A `choice` with no `options` | `The choice setting "<id>" has no options.` |
+| An option with no `value`, or two of one `value` | `The choice setting "<id>" has an option with no value, or two with the value "<value>".` |
+| No `default`, or one the setting cannot take | `The setting "<id>" has the default <default>, which is not a <type> it can take.` |
 
-The views are checked one by one in array order, each field in the order of the table, so the first bad view is the one reported.
+The views, then the settings, are checked one by one in array order, each field in the order of the table, so the first bad one is the one reported.
 
 ### What brood does not check
 
 - `icon`: any string is taken, and an unknown one falls back as described above.
 - That `entry` exists.
+- A setting's `title`, `description` or option `title`: any string is taken.
 - Fields brood does not know: they are ignored, so a misspelled optional field, such as `"titel"`, is silently dropped.
 - Repeated permissions: `["tabs", "tabs"]` is taken, and the prompt shows the line twice.
 - The case of field names: brood's JSON reader matches `"Name"` to `name`. Write them in lower case as shown.

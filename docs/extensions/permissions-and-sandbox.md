@@ -6,7 +6,7 @@ Read it as an author before you rely on storage, the network or a path brood may
 
 ## The permissions
 
-There are four. A manifest that asks for any other is refused with `brood.json asks for the permission "<name>", which brood does not have.`
+There are seven. A manifest that asks for any other is refused with `brood.json asks for the permission "<name>", which brood does not have.`
 
 | Permission | Methods it unlocks | What the person is told |
 |---|---|---|
@@ -14,7 +14,10 @@ There are four. A manifest that asks for any other is refused with `brood.json a
 | `docs:write` | `brood.docs.write(root, path, text)` | "Change any document in this project and its repos, apart from hidden files and brood's agents, automations and extensions." |
 | `tabs` | `brood.tabs.openDoc(root, path)` | "Open documents in tabs." |
 | `events` | `brood.events.on('tree', handler)`, which sends the bridge method `events.subscribe` | "Know when files change." |
-| none | `brood.context()` | Not listed. |
+| `file` | `brood.file.read()`, `brood.file.write(text)`, `brood.file.imageUrl(link)`, in a view with `serves: "file"` | "Show each file of its kind you open in place of the editor, change it, read the images beside it, and send what it reads anywhere." |
+| `decide` | `brood.decide({ state, questions })` | "Send what it chooses to a decision model, through the key you set in brood, at your cost." |
+| `generate` | `brood.generate({ instructions, state, schema })` | "Send what it chooses to a reasoning model, which writes an answer, through the key you set in brood, at your cost." |
+| none | `brood.context()`, `brood.settings.read()` | Not listed. |
 
 A method called without its permission does nothing and rejects with `<method> needs the <permission> permission, which this extension was not granted.`, for example `docs.write needs the docs:write permission, which this extension was not granted.`
 
@@ -67,6 +70,10 @@ The person is not asked again when the manifest asks for fewer permissions. The 
 
 Brood has no way to take a grant back yet. The Extensions section of Settings lists the installed extensions, but not their grants, and has no switch to turn one off. The only way is to remove the extension's key from `brood.extensionGrants` in the browser's developer tools, or to remove the whole key. Deleting the extension's folder does not remove its grant.
 
+### Settings
+
+An extension's settings (see [The manifest](manifest.md#settings)) are drawn by brood itself, behind the gear on its row in the Extensions section, and are not asked about. No page of the extension runs there, and no page of the extension can change them: a page only reads them, with `brood.settings.read()`. Brood saves only the settings the manifest declares, each with a value it can take.
+
 ## The sandbox
 
 Brood shows a view as:
@@ -86,6 +93,8 @@ Brood shows a view as:
 | Camera, microphone, geolocation and the other features a browser gates on Permissions Policy | The iframe delegates none. |
 
 Brood also serves every extension file with `Content-Security-Policy: sandbox allow-scripts`, so a file opened on its own in a browser tab is sandboxed the same way.
+
+Without `allow-forms`, a form does not submit, and its `submit` event never fires. Save on a button's `click` instead.
 
 What the sandbox does not remove: scripts run, module scripts load, and the page can make network requests to anywhere. See [What an allowed extension can still do](#what-an-allowed-extension-can-still-do).
 

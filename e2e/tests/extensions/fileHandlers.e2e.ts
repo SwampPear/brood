@@ -84,6 +84,16 @@ test("a file written on disk while it is open shows in the extension's page", as
   await expect(page.getByRole('textbox', 'Tally')).toHaveValue('one\ntwo\nthree\n')
 })
 
+test("a file tab keeps its text when its extension's page loads again", async ({ app, screen, browser, sandbox }) => {
+  const page = await openTallyAllowed(app, screen, browser)
+  await page.getByRole('textbox', 'Tally').fill('one\ntwo\n')
+
+  const changedPage = tallyPage.replace('<textarea', '<h1>Tally again</h1>\n<textarea')
+  await writeFile(join(projectDirOf(sandbox), 'extensions', 'tally', 'index.html'), changedPage)
+  await expect(page.getByRole('heading', 'Tally again')).toBeVisible()
+  await expect(page.getByRole('textbox', 'Tally')).toHaveValue('one\ntwo\n')
+})
+
 // This page listens for changes only when asked, so the test can write the file on disk between the page reading it and listening.
 const lateListenerPage = `<!doctype html>
 <textarea aria-label="Tally"></textarea>

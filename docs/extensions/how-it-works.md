@@ -32,9 +32,10 @@ This page is for contributors and for authors who want to know what happens unde
 | Path | What it holds |
 |---|---|
 | `backend/internal/extension/extension.go` | The manifest types, `Parse` and its checks, `List` of both sources, `Dir` to find one extension's folder, the refusal of a linked project `extensions` folder. |
+| `backend/internal/extension/settings.go` | The setting types and their checks, `ReadSettings`, which fills each declared setting with its default where nothing fitting was saved, and `WriteSettings`, which saves only declared settings with values they take: each extension's settings, as JSON in `<user data dir>/extension-settings/`. |
 | `backend/internal/extension/sdk.js` | The SDK that pages import: `brood`, the message sender and the answer listener. |
 | `backend/internal/extension/sdk.go` | Embeds `sdk.js` into the binary as `extension.SDK`. |
-| `backend/internal/api/extensions.go` | `GET /api/extensions`, and `servingExtensionFiles`, which serves `/extensions.js` and `/extensions/...` with the sandbox headers. |
+| `backend/internal/api/extensions.go` | `GET /api/extensions`, `GET` and `PUT /api/extensions/settings`, and `servingExtensionFiles`, which serves `/extensions.js` and `/extensions/...` with the sandbox headers. |
 | `backend/internal/api/routes.go` | `Routes`, which puts the extension files in front of the app's routes, and the doc and tree routes the bridge reaches. |
 | `backend/internal/api/middleware.go` | `onlyLoopback`, `onlyKnownOrigins`, `allowOrigins`. |
 | `backend/internal/api/events.go` | `GET /api/events`, the WebSocket the `tree` events come from. |
@@ -54,7 +55,8 @@ This page is for contributors and for authors who want to know what happens unde
 | `frontend/src/components/tabs/TabStrip.tsx` | The New tab menu, which offers each view of each healthy extension. |
 | `frontend/src/components/tabs/TabKinds.tsx` | The `extension` tab kind's label, icon and pane. |
 | `frontend/src/hooks/tabs/useTabsState.ts`, `frontend/src/utils/tabs/Tabs.ts` | `openExtension`, `withExtensionOpened`, which root a tab shows in, and reading tabs back from storage. |
-| `frontend/src/components/settings/ExtensionsPanel.tsx` | The Extensions section of Settings, which lists what is installed. |
+| `frontend/src/components/settings/ExtensionsPanel.tsx` | The Extensions section of Settings, which lists what is installed and, from the gear on a row, opens that extension's settings. |
+| `frontend/src/components/settings/ExtensionSettings.tsx` | The form brood draws from an extension's declared settings: a switch, a text field, a number field or a select for each, saved as it changes. |
 | `extensions/hello/` | The example extension, used by the end-to-end test. |
 | `backend/tests/extension/extension_test.go`, `backend/tests/api/extensions_test.go`, `backend/tests/api/origins_test.go` | Backend tests: listing, parsing, serving, the sandbox headers, climbing paths, links, the `null` origin. |
 | `frontend/tests/{utils,hooks,components}/extensions/` | Frontend tests of the grants, the methods, the bridge, the pane and the view. |
@@ -102,6 +104,8 @@ A missing `title` becomes the `name`, and a view's missing `title` becomes the e
 | Method and path | Origin check | Answers |
 |---|---|---|
 | `GET /api/extensions` | Yes, brood's own origins only | `200 {"extensions": [Listed, ...]}`. Each entry is `{source, name, title, permissions, views, baseUrl, error?}`; `baseUrl` is `/extensions/user/<name>/` or `/extensions/project/<project>/<name>/`. A linked project `extensions` folder answers `400` with its error. |
+| `GET /api/extensions/settings?source=&name=` | Yes, brood's own origins only | `200 {"settings": {...}}`: every setting the manifest declares, as saved, or its `default` where nothing it can take was saved. A project extension's are the open project's. `404` for an extension that is not installed or a source brood does not have. |
+| `PUT /api/extensions/settings` | Yes, brood's own origins only | Takes `{source, name, settings}` and saves each of `settings` over what was saved. `400` unless `settings` is a JSON object of settings the manifest declares, each with a value it can take. `200 {"ok": true}`. Only brood's Settings form calls it; no page of an extension can. |
 | `GET /extensions.js` | No | The SDK as `text/javascript; charset=utf-8`, with `Last-Modified` set to when the server started. |
 | `GET /extensions/user/{name}/{path...}` | No | The file at `path` in the user's extension `name`. |
 | `GET /extensions/project/{project}/{name}/{path...}` | No | The file at `path` in the extension `name` of the project `project`, which may be any project brood knows, open or not. |
@@ -202,6 +206,7 @@ The first `events.subscribe` from a page opens a WebSocket from the brood page t
 | `docs.write` | `docs:write` | Checks the root, the path (with the folder rule) and that `text` is a string, then `broodApi.writeDoc(host.project, root, path, text)`, which is `PUT /api/doc`. |
 | `tabs.openDoc` | `tabs` | Checks the root and that the path is a string, then `host.openDoc({root, path})`, which opens or goes back to the doc's tab. |
 | `events.subscribe` | `events` | Checks the type is `'tree'`, then starts forwarding events. |
+| `settings.read` | none | `broodApi.extensionSettings(host.source, host.extension)`, which is `GET /api/extensions/settings`. |
 
 The project comes from the host, never from the page: a page cannot name another project. The checks:
 

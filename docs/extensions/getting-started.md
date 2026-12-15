@@ -8,10 +8,10 @@ This guide installs a small extension from an empty folder, opens it, and shows 
 
 An extension is a folder inside an `extensions` folder, in one of two places:
 
-| Source | Folder | Seen by | Shown in settings as |
-|---|---|---|---|
-| `user` | `<user data dir>/extensions/<name>/` | every project | `Yours` |
-| `project` | `<project folder>/extensions/<name>/` | that project only | `Project` |
+| Source | Folder | Seen by |
+|---|---|---|
+| `user` | `<user data dir>/extensions/<name>/` | every project |
+| `project` | `<project folder>/extensions/<name>/` | that project only |
 
 The user data directory is brood's settings folder, the one that holds its `config.json`:
 
@@ -260,16 +260,16 @@ To turn an extension off without deleting it, rename its folder to start with a 
 
 ## See it in settings
 
-Open the Profiles menu, pick `Settings`, then `Extensions` under `Workflow`. The address `/settings?section=extensions` opens it directly.
+Open the Profiles menu, pick `Settings`, then `Extensions` under `Extensions`. The address `/settings?section=extensions` opens it directly.
 
 The panel lists the same extensions the New tab menu draws from: yours, then the open project's. Each row shows:
 
 - the extension's `title`;
 - under it, its views' titles joined with commas, or its error when brood refused its `brood.json`;
-- on the right, `Yours` for a user extension or `Project` for a project's;
-- the first view's icon, or the `puzzle` icon when the extension has no views or the first view's icon is not one of brood's.
+- the first view's icon, or the `puzzle` icon when the extension has no views or the first view's icon is not one of brood's;
+- a gear, when its `brood.json` declares [`settings`](manifest.md#settings); it shows the form brood draws from them in the panel, and the arrow beside the extension's title goes back to the list.
 
-With none installed it says `No extensions are installed.` The panel lists extensions only: it does not show grants, and has no switch to turn one off.
+With none installed it says `No extensions are installed.` The panel does not show grants, and has no switch to turn one off.
 
 ## Start from `hello` instead
 

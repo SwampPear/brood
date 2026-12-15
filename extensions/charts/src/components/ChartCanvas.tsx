@@ -12,6 +12,7 @@ import {
 } from '@xyflow/react'
 import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react'
 import type { Chart, Line, Shape, ShapeKind, Side } from '@/types/Chart'
+import type { ChartSettings } from '@/types/Settings'
 import { bringToFront, GRID, insertLine, insertShape, removeShapes, sendToBack, updateLines, updateShapes } from '@/utils/Chart'
 import { type Copied, copyOf, pasted } from '@/utils/Clipboard'
 import { type LineFlowEdge, nearestSide, type ShapeFlowNode, toFlow, withEdgeChanges, withNodeChanges } from '@/utils/Flow'
@@ -27,6 +28,7 @@ import { type StyleChange, StyleBar } from './StyleBar'
 interface ChartCanvasProps {
   chart: Chart
   edits: ChartEdits
+  settings: ChartSettings
 }
 
 const NODE_TYPES = { shape: ShapeNode }
@@ -56,7 +58,7 @@ function withSelectChanges(selected: Set<string>, changes: Iterable<{ type: stri
 }
 
 // The chart drawn with React Flow. The chart stays the one source of truth: nodes and edges are made from it on each render, and React Flow's changes are folded back into it. Selection is kept here, apart from the chart, since it is not saved.
-export function ChartCanvas({ chart, edits }: ChartCanvasProps) {
+export function ChartCanvas({ chart, edits, settings }: ChartCanvasProps) {
   const flow = useReactFlow<ShapeFlowNode, LineFlowEdge>()
   const canvas = useRef<HTMLDivElement>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
@@ -99,7 +101,7 @@ export function ChartCanvas({ chart, edits }: ChartCanvasProps) {
     const dragged = changes.filter((change) => change.type === 'position' && change.dragging && change.position)
     const only = dragged[0]
     const shape = only?.type === 'position' && only.position ? edits.present().shapes.find((one) => one.id === only.id) : undefined
-    if (dragged.length !== 1 || only.type !== 'position' || !only.position || !shape) {
+    if (!settings.guides || dragged.length !== 1 || only.type !== 'position' || !only.position || !shape) {
       if (guides.length > 0) setGuides([])
       return changes
     }
@@ -283,7 +285,7 @@ export function ChartCanvas({ chart, edits }: ChartCanvasProps) {
               nodeTypes={NODE_TYPES}
               edgeTypes={EDGE_TYPES}
               connectionMode={ConnectionMode.Loose}
-              snapToGrid
+              snapToGrid={settings.snapToGrid}
               snapGrid={[GRID, GRID]}
               selectionOnDrag
               panOnDrag={[1, 2]}
@@ -307,7 +309,7 @@ export function ChartCanvas({ chart, edits }: ChartCanvasProps) {
               onDrop={onDrop}
               onDragOver={onDragOver}
             >
-              <Background gap={GRID} />
+              {settings.grid && <Background gap={GRID} />}
               <Controls showInteractive={false} />
               <AlignmentGuides guides={guides} />
             </ReactFlow>

@@ -31,7 +31,7 @@ const (
 
 const FilePermission = "file"
 
-var Permissions = []string{"docs:read", "docs:write", "tabs", "events", FilePermission}
+var Permissions = []string{"docs:read", "docs:write", "tabs", "events", FilePermission, "decide", "generate"}
 
 type View struct {
 	ID     string `json:"id"`
@@ -54,6 +54,7 @@ type Manifest struct {
 	Permissions []string      `json:"permissions"`
 	Views       []View        `json:"views"`
 	Files       []FileHandler `json:"files,omitempty"`
+	Settings    []Setting     `json:"settings,omitempty"`
 }
 
 type Listed struct {
@@ -107,6 +108,16 @@ func Parse(folderName string, text []byte) (Manifest, error) {
 	for _, handler := range manifest.Files {
 		if err := assertFileHandler(handler); err != nil {
 			return Manifest{}, err
+		}
+	}
+	seenSettingIDs := map[string]bool{}
+	for index, setting := range manifest.Settings {
+		if err := assertSetting(setting, seenSettingIDs); err != nil {
+			return Manifest{}, err
+		}
+		seenSettingIDs[setting.ID] = true
+		if setting.Title == "" {
+			manifest.Settings[index].Title = setting.ID
 		}
 	}
 	return manifest, nil
@@ -195,7 +206,7 @@ func listSource(parent, source, baseURLPrefix string) ([]Listed, error) {
 	}
 	listed := []Listed{}
 	for _, name := range names {
-		manifest, err := read(filepath.Join(parent, name), name)
+		manifest, err := Read(filepath.Join(parent, name), name)
 		entry := Listed{Source: source, Manifest: manifest, BaseURL: baseURLPrefix + url.PathEscape(name) + "/"}
 		var refusal *apperr.Error
 		if errors.As(err, &refusal) {
@@ -209,7 +220,8 @@ func listSource(parent, source, baseURLPrefix string) ([]Listed, error) {
 	return listed, nil
 }
 
-func read(dir, folderName string) (Manifest, error) {
+// Read is the manifest of the extension in dir, whose folder is named folderName.
+func Read(dir, folderName string) (Manifest, error) {
 	text, err := os.ReadFile(filepath.Join(dir, ManifestFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return Manifest{}, apperr.Invalidf("The folder has no brood.json.")

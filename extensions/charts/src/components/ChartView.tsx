@@ -4,10 +4,12 @@ import type { Chart } from '@/types/Chart'
 import { parseChart, serializeChart } from '@/utils/Chart'
 import { commit, type History, historyOf, redo, replace, undo } from '@/utils/History'
 import { ChartCanvas } from './ChartCanvas'
+import type { ChartSettings } from '@/types/Settings'
 
 interface ChartViewProps {
   text: string
   onChange: (text: string) => void
+  settings: ChartSettings
 }
 
 // How the canvas changes the chart: a frame of a gesture, a finished step, or a move through the history.
@@ -31,7 +33,7 @@ function parse(text: string): Parsed {
 
 const EMPTY_CHART: Chart = { version: 1, shapes: [], lines: [] }
 
-export function ChartView({ text, onChange }: ChartViewProps) {
+export function ChartView({ text, onChange, settings }: ChartViewProps) {
   const parsed = useMemo(() => parse(text), [text])
   const [history, setHistory] = useState(() => historyOf(parsed.chart ?? EMPTY_CHART))
   const historyNow = useRef(history)
@@ -97,7 +99,7 @@ export function ChartView({ text, onChange }: ChartViewProps) {
 
   return (
     <ReactFlowProvider>
-      <ChartCanvas chart={history.present} edits={edits} />
+      <ChartCanvas chart={history.present} edits={edits} settings={settings} />
     </ReactFlowProvider>
   )
 }

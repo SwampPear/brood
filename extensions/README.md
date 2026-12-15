@@ -14,16 +14,16 @@ A `builtin` extension ships with brood and is never asked about: [`jupyter/`](ju
 
 The user data directory is `~/Library/Application Support/brood` on macOS, `$XDG_CONFIG_HOME/brood` or `~/.config/brood` on Linux, `%AppData%\brood` on Windows, or `$BROOD_USER_DATA_DIR` when it is set.
 
-Brood reads the folders on every request, so a new or edited extension shows up without a restart. A folder whose `brood.json` is missing or wrong is listed with its error and offers no views.
+Brood reads the folders on every request and watches them, so a new or edited extension shows up without a restart, and every open page of an extension loads again when a file in its folder changes. That is a fresh load: a file tab keeps its text, but the page's own state, such as where it was scrolled, starts over. Under `make dev`, `jupyter` and `charts` rebuild on every change to their source, so their pages load again too. A folder whose `brood.json` is missing or wrong is listed with its error and offers no views.
 
 ## Start from `hello`
 
 1. Copy `extensions/hello/` into one of the two folders above, for example `cp -R extensions/hello ~/Library/Application\ Support/brood/extensions/word-count`.
 2. Rename it: the folder's name and the `name` in its `brood.json` must be the same.
 3. In brood, open "New tab" and pick its view. The first time, brood asks you to allow the permissions it names.
-4. Edit `index.html`, then close the tab and open it again to see the change.
+4. Edit `index.html`: the tab loads it again as you save.
 
-`hello` lists the project's notes, shows one, adds a line to it, opens it in a tab, and lists the notes again when they change. It uses every method below.
+`hello` lists the project's notes, shows one, adds a line to it, opens it in a tab, and lists the notes again when they change. Its one setting, `line`, declared in its `brood.json`, sets the line it adds. It uses every method below but `brood.file`.
 
 ## The manifest
 
@@ -34,13 +34,23 @@ Brood reads the folders on every request, so a new or edited extension shows up 
   "name": "hello",
   "title": "Hello",
   "permissions": ["docs:read", "docs:write", "tabs", "events"],
-  "views": [{ "id": "main", "title": "Hello", "icon": "file", "entry": "index.html", "serves": "project" }]
+  "views": [{ "id": "main", "title": "Hello", "icon": "file", "entry": "index.html", "serves": "project" }],
+  "settings": [
+    {
+      "id": "line",
+      "title": "Line to add",
+      "description": "What Add a line writes at the end of the note.",
+      "type": "string",
+      "default": "Hello from an extension."
+    }
+  ]
 }
 ```
 
 - `name`: the folder's name, exactly. It cannot be empty, hold a slash or a colon, or start with a dot.
 - `title`: what brood calls the extension when it asks for permissions.
-- `permissions`: the most the extension can ask for, from `docs:read`, `docs:write`, `tabs`, `events` and `file`. The person grants them the first time one of its views opens in a project, project by project, and is asked again if a later manifest asks for more.
+- `permissions`: the most the extension can ask for, from `docs:read`, `docs:write`, `tabs`, `events`, `file`, `decide` and `generate`, the last two of which call the decision and reasoning models set in Settings, Models (see [`brood.decide`](../docs/extensions/sdk.md#brooddecide-state-questions-) and [`brood.generate`](../docs/extensions/sdk.md#broodgenerate-instructions-state-schema-)). The person grants them the first time one of its views opens in a project, project by project, and is asked again if a later manifest asks for more.
+- `settings`: optional, the values the person sets for the extension. Brood draws them as a form behind the gear on the extension's row in Settings, Extensions, and saves each change; the extension ships no settings page. Each has an `id`, a `title`, an optional `description`, a `default`, and a `type`: `boolean`, `string`, `number` (a whole number, with `min` and `max`) or `choice` (with `options`, each `{ "value", "title" }`).
 - `views`: pages, each shown in a tab of its own from "New tab". An extension needs a view or a file handler.
   - `id`: the view's name within the extension.
   - `title`: the tab's name.
@@ -152,6 +162,14 @@ Needs `file`. Answers a `data:` URL for an image linked by a path from the file,
 image.src = await brood.file.imageUrl('images/plot.png')
 ```
 
+### `brood.settings.read()`
+
+Needs no permission. Answers each setting the manifest declares, as the person set it, or its `default` until they do. Every page of the extension reads the same settings, and none can change them. Brood keeps them in its user data folder, under `extension-settings/user/<name>.json` for yours and a builtin's (`builtin/<name>.json`), and `extension-settings/project/<project>/<name>.json` for a project's, so they last across reloads.
+
+```js
+const { line } = await brood.settings.read()
+```
+
 ### `brood.tabs.openDoc(root, path)`
 
 Needs `tabs`. Opens the file in a tab of brood's, or goes back to the tab already showing it.
@@ -175,6 +193,7 @@ A page runs in a sandboxed iframe, and its origin is `null`. So:
 
 - It has no cookies or storage of brood's, and `localStorage` is not there for it either.
 - It cannot call brood's routes or sockets: brood refuses the `null` origin. Everything goes through `brood`.
+- A form does not submit, and its `submit` event never fires: save on a button's `click`.
 - It cannot start a worker from an address, its own files included: fetch the script and start it from a blob, as `jupyter/src/utils/Monaco.ts` does.
 - A frame inside it has an origin of its own, so the page cannot read into one: `jupyter/src/components/CellOutput.tsx` has the frame post its height instead.
 - Its own files and `/extensions.js` load as usual. Any other request goes out as from any web page, with the origin `null`.
@@ -187,5 +206,5 @@ A page runs in a sandboxed iframe, and its origin is `null`. So:
 - `brood install` from npm, git or a path, and `brood extension new`.
 - Terminals, agents, a2a and automations in `brood`.
 - State a view keeps across a page reload.
-- A settings page listing extensions and their grants, with a switch to turn one off.
+- Extensions' grants in Settings, with a switch to turn one off.
 - Extensions that run with no tab on show.

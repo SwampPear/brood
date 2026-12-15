@@ -280,6 +280,38 @@ Needs `docs:read` and `events`.
 
 The count includes every file `docs.list` answers, hidden ones too.
 
+## Give an extension settings
+
+Needs no permission.
+
+Declare each setting in `brood.json`, and brood draws them as a form behind the gear on the extension's row in Settings, saving each change as it is made. The extension ships no settings page. [The manifest](manifest.md#settings) lists every field.
+
+```json
+{
+  "name": "drawing",
+  "views": [{ "id": "main", "entry": "index.html", "serves": "project" }],
+  "settings": [
+    {
+      "id": "units",
+      "title": "Units",
+      "description": "The units new drawings measure in.",
+      "type": "choice",
+      "options": [
+        { "value": "mm", "title": "Millimetres" },
+        { "value": "in", "title": "Inches" }
+      ],
+      "default": "mm"
+    }
+  ]
+}
+```
+
+In a page, read the setting where it is used. Every declared setting is answered, with its `default` until the person changes it:
+
+```js
+const { units } = await brood.settings.read()
+```
+
 ## A whole extension: Jot
 
 Jot lists the project's notes, shows the one picked, adds a timestamped line to it, opens it in a tab, follows the theme, and lists the notes again when they change. It is two files in a folder named `jot`; [Getting started](getting-started.md) says where to put the folder.

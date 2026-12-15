@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const helloManifest = `{"name": "hello", "title": "Hello", "permissions": ["docs:read", "events"], "views": [{"id": "main", "title": "Hello", "icon": "file", "entry": "index.html", "serves": "project"}]}`
@@ -219,5 +220,80 @@ func TestABuiltinExtensionIsListedFirstAndItsFilesServedSandboxed(t *testing.T) 
 	assertSandboxHeaders(t, "builtin", recorder.Header())
 	if recorder := getFrom(c.handler, "http://127.0.0.1:4242/extensions/builtin/missing/index.html"); recorder.Code != http.StatusNotFound {
 		t.Errorf("a missing builtin extension answered %d", recorder.Code)
+	}
+}
+
+const tunedManifest = `{"name": "tuned", "views": [{"id": "main", "entry": "index.html", "serves": "project"}], "settings": [
+	{"id": "greeting", "type": "string", "default": "hi"},
+	{"id": "count", "type": "number", "min": 0, "max": 9, "default": 1}
+]}`
+
+func tunedClient(t *testing.T) client {
+	t.Helper()
+	c := extensionsClient(t)
+	writeFiles(t, c.userDataDir, map[string]string{"extensions/tuned/brood.json": tunedManifest})
+	writeFiles(t, filepath.Join(c.projectsDir, "notes"), map[string]string{"extensions/tuned/brood.json": tunedManifest})
+	return c
+}
+
+func TestAnExtensionsSettingsReadAsTheirDefaultsUntilSavedAndApartForEachSource(t *testing.T) {
+	c := tunedClient(t)
+	if settings := c.ok("GET", "/api/extensions/settings?source=user&name=tuned", "")["settings"]; !jsonEqual(settings, map[string]any{"count": 1, "greeting": "hi"}) {
+		t.Errorf("read %v before any were saved", settings)
+	}
+	c.ok("PUT", "/api/extensions/settings", `{"source": "user", "name": "tuned", "settings": {"count": 2}}`)
+	if settings := c.ok("GET", "/api/extensions/settings?source=user&name=tuned", "")["settings"]; !jsonEqual(settings, map[string]any{"count": 2, "greeting": "hi"}) {
+		t.Errorf("read %v back", settings)
+	}
+	if settings := c.ok("GET", "/api/extensions/settings?source=project&name=tuned", "")["settings"]; !jsonEqual(settings, map[string]any{"count": 1, "greeting": "hi"}) {
+		t.Errorf("the project's tuned read the user's settings: %v", settings)
+	}
+}
+
+func TestSettingsAreRefusedForAnExtensionNotInstalledOrThatItDoesNotDeclare(t *testing.T) {
+	c := tunedClient(t)
+	c.refused("GET", "/api/extensions/settings?source=user&name=missing", "", http.StatusNotFound)
+	c.refused("PUT", "/api/extensions/settings", `{"source": "user", "name": "missing", "settings": {}}`, http.StatusNotFound)
+	c.refused("PUT", "/api/extensions/settings", `{"source": "nowhere", "name": "tuned", "settings": {}}`, http.StatusNotFound)
+	c.refused("PUT", "/api/extensions/settings", `{"source": "user", "name": "tuned", "settings": [1]}`, http.StatusBadRequest)
+	c.refused("PUT", "/api/extensions/settings", `{"source": "user", "name": "tuned"}`, http.StatusBadRequest)
+	c.refused("PUT", "/api/extensions/settings", `{"source": "user", "name": "tuned", "settings": {"colour": "red"}}`, http.StatusBadRequest)
+	c.refused("PUT", "/api/extensions/settings", `{"source": "user", "name": "tuned", "settings": {"count": 10}}`, http.StatusBadRequest)
+}
+
+func TestAProjectsExtensionSettingsFollowItsRenameAndGoWithItsDeletion(t *testing.T) {
+	c := tunedClient(t)
+	c.ok("PUT", "/api/extensions/settings", `{"source": "project", "name": "tuned", "settings": {"count": 3}}`)
+	c.ok("PUT", "/api/projects", `{"from": "notes", "to": "journal"}`)
+	if settings := c.ok("GET", "/api/extensions/settings?source=project&name=tuned", "")["settings"]; !jsonEqual(settings, map[string]any{"count": 3, "greeting": "hi"}) {
+		t.Errorf("after the rename read %v", settings)
+	}
+
+	c.ok("DELETE", "/api/projects?name=journal", "")
+	c.ok("POST", "/api/projects", c.newProject("journal"))
+	writeFiles(t, filepath.Join(c.projectsDir, "journal"), map[string]string{"extensions/tuned/brood.json": tunedManifest})
+	c.ok("POST", "/api/projects/open", `{"name": "journal"}`)
+	if settings := c.ok("GET", "/api/extensions/settings?source=project&name=tuned", "")["settings"]; !jsonEqual(settings, map[string]any{"count": 1, "greeting": "hi"}) {
+		t.Errorf("a new project under a deleted one's name read %v", settings)
+	}
+}
+
+func TestAFileSavedAgainWithinTheSameSecondIsServedAfresh(t *testing.T) {
+	c := extensionsClient(t)
+	target := "http://127.0.0.1:4242/extensions/user/hello/index.html"
+	page := filepath.Join(c.userDataDir, "extensions", "hello", "index.html")
+	second := time.Now().Truncate(time.Second)
+	os.Chtimes(page, second, second.Add(250*time.Millisecond))
+	first := getFrom(c.handler, target)
+	os.WriteFile(page, []byte("user hello page, again"), 0o644)
+	os.Chtimes(page, second, second.Add(750*time.Millisecond))
+
+	request := httptest.NewRequest(http.MethodGet, target, nil)
+	request.Header.Set("If-Modified-Since", first.Header().Get("Last-Modified"))
+	request.Header.Set("If-None-Match", first.Header().Get("ETag"))
+	recorder := httptest.NewRecorder()
+	c.handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK || recorder.Body.String() != "user hello page, again" {
+		t.Errorf("got %d %q, want the page saved again", recorder.Code, recorder.Body.String())
 	}
 }

@@ -1,5 +1,6 @@
 // @ts-expect-error brood serves its SDK at this address; it is no file of this package.
 import { brood as served } from '/extensions.js'
+import type { ChartSettings } from '@/types/Settings'
 import type { Theme } from '@/types/Theme'
 
 export interface BroodContext extends Theme {
@@ -17,6 +18,7 @@ export interface BroodFile {
 
 interface Brood {
   context: () => Promise<BroodContext>
+  settings: { read: () => Promise<ChartSettings> }
   file: {
     read: () => Promise<BroodFile>
     write: (text: string) => Promise<void>
