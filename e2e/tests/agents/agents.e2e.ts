@@ -15,7 +15,7 @@ test.beforeEach(async ({ api }) => {
 
 test('an agent made on the page is saved as a file, and running it hands its terminal agent the instructions', async ({ app, screen, disk }) => {
   await app.open('/')
-  await screen.getByRole('button', 'Options for Agents').tap()
+  await screen.getByRole('button', 'Agents').secondaryTap()
   await screen.getByRole('menuitem', 'New Agent').tap()
 
   const panel = screen.getByRole('tabpanel', 'Untitled')
@@ -36,12 +36,12 @@ test('New Agent opens an Untitled agent at once, numbered past a name already ta
   await writeFile(join(sandbox.projectsDir, 'p', 'agents', 'Untitled.md'), '---\nterminalAgent: claude\n---\nhi\n')
 
   await app.open('/')
-  await screen.getByRole('button', 'Options for Agents').tap()
+  await screen.getByRole('button', 'Agents').secondaryTap()
   await screen.getByRole('menuitem', 'New Agent').tap()
   await expect(screen.getByRole('dialog')).toHaveCount(0)
   await expect(screen.getByRole('tab', 'Untitled 2')).toHaveAttribute('aria-selected', 'true')
 
-  await screen.getByRole('button', 'Options for Agents').tap()
+  await screen.getByRole('button', 'Agents').secondaryTap()
   await screen.getByRole('menuitem', 'New Agent').tap()
   await expect(screen.getByRole('tab', 'Untitled 3')).toHaveAttribute('aria-selected', 'true')
 })
@@ -53,7 +53,7 @@ test("a draft cannot take a saved agent's name in another case, and so cannot sa
   await writeFile(join(sandbox.projectsDir, 'p', 'agents', 'Triage.md'), '---\nterminalAgent: claude\n---\nhi\n')
 
   await app.open('/')
-  await screen.getByRole('button', 'Options for Agents').tap()
+  await screen.getByRole('button', 'Agents').secondaryTap()
   await screen.getByRole('menuitem', 'New Agent').tap()
   const panel = screen.getByRole('tabpanel', 'Untitled')
   await panel.getByRole('textbox', 'Agent name').fill('triage')
@@ -91,7 +91,7 @@ test("an agent's title is a field that renames it: a draft at once, a saved one 
   await writeFile(join(sandbox.projectsDir, 'p', 'agents', 'taken.md'), '---\nterminalAgent: claude\n---\nhi\n')
 
   await app.open('/')
-  await screen.getByRole('button', 'Options for Agents').tap()
+  await screen.getByRole('button', 'Agents').secondaryTap()
   await screen.getByRole('menuitem', 'New Agent').tap()
 
   await expect(screen.getByRole('textbox', 'Agent name')).toHaveValue('Untitled')
@@ -170,7 +170,7 @@ test('the agents folder lists each agent, which opens in one tab of its own, and
 
 test("an agent's page offers no Active switch and no triggers, since only an automation starts one on a schedule", async ({ app, screen, disk }) => {
   await app.open('/')
-  await screen.getByRole('button', 'Options for Agents').tap()
+  await screen.getByRole('button', 'Agents').secondaryTap()
   await screen.getByRole('menuitem', 'New Agent').tap()
 
   const panel = screen.getByRole('tabpanel', 'Untitled')

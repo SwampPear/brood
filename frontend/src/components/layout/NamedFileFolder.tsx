@@ -3,8 +3,7 @@
 import { useState } from 'react'
 import { Icon, type IconName } from '@/components/core/icon/Icon'
 import { ContextMenu } from '@/components/core/menu/ContextMenu'
-import { Menu, type MenuAction, type MenuSection } from '@/components/core/menu/Menu'
-import { ICON_BUTTON_ANCHOR } from '@/components/core/surface/IconButton'
+import type { MenuAction, MenuSection } from '@/components/core/menu/Menu'
 import { ROW, SELECTABLE_ROW } from '@/components/core/surface/Row'
 import { useNamedTabs } from '@/hooks/tabs/useNamedTabs'
 import type { NamedTabKind } from '@/types/Tab'
@@ -40,7 +39,7 @@ export function NamedFileFolder({ label, newFileLabel, icon, kind, files }: Name
     <nav className="flex flex-col gap-inset text-sm select-none" aria-label={label}>
       <ContextMenu label={label} sections={sections}>
         <div
-          className={cx(ROW, 'group pr-[calc(0.4rem-3px)]')}
+          className={ROW}
           role="button"
           aria-label={label}
           tabIndex={0}
@@ -50,12 +49,6 @@ export function NamedFileFolder({ label, newFileLabel, icon, kind, files }: Name
         >
           <Icon name={icon} size={14} className="shrink-0" />
           <span className="min-w-0 truncate">{label}</span>
-          {/* The row behind would open or shut the folder on the same press. */}
-          <span className="ml-auto flex" onClick={(event) => event.stopPropagation()}>
-            <Menu label={label} sections={sections} align="end" anchorLabel={`Options for ${label}`} anchorClass={ICON_BUTTON_ANCHOR}>
-              <Icon name="more" size={14} />
-            </Menu>
-          </span>
         </div>
       </ContextMenu>
       {expanded && files.length > 0 && (
