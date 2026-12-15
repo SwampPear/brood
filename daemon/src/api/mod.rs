@@ -1,11 +1,13 @@
 //! The daemon's HTTP routes, one module per concern.
 
 mod config;
+mod events;
 mod health;
 mod projects;
 mod tree;
 
 use crate::config::Store;
+use crate::watch::Watcher;
 use axum::{
     http::HeaderValue,
     routing::{get, put},
@@ -18,6 +20,7 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 #[derive(Clone)]
 pub struct AppState {
     pub store: Arc<Store>,
+    pub watcher: Arc<Watcher>,
 }
 
 /// The origins named in `BROOD_WEB_ORIGINS`, comma separated; a name that is not a header value is left out.
@@ -36,6 +39,7 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
         .route("/api/projects", get(projects::list))
         .route("/api/projects/open", put(projects::open))
         .route("/api/tree", get(tree::tree))
+        .route("/api/events", get(events::events))
         .layer(
             CorsLayer::new()
                 .allow_origin(AllowOrigin::list(origins))

@@ -6,3 +6,4 @@ pub mod file;
 pub mod project;
 pub mod terminal;
 pub mod utils;
+pub mod watch;

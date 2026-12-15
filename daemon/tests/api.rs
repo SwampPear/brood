@@ -2,6 +2,7 @@ use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use brood_daemon::api::{router, web_origins, AppState};
 use brood_daemon::config::Store;
+use brood_daemon::watch::Watcher;
 use http_body_util::BodyExt;
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -9,7 +10,16 @@ use tower::ServiceExt;
 fn app(origins: &str) -> (axum::Router, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let store = Arc::new(Store::open(dir.path().join("config.json")).unwrap());
-    (router(AppState { store }, web_origins(origins)), dir)
+    (
+        router(
+            AppState {
+                store,
+                watcher: Arc::new(Watcher::new()),
+            },
+            web_origins(origins),
+        ),
+        dir,
+    )
 }
 
 async fn get(app: axum::Router, path: &str, origin: Option<&str>) -> axum::response::Response {
@@ -215,4 +225,47 @@ async fn an_open_project_whose_folder_is_gone_is_an_error_not_an_empty_tree() {
     std::fs::remove_dir_all(&folder).unwrap();
     let (status, _) = send(app, "GET", "/api/tree", None).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn the_events_feed_carries_what_the_watcher_says_and_ends_when_it_closes() {
+    use futures_util::StreamExt;
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(Store::open(dir.path().join("config.json")).unwrap());
+    let watcher = Arc::new(Watcher::new());
+    let app = router(
+        AppState {
+            store,
+            watcher: watcher.clone(),
+        },
+        web_origins(""),
+    );
+    let response = get(app, "/api/events", None).await;
+    assert_eq!(
+        response.headers()[header::CONTENT_TYPE],
+        "text/event-stream"
+    );
+    let mut body = response.into_body().into_data_stream();
+    watcher.follow(None).unwrap();
+    let frame = tokio::time::timeout(std::time::Duration::from_secs(2), body.next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert_eq!(&frame[..], b"data: {\"type\":\"resync\"}\n\n");
+    watcher.close();
+    let ended = tokio::time::timeout(std::time::Duration::from_secs(2), body.next())
+        .await
+        .unwrap();
+    assert!(ended.is_none());
+}
+
+#[tokio::test]
+async fn the_events_feed_answers_a_listed_origin() {
+    let (app, _dir) = app("http://localhost:3000");
+    let response = get(app, "/api/events", Some("http://localhost:3000")).await;
+    assert_eq!(
+        response.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN],
+        "http://localhost:3000"
+    );
 }

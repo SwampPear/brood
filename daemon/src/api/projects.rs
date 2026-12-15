@@ -54,6 +54,7 @@ pub async fn open(State(state): State<AppState>, Json(body): Json<Open>) -> Resu
         )));
     }
     assert_project(folder)?;
+    state.watcher.follow(Some(folder))?;
     let config = state.store.update(|config| {
         config.project_folders.retain(|one| one != &body.folder);
         config.project_folders.insert(0, body.folder.clone());
