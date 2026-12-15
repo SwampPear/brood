@@ -1,6 +1,6 @@
 export type ExtensionSource = 'builtin' | 'user' | 'project'
 
-export type ExtensionPermission = 'docs:read' | 'docs:write' | 'tabs' | 'events' | 'file'
+export type ExtensionPermission = 'docs:read' | 'docs:write' | 'tabs' | 'events' | 'file' | 'decide' | 'generate'
 
 export type ExtensionSettings = Record<string, unknown>
 

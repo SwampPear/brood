@@ -49,7 +49,7 @@ Brood reads the folders on every request and watches them, so a new or edited ex
 
 - `name`: the folder's name, exactly. It cannot be empty, hold a slash or a colon, or start with a dot.
 - `title`: what brood calls the extension when it asks for permissions.
-- `permissions`: the most the extension can ask for, from `docs:read`, `docs:write`, `tabs`, `events` and `file`. The person grants them the first time one of its views opens in a project, project by project, and is asked again if a later manifest asks for more.
+- `permissions`: the most the extension can ask for, from `docs:read`, `docs:write`, `tabs`, `events`, `file`, `decide` and `generate`, the last two of which call the decision and reasoning models set in Settings, Models (see [`brood.decide`](../docs/extensions/sdk.md#brooddecide-state-questions-) and [`brood.generate`](../docs/extensions/sdk.md#broodgenerate-instructions-state-schema-)). The person grants them the first time one of its views opens in a project, project by project, and is asked again if a later manifest asks for more.
 - `settings`: optional, the values the person sets for the extension. Brood draws them as a form behind the gear on the extension's row in Settings, Extensions, and saves each change; the extension ships no settings page. Each has an `id`, a `title`, an optional `description`, a `default`, and a `type`: `boolean`, `string`, `number` (a whole number, with `min` and `max`) or `choice` (with `options`, each `{ "value", "title" }`).
 - `views`: pages, each shown in a tab of its own from "New tab". An extension needs a view or a file handler.
   - `id`: the view's name within the extension.

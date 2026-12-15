@@ -14,6 +14,8 @@ There are four. A manifest that asks for any other is refused with `brood.json a
 | `docs:write` | `brood.docs.write(root, path, text)` | "Change any document in this project and its repos, apart from hidden files and brood's agents, automations and extensions." |
 | `tabs` | `brood.tabs.openDoc(root, path)` | "Open documents in tabs." |
 | `events` | `brood.events.on('tree', handler)`, which sends the bridge method `events.subscribe` | "Know when files change." |
+| `decide` | `brood.decide({ state, questions })` | "Send what it chooses to a decision model, through the key you set in brood, at your cost." |
+| `generate` | `brood.generate({ instructions, state, schema })` | "Send what it chooses to a reasoning model, which writes an answer, through the key you set in brood, at your cost." |
 | none | `brood.context()`, `brood.settings.read()` | Not listed. |
 
 A method called without its permission does nothing and rejects with `<method> needs the <permission> permission, which this extension was not granted.`, for example `docs.write needs the docs:write permission, which this extension was not granted.`

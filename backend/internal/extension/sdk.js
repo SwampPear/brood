@@ -55,6 +55,8 @@ export const brood = {
   settings: {
     read: () => call('settings.read'),
   },
+  decide: (decision) => call('decide', decision),
+  generate: (generation) => call('generate', generation),
   tabs: {
     openDoc: (root, path) => call('tabs.openDoc', root, path),
   },

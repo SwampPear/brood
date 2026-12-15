@@ -11,6 +11,7 @@ import { cx } from '@/utils/core/Cx'
 import { repoSectionId, settingsUrlOf } from '@/utils/settings/Sections'
 import type { SettingsScope } from '@/types/Settings'
 import { TerminalAgentsPanel } from './TerminalAgentsPanel'
+import { ModelsPanel } from './ModelsPanel'
 import { ExtensionsPanel } from './ExtensionsPanel'
 import { GeneralPanel } from './GeneralPanel'
 import { ProjectPanel } from './ProjectPanel'
@@ -48,7 +49,7 @@ const PROFILE_SECTIONS: Section[] = [
   },
   {
     id: 'agents',
-    label: 'Terminal Agents',
+    label: 'Agents',
     icon: 'bot',
     group: 'Workflow',
     shown: (workspace) => workspace.profile !== null,
@@ -63,6 +64,15 @@ const PROFILE_SECTIONS: Section[] = [
     shown: (workspace) => workspace.profile !== null,
     subject: (workspace) => workspace.profile?.name ?? '',
     panel: () => <WorktreesPanel />,
+  },
+  {
+    id: 'models',
+    label: 'Models',
+    icon: 'chip',
+    group: 'Workflow',
+    shown: (workspace) => workspace.profile !== null,
+    subject: () => '',
+    panel: () => <ModelsPanel />,
   },
   {
     id: 'extensions',

@@ -31,7 +31,7 @@ const (
 
 const FilePermission = "file"
 
-var Permissions = []string{"docs:read", "docs:write", "tabs", "events", FilePermission}
+var Permissions = []string{"docs:read", "docs:write", "tabs", "events", FilePermission, "decide", "generate"}
 
 type View struct {
 	ID     string `json:"id"`

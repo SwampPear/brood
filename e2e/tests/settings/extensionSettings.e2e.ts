@@ -34,7 +34,7 @@ test('an extension that declares settings offers them in settings, the builtin o
 
 test('the settings sidebar keeps extensions in a group of their own, without a row for each one', async ({ app, screen }) => {
   await app.open('/settings')
-  await expect(screen.getByRole('tablist', 'Workflow settings').getByRole('tab')).toHaveText(['Terminal Agents', 'Worktrees'])
+  await expect(screen.getByRole('tablist', 'Workflow settings').getByRole('tab')).toHaveText(['Agents', 'Worktrees', 'Models'])
   await expect(screen.getByRole('tablist', 'Extensions settings').getByRole('tab')).toHaveText(['Extensions'])
 })
 

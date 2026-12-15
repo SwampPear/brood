@@ -5,7 +5,7 @@ export const EXTENSION_GRANTS_KEY = 'brood.extensionGrants'
 
 export type ExtensionGrants = Record<string, ExtensionPermission[]>
 
-const PERMISSIONS: readonly ExtensionPermission[] = ['docs:read', 'docs:write', 'tabs', 'events', 'file']
+const PERMISSIONS: readonly ExtensionPermission[] = ['docs:read', 'docs:write', 'tabs', 'events', 'file', 'decide', 'generate']
 
 const isPermission = (value: unknown): value is ExtensionPermission => PERMISSIONS.includes(value as ExtensionPermission)
 

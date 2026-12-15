@@ -18,6 +18,7 @@ interface NamePromptProps {
   fieldLabel?: string
   fieldLabelHidden?: boolean
   mono?: boolean
+  secret?: boolean
   size?: ComponentProps<typeof Modal>['size']
   onSubmit: (name: string) => Promise<Refusal>
   // Left out, the prompt must be answered: no cancel, no escape, no click-away.
@@ -34,6 +35,7 @@ export function NamePrompt({
   fieldLabel,
   fieldLabelHidden,
   mono,
+  secret,
   size = 'small',
   onSubmit,
   onClose,
@@ -64,6 +66,7 @@ export function NamePrompt({
           label={fieldLabel}
           labelHidden={fieldLabelHidden}
           mono={mono}
+          secret={secret}
           required={!allowEmpty}
         />
       </form>

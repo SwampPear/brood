@@ -217,7 +217,7 @@ const savedTerminalAgentCommands = async (disk: Disk) => (await savedProfile(dis
 test('each terminal agent is listed with the line it runs, its default until one is written', async ({ app, screen, api }) => {
   await api.createProfile()
   await app.open('/settings?section=agents')
-  const panel = screen.getByRole('tabpanel', 'Terminal Agents')
+  const panel = screen.getByRole('tabpanel', 'Agents')
 
   await expect(panel.getByText('Claude Code')).toBeVisible()
   await expect(
@@ -234,7 +234,7 @@ test("an agent's edit dialog is its command alone, with no description", async (
   await api.createProfile()
   await app.open('/settings?section=agents')
 
-  await screen.getByRole('tabpanel', 'Terminal Agents').getByRole('button', 'Options for Codex').click()
+  await screen.getByRole('tabpanel', 'Agents').getByRole('button', 'Options for Codex').click()
   await screen.getByRole('menuitem', 'Edit Terminal Agent').click()
   const dialog = screen.getByRole('dialog', 'Edit Codex')
   await expect(dialog.getByLabel('Command')).toBeVisible()
@@ -244,7 +244,7 @@ test("an agent's edit dialog is its command alone, with no description", async (
 test("an agent's line is edited from its menu, saved on the profile, and reset to the default", async ({ app, screen, api, disk, browser }) => {
   await api.createProfile()
   await app.open('/settings?section=agents')
-  const panel = screen.getByRole('tabpanel', 'Terminal Agents')
+  const panel = screen.getByRole('tabpanel', 'Agents')
 
   await panel.getByRole('button', 'Options for Claude Code').click()
   await expect(screen.getByRole('menuitem', 'Reset to Default')).toBeHidden()
@@ -270,7 +270,7 @@ test("an agent's line is edited from its menu, saved on the profile, and reset t
 test("an agent's edit dialog opens on the line it runs, and saving the default unchanged writes nothing", async ({ app, screen, api, disk }) => {
   await api.createProfile()
   await app.open('/settings?section=agents')
-  const panel = screen.getByRole('tabpanel', 'Terminal Agents')
+  const panel = screen.getByRole('tabpanel', 'Agents')
 
   await panel.getByRole('button', 'Options for Codex').click()
   await screen.getByRole('menuitem', 'Edit Terminal Agent').click()

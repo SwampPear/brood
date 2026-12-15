@@ -262,6 +262,7 @@ func appRoutes(workspace *app.Workspace, shells *terminal.Shells, events *watch.
 		return map[string]bool{"closed": shells.Finish(session)}, nil
 	}))
 	extensionRoutes(mux, workspace, userDataDir)
+	modelRoutes(mux, userDataDir)
 	mux.Handle("/mcp/{token}/{project}", onlyTerminalAgents(workspace, broker, mcp.Handler(workspace, broker, inProcess(mux), handOffOf(broker, agents), askPersonOf(broker, agents))))
 	a2aRoutes(mux, workspace, broker, handOffOf(broker, agents), askPersonOf(broker, agents))
 	agentRoutes(mux, workspace, agents)

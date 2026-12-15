@@ -29,6 +29,8 @@ const host: ExtensionHost = {
     }),
     imageDataUrl: vi.fn(),
     extensionSettings: vi.fn(),
+    decide: vi.fn(),
+    generate: vi.fn(),
   },
   openDoc: vi.fn(),
 }

@@ -17,7 +17,7 @@ Every extension folder holds a `brood.json` at its top. It names the extension, 
 |---|---|---|---|---|
 | `name` | string | yes | none | Exactly the extension folder's name. Cannot hold a colon, a slash or a backslash, or start with a dot. |
 | `title` | string | no | the `name` | What the permission prompt, the settings panel and the New tab menu (when two views share a title) call the extension. |
-| `permissions` | array of strings | no | `[]` | Each one of `docs:read`, `docs:write`, `tabs`, `events`. |
+| `permissions` | array of strings | no | `[]` | Each one of `docs:read`, `docs:write`, `tabs`, `events`, `file`, `decide`, `generate`. |
 | `views` | array of view objects | yes | none | At least one. |
 | `settings` | array of setting objects | no | none | Each one a value the person sets in Settings; brood draws the form. |
 
@@ -39,6 +39,8 @@ The most the extension's pages may do. The person grants the whole list the firs
 | `docs:write` | `brood.docs.write()` | Change any document in this project and its repos, apart from hidden files and brood's agents, automations and extensions. |
 | `tabs` | `brood.tabs.openDoc()` | Open documents in tabs. |
 | `events` | `brood.events.on('tree', handler)` | Know when files change. |
+| `decide` | `brood.decide()` | Send what it chooses to a decision model, through the key you set in brood, at your cost. |
+| `generate` | `brood.generate()` | Send what it chooses to a reasoning model, which writes an answer, through the key you set in brood, at your cost. |
 
 `docs:write` does not include `docs:read`: a page that reads before it writes needs both. A call without its permission rejects with `<method> needs the <permission> permission, which this extension was not granted.`, for example `docs.write needs the docs:write permission, which this extension was not granted.` [sdk.md](sdk.md) documents each method, and [permissions-and-sandbox.md](permissions-and-sandbox.md) what each permission reaches.
 
