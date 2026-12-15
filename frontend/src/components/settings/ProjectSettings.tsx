@@ -1,0 +1,121 @@
+'use client'
+
+import { useState } from 'react'
+import { Modal } from '@/components/dialog/Modal'
+import { Button } from '@/components/form/Button'
+import { Failure } from '@/components/form/Failure'
+import { TextField } from '@/components/form/TextField'
+import { useAttempt } from '@/hooks/core/useAttempt'
+import { useProjects } from '@/hooks/explorer/useProjects'
+import { useTabs } from '@/hooks/tabs/useTabs'
+import type { Project } from '@/types/Project'
+
+function RenameForm({ project }: { project: Project }) {
+  const projects = useProjects()
+  const tabs = useTabs()
+  const rename = useAttempt()
+  const [draft, setDraft] = useState(project.name)
+  const name = draft.trim()
+
+  return (
+    <form
+      id="rename-project"
+      className="flex max-w-80 flex-col gap-5"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void rename.attempt(async () => {
+          const renamed = await projects.renameProject(project.folder, name)
+          // The tabs are kept under the folder, which the rename changed.
+          if (renamed.open !== null && renamed.open !== project.folder) tabs.projectMoved(project.folder, renamed.open)
+        })
+      }}
+    >
+      <TextField
+        label="Name"
+        value={draft}
+        onChange={(next) => {
+          rename.clear()
+          setDraft(next)
+        }}
+        placeholder="handbook"
+        autoFocus={false}
+      />
+      <Failure message={rename.failure} />
+      <Button form="rename-project" disabled={!name || name === project.name || rename.busy}>
+        Rename
+      </Button>
+    </form>
+  )
+}
+
+function DeleteDialog({ project, onClose }: { project: Project; onClose: () => void }) {
+  const projects = useProjects()
+  const tabs = useTabs()
+  const removal = useAttempt()
+  const [typed, setTyped] = useState('')
+  const matches = typed === project.name
+
+  const remove = async () => {
+    const removed = await removal.attempt(async () => {
+      await projects.deleteProject(project.folder)
+      tabs.projectMoved(project.folder, null)
+    })
+    if (removed) onClose()
+  }
+
+  return (
+    <Modal
+      title={`Delete ${project.name}?`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button danger disabled={!matches || removal.busy} onClick={() => void remove()}>
+            Delete Project
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="flex flex-col gap-inset"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (matches) void remove()
+        }}
+      >
+        <p className="m-0 text-fg/60">Deletes the project folder and every repo in it.</p>
+        <TextField label={`Type ${project.name} to confirm`} value={typed} onChange={setTyped} placeholder={project.name} mono />
+        <Failure message={removal.failure} />
+      </form>
+    </Modal>
+  )
+}
+
+// The open project's settings: what it is called, where it is, and the one thing that cannot be undone.
+export function ProjectSettings() {
+  const { open, projects } = useProjects()
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const project = projects.find((one) => one.folder === open)
+  if (!project) return <div className="p-inset text-xs text-fg/60">No project is open.</div>
+
+  return (
+    <div className="min-h-0 flex-1 overflow-auto px-6 pt-12 pb-24 text-xs">
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-5">
+        {/* Keyed by the folder, so a draft made for one project is not carried to the next. */}
+        <RenameForm key={project.folder} project={project} />
+        <div className="flex flex-col gap-[0.3rem] text-fg-faint">
+          Folder
+          <span className="font-mono break-all text-fg/70">{project.folder}</span>
+        </div>
+        <fieldset className="m-0 flex flex-col gap-inset rounded-sm border border-danger/40 bg-danger/5 p-inset">
+          <legend className="px-1 font-semibold text-danger">Danger Zone</legend>
+          <p className="m-0 text-fg/60">Deletes the project folder and every repo in it.</p>
+          <Button danger onClick={() => setConfirmingDelete(true)}>
+            Delete Project…
+          </Button>
+        </fieldset>
+        {confirmingDelete && <DeleteDialog project={project} onClose={() => setConfirmingDelete(false)} />}
+      </div>
+    </div>
+  )
+}

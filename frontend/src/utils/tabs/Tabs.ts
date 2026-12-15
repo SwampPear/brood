@@ -11,6 +11,8 @@ export const docTab = (root: string, path: string): Tab => ({ kind: 'doc', id: r
 // The settings are the profile's rather than a file's, so there is one of them to a project's strip.
 export const settingsTab = (): Tab => ({ kind: 'settings', id: 'settings' })
 
+export const projectSettingsTab = (): Tab => ({ kind: 'project-settings', id: 'project-settings' })
+
 const tabsOf = (tabs: OpenTabs, project: string) => tabs.tabsByProject[project] ?? []
 
 const withActive = (tabs: OpenTabs, project: string, id: string | null): OpenTabs => ({
@@ -51,6 +53,14 @@ export function withTabsClosed(tabs: OpenTabs, project: string, closingIds: stri
   return withActive({ ...tabs, tabsByProject: { ...tabs.tabsByProject, [project]: rest } }, project, next)
 }
 
+// A project's tabs follow it to the folder it was renamed to, or are dropped with it when it is deleted.
+export function withProjectMoved(tabs: OpenTabs, from: string, to: string | null): OpenTabs {
+  const { [from]: moving = [], ...tabsByProject } = tabs.tabsByProject
+  const { [from]: active = null, ...activeByProject } = tabs.activeByProject
+  if (to === null) return { tabsByProject, activeByProject }
+  return { tabsByProject: { ...tabsByProject, [to]: moving }, activeByProject: { ...activeByProject, [to]: active } }
+}
+
 function fileKeysOf(root: string, entries: TreeEntry[]): string[] {
   return entries.flatMap((entry) => (entry.kind === 'file' ? [rowKey(root, entry.path)] : fileKeysOf(root, entry.children ?? [])))
 }
@@ -73,7 +83,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const isTab = (value: unknown): value is Tab =>
   isRecord(value) &&
   ((value.kind === 'doc' && typeof value.id === 'string' && typeof value.root === 'string' && typeof value.path === 'string') ||
-    (value.kind === 'settings' && value.id === 'settings'))
+    (value.kind === 'settings' && value.id === 'settings') ||
+    (value.kind === 'project-settings' && value.id === 'project-settings'))
 
 export function parseStoredTabs(stored: string | null): OpenTabs {
   const parsed = parseStored(stored)

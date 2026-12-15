@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import type { OpenTabs } from '@/types/Tab'
 import type { TreeRoot } from '@/types/Tree'
-import { NO_TABS, docTab, parseStoredTabs, settingsTab, withTabMoved, withTabOpened, withTabPicked, withTabsClosed, withTabsPruned } from '@/utils/tabs/Tabs'
+import {
+  NO_TABS,
+  docTab,
+  parseStoredTabs,
+  projectSettingsTab,
+  settingsTab,
+  withProjectMoved,
+  withTabMoved,
+  withTabOpened,
+  withTabPicked,
+  withTabsClosed,
+  withTabsPruned,
+} from '@/utils/tabs/Tabs'
 
 const P = '/p'
 const a = docTab('project', 'a.md')
@@ -125,6 +137,25 @@ describe('the settings tab', () => {
 
   it('is read back from storage', () => {
     const open = withTabOpened(NO_TABS, P, settingsTab())
+    expect(parseStoredTabs(JSON.stringify(open))).toEqual(open)
+  })
+})
+
+describe('withProjectMoved', () => {
+  const open = withTabOpened(withTabOpened(NO_TABS, P, a), P, projectSettingsTab())
+
+  it('carries the tabs and the one on show to the renamed folder', () => {
+    const moved = withProjectMoved(open, P, '/q')
+    expect(moved.tabsByProject['/q']?.map((tab) => tab.id)).toEqual([a.id, 'project-settings'])
+    expect(moved.activeByProject['/q']).toBe('project-settings')
+    expect(moved.tabsByProject[P]).toBeUndefined()
+  })
+
+  it('drops them with a deleted project', () => {
+    expect(withProjectMoved(open, P, null)).toEqual(NO_TABS)
+  })
+
+  it('reads the project settings tab back from storage', () => {
     expect(parseStoredTabs(JSON.stringify(open))).toEqual(open)
   })
 })

@@ -1,8 +1,11 @@
 use super::AppState;
 use crate::config::Config;
-use crate::project::{assert_project, create_project};
+use crate::project::{assert_name, assert_project, create_project, relocated};
 use crate::utils::error::{Error, Result};
-use axum::{extract::State, Json};
+use axum::{
+    extract::{Query, State},
+    Json,
+};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -95,4 +98,129 @@ pub async fn create(
     }
     let folder = create_project(&std::fs::canonicalize(parent)?, &body.name)?;
     open_folder(&state, &folder)
+}
+
+#[derive(Deserialize)]
+pub struct Rename {
+    folder: String,
+    name: String,
+}
+
+/// Renames a project's folder where it stands, and tells git where its worktrees went. A name whose folder is already there is refused, and a rename git cannot follow puts the folder back.
+pub async fn rename(
+    State(state): State<AppState>,
+    Json(body): Json<Rename>,
+) -> Result<Json<Projects>> {
+    let name = body.name.trim();
+    assert_name("project", name)?;
+    let config = state.store.update(|config| {
+        if !config.project_folders.contains(&body.folder) {
+            return Err(Error::NotFound(format!(
+                "There is no project at {}.",
+                body.folder
+            )));
+        }
+        let from = Path::new(&body.folder);
+        let to = from.with_file_name(name);
+        if to == from {
+            return Ok(());
+        }
+        // A disk that ignores case answers for the folder itself under another spelling.
+        let itself = std::fs::canonicalize(&to)
+            .is_ok_and(|there| std::fs::canonicalize(from).is_ok_and(|here| there == here));
+        if to.exists() && !itself {
+            return Err(Error::Taken(format!("{name} already exists.")));
+        }
+        let target = to.to_string_lossy().into_owned();
+        let open = config.open_project.as_deref() == Some(body.folder.as_str());
+        if open {
+            state.watcher.follow(None)?;
+        }
+        let moved = std::fs::rename(from, &to)
+            .map_err(Error::from)
+            .and_then(|()| {
+                relocated(&to).inspect_err(|_| {
+                    let _ = std::fs::rename(&to, from);
+                })
+            });
+        let followed = match moved {
+            Ok(()) if open => state.watcher.follow(Some(&to)).inspect_err(|_| {
+                let _ = std::fs::rename(&to, from);
+            }),
+            other => other,
+        };
+        if let Err(refusal) = followed {
+            if open {
+                let _ = state.watcher.follow(Some(from));
+            }
+            return Err(refusal);
+        }
+        config.move_project_repos(&body.folder, &target);
+        config.project_folders.retain(|one| one != &target);
+        for folder in config.project_folders.iter_mut() {
+            if *folder == body.folder {
+                *folder = target.clone();
+            }
+        }
+        if open {
+            config.open_project = Some(target);
+        }
+        Ok(())
+    })?;
+    Ok(Json(projects_of(&config)))
+}
+
+#[derive(Deserialize)]
+pub struct Forget {
+    folder: String,
+}
+
+/// Deletes a project's folder with every repo in it, and forgets the project; one whose folder already went away outside the app is only forgotten. When it was the open project, the most recent one that still opens takes its place, or none does.
+pub async fn delete(
+    State(state): State<AppState>,
+    Query(body): Query<Forget>,
+) -> Result<Json<Projects>> {
+    let config = state.store.update(|config| {
+        if !config.project_folders.contains(&body.folder) {
+            return Err(Error::NotFound(format!(
+                "There is no project at {}.",
+                body.folder
+            )));
+        }
+        let folder = Path::new(&body.folder);
+        let was_open = config.open_project.as_deref() == Some(body.folder.as_str());
+        if was_open {
+            state.watcher.follow(None)?;
+        }
+        let removed = match std::fs::metadata(folder) {
+            Ok(_) if assert_project(folder).is_ok() => std::fs::remove_dir_all(folder),
+            Ok(_) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e),
+        };
+        if let Err(refusal) = removed {
+            if was_open {
+                let _ = state.watcher.follow(Some(folder));
+            }
+            return Err(refusal.into());
+        }
+        config.move_project_repos(&body.folder, "");
+        config.project_folders.retain(|one| one != &body.folder);
+        if was_open {
+            config.open_project = None;
+            for next in config.project_folders.clone() {
+                let next_dir = Path::new(&next);
+                if assert_project(next_dir).is_ok() && state.watcher.follow(Some(next_dir)).is_ok()
+                {
+                    config.open_project = Some(next);
+                    break;
+                }
+            }
+            if config.open_project.is_none() {
+                state.watcher.follow(None)?;
+            }
+        }
+        Ok(())
+    })?;
+    Ok(Json(projects_of(&config)))
 }

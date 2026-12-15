@@ -12,7 +12,7 @@ use crate::config::Store;
 use crate::watch::Watcher;
 use axum::{
     http::HeaderValue,
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
     Router,
 };
 use std::sync::Arc;
@@ -41,7 +41,9 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
         .route("/api/profiles/{name}", put(profiles::update))
         .route("/api/projects", get(projects::list))
         .route("/api/projects", post(projects::create))
+        .route("/api/projects", delete(projects::delete))
         .route("/api/projects/open", put(projects::open))
+        .route("/api/projects/rename", put(projects::rename))
         .route("/api/folders/choose", post(folders::choose))
         .route("/api/tree", get(tree::tree))
         .route("/api/events", get(events::events))

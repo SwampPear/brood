@@ -6,7 +6,19 @@ import { useProjects } from '@/hooks/explorer/useProjects'
 import { useTree } from '@/hooks/explorer/useTree'
 import type { Tab } from '@/types/Tab'
 import type { TabSide } from '@/types/Tab'
-import { NO_TABS, docTab, parseStoredTabs, settingsTab, withTabMoved, withTabOpened, withTabPicked, withTabsClosed, withTabsPruned } from '@/utils/tabs/Tabs'
+import {
+  NO_TABS,
+  docTab,
+  parseStoredTabs,
+  projectSettingsTab,
+  settingsTab,
+  withTabMoved,
+  withTabOpened,
+  withTabPicked,
+  withTabsClosed,
+  withProjectMoved,
+  withTabsPruned,
+} from '@/utils/tabs/Tabs'
 
 const TABS_KEY = 'brood.tabs'
 
@@ -35,6 +47,13 @@ export function useTabsState() {
     },
     openSettings() {
       if (project !== null) setOpenTabs((current) => withTabOpened(current, project, settingsTab()))
+    },
+    openProjectSettings() {
+      if (project !== null) setOpenTabs((current) => withTabOpened(current, project, projectSettingsTab()))
+    },
+    // The project at `from` was renamed to `to`, or deleted when `to` is null.
+    projectMoved(from: string, to: string | null) {
+      setOpenTabs((current) => withProjectMoved(current, from, to))
     },
     pick(id: string) {
       if (project !== null) setOpenTabs((current) => withTabPicked(current, project, id))

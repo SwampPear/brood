@@ -422,3 +422,120 @@ async fn renaming_another_profile_keeps_the_open_one() {
     assert_eq!(body["profile"], "Personal");
     assert_eq!(body["profiles"][1]["name"], "Job");
 }
+
+async fn opened(app: &axum::Router, folder: &str) {
+    let (status, _) = send(
+        app.clone(),
+        "PUT",
+        "/api/projects/open",
+        Some(serde_json::json!({"folder": folder})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+fn encoded(folder: &str) -> String {
+    folder.replace('/', "%2F")
+}
+
+#[tokio::test]
+async fn a_project_renamed_keeps_its_place_stays_open_and_its_folder_moves() {
+    let (app, dir) = app("");
+    let handbook = project_folder(dir.path(), "handbook");
+    let diary = project_folder(dir.path(), "diary");
+    opened(&app, &diary).await;
+    opened(&app, &handbook).await;
+    let (status, body) = send(
+        app.clone(),
+        "PUT",
+        "/api/projects/rename",
+        Some(serde_json::json!({"folder": handbook, "name": " manual "})),
+    )
+    .await;
+    let manual = dir.path().join("manual");
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["open"], manual.to_string_lossy().as_ref());
+    assert_eq!(body["projects"][0]["name"], "manual");
+    assert_eq!(body["projects"][1]["name"], "diary");
+    assert!(manual.join("notes.md").exists() && !dir.path().join("handbook").exists());
+    let (_, tree) = send(app, "GET", "/api/tree", None).await;
+    assert_eq!(tree["project"], manual.to_string_lossy().as_ref());
+}
+
+#[tokio::test]
+async fn a_rename_to_a_taken_or_bad_name_or_of_an_unknown_project_changes_nothing() {
+    let (app, dir) = app("");
+    let handbook = project_folder(dir.path(), "handbook");
+    project_folder(dir.path(), "diary");
+    opened(&app, &handbook).await;
+    for (folder, name, expected) in [
+        (handbook.as_str(), "diary", StatusCode::CONFLICT),
+        (handbook.as_str(), "a/b", StatusCode::BAD_REQUEST),
+        (handbook.as_str(), "  ", StatusCode::BAD_REQUEST),
+        ("/nowhere/else", "x", StatusCode::NOT_FOUND),
+    ] {
+        let (status, answer) = send(
+            app.clone(),
+            "PUT",
+            "/api/projects/rename",
+            Some(serde_json::json!({"folder": folder, "name": name})),
+        )
+        .await;
+        assert_eq!(status, expected, "{name}: {answer}");
+        assert!(answer["error"].is_string());
+    }
+    let (_, projects) = send(app, "GET", "/api/projects", None).await;
+    assert_eq!(projects["open"], handbook.as_str());
+    assert!(dir.path().join("handbook").exists());
+}
+
+#[tokio::test]
+async fn deleting_the_open_project_takes_its_folder_and_opens_the_next() {
+    let (app, dir) = app("");
+    let handbook = project_folder(dir.path(), "handbook");
+    let diary = project_folder(dir.path(), "diary");
+    opened(&app, &diary).await;
+    opened(&app, &handbook).await;
+    let (status, body) = send(
+        app.clone(),
+        "DELETE",
+        &format!("/api/projects?folder={}", encoded(&handbook)),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!dir.path().join("handbook").exists());
+    assert_eq!(body["open"], diary.as_str());
+    assert_eq!(body["projects"].as_array().unwrap().len(), 1);
+
+    let (_, last) = send(
+        app,
+        "DELETE",
+        &format!("/api/projects?folder={}", encoded(&diary)),
+        None,
+    )
+    .await;
+    assert_eq!(last, serde_json::json!({"open": null, "projects": []}));
+}
+
+#[tokio::test]
+async fn a_project_whose_folder_is_already_gone_is_forgotten_and_an_unknown_one_is_refused() {
+    let (app, dir) = app("");
+    let handbook = project_folder(dir.path(), "handbook");
+    let diary = project_folder(dir.path(), "diary");
+    opened(&app, &handbook).await;
+    opened(&app, &diary).await;
+    std::fs::remove_dir_all(&handbook).unwrap();
+    let (status, body) = send(
+        app.clone(),
+        "DELETE",
+        &format!("/api/projects?folder={}", encoded(&handbook)),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["open"], diary.as_str());
+    assert_eq!(body["projects"].as_array().unwrap().len(), 1);
+    let (status, _) = send(app, "DELETE", "/api/projects?folder=%2Fnowhere", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

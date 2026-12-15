@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { IconName } from '@/components/icon/Icon'
 import type { Tab } from '@/types/Tab'
+import { ProjectSettings } from '@/components/settings/ProjectSettings'
 import { ProfileSettings } from '@/components/settings/ProfileSettings'
 import { basename } from '@/utils/core/Path'
 import { displayName, iconFor } from '@/utils/file/Files'
@@ -25,6 +26,11 @@ const TAB_KINDS: TabKinds = {
     label: () => 'Profile Settings',
     icon: () => 'settings',
     Pane: ProfileSettings,
+  },
+  'project-settings': {
+    label: () => 'Project Settings',
+    icon: () => 'settings',
+    Pane: ProjectSettings,
   },
 }
 

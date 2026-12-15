@@ -166,3 +166,36 @@ pub fn roots(project: &Path) -> Result<Vec<Root>> {
     }
     Ok(roots)
 }
+
+/// Tells git where a project's checkouts went after its folder was moved: a branch's worktree keeps the primary checkout's path and the primary keeps the worktree's, so each repo is repaired from its primary with the worktrees now beside the project. A repo that is not under git has nothing to repair.
+pub fn relocated(project: &Path) -> Result<()> {
+    for repo in repos(project)? {
+        let primary = primary_of(project, &repo);
+        if !primary.join(".git").exists() {
+            continue;
+        }
+        let Some(found) = if_present(std::fs::read_dir(worktrees_of(project, &repo)))? else {
+            continue;
+        };
+        let mut moved = vec![];
+        for item in found {
+            let item = item?;
+            if item.file_type()?.is_dir() {
+                moved.push(item.path());
+            }
+        }
+        let repaired = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&primary)
+            .args(["worktree", "repair"])
+            .args(&moved)
+            .output()?;
+        if !repaired.status.success() {
+            return Err(Error::Io(std::io::Error::other(format!(
+                "git could not follow {repo}'s worktrees to their new folder: {}",
+                String::from_utf8_lossy(&repaired.stderr).trim()
+            ))));
+        }
+    }
+    Ok(())
+}

@@ -22,11 +22,12 @@ interface ButtonProps {
   onClick?: () => void
   disabled?: boolean
   form?: string // The form it submits.
+  danger?: boolean // Written in the colour of what it cannot take back.
 }
 
-export function Button({ children, onClick, disabled = false, form }: ButtonProps) {
+export function Button({ children, onClick, disabled = false, form, danger = false }: ButtonProps) {
   return (
-    <button type={form ? 'submit' : 'button'} className={SHAPE} disabled={disabled} form={form} onClick={onClick}>
+    <button type={form ? 'submit' : 'button'} className={danger ? `${SHAPE} text-danger` : SHAPE} disabled={disabled} form={form} onClick={onClick}>
       <Sweep />
       {children}
     </button>

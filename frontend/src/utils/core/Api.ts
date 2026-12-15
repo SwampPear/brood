@@ -21,3 +21,5 @@ export const getJson = <Answer>(path: string) => request<Answer>('GET', path)
 export const postJson = <Answer>(path: string, body: unknown) => request<Answer>('POST', path, body)
 
 export const putJson = <Answer>(path: string, body: unknown) => request<Answer>('PUT', path, body)
+
+export const deleteJson = <Answer>(path: string) => request<Answer>('DELETE', path)
