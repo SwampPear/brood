@@ -1,5 +1,8 @@
+mod common;
+
 use brood_daemon::project::*;
 use brood_daemon::utils::error::Error;
+use common::{add_worktree, git, project_with_a_repository};
 
 #[test]
 fn a_repo_name_cannot_hold_a_slash_a_colon_or_start_with_a_dot() {
@@ -80,4 +83,109 @@ fn a_project_is_made_in_its_parent_with_a_repos_folder_and_is_never_adopted() {
         create_project(dir.path(), ""),
         Err(Error::Invalid(_))
     ));
+}
+
+#[test]
+fn a_repos_worktrees_are_roots_after_it_ordered_by_branch_wherever_they_were_made() {
+    let (dir, project) = project_with_a_repository();
+    create_repo(&project, "api").unwrap();
+    let outside = std::fs::canonicalize(dir.path()).unwrap().join("away");
+    add_worktree(&project, "apple", &outside);
+    let worktrees = worktrees_of(&project, "site");
+    add_worktree(&project, "zebra", &worktrees.join("zebra"));
+    add_worktree(&project, "feat/login", &worktrees.join("feat-login"));
+    git(
+        &worktrees.join("zebra"),
+        &["checkout", "--quiet", "--detach"],
+    );
+    let roots = roots(&project).unwrap();
+    let outside_root = format!("repo:site:{}", outside.display());
+    let read: Vec<_> = roots
+        .iter()
+        .map(|root| {
+            (
+                root.name.as_str(),
+                root.label.as_str(),
+                root.branch.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        read,
+        [
+            (PROJECT_ROOT, "handbook", None),
+            ("repo:api", "api", None),
+            ("repo:site", "site", Some("main")),
+            (outside_root.as_str(), "apple", Some("apple")),
+            ("repo:site:feat-login", "feat/login", Some("feat/login")),
+            ("repo:site:zebra", "zebra", Some("")),
+        ]
+    );
+    for root in &roots {
+        assert_eq!(root_dir(&project, &root.name).unwrap(), root.dir);
+    }
+}
+
+#[test]
+fn a_root_names_only_a_folder_git_lists_as_its_repos_checkout() {
+    let (dir, project) = project_with_a_repository();
+    std::fs::create_dir_all(worktrees_of(&project, "site").join("stray")).unwrap();
+    for name in [
+        format!("repo:site:{}", dir.path().display()),
+        format!("repo:site:{}", primary_of(&project, "site").display()),
+        "repo:site:/etc".into(),
+        "repo:site:..".into(),
+        "repo:site:stray".into(),
+        "repo:site:".into(),
+        "repo:gone:stray".into(),
+        "site".into(),
+    ] {
+        assert!(root_dir(&project, &name).is_err(), "{name}");
+    }
+}
+
+#[test]
+fn a_repo_git_cannot_read_is_still_a_root() {
+    let dir = tempfile::tempdir().unwrap();
+    create_repo(dir.path(), "site").unwrap();
+    std::fs::create_dir(primary_of(dir.path(), "site").join(".git")).unwrap();
+    let roots = roots(dir.path()).unwrap();
+    assert_eq!(roots.len(), 2);
+    assert_eq!(
+        (roots[1].name.as_str(), roots[1].branch.as_deref()),
+        ("repo:site", None)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_project_reached_through_a_link_names_its_worktrees_by_their_folder() {
+    let (dir, project) = project_with_a_repository();
+    add_worktree(
+        &project,
+        "feature",
+        &worktrees_of(&project, "site").join("feature"),
+    );
+    let link = dir.path().join("link");
+    std::os::unix::fs::symlink(&project, &link).unwrap();
+    let roots = roots(&link).unwrap();
+    assert_eq!(roots[2].name, "repo:site:feature");
+    assert_eq!(roots[2].dir, worktrees_of(&link, "site").join("feature"));
+}
+
+#[test]
+fn a_projects_worktrees_follow_it_to_a_new_folder() {
+    let (_dir, project) = project_with_a_repository();
+    add_worktree(
+        &project,
+        "feature",
+        &worktrees_of(&project, "site").join("feature"),
+    );
+    let moved = project.with_file_name("manual");
+    std::fs::rename(&project, &moved).unwrap();
+    relocated(&moved).unwrap();
+    assert_eq!(
+        root_dir(&moved, "repo:site:feature").unwrap(),
+        worktrees_of(&moved, "site").join("feature")
+    );
 }

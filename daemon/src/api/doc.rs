@@ -50,29 +50,25 @@ fn dir_of(state: &AppState, root: &str) -> Result<PathBuf> {
 
 /// A file's text.
 pub async fn read(State(state): State<AppState>, Query(place): Query<Place>) -> Result<Json<Text>> {
-    let dir = dir_of(&state, &place.root)?;
-    let text = blocking(move || read_text(&dir, &place.path)).await?;
+    let text = blocking(move || read_text(&dir_of(&state, &place.root)?, &place.path)).await?;
     Ok(Json(Text { text }))
 }
 
 /// Replaces a file's text.
 pub async fn write(State(state): State<AppState>, Json(body): Json<Write>) -> Result<StatusCode> {
-    let dir = dir_of(&state, &body.root)?;
-    blocking(move || write_text(&dir, &body.path, &body.text)).await?;
+    blocking(move || write_text(&dir_of(&state, &body.root)?, &body.path, &body.text)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Makes a file; one already there is refused rather than written over.
 pub async fn create(State(state): State<AppState>, Json(body): Json<Write>) -> Result<StatusCode> {
-    let dir = dir_of(&state, &body.root)?;
-    blocking(move || create_text(&dir, &body.path, &body.text)).await?;
+    blocking(move || create_text(&dir_of(&state, &body.root)?, &body.path, &body.text)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Moves a file within its root, which is how one is renamed.
 pub async fn relocate(State(state): State<AppState>, Json(body): Json<Move>) -> Result<StatusCode> {
-    let dir = dir_of(&state, &body.root)?;
-    blocking(move || move_file(&dir, &body.from, &body.to)).await?;
+    blocking(move || move_file(&dir_of(&state, &body.root)?, &body.from, &body.to)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -80,8 +76,7 @@ pub async fn delete(
     State(state): State<AppState>,
     Query(place): Query<Place>,
 ) -> Result<StatusCode> {
-    let dir = dir_of(&state, &place.root)?;
-    blocking(move || delete_file(&dir, &place.path)).await?;
+    blocking(move || delete_file(&dir_of(&state, &place.root)?, &place.path)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -100,9 +95,8 @@ fn image_type(path: &std::path::Path) -> Option<&'static str> {
 
 /// An image's bytes, for an `<img>`; a file that is not an image is refused.
 pub async fn image(State(state): State<AppState>, Query(place): Query<Place>) -> Result<Response> {
-    let dir = dir_of(&state, &place.root)?;
     let (kind, bytes) = blocking(move || {
-        let file = resolve(&dir, &place.path)?;
+        let file = resolve(&dir_of(&state, &place.root)?, &place.path)?;
         let kind = image_type(&file)
             .ok_or_else(|| Error::Invalid(format!("{} is not an image.", place.path)))?;
         Ok((kind, std::fs::read(file)?))

@@ -14,3 +14,4 @@ pub mod project;
 pub mod terminal;
 pub mod utils;
 pub mod watch;
+pub mod worktree;

@@ -10,6 +10,7 @@ use std::path::PathBuf;
 pub struct RootTree {
     root: String,
     label: String,
+    branch: Option<String>,
     entries: Vec<Entry>,
 }
 
@@ -29,6 +30,7 @@ fn read_project(folder: &str) -> Result<Vec<RootTree>> {
                 entries: read_root(&root)?,
                 root: root.name,
                 label: root.label,
+                branch: root.branch,
             })
         })
         .collect()

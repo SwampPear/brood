@@ -1,3 +1,5 @@
+mod common;
+
 use brood_daemon::context::{as_first_message, as_toml_string, personas, skills, Brief, Surface};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -69,6 +71,19 @@ fn the_brief_marks_the_root_the_shell_is_in() {
         "{got}"
     );
     assert_eq!(got.matches("you are here").count(), 1);
+}
+
+#[test]
+fn the_brief_names_a_repo_once_however_many_worktrees_it_has() {
+    let (_dir, project) = common::project_with_a_repository();
+    let worktree = project.join(".brood/worktrees/site/feature");
+    common::add_worktree(&project, "feature", &worktree);
+    let got = written(&project, Surface::Mcp, &project, &worktree);
+    assert_eq!(got.matches("\n  repo site").count(), 1, "{got}");
+    assert!(
+        got.contains("cwd      ~/.brood/worktrees/site/feature"),
+        "{got}"
+    );
 }
 
 #[test]

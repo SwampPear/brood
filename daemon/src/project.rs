@@ -2,21 +2,51 @@
 
 use crate::utils::error::{Error, Result};
 use crate::utils::fs::if_present;
+use crate::utils::git;
+use crate::worktree::{checkouts, Checkout};
 use std::path::{Path, PathBuf};
 
-/// The name of the root that is the project's own notes; a repo's root is `repo:<name>`.
+/// The name of the root that is the project's own notes; a repo's root is `repo:<name>`, and a worktree's `repo:<name>:<folder>`.
 pub const PROJECT_ROOT: &str = "project";
 
-/// A folder the sidebar shows files of: the project's notes, or one repo's checkout.
+const REPO_PREFIX: &str = "repo:";
+
+/// A folder the sidebar shows files of: the project's notes, or one checkout of a repo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Root {
     pub name: String,
     pub label: String,
     pub dir: PathBuf,
+    pub branch: Option<String>, // What a repository's checkout is on, empty when that is no branch; None for a folder of no repository.
+}
+
+impl Root {
+    fn of(checkout: Checkout) -> Root {
+        Root {
+            label: checkout.name(),
+            name: checkout.root,
+            dir: checkout.dir,
+            branch: Some(checkout.branch.unwrap_or_default()),
+        }
+    }
 }
 
 pub fn repo_root(repo: &str) -> String {
-    format!("repo:{repo}")
+    format!("{REPO_PREFIX}{repo}")
+}
+
+/// A worktree is named for its folder in the repo's worktrees folder, or for its whole path when it is anywhere else. Its branch can change under it.
+pub fn worktree_root(repo: &str, folder: &str) -> String {
+    format!("{REPO_PREFIX}{repo}:{folder}")
+}
+
+/// The repo a root is a checkout of, and the folder of a worktree's; None for the notes.
+pub fn parse_repo_root(root: &str) -> Option<(&str, Option<&str>)> {
+    let rest = root.strip_prefix(REPO_PREFIX)?;
+    Some(match rest.split_once(':') {
+        Some((repo, folder)) => (repo, Some(folder)),
+        None => (rest, None),
+    })
 }
 
 pub const REPOS_FOLDER: &str = ".repos";
@@ -148,32 +178,61 @@ pub fn delete_repo(project: &Path, name: &str) -> Result<()> {
     Ok(())
 }
 
-/// The roots of a project, its notes first and then each repo's primary checkout.
-pub fn roots(project: &Path) -> Result<Vec<Root>> {
+/// The project's notes and then each repo's own checkout, with nothing asked of git.
+pub fn primary_roots(project: &Path) -> Result<Vec<Root>> {
     let mut roots = vec![Root {
         name: PROJECT_ROOT.into(),
         label: project
             .file_name()
             .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
         dir: project.to_path_buf(),
+        branch: None,
     }];
     for repo in repos(project)? {
         roots.push(Root {
             name: repo_root(&repo),
             dir: primary_of(project, &repo),
             label: repo,
+            branch: None,
         });
     }
     Ok(roots)
 }
 
-/// The folder of one root of a project.
+/// The roots of a project: its notes first, and then each repo's own checkout with its worktrees after it. A repo git cannot read shows its own checkout alone.
+pub fn roots(project: &Path) -> Result<Vec<Root>> {
+    let mut roots = vec![];
+    for mut root in primary_roots(project)? {
+        let repo = root.label.clone();
+        let is_repository = root.name != PROJECT_ROOT && git::is_repository(&root.dir);
+        let read = is_repository
+            .then(|| checkouts(project, &repo).ok())
+            .flatten();
+        let mut all = read.unwrap_or_default().into_iter().map(Root::of);
+        if let Some(own) = all.next() {
+            root.branch = own.branch;
+        }
+        roots.push(root);
+        roots.extend(all);
+    }
+    Ok(roots)
+}
+
+/// The folder of one root of a project. A worktree's is one git lists as a checkout of its repo, so a root cannot name just any folder.
 pub fn root_dir(project: &Path, name: &str) -> Result<PathBuf> {
-    roots(project)?
+    let missing = || Error::NotFound(format!("{name} is not a root of this project."));
+    if let Some((repo, Some(_))) = parse_repo_root(name) {
+        return checkouts(project, repo)?
+            .into_iter()
+            .find(|one| one.root == name)
+            .map(|one| one.dir)
+            .ok_or_else(missing);
+    }
+    primary_roots(project)?
         .into_iter()
         .find(|root| root.name == name)
         .map(|root| root.dir)
-        .ok_or_else(|| Error::NotFound(format!("{name} is not a root of this project.")))
+        .ok_or_else(missing)
 }
 
 /// Tells git where a project's checkouts went after its folder was moved: a branch's worktree keeps the primary checkout's path and the primary keeps the worktree's, so each repo is repaired from its primary with the worktrees now beside the project. A repo that is not under git has nothing to repair.
@@ -193,18 +252,14 @@ pub fn relocated(project: &Path) -> Result<()> {
                 moved.push(item.path());
             }
         }
-        let repaired = std::process::Command::new("git")
-            .arg("-C")
-            .arg(&primary)
-            .args(["worktree", "repair"])
-            .args(&moved)
-            .output()?;
-        if !repaired.status.success() {
-            return Err(Error::Io(std::io::Error::other(format!(
-                "git could not follow {repo}'s worktrees to their new folder: {}",
-                String::from_utf8_lossy(&repaired.stderr).trim()
-            ))));
-        }
+        let moved: Vec<_> = moved.iter().map(|path| path.to_string_lossy()).collect();
+        let mut repair = vec!["worktree", "repair"];
+        repair.extend(moved.iter().map(AsRef::as_ref));
+        git::run(&primary, &repair).map_err(|refusal| {
+            Error::Io(std::io::Error::other(format!(
+                "git could not follow {repo}'s worktrees to their new folder: {refusal}"
+            )))
+        })?;
     }
     Ok(())
 }

@@ -201,7 +201,11 @@ async fn show(mut page: SplitSink<WebSocket, Message>, mut attached: Attached) {
 }
 
 /// Hands a page the shell it asked for. One already running answers whatever became of its project and its agent since; only a new one needs them.
-fn attach(state: &AppState, asked: &Asked, size: Size) -> Result<Attached> {
+fn attach(state: &AppState, asked: &Asked) -> Result<Attached> {
+    let size = Size {
+        cols: asked.cols,
+        rows: asked.rows,
+    };
     if asked.resume_only || state.shells.holds(&asked.session) {
         return state.shells.attach(&asked.session, size, None);
     }
@@ -218,11 +222,9 @@ fn attach(state: &AppState, asked: &Asked, size: Size) -> Result<Attached> {
 }
 
 async fn serve(state: AppState, asked: Asked, mut socket: WebSocket) {
-    let size = Size {
-        cols: asked.cols,
-        rows: asked.rows,
-    };
-    let attached = match attach(&state, &asked, size) {
+    let session = asked.session.clone();
+    let opener = state.clone();
+    let attached = match super::blocking(move || attach(&opener, &asked)).await {
         Ok(attached) => attached,
         Err(refusal) => {
             let _ = socket
@@ -240,7 +242,7 @@ async fn serve(state: AppState, asked: Asked, mut socket: WebSocket) {
             let Message::Text(text) = message else {
                 continue;
             };
-            let (shells, session) = (state.shells.clone(), asked.session.clone());
+            let (shells, session) = (state.shells.clone(), session.clone());
             match serde_json::from_str(&text) {
                 Ok(FromPage::Input { data }) => {
                     let _ =
@@ -258,7 +260,7 @@ async fn serve(state: AppState, asked: Asked, mut socket: WebSocket) {
             let _ = tokio::time::timeout(CLOSE_WITHIN, reading).await;
         }
     }
-    state.shells.detach(&asked.session, watcher);
+    state.shells.detach(&session, watcher);
 }
 
 /// Lets in only a page on a listed origin: CORS does not cover a WebSocket, and without this any page the person visits could open a shell.

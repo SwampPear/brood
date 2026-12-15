@@ -1,6 +1,6 @@
 # Plan: worktrees and the branch menu
 
-**Status: being built.** Show every worktree of a repo in the sidebar, and put back the branch menu at the end of the tab strip: pick a branch to work in its checkout, or make a new one. The old code is `old/backend/internal/{worktree,utils/git}`, `old/backend/internal/app/branches.go`, `old/frontend/src/components/explorer/BranchMenu.tsx` and the checkout half of `old/frontend/src/utils/tabs/Tabs.ts`.
+**Status: the daemon half, steps 1 and 2, is built. The page, steps 3 and 4, is next.** Show every worktree of a repo in the sidebar, and put back the branch menu at the end of the tab strip: pick a branch to work in its checkout, or make a new one. The old code is `old/backend/internal/{worktree,utils/git}`, `old/backend/internal/app/branches.go`, `old/frontend/src/components/explorer/BranchMenu.tsx` and the checkout half of `old/frontend/src/utils/tabs/Tabs.ts`.
 
 ## Where this starts
 
@@ -38,17 +38,17 @@
 
 ## Daemon
 
-1. **`utils/git.rs`** runs git in a folder with `GIT_TERMINAL_PROMPT=0` and ssh in batch mode, and answers its output or a refusal in its words. A fetch has a 30-second limit, through `tokio::process` as `github.rs` does.
+1. **`utils/git.rs`** runs git in a folder with `GIT_TERMINAL_PROMPT=0` and ssh in batch mode, and answers its output or a refusal in its words. A fetch has a 30-second limit, kept by a plain loop, since everything else here runs off the threads that answer requests and is not async.
 2. **`worktree.rs`**: `checkouts(project, repo)`, `branches(project, repo)`, `create`, `open` and `remove`. One whose folder is gone is left out. A new branch is cut from the repo's chosen default branch, else the one origin leads with, else `main`.
-3. **`project.rs`**: `Root` gains `branch: Option<String>`, none for the notes and a plain folder. `roots` puts each repo's worktrees after it. `root_dir` asks git only for a worktree's root, so saving a note runs no git. A repo git cannot read still shows its own checkout.
+3. **`project.rs`**: `Root` gains `branch: Option<String>`, none for the notes, a plain folder and a repo git cannot read, and empty for a checkout on no branch. A root's `label` is the repo's name, or for a worktree its branch, else its folder. `roots` puts each repo's worktrees after it. `root_dir` asks git only for a worktree's root, so saving a note runs no git. A repo git cannot read still shows its own checkout.
 4. **The brief** goes on listing each repo once. An agent opened in a worktree already has that folder as where it stands.
 5. **Routes**, in `api/branches.rs`:
-   - `GET /api/branches?project=&repo=` answers each local branch and checkout: `{ name, root, detached, locked, outside }`, with `root` null for a branch with no checkout.
+   - `GET /api/branches?project=&repo=` answers each local branch and checkout: `{ name, root, detached, locked, outside }`, with `root` null for a branch with no checkout. Checkouts come first, the repo's own leading.
    - `POST /api/branches {project, repo, name}` makes a branch in a worktree of its own, and answers `{ root }`.
    - `POST /api/worktrees {project, repo, branch}` answers the root of a branch's checkout, making it when there is none.
-   - `DELETE /api/worktrees?project=&root=` removes one and keeps its branch, then ends the shells that were in it.
+   - `DELETE /api/worktrees?project=&root=` removes one and keeps its branch, then ends the shells that were opened in it.
 6. **`GET /api/tree`** gives each root its `branch`.
-7. **The watcher** matches a path to the root whose folder holds it, so `.brood/worktrees/<repo>/<folder>` is a root and the rest of `.brood` stays unheard. A change to a repo's `HEAD` or its `.git/worktrees` reads the roots again, and `Resync` is sent when they differ. A worktree outside the project gets a watch of its own.
+7. **The watcher** matches a path to the root whose folder holds it, so `.brood/worktrees/<repo>/<folder>` is a root and the rest of `.brood` stays unheard. A change to a repo's `HEAD`, to which worktrees `.git/worktrees` holds or to the `HEAD` of one reads the roots again, as does a worktree's folder going or coming back by hand, and `Resync` is sent when they differ. A worktree outside the project gets a watch of its own, which goes when the worktree does.
 
 ## Frontend
 

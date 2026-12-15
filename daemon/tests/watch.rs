@@ -1,5 +1,8 @@
+mod common;
+
 use brood_daemon::events::{Event, Events};
 use brood_daemon::watch::Watcher;
+use common::{add_worktree, git, project_with_a_repository};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -161,4 +164,89 @@ async fn a_write_to_an_agents_file_is_told_even_though_it_changes_no_name() {
     let (_watcher, mut heard) = following(&project).await;
     std::fs::write(project.join("agents/tidy.md"), "y").unwrap();
     assert_eq!(next(&mut heard).await, Event::Agents);
+}
+
+/// Waits out what a change set off, and answers what was told of it.
+async fn told(heard: &mut Receiver<Event>) -> Vec<Event> {
+    let mut told = vec![next(heard).await];
+    while let Ok(event) = timeout(Duration::from_millis(700), heard.recv()).await {
+        told.push(event.unwrap());
+    }
+    told
+}
+
+#[tokio::test]
+async fn a_worktree_made_with_git_alone_is_told_and_then_a_change_in_it_is_its_own() {
+    let (_dir, project) = project_with_a_repository();
+    let (_watcher, mut heard) = following(&project).await;
+    let worktree = project.join(".brood/worktrees/site/feature");
+    add_worktree(&project, "feature", &worktree);
+    assert!(told(&mut heard).await.contains(&Event::Resync));
+    std::fs::write(worktree.join("draft.md"), "x").unwrap();
+    assert_eq!(told(&mut heard).await, [tree("repo:site:feature")]);
+}
+
+#[tokio::test]
+async fn a_checkout_put_on_another_branch_means_read_everything_and_a_commit_does_not() {
+    let (_dir, project) = project_with_a_repository();
+    let worktree = project.join(".brood/worktrees/site/feature");
+    add_worktree(&project, "feature", &worktree);
+    let (_watcher, mut heard) = following(&project).await;
+    for checkout in [&project.join(".repos/site"), &worktree] {
+        std::fs::write(checkout.join("readme.md"), "changed").unwrap();
+        git(checkout, &["commit", "--quiet", "--all", "--message=more"]);
+        git(checkout, &["status"]);
+        hears_nothing(&mut heard).await;
+        git(checkout, &["checkout", "--quiet", "--detach"]);
+        assert_eq!(told(&mut heard).await, [Event::Resync]);
+    }
+}
+
+#[tokio::test]
+async fn a_worktree_that_goes_is_told_whether_git_or_a_hand_took_it() {
+    let (_dir, project) = project_with_a_repository();
+    let worktrees = project.join(".brood/worktrees/site");
+    for branch in ["first", "second"] {
+        add_worktree(&project, branch, &worktrees.join(branch));
+    }
+    let (_watcher, mut heard) = following(&project).await;
+    let first = worktrees.join("first");
+    git(
+        &project.join(".repos/site"),
+        &["worktree", "remove", &first.to_string_lossy()],
+    );
+    assert!(told(&mut heard).await.contains(&Event::Resync));
+    std::fs::remove_dir_all(worktrees.join("second")).unwrap();
+    assert!(told(&mut heard).await.contains(&Event::Resync));
+}
+
+#[tokio::test]
+async fn a_worktree_outside_the_project_is_watched_from_when_it_is_made_until_it_goes() {
+    let (dir, project) = project_with_a_repository();
+    let (_watcher, mut heard) = following(&project).await;
+    let outside = std::fs::canonicalize(dir.path()).unwrap().join("away");
+    add_worktree(&project, "away", &outside);
+    assert!(told(&mut heard).await.contains(&Event::Resync));
+    std::fs::write(outside.join("draft.md"), "x").unwrap();
+    let root = format!("repo:site:{}", outside.display());
+    assert_eq!(told(&mut heard).await, [tree(&root)]);
+    std::fs::remove_file(outside.join("draft.md")).unwrap();
+    assert_eq!(told(&mut heard).await, [tree(&root)]);
+    git(
+        &project.join(".repos/site"),
+        &["worktree", "remove", &outside.to_string_lossy()],
+    );
+    assert!(told(&mut heard).await.contains(&Event::Resync));
+    std::fs::create_dir(&outside).unwrap();
+    std::fs::write(outside.join("draft.md"), "x").unwrap();
+    hears_nothing(&mut heard).await;
+}
+
+#[tokio::test]
+async fn the_rest_of_the_context_folder_is_not_told() {
+    let (_dir, project) = project_with_a_repository();
+    std::fs::create_dir_all(project.join(".brood/asleep")).unwrap();
+    let (_watcher, mut heard) = following(&project).await;
+    std::fs::write(project.join(".brood/asleep/site"), "x").unwrap();
+    hears_nothing(&mut heard).await;
 }

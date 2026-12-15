@@ -1,5 +1,7 @@
 use super::catalog::{personas, skills, Carried, PERSONAS_FOLDER, SKILLS_FOLDER};
-use crate::project::{roots, Root, CONTEXT_FOLDER, PROJECT_ROOT, REPOS_FOLDER, WORKTREES_FOLDER};
+use crate::project::{
+    primary_roots, Root, CONTEXT_FOLDER, PROJECT_ROOT, REPOS_FOLDER, WORKTREES_FOLDER,
+};
 use crate::utils::error::Result;
 use std::path::{Path, PathBuf};
 
@@ -125,7 +127,7 @@ impl Brief {
             project: project.to_path_buf(),
             cwd: cwd.to_path_buf(),
             unattended: false,
-            roots: roots(project)?,
+            roots: primary_roots(project)?,
             skills: skills(project),
             personas: personas(project),
         })
