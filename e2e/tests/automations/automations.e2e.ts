@@ -518,3 +518,57 @@ test('a decision with no key for its model fails where the page says why, and a 
     panel.getByText('agent stands apart: one has a node after it already, and only a step that runs a decision agent goes on to more than one.'),
   ).toBeVisible()
 })
+
+test('a decision with no step after it has a tab saying it chose none', async ({ app, screen, api, sandbox }) => {
+  await api.request('PUT', '/api/profiles', {
+    from: 'tester',
+    terminalAgentCommands: { claude: `curl -s "$BROOD_A2A_URL/handoff" -d "{\\"note\\": \\"done with $BROOD_TASK\\"}"; sleep 60` },
+  })
+  await writeFile(join(sandbox.projectsDir, 'p', 'agents', 'router.md'), '---\ntype: decision\n---\n\nAlways go on.\n')
+  await writeAutomation(
+    sandbox.projectsDir,
+    'nightly',
+    '---\nactive: false\nnodes:\n  one: {agent: first}\n  route: {after: [one], agent: router}\n---\n',
+  )
+
+  await app.open('/')
+  await screen.getByRole('button', 'Automations').tap()
+  await screen.getByRole('option', 'nightly').tap()
+  const panel = screen.getByRole('tabpanel', 'nightly')
+  await panel.getByRole('button', 'Run').tap()
+  await expect(panel.getByLabel('route node, ended')).toBeVisible()
+
+  await panel.getByRole('button', 'Terminal Agents').tap()
+  await panel.getByRole('tab', 'route').tap()
+  await expect(panel.getByRole('tabpanel', 'route decision').getByText('It chose no step after it.')).toBeVisible()
+})
+
+test('a decision the backend stopped during has a tab saying it was interrupted', async ({ app, screen, sandbox, backend }) => {
+  await writeFile(join(sandbox.projectsDir, 'p', 'agents', 'router.md'), '---\ntype: decision\n---\n\nAlways go on.\n')
+  await writeAutomation(sandbox.projectsDir, 'nightly', '---\nactive: false\nnodes:\n  route: {agent: router}\n---\n')
+  const startedAt = new Date().toISOString()
+  const logged = join(sandbox.projectsDir, 'p', '.brood', 'automations')
+  await mkdir(logged, { recursive: true })
+  await writeFile(
+    join(logged, 'runs.json'),
+    JSON.stringify([
+      {
+        automation: 'nightly',
+        id: 'automation-1',
+        event: { kind: 'manual' },
+        startedAt,
+        endedAt: null,
+        outcome: 'running',
+        steps: [{ node: 'route', startedAt, endedAt: null, outcome: 'running' }],
+      },
+    ]),
+  )
+  await backend.restart()
+
+  await app.open('/')
+  await screen.getByRole('button', 'Automations').tap()
+  await screen.getByRole('option', 'nightly').tap()
+  const panel = screen.getByRole('tabpanel', 'nightly')
+  await panel.getByRole('button', 'Terminal Agents').tap()
+  await expect(panel.getByRole('tabpanel', 'route decision').getByText('It was interrupted before it decided.')).toBeVisible()
+})
