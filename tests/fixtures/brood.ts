@@ -23,6 +23,7 @@ export interface Sandbox {
   root: string
   userDataDir: string
   projectsDir: string // The folder the tests make their projects in.
+  openedOnGitHub: string // What the daemon is told was opened in any repo, as GitHub lists pull requests; nothing until it is written.
   chosenFolder: string // The folder dialog the daemon opens is answered with the path written here, and cancelled while nothing is.
 }
 
@@ -30,6 +31,12 @@ export interface Sandbox {
 const fakeFolderDialog = `#!/bin/sh
 answer="$(dirname "$0")/../chosen-folder"
 if [ -f "$answer" ]; then cat "$answer"; else echo "execution error: User canceled. (-128)" >&2; exit 1; fi
+`
+
+// Stands in for gh, so no test reaches GitHub or the person's login.
+const fakeGitHub = `#!/bin/sh
+opened="$(dirname "$0")/../opened-on-github.json"
+if [ -f "$opened" ]; then cat "$opened"; else echo "[]"; fi
 `
 
 function requiredEnv(name: string): string {
@@ -80,10 +87,17 @@ async function stopDaemon(daemon: ChildProcess) {
 export const test = base.extend<{ sandbox: Sandbox; daemon: Daemon; disk: Disk }>({
   sandbox: async ({}, use) => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'brood-e2e-')))
-    const sandbox = { root, userDataDir: join(root, 'userData'), projectsDir: join(root, 'projects'), chosenFolder: join(root, 'chosen-folder') }
+    const sandbox = {
+      root,
+      userDataDir: join(root, 'userData'),
+      projectsDir: join(root, 'projects'),
+      openedOnGitHub: join(root, 'opened-on-github.json'),
+      chosenFolder: join(root, 'chosen-folder'),
+    }
     await mkdir(join(root, 'bin'))
-    for (const program of ['osascript', 'zenity', 'kdialog']) {
-      await writeFile(join(root, 'bin', program), fakeFolderDialog)
+    const programs = { osascript: fakeFolderDialog, zenity: fakeFolderDialog, kdialog: fakeFolderDialog, gh: fakeGitHub }
+    for (const [program, script] of Object.entries(programs)) {
+      await writeFile(join(root, 'bin', program), script)
       await chmod(join(root, 'bin', program), 0o755)
     }
     await mkdir(join(root, 'zsh')) // No startup files of the person's own in a shell a test opens.
@@ -117,6 +131,7 @@ export const test = base.extend<{ sandbox: Sandbox; daemon: Daemon; disk: Disk }
             BROOD_WEB_ORIGINS: webOrigin,
             BROOD_USER_DATA_DIR: sandbox.userDataDir,
             BROOD_EXTENSIONS_DIR: extensionsDir,
+            BROOD_GITHUB_POLL_SECONDS: '1',
           },
         })
         process_.stderr!.on('data', (chunk: Buffer) => (output += chunk.toString()))

@@ -7,12 +7,18 @@ import { useTabs } from '@/hooks/tabs/useTabs'
 import { useToggled } from '@/hooks/explorer/useToggled'
 import { useTree } from '@/hooks/explorer/useTree'
 import { usePanels } from '@/hooks/terminal/usePanels'
-import { withoutAgents } from '@/utils/agents/Agents'
+import type { TreeRoot } from '@/types/Tree'
+import { AGENT_FILES } from '@/utils/agents/Agents'
+import { AUTOMATION_FILES } from '@/utils/automations/Automations'
 import { menuOf, section } from '@/utils/core/Menus'
 import { deleteWorktree } from '@/utils/explorer/Branches'
 import { isOwnWorktree } from '@/utils/explorer/Roots'
+import { withoutNamed } from '@/utils/explorer/NamedFiles'
 import { flatten, type Row } from '@/utils/explorer/Rows'
 import { TreeRow } from './TreeRow'
+
+// The rest of the files: the agents and the automations are listed over them.
+const filesOf = (tree: TreeRoot) => withoutNamed(AGENT_FILES, withoutNamed(AUTOMATION_FILES, tree))
 
 export function Tree() {
   const { project, roots, error } = useTree()
@@ -53,7 +59,7 @@ export function Tree() {
     <>
       <Failure message={deleting.failure ?? error} className="px-pad text-xs" />
       <div role="tree" aria-label="Files" className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto">
-        {flatten(roots.map(withoutAgents), toggled, tabs.checkout).map((row) => (
+        {flatten(roots.map(filesOf), toggled, tabs.checkout).map((row) => (
           <TreeRow key={row.key} row={row} selected={row.key === tabs.activeId} action={optionsOf(row)} onActivate={() => activate(row)} />
         ))}
       </div>

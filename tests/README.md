@@ -14,7 +14,7 @@ E2E_KEEP_SANDBOX=1 make test               # keep each test's sandbox and print 
 
 ## Sandboxes
 
-Every test gets a fresh temp folder holding `userData/`, and a daemon of its own pointed at it through `BROOD_USER_DATA_DIR`, so no test sees another's state and none touches the real user data directory. The folder and the daemon go away when the test ends, pass or fail.
+Every test gets a fresh temp folder holding `userData/`, and a daemon of its own pointed at it through `BROOD_USER_DATA_DIR`, so no test sees another's state and none touches the real user data directory. A stand-in `gh` on the daemon's `PATH` answers for GitHub with what a test writes to `sandbox.openedOnGitHub`. The folder and the daemon go away when the test ends, pass or fail.
 
 ## Layout
 

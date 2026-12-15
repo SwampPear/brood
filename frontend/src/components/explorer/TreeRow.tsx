@@ -10,11 +10,12 @@ interface TreeRowProps {
   row: Row
   selected: boolean
   icon?: IconName // A file's, in place of the one for its kind.
+  dimmed?: boolean // Drawn as there but not in use.
   action?: ReactNode // At the row's end.
   onActivate: () => void
 }
 
-export function TreeRow({ row, selected, icon = iconFor(row.name), action, onActivate }: TreeRowProps) {
+export function TreeRow({ row, selected, icon = iconFor(row.name), dimmed = false, action, onActivate }: TreeRowProps) {
   const folder = row.kind !== 'file'
   return (
     <RowLine
@@ -41,7 +42,7 @@ export function TreeRow({ row, selected, icon = iconFor(row.name), action, onAct
       ) : (
         <Icon name={icon} size={12} className="shrink-0" />
       )}
-      <span className="min-w-0 truncate">{row.kind === 'file' ? displayName(row.name) : row.name}</span>
+      <span className={`min-w-0 truncate ${dimmed ? 'opacity-50' : ''}`}>{row.kind === 'file' ? displayName(row.name) : row.name}</span>
       {action}
     </RowLine>
   )

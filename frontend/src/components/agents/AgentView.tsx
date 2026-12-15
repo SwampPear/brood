@@ -1,21 +1,17 @@
 'use client'
 
 import { useState } from 'react'
-import { ICON_BUTTON } from '@/components/core/IconButton'
+import { ToolButton } from '@/components/core/ToolButton'
 import { DeleteConfirm } from '@/components/dialog/DeleteConfirm'
 import { EditableTitle } from '@/components/form/EditableTitle'
 import { Failure } from '@/components/form/Failure'
 import { TextArea } from '@/components/form/TextArea'
-import { Icon, type IconName } from '@/components/icon/Icon'
 import { useAgents } from '@/hooks/agents/useAgents'
 import { useAttempt } from '@/hooks/core/useAttempt'
-import { useDocText } from '@/hooks/doc/useDocText'
+import { useNamedFile } from '@/hooks/doc/useNamedFile'
 import { useTabs } from '@/hooks/tabs/useTabs'
-import { PROJECT_ROOT } from '@/types/Tree'
 import { readAgentText } from '@/utils/agents/AgentFile'
-import { agentPathOf, runSummary } from '@/utils/agents/Agents'
-import { deleteDoc, moveDoc } from '@/utils/doc/Docs'
-import { docTab } from '@/utils/tabs/Tabs'
+import { AGENT_FILES, runSummary } from '@/utils/agents/Agents'
 import { InstructionsField } from './InstructionsField'
 
 interface AgentViewProps {
@@ -24,34 +20,10 @@ interface AgentViewProps {
   shown: boolean
 }
 
-interface ToolProps {
-  icon: IconName
-  label: string
-  onClick: () => void
-  disabled?: boolean
-  pressed?: boolean
-}
-
-function Tool({ icon, label, onClick, disabled, pressed }: ToolProps) {
-  return (
-    <button
-      type="button"
-      className={`${ICON_BUTTON} disabled:opacity-40 aria-pressed:bg-fg/6 aria-pressed:text-fg`}
-      aria-label={label}
-      title={label}
-      aria-pressed={pressed}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <Icon name={icon} size={14} />
-    </button>
-  )
-}
-
 // An agent's page: its file drawn as a form and saved as any file is, with running it and how its last run went.
 export function AgentView({ project, name, shown }: AgentViewProps) {
-  const path = agentPathOf(name)
-  const doc = useDocText(PROJECT_ROOT, path, shown)
+  const file = useNamedFile(AGENT_FILES, name, shown)
+  const { path, doc } = file
   const { agents, runs, error, run, stop } = useAgents(project)
   const tabs = useTabs()
   const work = useAttempt()
@@ -63,18 +35,13 @@ export function AgentView({ project, name, shown }: AgentViewProps) {
   const runnable = agent?.problem === null && doc.text !== null && readAgentText(doc.text).instructions.trim() !== ''
 
   async function rename(to: string) {
-    const target = agentPathOf(to)
     if (going) throw new Error('Stop it before renaming it: its run is kept under its name.')
-    await doc.flush()
-    await moveDoc(PROJECT_ROOT, path, target)
-    tabs.fileMoved(PROJECT_ROOT, path, target)
+    await file.rename(to)
   }
 
   async function remove() {
     if (going) stop(going)
-    await doc.flush()
-    await deleteDoc(PROJECT_ROOT, path)
-    tabs.close([docTab(PROJECT_ROOT, path)])
+    await file.remove()
   }
 
   return (
@@ -85,11 +52,11 @@ export function AgentView({ project, name, shown }: AgentViewProps) {
           <div className="ml-auto flex items-center gap-2">
             {going ? (
               <>
-                <Tool icon="terminal" label="Open terminal" onClick={() => tabs.watchShell(going.session, name)} />
-                <Tool icon="stop" label="Stop" onClick={() => stop(going)} />
+                <ToolButton icon="terminal" label="Open terminal" onClick={() => tabs.watchShell(going.session, name)} />
+                <ToolButton icon="stop" label="Stop" onClick={() => stop(going)} />
               </>
             ) : (
-              <Tool
+              <ToolButton
                 icon="play"
                 label="Run"
                 disabled={work.busy || !runnable}
@@ -101,8 +68,8 @@ export function AgentView({ project, name, shown }: AgentViewProps) {
                 }
               />
             )}
-            <Tool icon="file-text" label="Show as text" pressed={asText} onClick={() => setAsText(!asText)} />
-            <Tool icon="trash" label="Delete Agent" onClick={() => setConfirmingDelete(true)} />
+            <ToolButton icon="file-text" label="Show as text" pressed={asText} onClick={() => setAsText(!asText)} />
+            <ToolButton icon="trash" label="Delete Agent" onClick={() => setConfirmingDelete(true)} />
           </div>
         </div>
         <Failure message={doc.failure ?? work.failure ?? error ?? agent?.problem ?? null} />

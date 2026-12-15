@@ -1,6 +1,7 @@
 'use client'
 
 import { AgentView } from '@/components/agents/AgentView'
+import { AutomationView } from '@/components/automations/AutomationView'
 import { Editor } from '@/components/editor/Editor'
 import { ExtensionFileView } from '@/components/extensions/ExtensionFileView'
 import { Failure } from '@/components/form/Failure'
@@ -8,7 +9,9 @@ import { useDocText } from '@/hooks/doc/useDocText'
 import { useExtensions } from '@/hooks/extensions/useExtensions'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useProfiles } from '@/hooks/profile/useProfiles'
-import { agentNameOf } from '@/utils/agents/Agents'
+import { AGENT_FILES } from '@/utils/agents/Agents'
+import { AUTOMATION_FILES } from '@/utils/automations/Automations'
+import { namedFileOf } from '@/utils/explorer/NamedFiles'
 import { fileHandlingOf } from '@/utils/extensions/FileHandlers'
 import { isImagePath } from '@/utils/file/Files'
 import { themeOf } from '@/utils/profile/Themes'
@@ -22,8 +25,10 @@ interface DocViewProps {
 
 export function DocView(props: DocViewProps) {
   const { project } = useTabs()
-  const agent = agentNameOf(props.root, props.path)
+  const agent = namedFileOf(AGENT_FILES, props.root, props.path)
+  const automation = namedFileOf(AUTOMATION_FILES, props.root, props.path)
   if (agent !== null && project !== null) return <AgentView project={project} name={agent} shown={props.shown} />
+  if (automation !== null && project !== null) return <AutomationView project={project} name={automation} shown={props.shown} />
   return isImagePath(props.path) ? <ImageView {...props} /> : <TextView {...props} />
 }
 

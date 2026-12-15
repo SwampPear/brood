@@ -1,8 +1,9 @@
 'use client'
 
-import { AgentsTree } from '@/components/agents/AgentsTree'
+import { AutomationsTree } from '@/components/automations/AutomationsTree'
 import { Container } from '@/components/core/Container'
 import { BranchMenu } from '@/components/explorer/BranchMenu'
+import { NamedFilesTree } from '@/components/explorer/NamedFilesTree'
 import { Tree } from '@/components/explorer/Tree'
 import { EmptyView } from '@/components/layout/EmptyView'
 import { LogBar } from '@/components/log/LogBar'
@@ -18,6 +19,7 @@ import { TerminalPanel } from '@/components/terminal/TerminalPanel'
 import { useAppliedTheme } from '@/hooks/profile/useAppliedTheme'
 import { useProfiles } from '@/hooks/profile/useProfiles'
 import { useTabs } from '@/hooks/tabs/useTabs'
+import { AGENT_FILES } from '@/utils/agents/Agents'
 
 function OpenProfileMenu() {
   const { profile, profiles } = useProfiles()
@@ -38,7 +40,8 @@ export default function IndexPage() {
         <PanelsProvider>
           <Container className="flex w-72 shrink-0 flex-col gap-inset p-inset">
             <ProjectSwitcher />
-            <AgentsTree />
+            <NamedFilesTree kind={AGENT_FILES} />
+            <AutomationsTree />
             <Tree />
           </Container>
           <div className="flex min-w-0 flex-1 flex-col gap-gutter">
