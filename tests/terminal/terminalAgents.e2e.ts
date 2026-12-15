@@ -117,3 +117,17 @@ test('a line written in the settings is saved, opens the agent, and is cleared b
   expect((await saved()).terminalAgentCommands).toEqual({})
   await expect(screen.getByRole('textbox', 'Muse Code')).toHaveValue(/^muse --yolo /)
 })
+
+test("a terminal's tab says whether its program is idle, working, or waiting for the person", async ({ app, screen, browser, daemon, sandbox }) => {
+  await seedLines({ daemon, sandbox }, { claude: `sleep 1; printf '\\a'; read; while true; do printf x; sleep 0.1; done` })
+  await seedProject({ daemon, sandbox }, 'handbook')
+  await app.open('/')
+  const tab = screen.getByRole('tab', 'Claude Code')
+  await openNewTab(screen, 'Terminal')
+  await expect(screen.getByRole('tab', 'Terminal').getByRole('img', 'idle')).toBeVisible()
+  await openNewTab(screen, 'Claude Code')
+  await expect(tab.getByRole('img', 'waiting')).toBeVisible()
+  await screen.getByRole('tabpanel', 'Claude Code').click()
+  await browser.keyboard.press('Enter')
+  await expect(tab.getByRole('img', 'working')).toBeVisible()
+})

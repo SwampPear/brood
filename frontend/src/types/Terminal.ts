@@ -6,6 +6,13 @@ export interface TerminalAgent {
   defaultCommand: string
 }
 
+export type ShellState = 'waiting' | 'working' | 'idle' // Waiting is for the person: its program rang the bell and nobody has typed since.
+
+export interface RunningShell {
+  session: string
+  state: ShellState
+}
+
 export type ToShell = { type: 'input'; data: string } | { type: 'resize'; cols: number; rows: number }
 
 // `ready` comes first on every connection; `resumed` is false for a new shell, the first or one standing in for a shell that is gone.
