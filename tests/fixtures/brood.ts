@@ -22,6 +22,7 @@ export interface Disk {
 export interface Sandbox {
   root: string
   userDataDir: string
+  projectsDir: string // The folder the tests make their projects in.
 }
 
 function requiredEnv(name: string): string {
@@ -71,9 +72,11 @@ async function stopDaemon(daemon: ChildProcess) {
 export const test = base.extend<{ sandbox: Sandbox; daemon: Daemon; disk: Disk }>({
   sandbox: async ({}, use) => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'brood-e2e-')))
-    const sandbox = { root, userDataDir: join(root, 'userData') }
+    const sandbox = { root, userDataDir: join(root, 'userData'), projectsDir: join(root, 'projects') }
     await mkdir(sandbox.userDataDir)
+    await mkdir(sandbox.projectsDir)
     assertInsideSandbox(root, sandbox.userDataDir)
+    assertInsideSandbox(root, sandbox.projectsDir)
     try {
       await use(sandbox)
     } finally {

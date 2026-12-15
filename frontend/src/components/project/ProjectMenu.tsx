@@ -9,15 +9,15 @@ import type { Project } from '@/types/Project'
 
 interface ProjectMenuProps {
   projects: Project[]
-  activeName: string | null
-  onSelect: (name: string) => void
+  activeFolder: string | null
+  onSelect: (folder: string) => void
   onOpen: () => void
   onNew: () => void
   onSettings: () => void
 }
 
 // Every project folder brood has opened; projects belong to no profile.
-export function ProjectMenu({ projects, activeName, onSelect, onOpen, onNew, onSettings }: ProjectMenuProps) {
+export function ProjectMenu({ projects, activeFolder, onSelect, onOpen, onNew, onSettings }: ProjectMenuProps) {
   const select: MenuBranch = {
     id: 'select-project',
     label: 'Select Project',
@@ -27,10 +27,10 @@ export function ProjectMenu({ projects, activeName, onSelect, onOpen, onNew, onS
         ? [
             {
               actions: projects.map((project) => ({
-                id: project.name,
+                id: project.folder,
                 label: project.name,
-                selected: project.name === activeName,
-                onSelect: () => project.name !== activeName && onSelect(project.name),
+                selected: project.folder === activeFolder,
+                onSelect: () => project.folder !== activeFolder && onSelect(project.folder),
               })),
             },
           ]
@@ -46,14 +46,14 @@ export function ProjectMenu({ projects, activeName, onSelect, onOpen, onNew, onS
 
   const sections: MenuSection[] = [
     {
-      actions: [select, ...(activeName === null ? [] : [{ id: 'settings', label: 'Settings', icon: 'settings' as const, onSelect: onSettings }])],
+      actions: [select, ...(activeFolder === null ? [] : [{ id: 'settings', label: 'Settings', icon: 'settings' as const, onSelect: onSettings }])],
     },
   ]
 
   return (
     <div className={`${ROW_LAYOUT} shrink-0 pr-[calc(0.4rem-3px)] text-sm`}>
       <Icon name="brood" size={14} className="shrink-0 text-accent" />
-      <span className="truncate">{activeName ?? 'No project'}</span>
+      <span className="truncate">{projects.find((project) => project.folder === activeFolder)?.name ?? 'No project'}</span>
       <Menu label="Projects" sections={sections} align="end" anchorClass={`${ICON_BUTTON_ANCHOR} ml-auto`}>
         <Icon name="more" size={14} />
       </Menu>

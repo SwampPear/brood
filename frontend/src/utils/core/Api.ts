@@ -1,0 +1,21 @@
+const base = process.env.NEXT_PUBLIC_API_URL
+
+export function apiUrl(path: string): string {
+  if (!base) throw new Error('NEXT_PUBLIC_API_URL is not set: run brood through its cli')
+  return `${base}${path}`
+}
+
+async function request<Answer>(method: string, path: string, body?: unknown): Promise<Answer> {
+  const response = await fetch(apiUrl(path), {
+    method,
+    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const answer = await response.json().catch(() => null)
+  if (!response.ok) throw new Error(answer?.error ?? `${method} ${path} answered ${response.status}`)
+  return answer as Answer
+}
+
+export const getJson = <Answer>(path: string) => request<Answer>('GET', path)
+
+export const putJson = <Answer>(path: string, body: unknown) => request<Answer>('PUT', path, body)
