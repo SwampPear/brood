@@ -1,8 +1,10 @@
 'use client'
 
 import { Container } from '@/components/core/Container'
-import { Icon } from '@/components/icon/Icon'
+import { ProjectMenu } from '@/components/project/ProjectMenu'
 import { ProfileMenu } from '@/components/profile/ProfileMenu'
+
+const PROJECTS = [{ name: 'handbook' }, { name: 'notes' }]
 
 const PROFILES = [
   { name: 'Personal', color: '#818cf8' },
@@ -13,10 +15,7 @@ export default function IndexPage() {
   return (
     <>
       <Container className="w-72 shrink-0 p-inset">
-        <span className="flex items-center gap-inset font-display text-accent">
-          <Icon name="brood" />
-          brood
-        </span>
+        <ProjectMenu projects={PROJECTS} activeName={PROJECTS[0].name} onSelect={() => {}} onOpen={() => {}} onNew={() => {}} onSettings={() => {}} />
       </Container>
       <div className="flex min-w-0 flex-1 flex-col gap-gutter">
         <Container bg={false} className="h-8 shrink-0 px-inset">

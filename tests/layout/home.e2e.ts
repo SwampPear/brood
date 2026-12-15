@@ -1,9 +1,9 @@
 import { expect } from 'e2e'
 import { test } from '../fixtures/brood.ts'
 
-test('the home page shows the brand, the profile and the main area', async ({ app, screen }) => {
+test('the home page shows the project, the profile and the main area', async ({ app, screen }) => {
   await app.open('/')
-  await expect(screen.getByText('brood', { exact: true })).toBeVisible()
+  await expect(screen.getByText('handbook', { exact: true })).toBeVisible()
   await expect(screen.getByRole('group', 'Profile')).toContainText('Personal')
   await expect(screen.getByText('main', { exact: true })).toBeVisible()
 })

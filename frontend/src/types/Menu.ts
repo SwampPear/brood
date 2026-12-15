@@ -13,6 +13,7 @@ export interface MenuBadge {
 
 export interface MenuAction extends MenuItem {
   badge?: MenuBadge
+  selected?: boolean // Present at all makes the section a radio group; true draws the check.
   onSelect: () => void
 }
 

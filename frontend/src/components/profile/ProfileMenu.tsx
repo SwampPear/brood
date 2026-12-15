@@ -2,6 +2,8 @@
 
 import { Avatar } from '@/components/profile/Avatar'
 import { Container } from '@/components/core/Container'
+import { ICON_BUTTON_ANCHOR } from '@/components/core/IconButton'
+import { ROW_LAYOUT } from '@/components/core/Row'
 import { Icon } from '@/components/icon/Icon'
 import { Menu } from '@/components/core/Menu'
 import type { MenuSection } from '@/types/Menu'
@@ -47,19 +49,10 @@ export function ProfileMenu({ profile, profiles, onSelect, onAdd, onSettings }: 
   ]
 
   return (
-    <Container
-      className="flex h-row max-w-44 shrink-0 items-center gap-[0.35rem] px-[0.4rem] text-sm font-semibold text-fg/78"
-      role="group"
-      aria-label="Profile"
-    >
+    <Container className={`${ROW_LAYOUT} h-row max-w-44 shrink-0 text-sm`} role="group" aria-label="Profile">
       {profile ? <Avatar initials={initialOf(profile.name)} color={profile.color} size={16} /> : <Icon name="user" size={14} className="shrink-0" />}
       <span className="min-w-0 truncate">{profile?.name ?? 'No profile'}</span>
-      <Menu
-        label="Profiles"
-        sections={sections}
-        align="end"
-        anchorClass="ml-auto grid size-5 shrink-0 cursor-default place-items-center rounded-sm text-fg/30 hover:bg-fg/6 hover:text-fg/60 data-[state=open]:bg-fg/6 data-[state=open]:text-fg/60"
-      >
+      <Menu label="Profiles" sections={sections} align="end" anchorClass={`${ICON_BUTTON_ANCHOR} ml-auto`}>
         <Icon name="more" size={14} />
       </Menu>
     </Container>

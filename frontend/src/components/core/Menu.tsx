@@ -27,30 +27,48 @@ function MenuRow({ entry }: { entry: Pick<MenuAction, 'label' | 'icon' | 'badge'
   )
 }
 
+function MenuItemRow({ action, radio }: { action: MenuAction; radio: boolean }) {
+  return radio ? (
+    <Dropdown.RadioItem value={action.id} className={ITEM} onSelect={action.onSelect}>
+      <MenuRow entry={action} />
+      <Dropdown.ItemIndicator className="ml-auto flex shrink-0 pl-2">
+        <Icon name="check" size={14} className="text-accent" />
+      </Dropdown.ItemIndicator>
+    </Dropdown.RadioItem>
+  ) : (
+    <Dropdown.Item className={ITEM} onSelect={action.onSelect}>
+      <MenuRow entry={action} />
+    </Dropdown.Item>
+  )
+}
+
 function MenuSections({ sections }: { sections: MenuSection[] }) {
-  return sections.map((section, index) => (
-    <div key={index} className="flex flex-col gap-px">
-      {section.actions.map((entry) =>
-        isBranch(entry) ? (
-          <Dropdown.Sub key={entry.id}>
-            <Dropdown.SubTrigger className={`${ITEM} data-[state=open]:bg-fg/6 data-[state=open]:text-fg`}>
-              <MenuRow entry={entry} />
-              <Icon name="chevron-right" size={12} className="ml-auto shrink-0 pl-1 text-fg/40" />
-            </Dropdown.SubTrigger>
-            <Dropdown.Portal>
-              <Dropdown.SubContent className={SURFACE} sideOffset={4} alignOffset={-2} collisionPadding={8} loop>
-                <MenuSections sections={entry.sections} />
-              </Dropdown.SubContent>
-            </Dropdown.Portal>
-          </Dropdown.Sub>
-        ) : (
-          <Dropdown.Item key={entry.id} className={ITEM} onSelect={entry.onSelect}>
+  return sections.map((section, index) => {
+    const actions = section.actions.filter((entry): entry is MenuAction => !isBranch(entry))
+    const radio = actions.some((action) => action.selected !== undefined)
+    const rows = section.actions.map((entry) =>
+      isBranch(entry) ? (
+        <Dropdown.Sub key={entry.id}>
+          <Dropdown.SubTrigger className={`${ITEM} data-[state=open]:bg-fg/6 data-[state=open]:text-fg`}>
             <MenuRow entry={entry} />
-          </Dropdown.Item>
-        ),
-      )}
-    </div>
-  ))
+            <Icon name="chevron-right" size={12} className="ml-auto shrink-0 pl-1 text-fg/40" />
+          </Dropdown.SubTrigger>
+          <Dropdown.Portal>
+            <Dropdown.SubContent className={SURFACE} sideOffset={4} alignOffset={-2} collisionPadding={8} loop>
+              <MenuSections sections={entry.sections} />
+            </Dropdown.SubContent>
+          </Dropdown.Portal>
+        </Dropdown.Sub>
+      ) : (
+        <MenuItemRow key={entry.id} action={entry} radio={radio} />
+      ),
+    )
+    return (
+      <div key={index} className="flex flex-col gap-px">
+        {radio ? <Dropdown.RadioGroup value={actions.find((action) => action.selected)?.id}>{rows}</Dropdown.RadioGroup> : rows}
+      </div>
+    )
+  })
 }
 
 interface MenuProps {
