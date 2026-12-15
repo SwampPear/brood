@@ -66,3 +66,19 @@ test("a step's agent that asks the person shows in the inbox, and their answer t
       answer: 'Yes, drop it.',
     })
 })
+
+test('the inbox opens from a button in the top bar, right of the profile, and not from the sidebar', async ({ app, screen }) => {
+  await app.open('/')
+  const button = screen.getByRole('button', 'Inbox')
+  await expect(button).toHaveCount(1)
+  await expect(button).toBeVisible()
+
+  const inbox = await button.boundingBox()
+  const profile = await screen.getByRole('group', 'Profile').boundingBox()
+  expect(inbox!.x).toBeGreaterThanOrEqual(profile!.x + profile!.width)
+  expect(inbox!.x - (profile!.x + profile!.width)).toBeLessThanOrEqual(8)
+  expect(Math.abs(inbox!.y - profile!.y)).toBeLessThanOrEqual(1)
+
+  await button.tap()
+  await expect(screen.getByRole('tabpanel', 'Inbox')).toBeVisible()
+})
