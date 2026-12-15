@@ -23,7 +23,16 @@ import { IconButton } from '@/components/core/surface/IconButton'
 import { ScheduleField } from './ScheduleField'
 import type { AutomationNode, AutomationRun, StepOutcome } from '@/types/Automation'
 import { cx } from '@/utils/core/Cx'
-import { boundsOf, layoutOf, nameRefusalOf, NODE_HEIGHT, NODE_WIDTH, nodeKindOf, type Bounds } from '@/utils/automations/AutomationGraph'
+import {
+  boundsOf,
+  isDecisionStep,
+  layoutOf,
+  nameRefusalOf,
+  NODE_HEIGHT,
+  NODE_WIDTH,
+  nodeKindOf,
+  type Bounds,
+} from '@/utils/automations/AutomationGraph'
 
 interface AutomationDiagramProps {
   nodes: AutomationNode[]
@@ -32,6 +41,8 @@ interface AutomationDiagramProps {
   latestRun: AutomationRun | null
   // The project's saved agents, which an agent step can name.
   agents: string[]
+  // Those of them that are decisions, whose steps choose which of the steps after them continue.
+  decisionAgents: string[]
   selected: string | null
   onChange: (change: (nodes: AutomationNode[]) => AutomationNode[]) => void
   onRename: (from: string, to: string) => void
@@ -46,6 +57,7 @@ interface NodeData extends Record<string, unknown> {
   outcome: StepOutcome | null
   nodes: AutomationNode[]
   agents: string[]
+  decisionAgents: string[]
   onChange: (change: (nodes: AutomationNode[]) => AutomationNode[]) => void
   onRename: (from: string, to: string) => void
   onRemove: (name: string) => void
@@ -64,14 +76,16 @@ const OUTCOME_LOOKS: Record<StepOutcome, string> = {
   'not chosen': 'border-dashed border-ink/20 opacity-60',
 }
 
-function iconOf(node: AutomationNode): IconName {
+const DECISION_ICON: IconName = 'branch'
+
+function iconOf(node: AutomationNode, decisionAgents: string[]): IconName {
   if (node.trigger) return node.trigger.kind === 'manual' ? 'bolt' : 'clock'
-  return 'workflow'
+  return isDecisionStep(node, decisionAgents) ? DECISION_ICON : 'workflow'
 }
 
 // A node is edited on its own card: its name, a trigger's schedule or a step's agent, and its removal. Its fields carry nodrag so a press on one is not taken for the diagram's.
 function AutomationNodeCard({ data, selected }: NodeProps<DiagramNode>) {
-  const { node, outcome, nodes, agents, onChange, onRename, onRemove } = data
+  const { node, outcome, nodes, agents, decisionAgents, onChange, onRename, onRemove } = data
   // The name is typed apart and taken once it is left or entered, since links are by name and the card is made afresh under a new one.
   const [typedName, setTypedName] = useState(node.name)
   const nameRefusal = nameRefusalOf(nodes, node.name, typedName)
@@ -95,7 +109,7 @@ function AutomationNodeCard({ data, selected }: NodeProps<DiagramNode>) {
     >
       {!node.trigger && <Handle type="target" position={Position.Left} aria-label={`Link to ${node.name}`} />}
       <span className="flex items-center gap-1.5 font-medium">
-        <Icon name={iconOf(node)} size={12} className="shrink-0" />
+        <Icon name={iconOf(node, decisionAgents)} size={12} className="shrink-0" />
         <input
           className="nodrag -mx-1 min-w-0 flex-1 rounded-sm bg-transparent px-1 font-medium text-ink outline-none hover:bg-ink/6 focus:bg-ink/9 aria-invalid:ring-1 aria-invalid:ring-danger"
           aria-label="Node name"
@@ -106,16 +120,6 @@ function AutomationNodeCard({ data, selected }: NodeProps<DiagramNode>) {
           onBlur={takeName}
           onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
         />
-        {nodeKindOf(node) === 'agent' && (
-          <IconButton
-            icon="branch"
-            label="Choose What Continues"
-            title={node.choose ? 'Its terminal agent chooses which steps after it continue' : 'Every step after it continues'}
-            pressed={node.choose ?? false}
-            className="nodrag cursor-pointer aria-pressed:bg-ink/9 aria-pressed:text-ink"
-            onClick={() => change({ choose: !node.choose })}
-          />
-        )}
         <IconButton icon="trash" label="Remove Node" title="Remove" className="nodrag cursor-pointer" onClick={() => onRemove(node.name)} />
       </span>
       <span className="nodrag flex min-h-row items-center gap-2 text-ink-faint">
@@ -131,7 +135,7 @@ function AutomationNodeCard({ data, selected }: NodeProps<DiagramNode>) {
               compact
               label="Agent"
               value={node.agent ?? ''}
-              options={agents.map((name) => ({ value: name, label: name }))}
+              options={agents.map((name) => ({ value: name, label: name, icon: decisionAgents.includes(name) ? DECISION_ICON : undefined }))}
               onChange={(agent) => change({ agent })}
             />
           ))}
@@ -146,8 +150,8 @@ const NODE_TYPES = { automation: AutomationNodeCard }
 
 const edgeIdOf = (from: string, to: string) => JSON.stringify([from, to])
 
-// A link out of a choosing step is dashed, since its step may not continue.
-const CHOSEN_LINK = { strokeDasharray: '6 4' }
+// A link out of a decision step is dashed, since its step may not continue, until the latest run's decision chose it.
+const DECIDED_LINK = { strokeDasharray: '6 4' }
 
 const ADD_NODE =
   'grid size-7 cursor-pointer place-items-center rounded-sm border border-ink/15 bg-raised text-ink/60 shadow-sm transition-colors hover:border-ink/25 hover:text-ink focus-visible:outline-none data-[state=open]:border-ink/25 data-[state=open]:text-ink'
@@ -168,6 +172,7 @@ export function AutomationDiagram({
   addSections,
   latestRun,
   agents,
+  decisionAgents,
   selected,
   onSelect,
   onChange,
@@ -193,18 +198,21 @@ export function AutomationDiagram({
       outcome: latestRun?.steps.find((step) => step.node === node.name)?.outcome ?? null,
       nodes,
       agents,
+      decisionAgents,
       onChange,
       onRename,
       onRemove,
     },
   }))
+  const decisionSteps = nodes.filter((node) => isDecisionStep(node, decisionAgents)).map((node) => node.name)
+  const choseOf = (decision: string) => latestRun?.steps.find((step) => step.node === decision)?.chose ?? []
   const edges: Edge[] = nodes.flatMap((node) =>
     node.after.map((from) => ({
       id: edgeIdOf(from, node.name),
       source: from,
       target: node.name,
       selected: edgeIdOf(from, node.name) === selectedEdge,
-      style: nodes.some((one) => one.name === from && one.choose) ? CHOSEN_LINK : undefined,
+      style: decisionSteps.includes(from) && !choseOf(from).includes(node.name) ? DECIDED_LINK : undefined,
     })),
   )
 

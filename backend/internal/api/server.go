@@ -49,7 +49,7 @@ func Start(options Options) (*Server, error) {
 	requests, cancelRequests := context.WithCancel(context.Background())
 	url := "http://" + listener.Addr().String()
 	agents := NewAgents(options.Workspace, options.Shells, options.Broker, options.Events, url)
-	automations := NewAutomations(agents, options.Events)
+	automations := NewAutomations(agents, options.Events, options.UserDataDir)
 	webOrigins := options.WebOrigins
 	if options.SiteDir != "" {
 		webOrigins = append(slices.Clone(webOrigins), url, fmt.Sprintf("http://localhost:%d", listener.Addr().(*net.TCPAddr).Port))

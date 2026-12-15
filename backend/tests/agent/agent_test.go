@@ -436,3 +436,24 @@ func TestARunStillHeldStartedWhenAFreshReadOfItsFileSaysSoWithNoMonotonicReading
 		t.Errorf("held %v", held)
 	}
 }
+
+func TestADecisionIsAnAgentWithInstructionsAndNoTerminalAgent(t *testing.T) {
+	project := t.TempDir()
+	written := Agent{Name: "router", Type: DecisionType, Instructions: "Send bugs to fix."}
+	if _, err := Write(project, written); err != nil {
+		t.Fatal(err)
+	}
+	if read, err := Read(project, "router"); err != nil || read != written {
+		t.Errorf("read %+v, %v", read, err)
+	}
+	for name, refused := range map[string]Agent{
+		"with a terminal agent": {Name: "router", Type: DecisionType, TerminalAgent: "claude", Instructions: "Send bugs to fix."},
+		"with a model":          {Name: "router", Type: DecisionType, Model: "opus", Instructions: "Send bugs to fix."},
+		"with no instructions":  {Name: "router", Type: DecisionType},
+		"of an unknown type":    {Name: "router", Type: "oracle", TerminalAgent: "claude", Instructions: "Send bugs to fix."},
+	} {
+		if _, err := Write(project, refused); err == nil {
+			t.Errorf("a decision %s was written", name)
+		}
+	}
+}

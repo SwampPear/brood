@@ -2,10 +2,14 @@ package api_test
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -97,9 +101,11 @@ type handedAutomation struct {
 	Runs []struct {
 		Outcome string `json:"outcome"`
 		Steps   []struct {
-			Node    string `json:"node"`
-			Outcome string `json:"outcome"`
-			Note    string `json:"note"`
+			Node    string   `json:"node"`
+			Outcome string   `json:"outcome"`
+			Note    string   `json:"note"`
+			Error   string   `json:"error"`
+			Chose   []string `json:"chose"`
 		} `json:"steps"`
 	} `json:"runs"`
 }
@@ -155,32 +161,112 @@ func TestAStepWhoseTerminalAgentSaysItFailedSkipsTheStepsAfterIt(t *testing.T) {
 	}
 }
 
-const choosingSteps = `{"name":"nightly","active":false,"nodes":[
+const decidingSteps = `{"name":"nightly","active":false,"nodes":[
 	{"name":"go","trigger":{"kind":"manual"}},
-	{"name":"first","after":["go"],"agent":"first","choose":true},
-	{"name":"second","after":["first"],"agent":"second"},
-	{"name":"third","after":["first"],"agent":"second"}]}`
+	{"name":"first","after":["go"],"agent":"first"},
+	{"name":"route","after":["first"],"agent":"router"},
+	{"name":"second","after":["route"],"agent":"second"},
+	{"name":"third","after":["route"],"agent":"second"}]}`
 
-func TestAChoosingStepIsToldItsOptionsAndTheRouteTakesTheOnesThatContinue(t *testing.T) {
+// withDecisionModel points the decision model at a stand-in that says each part it is asked of is for what routes has by the part's text, and answers everything it was sent.
+func (server terminalServer) withDecisionModel(routes map[string]string) func() string {
+	server.t.Helper()
+	var mutex sync.Mutex
+	heard := ""
+	host := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		body, _ := io.ReadAll(request.Body)
+		var asked struct {
+			State struct {
+				Part string `json:"part"`
+			} `json:"state"`
+		}
+		json.Unmarshal(body, &asked)
+		mutex.Lock()
+		heard += string(body)
+		mutex.Unlock()
+		choice := routes[asked.State.Part]
+		json.NewEncoder(writer).Encode(map[string]any{"answers": map[string]any{"for": map[string]any{"type": "choice", "choice": choice, "probabilities": map[string]float64{choice: 0.9}}}})
+	}))
+	server.t.Cleanup(host.Close)
+	settings, _ := json.Marshal(map[string]any{"decision": map[string]string{"host": "custom", "model": "typesafe/jev-1.14"}, "keys": map[string]string{"custom": "sk-test"}, "customBaseUrl": host.URL})
+	if response := server.do("PUT", "/api/models/settings", string(settings)); response.StatusCode != http.StatusOK {
+		server.t.Fatalf("the decision model was not set: %d", response.StatusCode)
+	}
+	return func() string {
+		mutex.Lock()
+		defer mutex.Unlock()
+		return heard
+	}
+}
+
+// withDecisionAgent saves the decision agent the deciding steps name, as the page does, and checks it is not run by hand.
+func (server terminalServer) withDecisionAgent() {
+	server.t.Helper()
+	if response := server.do("PUT", "/api/agents", `{"name":"router","type":"decision","terminalAgent":"","instructions":"Close tickets when there are any."}`); response.StatusCode != http.StatusOK {
+		server.t.Fatalf("the decision agent was refused: %d", response.StatusCode)
+	}
+	if text, _ := os.ReadFile(filepath.Join(server.projectsDir, "p", "agents", "router.md")); string(text) != "---\ntype: decision\n---\n\nClose tickets when there are any.\n" {
+		server.t.Errorf("the decision agent was written as %q", text)
+	}
+	response := server.do("POST", "/api/agents/run", `{"name":"router"}`)
+	said, _ := io.ReadAll(response.Body)
+	response.Body.Close()
+	if response.StatusCode != http.StatusBadRequest || !strings.Contains(string(said), "runs only as a step of an automation") {
+		server.t.Errorf("running a decision agent by hand answered %d %s", response.StatusCode, said)
+	}
+}
+
+func TestADecisionAsksTheDecisionModelAndStartsOnlyTheStepsItChoseHandedTheNoteBeforeIt(t *testing.T) {
 	server := newTerminalServer(t)
 	server.withWaitingTerminalAgent()
-	server.do("POST", "/api/automations", choosingSteps)
+	heard := server.withDecisionModel(map[string]string{"The build is green.": "no step", "Found 3 tickets.": "2. third"})
+	server.withDecisionAgent()
+	if response := server.do("POST", "/api/automations", decidingSteps); response.StatusCode != http.StatusOK {
+		t.Fatalf("the automation was refused: %d", response.StatusCode)
+	}
 
 	server.do("POST", "/api/automations/run", `{"name":"nightly"}`)
-	if event := waitForFile(t, filepath.Join(server.projectsDir, "p", "event-first.txt")); !strings.Contains(event, `"options":[{"step":"second","agent":"second"},{"step":"third","agent":"second"}]`) {
-		t.Errorf("the choosing step was handed %s", event)
+	if event := waitForFile(t, filepath.Join(server.projectsDir, "p", "event-first.txt")); strings.Contains(event, "options") {
+		t.Errorf("the step before the decision was handed %s", event)
 	}
-	file := filepath.Join(server.projectsDir, "p", "url-first.txt")
-	url := server.url + strings.TrimPrefix(waitForFile(t, file), "http://127.0.0.1") + "/handoff"
-	if status, said := a2aCall(t, "POST", url, `{"note":"Found 3 tickets."}`); status != http.StatusBadRequest || !strings.Contains(said, "Your options are second, third.") {
-		t.Errorf("a hand-off that chose nothing answered %d %s", status, said)
+	if status, said := server.handOff("first", `{"note":"The build is green.\n\nFound 3 tickets."}`); status != http.StatusOK {
+		t.Fatalf("the hand-off answered %d %s", status, said)
 	}
-	if status, said := a2aCall(t, "POST", url, `{"note":"Found 3 tickets.","next":["third"]}`); status != http.StatusOK {
-		t.Fatalf("the choice answered %d %s", status, said)
+	if event := waitForFile(t, filepath.Join(server.projectsDir, "p", "event-second.txt")); !strings.Contains(event, `"subject":"automation nightly, step third, after route, each ended"`) || !strings.Contains(event, `"handoffs":[{"step":"first","note":"Found 3 tickets."}]`) {
+		t.Errorf("the chosen step was handed %s", event)
 	}
 	server.handOff("second", `{"note":"Closed them."}`)
-	steps := server.automationRun("ended").Runs[0].Steps
-	if steps[1].Outcome != "ended" || steps[2].Outcome != "not chosen" || steps[3].Outcome != "ended" {
+	run := server.automationRun("ended").Runs[0]
+	if steps := run.Steps; steps[2].Outcome != "ended" || !slices.Equal(steps[2].Chose, []string{"third"}) || steps[3].Outcome != "not chosen" || steps[4].Outcome != "ended" {
 		t.Errorf("logged %+v", steps)
+	}
+	if sent := heard(); !strings.Contains(sent, `Found 3 tickets.`) || !strings.Contains(sent, `Close tickets when there are any.`) || !strings.Contains(sent, `which runs the agent \"second\"`) {
+		t.Errorf("the decision model was sent %s", sent)
+	}
+}
+
+func TestADecisionWithNoDecisionModelSetFailsAndSkipsTheStepsAfterIt(t *testing.T) {
+	server := newTerminalServer(t)
+	server.withWaitingTerminalAgent()
+	server.withDecisionAgent()
+	server.do("POST", "/api/automations", decidingSteps)
+
+	server.do("POST", "/api/automations/run", `{"name":"nightly"}`)
+	server.handOff("first", `{"note":"Found 3 tickets."}`)
+	steps := server.automationRun("failed").Runs[0].Steps
+	if steps[2].Outcome != "failed" || !strings.Contains(steps[2].Error, "set in Settings") || steps[3].Outcome != "skipped" || steps[4].Outcome != "skipped" {
+		t.Errorf("logged %+v", steps)
+	}
+}
+
+func TestAStepOrTriggerFollowedByTwoNodesIsRefused(t *testing.T) {
+	server := newTerminalServer(t)
+	server.withWaitingTerminalAgent()
+	fanned := `{"name":"nightly","nodes":[{"name":"go","trigger":{"kind":"manual"}},{"name":"second","after":["go"],"agent":"second"},{"name":"third","after":["go"],"agent":"second"}]}`
+	response := server.do("POST", "/api/automations", fanned)
+	said, _ := io.ReadAll(response.Body)
+	response.Body.Close()
+	if response.StatusCode != http.StatusBadRequest || !strings.Contains(string(said), "only a step that runs a decision agent goes on to more than one node") {
+		t.Errorf("answered %d %s", response.StatusCode, said)
 	}
 }

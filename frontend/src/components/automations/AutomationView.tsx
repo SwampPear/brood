@@ -5,6 +5,7 @@ import { useAgents } from '@/hooks/agents/useAgents'
 import { useAutomations } from '@/hooks/automations/useAutomations'
 import { useNamedFileTab } from '@/hooks/tabs/useNamedFileTab'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
+import { DECISION_TYPE } from '@/types/Agent'
 import type { Automation } from '@/types/Automation'
 import { AutomationEditor } from './AutomationEditor'
 
@@ -47,6 +48,7 @@ function ProjectAutomation({ project, name, drop }: AutomationViewProps) {
           saved={saved !== undefined}
           latestRun={automations.runs.find((run) => run.automation === name) ?? null}
           agents={agents.agents.map((one) => one.name)}
+          decisionAgents={agents.agents.filter((one) => one.type === DECISION_TYPE && !one.problem).map((one) => one.name)}
           onSave={saved === undefined ? automations.create : automations.save}
           onRename={namedFileTab.rename}
           onRun={automations.run}

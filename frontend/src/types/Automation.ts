@@ -1,4 +1,4 @@
-import type { RunEvent, RunOutcome } from './Agent'
+import type { Handoff, RunEvent, RunOutcome } from './Agent'
 
 // The folder under the project's notes that holds its automations.
 export const AUTOMATIONS_FOLDER = 'automations'
@@ -14,14 +14,12 @@ export interface Trigger {
   config: unknown
 }
 
-// One trigger or step of an automation, naming the nodes it comes after. A step runs a saved agent. Exactly one of trigger or agent is set.
+// One trigger or step of an automation, naming the nodes it comes after. A step runs a saved agent, and one whose agent is a decision is the one node more than one node may come after. Exactly one of trigger or agent is set.
 export interface AutomationNode {
   name: string
   after: string[]
   trigger?: Trigger
   agent?: string
-  // A step whose agent chooses which of the steps after it continue.
-  choose?: boolean
 }
 
 // An automation is a markdown file under the project's automations/ folder: a graph of triggers and steps, laid out by the page.
@@ -48,8 +46,10 @@ export interface StepRun {
   // What the step's agent last asked the person, and what they said. A question with no answer holds the step until one comes.
   question?: string
   answer?: string
-  // The steps after it that a choosing step's agent said continue.
+  // The steps after a decision that it said the run goes on to.
   chose?: string[]
+  // What a decision handed each step it chose, of what it was handed itself.
+  handed?: Record<string, Handoff[]>
 }
 
 export interface AutomationRun {

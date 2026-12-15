@@ -1,7 +1,39 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { expect } from 'e2e'
-import { test } from '../../fixtures/brood.ts'
+import { test as base } from '../../fixtures/brood.ts'
+
+interface DecisionModel {
+  baseUrl: string
+  // What each call sent: the state, and each question by its name.
+  heard: { state: unknown; questions: Record<string, { instructions?: string; criteria?: Record<string, string> }> }[]
+}
+
+// A local server plays the decision model, laid out as OpenRouter is, so the suite sends nothing outward and needs no key: it says whatever it is asked of is for the step named agent 3.
+const test = base.extend<{ decisionModel: DecisionModel }>({
+  decisionModel: async ({}, use) => {
+    const heard: DecisionModel['heard'] = []
+    const server = createServer(async (request, response) => {
+      let text = ''
+      for await (const chunk of request) text += chunk
+      const body = JSON.parse(text)
+      heard.push(body)
+      const answers = Object.fromEntries(
+        Object.entries<{ criteria: Record<string, string> }>(body.questions).map(([key, question]) => {
+          const choice = Object.keys(question.criteria).find((one) => one.endsWith('. agent 3'))
+          return [key, { type: 'choice', choice, probabilities: { [choice ?? '']: 0.96 } }]
+        }),
+      )
+      response.writeHead(200, { 'content-type': 'application/json' })
+      response.end(JSON.stringify({ answers }))
+    })
+    await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening))
+    await use({ baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1`, heard })
+    await new Promise((closed) => server.close(closed))
+  },
+})
 
 // Claude's line stands in for the agent: it appends the instructions it was handed to a file, so the test reads the order the steps ran in. Each step runs one of two saved agents, told first and second.
 test.beforeEach(async ({ api, sandbox }) => {
@@ -358,48 +390,109 @@ test('a step whose agent hands off starts the next at once, and the Agents pane 
   await expect(panel.getByRole('button', 'Run')).toBeVisible()
 })
 
-test('a step set on its card to choose what continues is written to the file, and running it starts only the step its agent chose', async ({
+test('a decision is an agent made on its page with the decision model in place of a terminal agent, and a step that runs it starts only the step the decision model chose', async ({
   app,
   screen,
   api,
   sandbox,
   disk,
+  decisionModel,
 }) => {
-  // The choosing step's hand-off names two; a step given nothing to choose is refused that one and takes the plain one after it.
   await api.request('PUT', '/api/profiles', {
     from: 'tester',
-    terminalAgentCommands: {
-      claude: `curl -s "$BROOD_A2A_URL/handoff" -d "{\\"note\\": \\"done with $BROOD_TASK\\", \\"next\\": [\\"two\\"]}"; curl -s "$BROOD_A2A_URL/handoff" -d "{\\"note\\": \\"done with $BROOD_TASK\\"}"; sleep 60`,
-    },
+    terminalAgentCommands: { claude: `curl -s "$BROOD_A2A_URL/handoff" -d "{\\"note\\": \\"done with $BROOD_TASK\\"}"; sleep 60` },
   })
+  await api.request('PUT', '/api/models/settings', {
+    decision: { host: 'custom', model: 'typesafe/jev-1.14' },
+    keys: { custom: 'sk-e2e' },
+    customBaseUrl: decisionModel.baseUrl,
+  })
+  await writeAutomation(sandbox.projectsDir, 'nightly', '---\nactive: false\nnodes:\n  one: {agent: first}\n---\n')
+
+  await app.open('/')
+  await screen.getByRole('button', 'Agents').secondaryTap()
+  await screen.getByRole('menuitem', 'New Agent').tap()
+  const agent = screen.getByRole('tabpanel', 'Untitled')
+  await agent.getByRole('textbox', 'Instructions').fill('Go on to whichever step the first calls for.')
+  await agent.getByRole('button', 'Terminal Agent').tap()
+  await screen.getByRole('menuitemradio', 'Decision Model').tap()
+  await expect(agent.getByRole('button', 'Run')).toBeHidden()
+  await expect
+    .poll(() => disk.exists('projects/p/agents/Untitled.md').then((there) => there && disk.read('projects/p/agents/Untitled.md')))
+    .toBe('---\ntype: decision\n---\n\nGo on to whichever step the first calls for.\n')
+
+  await screen.getByRole('button', 'Automations').tap()
+  await screen.getByRole('option', 'nightly').tap()
+  const panel = screen.getByRole('tabpanel', 'nightly')
+  await panel.getByLabel('one node').tap()
+  await panel.getByRole('button', 'Add Node').tap()
+  await screen.getByRole('menuitem', 'Agent').tap()
+  await panel.getByLabel('agent node').getByRole('button', 'Agent').tap()
+  await screen.getByRole('menuitemradio', 'Untitled').tap()
+  await panel.getByRole('button', 'Add Node').tap()
+  await screen.getByRole('menuitem', 'Agent').tap()
+  await panel.getByLabel('agent 2 node').getByRole('button', 'Agent').tap()
+  await screen.getByRole('menuitemradio', 'first').tap()
+  await panel.getByLabel('agent node', { exact: true }).tap()
+  await panel.getByRole('button', 'Add Node').tap()
+  await screen.getByRole('menuitem', 'Agent').tap()
+  await panel.getByLabel('agent 3 node').getByRole('button', 'Agent').tap()
+  await screen.getByRole('menuitemradio', 'second').tap()
+  await expect
+    .poll(() => disk.read('projects/p/automations/nightly.md'))
+    .toBe(
+      '---\nactive: false\nnodes:\n  one: {agent: first}\n  agent: {after: [one], agent: Untitled}\n  agent 2: {after: [agent], agent: first}\n  agent 3: {after: [agent], agent: second}\n---\n',
+    )
+
+  await panel.getByLabel('Link from one').dragTo(panel.getByLabel('Link to agent 3'))
+  await expect(panel.getByText('Only a step that runs a decision agent goes on to more than one node: put one after one.')).toBeVisible()
+
+  await panel.getByRole('button', 'Run').tap()
+  await expect(panel.getByLabel('agent 2 node, not chosen')).toBeVisible()
+  await expect(panel.getByLabel('agent node, ended', { exact: true })).toBeVisible()
+  await expect(panel.getByLabel('agent 3 node, ended')).toBeVisible()
+  const { runs } = await api.request('GET', '/api/automations')
+  expect(runs[0].outcome).toBe('ended')
+  expect(runs[0].steps[1].chose).toEqual(['agent 3'])
+  expect(runs[0].steps[1].handed).toEqual({ 'agent 3': [{ step: 'one', note: 'done with first' }] })
+  expect(decisionModel.heard).toHaveLength(1)
+  expect(decisionModel.heard[0].state).toEqual({ automation: 'nightly', step: 'agent', from: 'one', part: 'done with first' })
+  expect(decisionModel.heard[0].questions.for.instructions).toBe(
+    'Go on to whichever step the first calls for.\n\nWhich step is this part of what the step "one" handed off for?',
+  )
+  expect(Object.keys(decisionModel.heard[0].questions.for.criteria ?? {}).sort()).toEqual(['1. agent 2', '2. agent 3', 'every step', 'no step'])
+})
+
+test('a decision with no key for its model fails where the page says why, and a node added after a step that has one stands apart with the reason', async ({
+  app,
+  screen,
+  api,
+  sandbox,
+}) => {
+  await api.request('PUT', '/api/profiles', {
+    from: 'tester',
+    terminalAgentCommands: { claude: `curl -s "$BROOD_A2A_URL/handoff" -d "{\\"note\\": \\"done with $BROOD_TASK\\"}"; sleep 60` },
+  })
+  await writeFile(join(sandbox.projectsDir, 'p', 'agents', 'router.md'), '---\ntype: decision\n---\n\nAlways go on.\n')
   await writeAutomation(
     sandbox.projectsDir,
     'nightly',
-    '---\nactive: false\nnodes:\n  one: {agent: first}\n  two: {after: [one], agent: second}\n  three: {after: [one], agent: second}\n---\n',
+    '---\nactive: false\nnodes:\n  one: {agent: first}\n  route: {after: [one], agent: router}\n  two: {after: [route], agent: second}\n---\n',
   )
 
   await app.open('/')
   await screen.getByRole('button', 'Automations').tap()
   await screen.getByRole('option', 'nightly').tap()
   const panel = screen.getByRole('tabpanel', 'nightly')
-  const choose = panel.getByLabel('one node').getByRole('button', 'Choose What Continues')
-  await expect(choose).toHaveAttribute('aria-pressed', 'false')
-  await choose.tap()
-  await expect(choose).toHaveAttribute('aria-pressed', 'true')
-  await expect
-    .poll(() => disk.read('projects/p/automations/nightly.md'))
-    .toBe(
-      '---\nactive: false\nnodes:\n  one: {agent: first, choose: true}\n  two: {after: [one], agent: second}\n  three: {after: [one], agent: second}\n---\n',
-    )
-
   await panel.getByRole('button', 'Run').tap()
-  await expect(panel.getByLabel('three node, not chosen')).toBeVisible()
-  await expect(panel.getByLabel('two node, ended')).toBeVisible()
-  const { runs } = await api.request('GET', '/api/automations')
-  expect(runs[0].outcome).toBe('ended')
-  expect(runs[0].steps[0].chose).toEqual(['two'])
+  await expect(panel.getByLabel('route node, failed')).toBeVisible()
+  await expect(panel.getByLabel('two node, skipped')).toBeVisible()
+  await expect(panel.getByText(/^route failed: .*set in Settings/)).toBeVisible()
 
-  await panel.getByRole('button', 'Terminal Agents').tap()
-  await panel.getByRole('tab', 'one').tap()
-  await expect(panel.getByLabel('one chose')).toHaveText('Continues with two')
+  await panel.getByLabel('one node, ended').tap()
+  await panel.getByRole('button', 'Add Node').tap()
+  await screen.getByRole('menuitem', 'Agent').tap()
+  await expect(
+    panel.getByText('agent stands apart: one has a node after it already, and only a step that runs a decision agent goes on to more than one.'),
+  ).toBeVisible()
 })

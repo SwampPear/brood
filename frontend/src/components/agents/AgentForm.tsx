@@ -14,7 +14,7 @@ import { terminalAgentLookOf } from '@/components/terminal/TerminalAgentLooks'
 import { useFileDraft } from '@/hooks/core/useFileDraft'
 import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import type { Agent, AgentRun } from '@/types/Agent'
+import { DECISION_TYPE, type Agent, type AgentRun } from '@/types/Agent'
 import type { Refusal } from '@/types/Refusal'
 
 interface AgentFormProps {
@@ -48,10 +48,12 @@ export function AgentForm({ agent, saved, runs, onSave, onRename, onRun, onStop,
   const change = form.changing((next: Partial<Agent>) => setDraft((current) => ({ ...current, ...next })))
   const running = runs.find((run) => run.outcome === 'running')
 
-  const terminalAgentOptions = workspace.terminalAgents.map((terminalAgent) => ({
-    value: terminalAgent.id,
-    ...terminalAgentLookOf(terminalAgent.id),
-  }))
+  const decides = draft.type === DECISION_TYPE
+  // A decision is picked where a terminal agent is, since the decision model answers it in place of one.
+  const terminalAgentOptions = [
+    ...workspace.terminalAgents.map((terminalAgent) => ({ value: terminalAgent.id, ...terminalAgentLookOf(terminalAgent.id) })),
+    { value: DECISION_TYPE, label: 'Decision Model', icon: 'branch' as const },
+  ]
   const model = draft.model ?? ''
   const offeredModels = workspace.terminalAgents.find((terminalAgent) => terminalAgent.id === draft.terminalAgent)?.models ?? []
   // A file written by hand can name a model that is not offered, which stays chosen.
@@ -64,19 +66,21 @@ export function AgentForm({ agent, saved, runs, onSave, onRename, onRun, onStop,
         <div className="flex flex-wrap items-center gap-4">
           <EditableTitle value={agent.name} label="Agent" onRename={onRename} />
           <div className="ml-auto flex items-center gap-3">
-            <IconButton
-              icon={running ? 'stop' : 'play'}
-              iconSize={14}
-              label={running ? 'Stop' : 'Run'}
-              title={running ? 'Stop' : 'Run'}
-              disabled={form.busy}
-              className="cursor-pointer text-ink/50 hover:text-ink disabled:cursor-default disabled:opacity-50"
-              onClick={() =>
-                form.run(async () =>
-                  running ? await onStop(running.session) : ((!saved || edited ? await save() : null) ?? (await onRun(draft.name))),
-                )
-              }
-            />
+            {!decides && (
+              <IconButton
+                icon={running ? 'stop' : 'play'}
+                iconSize={14}
+                label={running ? 'Stop' : 'Run'}
+                title={running ? 'Stop' : 'Run'}
+                disabled={form.busy}
+                className="cursor-pointer text-ink/50 hover:text-ink disabled:cursor-default disabled:opacity-50"
+                onClick={() =>
+                  form.run(async () =>
+                    running ? await onStop(running.session) : ((!saved || edited ? await save() : null) ?? (await onRun(draft.name))),
+                  )
+                }
+              />
+            )}
             <IconButton
               icon="trash"
               iconSize={14}
@@ -99,15 +103,23 @@ export function AgentForm({ agent, saved, runs, onSave, onRename, onRun, onStop,
             labelHidden
             value={draft.instructions}
             onChange={(instructions) => change({ instructions })}
-            placeholder="What the terminal agent should do when this runs."
+            placeholder={
+              decides ? 'How to choose which of the steps after it an automation goes on to.' : 'What the terminal agent should do when this runs.'
+            }
             footer={
               <>
                 <Select
                   compact
                   label="Terminal Agent"
-                  value={draft.terminalAgent}
+                  value={decides ? DECISION_TYPE : draft.terminalAgent}
                   options={terminalAgentOptions}
-                  onChange={(terminalAgent) => change({ terminalAgent, model: '' })}
+                  onChange={(chosen) =>
+                    change(
+                      chosen === DECISION_TYPE
+                        ? { type: DECISION_TYPE, terminalAgent: '', model: '' }
+                        : { type: undefined, terminalAgent: chosen, model: '' },
+                    )
+                  }
                 />
                 {models.length > 0 && (
                   <Select compact label="Model" value={model} options={modelOptions} onChange={(chosen) => change({ model: chosen })} />

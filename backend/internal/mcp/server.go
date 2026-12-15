@@ -82,9 +82,8 @@ type waiting struct {
 }
 
 type handingOff struct {
-	Note   string   `json:"note" jsonschema:"what you did, and what whoever comes next needs to know"`
-	Failed bool     `json:"failed,omitempty" jsonschema:"true when you could not do the work, so the steps after yours are not started"`
-	Next   []string `json:"next,omitempty" jsonschema:"only when options in $BROOD_EVENT names steps to choose among: the steps that continue, any of them or none"`
+	Note   string `json:"note" jsonschema:"what you did, and what whoever comes next needs to know"`
+	Failed bool   `json:"failed,omitempty" jsonschema:"true when you could not do the work, so the steps after yours are not started"`
 }
 
 type asking struct {
@@ -212,8 +211,8 @@ func newServer(project string, docs app.Docs, call Call, seat a2a.Seat, handOff 
 	tool(server, "a2a_inbox", "Your unread messages, oldest first; reading them empties the inbox. Read it when a line starting [brood a2a] appears in your terminal, and, since no line comes with your nudges off, when you start a task, before you touch shared code and when you finish a step. With wait_seconds, waits that long for something when nothing is unread.", func(ctx context.Context, input waiting) (string, error) {
 		return seat.Inbox(ctx, time.Duration(input.WaitSeconds)*time.Second)
 	})
-	tool(server, "hand_off", "Only when you run one of the project's agents: end your run once your work is done, with a note of what you did and what whoever comes next needs. In an automation the steps after yours start at once and are handed the note. Say failed when you could not do the work, so they are not started. When options in $BROOD_EVENT names steps to choose among, say in next which of them continue, any or none: the rest are not started. Brood closes your terminal once you have called it.", func(_ context.Context, input handingOff) (string, error) {
-		return handOff(agent.HandingOff{Note: input.Note, Failed: input.Failed, Next: input.Next})
+	tool(server, "hand_off", "Only when you run one of the project's agents: end your run once your work is done, with a note of what you did and what whoever comes next needs. In an automation the steps after yours start at once and are handed the note. Say failed when you could not do the work, so they are not started. Brood closes your terminal once you have called it.", func(_ context.Context, input handingOff) (string, error) {
+		return handOff(agent.HandingOff{Note: input.Note, Failed: input.Failed})
 	})
 	tool(server, "ask_person", "Only when an automation started you: ask the person a question you cannot go on without an answer to, such as leave for something destructive or a choice the files do not settle. It goes to their inbox in the app and your run waits, however long they take. Stop once you have called it: their answer comes as mail in your inbox.", func(_ context.Context, input asking) (string, error) {
 		return askPerson(input.Question)
