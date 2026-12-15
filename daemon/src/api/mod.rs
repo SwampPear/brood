@@ -1,6 +1,7 @@
 //! The daemon's HTTP routes, one module per concern.
 
 mod config;
+mod doc;
 mod events;
 mod folders;
 mod health;
@@ -46,6 +47,9 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
         .route("/api/projects/rename", put(projects::rename))
         .route("/api/folders/choose", post(folders::choose))
         .route("/api/tree", get(tree::tree))
+        .route("/api/doc", get(doc::read))
+        .route("/api/doc", put(doc::write))
+        .route("/api/doc/image", get(doc::image))
         .route("/api/events", get(events::events))
         .layer(
             CorsLayer::new()

@@ -1,6 +1,6 @@
 # Plan: the editor in the doc tab
 
-**Status: planned.** I read "the vscode style editor" as the Monaco editor that `old/` shows a file in; it is not the terminal. If you meant the terminal panel (xterm, `daemon/src/terminal`), say so and this plan changes.
+**Status: built.** What differs from the plan below: the file-sync logic is a plain class, `utils/doc/DocSync.ts`, tested in vitest without a DOM, and `useDocText` only wires it to React; the editor is painted from the open profile's theme (`defineTheme` in `utils/editor/Monaco.ts`), since the profile themes had landed; `TabKind.Pane` gains a `shown` prop; the image route sends `Content-Security-Policy: sandbox`; Monaco loads `editor.api` plus `basic-languages` only, as `old/` did. 7 daemon tests in `daemon/tests/doc.rs`, 6 vitest tests in `frontend/tests/utils/docsync.test.ts`, 5 e2e tests in `tests/doc/doc.e2e.ts`. I read "the vscode style editor" as the Monaco editor that `old/` shows a file in; it is not the terminal. If you meant the terminal panel (xterm, `daemon/src/terminal`), say so and this plan changes.
 
 Port the old doc view into the refactor: a `doc` tab shows its file in Monaco (VS Code's editor) with syntax colors, instead of only naming it (`TabKinds.tsx` today). Text files are viewed and edited, and saved back to disk; images are shown. The terminals, extension file handlers (notebooks, charts), themes and the unsaved-text stash are later ports.
 

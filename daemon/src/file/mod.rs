@@ -1,7 +1,9 @@
 //! A folder's files as the sidebar draws them: a sorted tree, confined to the folder.
 
+mod doc;
 mod select;
 mod tree;
 
+pub use doc::{read_text, resolve, write_text, MAX_TEXT_BYTES};
 pub use select::select_folder;
 pub use tree::{read_root, read_tree, Entry, Kind, ReadOptions};
