@@ -231,3 +231,11 @@ test('a tab dropped past the last one goes to the end', async ({ app, screen, br
   await dragTab(browser, tab(screen, 'one'), tab(screen, 'two'), 'past')
   await expect.poll(() => order(screen, ['one', 'two'])).toEqual(['two', 'one'])
 })
+
+test('with no tab open the New tab button lines up with the pane under it', async ({ app, screen, browser, daemon, sandbox }) => {
+  await seedProject({ daemon, sandbox }, 'handbook')
+  await app.open('/')
+  const button = (await screen.getByRole('button', 'New tab').boundingBox())!
+  const pane = await browser.evaluate(() => document.querySelector('[role="img"][aria-label="brood"]')!.parentElement!.getBoundingClientRect().x)
+  expect(button.x).toBe(pane)
+})

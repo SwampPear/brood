@@ -46,7 +46,12 @@ export function TabStrip() {
 
   return (
     <div className="flex min-w-0 flex-1 items-center gap-gutter" onDragOver={drag.overStrip} onDragLeave={drag.leaveStrip} onDrop={drag.drop}>
-      <div className="flex min-w-0 items-center gap-gutter overflow-x-auto" role="tablist" aria-label="Open tabs" onDragOver={drag.overTabs}>
+      <div
+        className="flex min-w-0 items-center gap-gutter overflow-x-auto empty:hidden"
+        role="tablist"
+        aria-label="Open tabs"
+        onDragOver={drag.overTabs}
+      >
         {tabs.tabs.map((tab, index) => {
           const kind = tabKindOf(tab)
           const label = kind.label(tab)
