@@ -1,4 +1,4 @@
-use crate::project::{Root, PROJECT_ROOT};
+use crate::project::{Root, CONTEXT_FOLDER, PROJECT_ROOT, REPOS_FOLDER};
 use crate::utils::error::{Error, Result};
 use ignore::WalkBuilder;
 use serde::Serialize;
@@ -35,11 +35,7 @@ fn hidden_from_tree(name: &str) -> bool {
 
 /// Reads a folder whole: folders first, then by name without regard to case. A link is a file and is not followed. A folder that cannot be read fails the whole read.
 pub fn read_tree(dir: &Path, options: &ReadOptions) -> Result<Vec<Entry>> {
-    let leave_out: Vec<String> = options
-        .leave_out
-        .iter()
-        .map(|path| path.to_string())
-        .collect();
+    let leave_out: Vec<String> = options.leave_out.iter().map(ToString::to_string).collect();
     let root = dir.to_path_buf();
     let walk = WalkBuilder::new(dir)
         .hidden(false)
@@ -93,21 +89,16 @@ fn assemble(folder: &str, folders: &mut HashMap<String, Vec<Entry>>) -> Vec<Entr
 
 /// A root's files: a repo's checkout is read as git would list it, the project's own notes with its repos and its context folder left out, since those are roots of their own.
 pub fn read_root(root: &Root) -> Result<Vec<Entry>> {
-    if root.name == PROJECT_ROOT {
-        read_tree(
-            &root.dir,
-            &ReadOptions {
-                gitignore: false,
-                leave_out: &[crate::project::REPOS_FOLDER, crate::project::CONTEXT_FOLDER],
+    let is_project = root.name == PROJECT_ROOT;
+    read_tree(
+        &root.dir,
+        &ReadOptions {
+            gitignore: !is_project,
+            leave_out: if is_project {
+                &[REPOS_FOLDER, CONTEXT_FOLDER]
+            } else {
+                &[]
             },
-        )
-    } else {
-        read_tree(
-            &root.dir,
-            &ReadOptions {
-                gitignore: true,
-                leave_out: &[],
-            },
-        )
-    }
+        },
+    )
 }

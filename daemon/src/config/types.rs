@@ -1,9 +1,7 @@
-use super::repo_keys::{move_keys, rename_key};
 use crate::terminal;
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::path::Path;
 
 pub const DEFAULT_THEME: &str = "sand";
 pub const DEFAULT_SLEEP_AFTER_DAYS: i64 = 14;
@@ -79,36 +77,27 @@ impl Config {
         self.profiles.iter().any(|profile| profile.name == name)
     }
 
-    pub fn project_folder(&self, name: &str) -> Option<&str> {
-        self.project_folders
-            .iter()
-            .find(|folder| {
-                Path::new(folder)
-                    .file_name()
-                    .is_some_and(|base| base == name)
-            })
-            .map(String::as_str)
-    }
-
-    pub fn open_project_name(&self) -> Option<String> {
-        let folder = self.open_project.as_deref()?;
-        Some(
-            Path::new(folder)
-                .file_name()?
-                .to_string_lossy()
-                .into_owned(),
-        )
-    }
-
     /// Moves saved repo data to another project folder, or drops it when `to_project_dir` is empty.
     pub fn move_project_repos(&mut self, from_project_dir: &str, to_project_dir: &str) {
         move_keys(&mut self.open_worktrees, from_project_dir, to_project_dir);
         move_keys(&mut self.repos, from_project_dir, to_project_dir);
     }
+}
 
-    /// Moves saved repo data to another key, or drops it when `to_key` is empty.
-    pub fn rename_repo(&mut self, from_key: &str, to_key: &str) {
-        rename_key(&mut self.open_worktrees, from_key, to_key);
-        rename_key(&mut self.repos, from_key, to_key);
+pub fn repo_key(project_dir: &str, repo: &str) -> String {
+    format!("{project_dir}#{repo}")
+}
+
+fn move_keys<T>(by_repo: &mut BTreeMap<String, T>, from_project_dir: &str, to_project_dir: &str) {
+    let prefix = repo_key(from_project_dir, "");
+    let (moving, staying): (BTreeMap<_, _>, BTreeMap<_, _>) = std::mem::take(by_repo)
+        .into_iter()
+        .partition(|(key, _)| key.starts_with(&prefix));
+    *by_repo = staying;
+    if to_project_dir.is_empty() {
+        return;
+    }
+    for (key, saved) in moving {
+        by_repo.insert(repo_key(to_project_dir, &key[prefix.len()..]), saved);
     }
 }

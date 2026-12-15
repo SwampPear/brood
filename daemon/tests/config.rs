@@ -61,10 +61,8 @@ fn an_update_is_read_back_by_the_next_run() {
         .unwrap();
     let held = Store::open(&file).unwrap().config();
     assert_eq!(held.open_project.as_deref(), Some(project));
-    assert_eq!(held.open_project_name().as_deref(), Some("handbook"));
     assert_eq!(held.project_folders[1], "/elsewhere/diary");
     assert_eq!(held.profiles[0].terminal_agent_commands["claude"], "claude");
-    assert_eq!(held.project_folder("diary"), Some("/elsewhere/diary"));
 }
 
 #[test]
@@ -155,10 +153,9 @@ fn ensure_lays_out_an_empty_settings_file() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path().join("brood");
     let user_data = ensure_user_data_dir(&dir).unwrap();
-    assert_eq!(user_data.settings_file(), dir.join("User/settings.json"));
-    assert_eq!(user_data.config_file(), dir.join("config.json"));
+    assert_eq!(user_data, dir);
     assert_eq!(
-        std::fs::read_to_string(user_data.settings_file()).unwrap(),
+        std::fs::read_to_string(dir.join("User/settings.json")).unwrap(),
         "{}\n"
     );
 }
@@ -167,10 +164,11 @@ fn ensure_lays_out_an_empty_settings_file() {
 fn ensure_leaves_existing_settings_alone() {
     let dir = tempfile::tempdir().unwrap();
     let first = ensure_user_data_dir(dir.path()).unwrap();
-    write(&first.settings_file(), r#"{"theme":"dark"}"#);
+    let settings = first.join("User/settings.json");
+    write(&settings, r#"{"theme":"dark"}"#);
     ensure_user_data_dir(dir.path()).unwrap();
     assert_eq!(
-        std::fs::read_to_string(first.settings_file()).unwrap(),
+        std::fs::read_to_string(&settings).unwrap(),
         r#"{"theme":"dark"}"#
     );
 }
@@ -194,15 +192,6 @@ fn default_sits_in_the_user_config_dir() {
         home.path().join("scratch")
     );
     std::env::remove_var("BROOD_USER_DATA_DIR");
-}
-
-#[test]
-fn a_store_opens_in_a_user_data_dir() {
-    let dir = tempfile::tempdir().unwrap();
-    let user_data = ensure_user_data_dir(dir.path()).unwrap();
-    let store = Store::open_in(&user_data).unwrap();
-    store.update(noop).unwrap();
-    assert!(user_data.config_file().exists());
 }
 
 #[test]
@@ -235,26 +224,4 @@ fn moving_a_project_carries_what_each_of_its_repos_saved_and_leaves_other_projec
     );
     held.move_project_repos("/new", "");
     assert!(held.open_worktrees.is_empty() && held.repos.len() == 1);
-}
-
-#[test]
-fn renaming_a_repo_carries_what_it_saved_and_an_empty_name_forgets_it() {
-    let mut held = Config::default();
-    held.open_worktrees
-        .insert(repo_key("/project", "site"), vec!["main".into()]);
-    held.repos.insert(
-        repo_key("/project", "site"),
-        RepoSettings {
-            default_branch: "trunk".into(),
-        },
-    );
-    held.rename_repo(&repo_key("/project", "site"), &repo_key("/project", "web"));
-    assert_eq!(held.open_worktrees[&repo_key("/project", "web")][0], "main");
-    assert_eq!(
-        held.repos[&repo_key("/project", "web")].default_branch,
-        "trunk"
-    );
-    assert!(held.open_worktrees.len() == 1 && held.repos.len() == 1);
-    held.rename_repo(&repo_key("/project", "web"), "");
-    assert!(held.open_worktrees.is_empty() && held.repos.is_empty());
 }

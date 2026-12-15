@@ -24,36 +24,18 @@ pub fn default_user_data_dir() -> std::io::Result<PathBuf> {
     Ok(config_dir.join("brood"))
 }
 
-/// The user data directory, absolute, holding User/settings.json and config.json.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UserDataDir {
-    pub dir: PathBuf,
-}
-
-impl UserDataDir {
-    pub fn settings_file(&self) -> PathBuf {
-        self.dir.join(USER_FOLDER).join("settings.json")
-    }
-
-    pub fn config_file(&self) -> PathBuf {
-        self.dir.join("config.json")
-    }
-}
-
-/// Makes the directory and an empty settings.json, which is never overwritten once there.
-pub fn ensure_user_data_dir(dir: impl AsRef<Path>) -> std::io::Result<UserDataDir> {
-    let user_data = UserDataDir {
-        dir: std::path::absolute(dir)?,
-    };
-    std::fs::create_dir_all(user_data.dir.join(USER_FOLDER))?;
+/// Makes the directory, absolute, with an empty User/settings.json that is never overwritten once there, and returns it.
+pub fn ensure_user_data_dir(dir: impl AsRef<Path>) -> std::io::Result<PathBuf> {
+    let dir = std::path::absolute(dir)?;
+    std::fs::create_dir_all(dir.join(USER_FOLDER))?;
     match std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(user_data.settings_file())
+        .open(dir.join(USER_FOLDER).join("settings.json"))
     {
         Ok(mut file) => std::io::Write::write_all(&mut file, b"{}\n")?,
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
         Err(e) => return Err(e),
     }
-    Ok(user_data)
+    Ok(dir)
 }

@@ -1,13 +1,8 @@
 use super::types::Config;
-use super::user_data::{default_user_data_dir, ensure_user_data_dir, UserDataDir};
+use super::user_data::{default_user_data_dir, ensure_user_data_dir};
 use crate::utils::{error::Result, fs as fsutil};
 use std::path::PathBuf;
 use std::sync::Mutex;
-
-/// Reads a saved config, or None when it will not parse.
-fn parse(body: &[u8]) -> Option<Config> {
-    serde_json::from_slice(body).ok()
-}
 
 pub struct Store {
     pub file: PathBuf,
@@ -18,11 +13,7 @@ pub struct Store {
 impl Store {
     /// Opens the config in the user data directory, laying the directory out first; `BROOD_USER_DATA_DIR` moves it.
     pub fn open_default() -> Result<Store> {
-        Store::open_in(&ensure_user_data_dir(default_user_data_dir()?)?)
-    }
-
-    pub fn open_in(user_data: &UserDataDir) -> Result<Store> {
-        Store::open(user_data.config_file())
+        Store::open(ensure_user_data_dir(default_user_data_dir()?)?.join("config.json"))
     }
 
     pub fn open(file: impl Into<PathBuf>) -> Result<Store> {
@@ -30,7 +21,7 @@ impl Store {
         let mut set_aside = None;
         let config = match fsutil::if_present(std::fs::read(&file))? {
             None => Config::default(),
-            Some(body) => match parse(&body) {
+            Some(body) => match serde_json::from_slice::<Config>(&body).ok() {
                 Some(config) => config.normalized(),
                 None => {
                     let mut aside = file.clone().into_os_string();
