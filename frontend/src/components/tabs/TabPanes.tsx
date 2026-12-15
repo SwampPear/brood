@@ -21,6 +21,8 @@ export function TabPanes({ children }: { children: ReactNode }) {
       {Object.entries(tabs.tabsByScope).flatMap(([scope, scopeTabs]) =>
         scopeTabs
           .filter((tab) => shown.current.has(tab.id))
+          // In an order no drag changes: moving an iframe in the page reloads it.
+          .sort((one, other) => one.id.localeCompare(other.id))
           .map((tab) => {
             const { label, Pane } = tabKindOf(tab)
             const active = tab.id === tabs.activeId

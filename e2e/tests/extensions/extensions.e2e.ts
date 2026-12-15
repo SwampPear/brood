@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect } from 'e2e'
 import { test } from '../../fixtures/brood.ts'
-import type { Fixtures } from '../../fixtures/helpers.ts'
+import { dragTab, type Fixtures } from '../../fixtures/helpers.ts'
 
 const helloExample = fileURLToPath(new URL('../../../extensions/hello', import.meta.url))
 
@@ -77,6 +77,24 @@ test('a reload keeps the extension tab open and does not ask again', async ({ ap
   await expect(screen.getByRole('tab', 'Hello')).toHaveAttribute('aria-selected', 'true')
   await expect(helloPageOf(browser).getByRole('button', 'today.md')).toBeVisible()
   await expect(screen.getByRole('region', 'Allow Hello')).toHaveCount(0)
+})
+
+test('dragging tabs into another order does not load an extension page again', async ({ app, screen, browser }) => {
+  await app.open('/')
+  const page = await openHelloAllowed(screen, browser)
+  await page.getByRole('button', 'today.md').click()
+  await expect(page.getByRole('region', 'Note')).toContainText('First line')
+  await screen.getByRole('button', 'New tab').click()
+  await screen.getByRole('menuitem', 'Terminal').click()
+  const hello = screen.getByRole('tab', 'Hello')
+  const terminal = screen.getByRole('tab', 'Terminal')
+  await expect(terminal).toHaveAttribute('aria-selected', 'true')
+
+  await dragTab(browser, hello, terminal, 'after')
+  await expect.poll(async () => (await hello.boundingBox())!.x > (await terminal.boundingBox())!.x).toBe(true)
+
+  await hello.click()
+  await expect(page.getByRole('region', 'Note')).toContainText('First line')
 })
 
 test('an open extension page loads again when its folder changes, and keeps its grant', async ({ app, screen, browser, sandbox }) => {

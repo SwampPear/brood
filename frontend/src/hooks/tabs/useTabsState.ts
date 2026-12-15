@@ -6,7 +6,7 @@ import { PROJECT_ROOT, type DocChange, type DocRef, type DocRoot } from '@/types
 import { isRepoRoot, isRootRemovedBy } from '@/utils/doc/Roots'
 import type { Extension, ExtensionView } from '@/types/Extension'
 import type { ScopeChange } from '@/types/Project'
-import type { OpenTabs, SplitDirection, Tab } from '@/types/Tab'
+import type { OpenTabs, SplitDirection, Tab, TabSide } from '@/types/Tab'
 import {
   NO_TABS,
   selectedRootOf,
@@ -26,6 +26,7 @@ import {
   withScopesRemoved,
   withRootSelected,
   rootOnShow,
+  withTabMoved,
   withTabOpened,
   withTabPicked,
   withTabsClosed,
@@ -127,6 +128,9 @@ export function useTabsState(
     },
     pick(id: string) {
       if (scope !== null) setOpenTabs((current) => withTabPicked(current, scope, id))
+    },
+    move(id: string, besideId: string, side: TabSide) {
+      if (scope !== null) setOpenTabs((current) => withTabMoved(current, scope, id, besideId, side))
     },
     selectRoot(chosenRoot: DocRoot) {
       if (scope !== null && chosenRoot !== chosen) setOpenTabs((current) => withRootSelected(current, scope, chosenRoot))

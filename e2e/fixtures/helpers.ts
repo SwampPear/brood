@@ -54,3 +54,18 @@ export async function switchProject(screen: Screen, name: string) {
   await chooseFromProjectsMenu(screen, 'Select Project')
   await screen.getByRole('menuitemradio', name).tap()
 }
+
+type Element = ReturnType<Screen['getByRole']>
+
+export async function dragTab(browser: Fixtures['browser'], from: Element, to: Element, side: 'before' | 'after') {
+  const start = (await from.boundingBox())!
+  const end = (await to.boundingBox())!
+  const y = start.y + start.height / 2
+  const x = side === 'before' ? end.x + 3 : end.x + end.width - 3
+  await browser.mouse.move(start.x + start.width / 3, y)
+  await browser.mouse.down()
+  await browser.mouse.move((start.x + x) / 2, y)
+  await browser.mouse.move(x, y)
+  await browser.mouse.move(x, y)
+  await browser.mouse.up()
+}

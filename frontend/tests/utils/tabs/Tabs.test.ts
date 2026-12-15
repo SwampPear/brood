@@ -23,6 +23,7 @@ import {
   withRootSelected,
   rootOnShow,
   selectedRootOf,
+  withTabMoved,
   withTabOpened,
   withTabPicked,
   withTabsClosed,
@@ -431,5 +432,28 @@ describe('split terminals', () => {
     expect(parseStoredTabs(JSON.stringify(resized))).toEqual(resized)
     const broken = { ...split, tabsByScope: { p: [{ ...agentTab, layout: { direction: 'up' } }] } }
     expect(parseStoredTabs(JSON.stringify(broken)).tabsByScope.p).toEqual([])
+  })
+})
+
+describe('moving a tab', () => {
+  it('puts it before or after another and leaves the tab on show', () => {
+    const last = withTabMoved(three, 'p', 'terminal:1', 'terminal:3', 'after')
+    expect(ids(last.tabsByScope.p)).toEqual(['terminal:2', 'terminal:3', 'terminal:1'])
+    expect(last.activeByScope.p).toBe('terminal:3')
+    expect(ids(withTabMoved(three, 'p', 'terminal:3', 'terminal:1', 'before').tabsByScope.p)).toEqual(['terminal:3', 'terminal:1', 'terminal:2'])
+  })
+
+  it('lands beside the tab named when another checkout’s tabs stand between', () => {
+    const inRoot = (id: string, root: DocRoot): Tab => ({ kind: 'terminal', id, root })
+    const open = [inRoot('terminal:1', 'repo:a'), inRoot('terminal:2', 'repo:b'), inRoot('terminal:3', 'repo:a')]
+    const mixed = open.reduce((tabs, tab) => withTabOpened(tabs, 'p', tab), NO_TABS)
+    const moved = withTabMoved(mixed, 'p', 'terminal:3', 'terminal:1', 'before')
+    expect(ids(tabsShownIn(moved.tabsByScope.p!, 'repo:a', ['repo:a', 'repo:b']))).toEqual(['terminal:3', 'terminal:1'])
+    expect(ids(tabsShownIn(moved.tabsByScope.p!, 'repo:b', ['repo:a', 'repo:b']))).toEqual(['terminal:2'])
+  })
+
+  it('changes nothing for a move onto itself or beside a tab that has closed', () => {
+    expect(withTabMoved(three, 'p', 'terminal:1', 'terminal:1', 'after')).toBe(three)
+    expect(withTabMoved(three, 'p', 'terminal:1', 'terminal:9', 'after')).toBe(three)
   })
 })

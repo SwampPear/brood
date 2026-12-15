@@ -1,7 +1,7 @@
 import { PROJECT_ROOT, type DocRef, type DocRoot, type DocTreeChange } from '@/types/Doc'
 import type { TreeRoot } from '@/types/Tree'
 import { isRepoRoot, isRoot, isRootRemovedBy, repoOf, repoRoot, sameRef, withRepoRenamed } from '@/utils/doc/Roots'
-import type { DocTab, ExtensionTab, NamedTabKind, OpenTabs, SplitDirection, Tab, TabKindName, TerminalTab } from '@/types/Tab'
+import type { DocTab, ExtensionTab, NamedTabKind, OpenTabs, SplitDirection, Tab, TabKindName, TabSide, TerminalTab } from '@/types/Tab'
 import { isInsideFolder, rebasePath } from '@/utils/core/Path'
 import { isRecord } from '@/utils/core/Records'
 import { isProjectScope, withoutScopes, withScopeKeysRenamed } from '@/utils/core/Scopes'
@@ -219,6 +219,17 @@ export function withTabOpened(tabs: OpenTabs, scope: string, tab: Tab): OpenTabs
 }
 
 export const withTabPicked = (tabs: OpenTabs, scope: string, id: string): OpenTabs => withActive(tabs, scope, id)
+
+// Placed beside another tab rather than at an index, since the strip leaves out the tabs of other checkouts.
+export function withTabMoved(tabs: OpenTabs, scope: string, id: string, besideId: string, side: TabSide): OpenTabs {
+  const open = tabs.tabsByScope[scope] ?? []
+  const moving = open.find((tab) => tab.id === id)
+  const rest = open.filter((tab) => tab.id !== id)
+  const beside = rest.findIndex((tab) => tab.id === besideId)
+  if (!moving || beside < 0) return tabs
+  const at = side === 'before' ? beside : beside + 1
+  return { ...tabs, tabsByScope: { ...tabs.tabsByScope, [scope]: rest.toSpliced(at, 0, moving) } }
+}
 
 // The tab on show closing hands the strip to the next tab on show beside it, one of the checkout's own before a stray one. When its checkout has gone, the strip moves to the checkout on show in its place, with the tab last on show there. The checkout chosen is then the tab on show's, as picking it would make it, else the one on show.
 export function withTabsClosed(tabs: OpenTabs, scope: string, closingIds: string[], knownRoots: DocRoot[] = []): OpenTabs {
