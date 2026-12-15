@@ -70,6 +70,24 @@ pub fn assert_project(project: &Path) -> Result<()> {
     }
 }
 
+/// Makes a project's folder in `parent`, with its .repos, and answers it. A folder already there is refused rather than adopted.
+pub fn create_project(parent: &Path, name: &str) -> Result<PathBuf> {
+    assert_name("project", name)?;
+    let dir = parent.join(name);
+    match std::fs::create_dir(&dir) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(Error::Taken(format!("{name} already exists.")))
+        }
+        Err(e) => return Err(e.into()),
+    }
+    if let Err(e) = std::fs::create_dir(dir.join(REPOS_FOLDER)) {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err(e.into());
+    }
+    Ok(dir)
+}
+
 /// Gives a project the folder brood keeps its context in.
 pub fn prepare(project: &Path) -> Result<()> {
     Ok(std::fs::create_dir_all(project.join(CONTEXT_FOLDER))?)

@@ -269,3 +269,60 @@ async fn the_events_feed_answers_a_listed_origin() {
         "http://localhost:3000"
     );
 }
+
+#[tokio::test]
+async fn a_project_is_made_in_a_folder_and_opened() {
+    let (app, dir) = app("");
+    let parent = dir.path().join("projects");
+    std::fs::create_dir_all(&parent).unwrap();
+    let (status, body) = send(
+        app.clone(),
+        "POST",
+        "/api/projects",
+        Some(serde_json::json!({"name": "handbook", "parent": parent})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let made = std::fs::canonicalize(&parent).unwrap().join("handbook");
+    assert_eq!(body["open"], made.to_string_lossy().as_ref());
+    assert!(made.join(".repos").is_dir());
+    let (_, tree) = send(app, "GET", "/api/tree", None).await;
+    assert_eq!(tree["roots"][0]["label"], "handbook");
+}
+
+#[tokio::test]
+async fn a_project_that_cannot_be_made_is_refused_and_leaves_nothing_open() {
+    let (app, dir) = app("");
+    let parent = dir.path().join("projects");
+    std::fs::create_dir_all(parent.join("taken")).unwrap();
+    let cases = [
+        (
+            serde_json::json!({"name": "taken", "parent": parent}),
+            StatusCode::CONFLICT,
+        ),
+        (
+            serde_json::json!({"name": "a/b", "parent": parent}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            serde_json::json!({"name": "", "parent": parent}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            serde_json::json!({"name": "x", "parent": "relative"}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            serde_json::json!({"name": "x", "parent": dir.path().join("none")}),
+            StatusCode::NOT_FOUND,
+        ),
+    ];
+    for (body, expected) in cases {
+        let (status, answer) = send(app.clone(), "POST", "/api/projects", Some(body.clone())).await;
+        assert_eq!(status, expected, "{body}");
+        assert!(answer["error"].is_string());
+    }
+    let (_, projects) = send(app, "GET", "/api/projects", None).await;
+    assert_eq!(projects["open"], serde_json::Value::Null);
+    assert!(!parent.join("taken/.repos").exists());
+}

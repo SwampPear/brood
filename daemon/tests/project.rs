@@ -61,3 +61,23 @@ fn the_roots_of_a_project_are_its_notes_then_each_repo() {
     );
     assert_eq!(roots[2].dir, primary_of(&project, "site"));
 }
+
+#[test]
+fn a_project_is_made_in_its_parent_with_a_repos_folder_and_is_never_adopted() {
+    let dir = tempfile::tempdir().unwrap();
+    let made = create_project(dir.path(), "handbook").unwrap();
+    assert_eq!(made, dir.path().join("handbook"));
+    assert!(assert_project(&made).is_ok());
+    assert!(matches!(
+        create_project(dir.path(), "handbook"),
+        Err(Error::Taken(_))
+    ));
+    assert!(matches!(
+        create_project(dir.path(), "a/b"),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(
+        create_project(dir.path(), ""),
+        Err(Error::Invalid(_))
+    ));
+}
