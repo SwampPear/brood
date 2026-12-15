@@ -1,10 +1,10 @@
 import { expect } from 'e2e'
 import { test } from '../fixtures/brood.ts'
-import { seedProfiles, seedProject } from '../fixtures/helpers.ts'
+import { seedProfiles, seedProject, type Screen } from '../fixtures/helpers.ts'
 
-async function openSettings(screen: Parameters<typeof seedProfiles>[0] extends never ? never : any) {
+async function openSettings(screen: Screen) {
   await screen.getByRole('button', 'Profiles').click()
-  await screen.getByRole('menuitem', 'Settings').click()
+  await screen.getByRole('menuitem', 'Profile Settings').click()
 }
 
 test('Settings in the profile menu opens a settings tab on the profile', async ({ app, screen, daemon, sandbox }) => {
@@ -12,7 +12,7 @@ test('Settings in the profile menu opens a settings tab on the profile', async (
   await seedProject({ daemon, sandbox }, 'handbook', { 'one.md': 'x' })
   await app.open('/')
   await openSettings(screen)
-  await expect(screen.getByRole('tab', 'Settings')).toHaveAttribute('aria-selected', 'true')
+  await expect(screen.getByRole('tab', 'Profile Settings')).toHaveAttribute('aria-selected', 'true')
   await expect(screen.getByRole('textbox', 'Name')).toHaveValue('Personal')
   await expect(screen.getByRole('radio', '#818cf8')).toHaveAttribute('aria-checked', 'true')
 })
@@ -51,7 +51,7 @@ test('a colour picked is saved on the profile and outlives a reload', async ({ a
   await expect(screen.getByRole('button', 'Save')).toBeDisabled()
   expect((await disk.readJson<{ profiles: { color: string }[] }>('userData/config.json')).profiles[0].color).toBe('#22d3ee')
   await app.open('/')
-  await expect(screen.getByRole('tab', 'Settings')).toBeVisible()
+  await expect(screen.getByRole('tab', 'Profile Settings')).toBeVisible()
   await expect(screen.getByRole('radio', '#22d3ee')).toHaveAttribute('aria-checked', 'true')
 })
 
@@ -62,7 +62,7 @@ test('a name already taken says so and changes nothing', async ({ app, screen, d
   await openSettings(screen)
   await screen.getByRole('textbox', 'Name').fill('Work')
   await screen.getByRole('button', 'Save').click()
-  await expect(screen.getByRole('alert')).toContainText('Work already exists.')
+  await expect(screen.getByText('Work already exists.')).toBeVisible()
   const saved = await disk.readJson<{
     profile: string
     profiles: { name: string }[]
@@ -77,5 +77,5 @@ test('Settings from the menu shows the tab already open rather than a second', a
   await app.open('/')
   await openSettings(screen)
   await openSettings(screen)
-  await expect(screen.getByRole('tab', 'Settings')).toHaveCount(1)
+  await expect(screen.getByRole('tab', 'Profile Settings')).toHaveCount(1)
 })

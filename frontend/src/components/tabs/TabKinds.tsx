@@ -22,7 +22,7 @@ const TAB_KINDS: TabKinds = {
     Pane: ({ tab }) => <div className="p-inset text-xs text-fg/60">{tab.path}</div>,
   },
   settings: {
-    label: () => 'Settings',
+    label: () => 'Profile Settings',
     icon: () => 'settings',
     Pane: ProfileSettings,
   },

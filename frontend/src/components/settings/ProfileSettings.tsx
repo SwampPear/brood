@@ -49,8 +49,10 @@ export function ProfileSettings() {
   if (!profile) return <div className="p-inset text-xs text-fg/60">No profile is open.</div>
   // Keyed by the profile, so a draft made for one is not carried to the next.
   return (
-    <div className="overflow-auto p-inset text-xs">
-      <Form key={profile.name} profile={profile} />
+    <div className="min-h-0 flex-1 overflow-auto px-6 pt-12 pb-24 text-xs">
+      <div className="mx-auto w-full max-w-xl">
+        <Form key={profile.name} profile={profile} />
+      </div>
     </div>
   )
 }

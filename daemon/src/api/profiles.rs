@@ -1,0 +1,74 @@
+use super::AppState;
+use crate::config::Config;
+use crate::utils::error::{Error, Result};
+use axum::{
+    extract::{Path, State},
+    Json,
+};
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+pub struct Changes {
+    name: Option<String>,
+    color: Option<String>,
+}
+
+/// A name that can sit in a menu and in a config key: no slash, no colon, no leading dot.
+fn assert_name(name: &str) -> Result<()> {
+    let refusal = if name.is_empty() {
+        "A profile needs a name."
+    } else if name.contains(['/', '\\']) {
+        "A profile name cannot hold a slash."
+    } else if name.contains(':') {
+        "A profile name cannot hold a colon."
+    } else if name.starts_with('.') {
+        "A profile name cannot start with a dot."
+    } else {
+        return Ok(());
+    };
+    Err(Error::Invalid(refusal.into()))
+}
+
+fn assert_color(color: &str) -> Result<()> {
+    let hex = color.strip_prefix('#').unwrap_or("");
+    if hex.len() == 6 && hex.chars().all(|digit| digit.is_ascii_hexdigit()) {
+        Ok(())
+    } else {
+        Err(Error::Invalid(format!(
+            "{color:?} is not a colour written as #rrggbb."
+        )))
+    }
+}
+
+/// Changes the named profile's name or colour, and keeps it the open profile when it was. A name already taken, or a change that is refused, leaves the config as it was.
+pub async fn update(
+    State(state): State<AppState>,
+    Path(from): Path<String>,
+    Json(changes): Json<Changes>,
+) -> Result<Json<Config>> {
+    let config = state.store.update(|config| {
+        let index = config
+            .profiles
+            .iter()
+            .position(|profile| profile.name == from)
+            .ok_or_else(|| Error::NotFound(format!("There is no profile named {from}.")))?;
+        let mut profile = config.profiles[index].clone();
+        if let Some(name) = changes.name {
+            profile.name = name.trim().to_string();
+        }
+        if let Some(color) = changes.color {
+            profile.color = color;
+        }
+        assert_name(&profile.name)?;
+        assert_color(&profile.color)?;
+        if profile.name != from && config.has_profile(&profile.name) {
+            return Err(Error::Taken(format!("{} already exists.", profile.name)));
+        }
+        if config.profile.as_deref() == Some(from.as_str()) {
+            config.profile = Some(profile.name.clone());
+        }
+        config.profiles[index] = profile;
+        Ok(())
+    })?;
+    Ok(Json(config))
+}

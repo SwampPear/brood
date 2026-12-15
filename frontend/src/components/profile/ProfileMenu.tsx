@@ -42,7 +42,7 @@ export function ProfileMenu({ profile, profiles, onSelect, onAdd, onSettings }: 
             { actions: [{ id: 'new-profile', label: 'New Profile', icon: 'plus' as const, onSelect: onAdd }] },
           ],
         },
-        { id: 'settings', label: 'Settings', icon: 'settings', onSelect: onSettings },
+        { id: 'settings', label: 'Profile Settings', icon: 'settings', onSelect: onSettings },
       ],
     },
   ]

@@ -7,7 +7,7 @@ test('the profile menu offers Select Profile and Settings', async ({ app, screen
   await app.open('/')
   await screen.getByRole('button', 'Profiles').click()
   await expect(screen.getByRole('menuitem', 'Select Profile')).toBeVisible()
-  await expect(screen.getByRole('menuitem', 'Settings')).toBeVisible()
+  await expect(screen.getByRole('menuitem', 'Profile Settings')).toBeVisible()
 })
 
 test('Select Profile lists the other profiles and New Profile, not the current one', async ({ app, screen, daemon, sandbox }) => {
@@ -32,7 +32,7 @@ test('choosing an item closes the menu', async ({ app, screen, daemon, sandbox }
   await seedProfiles({ daemon, sandbox })
   await app.open('/')
   await screen.getByRole('button', 'Profiles').click()
-  await screen.getByRole('menuitem', 'Settings').click()
+  await screen.getByRole('menuitem', 'Profile Settings').click()
   await expect(screen.getByRole('menu')).toHaveCount(0)
 })
 

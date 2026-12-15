@@ -326,3 +326,99 @@ async fn a_project_that_cannot_be_made_is_refused_and_leaves_nothing_open() {
     assert_eq!(projects["open"], serde_json::Value::Null);
     assert!(!parent.join("taken/.repos").exists());
 }
+
+fn app_with_profiles() -> (axum::Router, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("config.json"),
+        serde_json::json!({
+            "profile": "Personal",
+            "profiles": [
+                {"name": "Personal", "color": "#818cf8"},
+                {"name": "Work", "color": "#34d399"}
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let store = Arc::new(Store::open(dir.path().join("config.json")).unwrap());
+    let app = router(
+        AppState {
+            store,
+            watcher: Arc::new(Watcher::new()),
+        },
+        web_origins(""),
+    );
+    (app, dir)
+}
+
+#[tokio::test]
+async fn a_profile_renamed_stays_the_open_one_and_is_saved() {
+    let (app, dir) = app_with_profiles();
+    let (status, body) = send(
+        app.clone(),
+        "PUT",
+        "/api/profiles/Personal",
+        Some(serde_json::json!({"name": " Home ", "color": "#22D3EE"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["profile"], "Home");
+    assert_eq!(body["profiles"][0]["name"], "Home");
+    assert_eq!(body["profiles"][0]["color"], "#22D3EE");
+    let saved = std::fs::read_to_string(dir.path().join("config.json")).unwrap();
+    assert!(saved.contains("\"Home\"") && !saved.contains("\"Personal\""));
+}
+
+#[tokio::test]
+async fn a_taken_name_a_bad_name_a_bad_colour_and_a_missing_profile_change_nothing() {
+    let (app, _dir) = app_with_profiles();
+    for (path, body, expected) in [
+        (
+            "/api/profiles/Personal",
+            serde_json::json!({"name": "Work"}),
+            StatusCode::CONFLICT,
+        ),
+        (
+            "/api/profiles/Personal",
+            serde_json::json!({"name": "a/b"}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "/api/profiles/Personal",
+            serde_json::json!({"name": "  "}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "/api/profiles/Personal",
+            serde_json::json!({"color": "purple"}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "/api/profiles/Nobody",
+            serde_json::json!({"name": "x"}),
+            StatusCode::NOT_FOUND,
+        ),
+    ] {
+        let (status, answer) = send(app.clone(), "PUT", path, Some(body)).await;
+        assert_eq!(status, expected, "{path}: {answer}");
+        assert!(answer["error"].is_string());
+    }
+    let (_, config) = send(app, "GET", "/api/config", None).await;
+    assert_eq!(config["profile"], "Personal");
+    assert_eq!(config["profiles"][0]["color"], "#818cf8");
+}
+
+#[tokio::test]
+async fn renaming_another_profile_keeps_the_open_one() {
+    let (app, _dir) = app_with_profiles();
+    let (_, body) = send(
+        app,
+        "PUT",
+        "/api/profiles/Work",
+        Some(serde_json::json!({"name": "Job"})),
+    )
+    .await;
+    assert_eq!(body["profile"], "Personal");
+    assert_eq!(body["profiles"][1]["name"], "Job");
+}

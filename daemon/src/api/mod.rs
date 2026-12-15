@@ -4,6 +4,7 @@ mod config;
 mod events;
 mod folders;
 mod health;
+mod profiles;
 mod projects;
 mod tree;
 
@@ -37,6 +38,7 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
     Router::new()
         .route("/api/health", get(health::health))
         .route("/api/config", get(config::config))
+        .route("/api/profiles/{name}", put(profiles::update))
         .route("/api/projects", get(projects::list))
         .route("/api/projects", post(projects::create))
         .route("/api/projects/open", put(projects::open))
