@@ -17,12 +17,14 @@ interface TerminalSessionProps {
   // Started in a new shell; a shell already running is left as it is.
   terminalAgent?: string
   active: boolean
+  // Whether it has the keyboard while it is active, as one of the panes of a split tab does.
+  focused?: boolean
   onExit: () => void
 }
 
 export const dim = (line: string) => `\r\n\x1b[2m— ${line} —\x1b[0m\r\n`
 
-export function TerminalSession({ name, project, root, terminalAgent, active, onExit }: TerminalSessionProps) {
+export function TerminalSession({ name, project, root, terminalAgent, active, focused = true, onExit }: TerminalSessionProps) {
   const theme = useWorkspace().theme
   const host = useRef<HTMLDivElement>(null)
   const [reconnecting, setReconnecting] = useState(false)
@@ -35,6 +37,7 @@ export function TerminalSession({ name, project, root, terminalAgent, active, on
     session: name,
     theme,
     acceptsInput: true,
+    takesFocus: focused,
     connect(terminal, resizeToHost) {
       let expecting = isShellExpected(name)
       rememberShell(name)
@@ -70,8 +73,8 @@ export function TerminalSession({ name, project, root, terminalAgent, active, on
   })
 
   useEffect(() => {
-    if (active) terminalRef.current?.focus()
-  }, [active])
+    if (active && focused) terminalRef.current?.focus()
+  }, [active, focused])
 
   return (
     <div className="relative min-h-0 flex-1" hidden={!active}>

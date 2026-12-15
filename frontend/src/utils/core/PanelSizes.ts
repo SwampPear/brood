@@ -12,6 +12,10 @@ export const TERMINAL_HEIGHT: PanelSize = { storageKey: 'brood.terminal.height',
 export const MAIN_MIN_WIDTH = 480
 export const MAIN_MIN_HEIGHT = 200
 
+// The least a pane of a split terminal is given, about 20 columns by 5 lines.
+export const PANE_MIN_WIDTH = 160
+export const PANE_MIN_HEIGHT = 80
+
 // The minimum wins when a small window leaves the maximum below it.
 export const clampPanelSize = (size: number, min: number, max: number) => Math.round(Math.max(min, Math.min(size, max)))
 
