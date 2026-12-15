@@ -5,7 +5,6 @@ import { AgentsFolder } from '@/components/agents/AgentsFolder'
 import { PANEL } from '@/components/core/surface/Panel'
 import { ResizeHandle } from '@/components/core/surface/ResizeHandle'
 import { WorkspaceTree } from '@/components/explorer/WorkspaceTree'
-import { InboxRow } from '@/components/inbox/InboxRow'
 import { AutomationsFolder } from '@/components/automations/AutomationsFolder'
 import { ProjectSwitcher } from '@/components/project/ProjectSwitcher'
 import { useParentSize } from '@/hooks/core/useParentSize'
@@ -28,7 +27,6 @@ export function Sidebar() {
     <div ref={frame} className="relative flex shrink-0" style={{ width: shownWidth }}>
       <aside className={cx(PANEL, 'flex min-w-0 flex-1 flex-col gap-inset overflow-hidden p-inset')}>
         <ProjectSwitcher />
-        {workspace.active && <InboxRow key={`inbox:${workspace.active.name}`} project={workspace.active.name} />}
         {workspace.active && <AgentsFolder key={`agents:${workspace.active.name}`} project={workspace.active.name} />}
         {workspace.active && <AutomationsFolder key={`automations:${workspace.active.name}`} project={workspace.active.name} />}
         <WorkspaceTree />

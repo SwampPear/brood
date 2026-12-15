@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { InboxButton } from '@/components/inbox/InboxButton'
 import { MainColumn } from '@/components/layout/MainColumn'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { TabPanes } from '@/components/tabs/TabPanes'
@@ -9,7 +10,7 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
   return (
     <>
       <Sidebar />
-      <MainColumn leading={<TabStrip />}>
+      <MainColumn leading={<TabStrip />} trailing={<InboxButton />}>
         <TabPanes>{children}</TabPanes>
         <TerminalPanels />
       </MainColumn>
