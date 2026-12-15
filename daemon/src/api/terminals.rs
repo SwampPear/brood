@@ -1,4 +1,5 @@
 use super::AppState;
+use crate::context::{as_first_message, as_toml_string, Brief, Surface};
 use crate::project::{assert_project, root_dir, PROJECT_ROOT};
 use crate::terminal::{agent_by_id, Agent, Attached, Departure, Listed, Opening, Size, AGENTS};
 use crate::utils::error::{Error, Result};
@@ -15,9 +16,11 @@ use axum::{
 use futures_util::{stream::SplitSink, SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
+use uuid::Uuid;
 
 /// Close codes in the application range tell the page not to reconnect; any other, as from a daemon stopping, asks it to come back.
 const CLOSE_EXITED: u16 = 1000;
@@ -74,8 +77,31 @@ fn closing(code: u16, reason: &str) -> Message {
     }))
 }
 
-/// Where a new shell starts and what it runs: in the folder of a root of a project brood knows, as the open profile's line for its agent.
-fn opening_for(state: &AppState, asked: &Asked) -> Result<Opening> {
+/// What a new shell is born with: the brief in each form an agent takes it, and where brood's tools are.
+fn environment(url: &str, token: &str, brief: &Brief) -> BTreeMap<String, String> {
+    let brief = brief.write();
+    let mcp_url = format!("{url}/mcp/{token}");
+    let mcp_config = json!({ "mcpServers": { "brood": { "type": "http", "url": mcp_url } } });
+    [
+        ("BROOD_BRIEF_TOML", as_toml_string(&brief)),
+        ("BROOD_BRIEF_MUSE", as_first_message(&brief)),
+        ("BROOD_BRIEF", brief),
+        ("BROOD_MCP_CONFIG", mcp_config.to_string()),
+        ("BROOD_MCP_URL", mcp_url),
+    ]
+    .map(|(name, value)| (name.to_owned(), value))
+    .into()
+}
+
+/// A new shell, and what its card is filed under once it is running.
+struct NewShell {
+    opening: Opening,
+    token: String,
+    surface: Surface,
+}
+
+/// Where a new shell starts and what it runs: in the folder of a root of a project brood knows, as the open profile's line for its agent. A line that takes brood's tools from the environment makes it one of the project's agents.
+fn new_shell(state: &AppState, asked: &Asked) -> Result<NewShell> {
     let config = state.store.config();
     if !config.project_folders.contains(&asked.project) {
         return Err(Error::NotFound(format!(
@@ -102,13 +128,28 @@ fn opening_for(state: &AppState, asked: &Asked) -> Result<Opening> {
             )
         }
     };
-    Ok(Opening {
+    let connected = command
+        .as_ref()
+        .is_some_and(|line| line.contains("BROOD_MCP_"));
+    let surface = if connected {
+        Surface::Mcp
+    } else {
+        Surface::Http
+    };
+    let token = Uuid::new_v4().to_string();
+    let brief = Brief::of(surface, &state.url, config.profile.clone(), project, &dir)?;
+    let opening = Opening {
         project: asked.project.clone(),
+        env: environment(&state.url, &token, &brief),
         dir,
         agent: asked.agent.clone(),
         command,
         dark: asked.dark,
-        ..Opening::default()
+    };
+    Ok(NewShell {
+        opening,
+        token,
+        surface,
     })
 }
 
@@ -143,19 +184,31 @@ async fn show(mut page: SplitSink<WebSocket, Message>, mut attached: Attached) {
     let _ = page.send(closing(code, "")).await;
 }
 
+/// Hands a page the shell it asked for. One already running answers whatever became of its project and its agent since; only a new one needs them.
+fn attach(state: &AppState, asked: &Asked, size: Size) -> Result<Attached> {
+    if state.shells.holds(&asked.session) {
+        return state.shells.attach(&asked.session, size, None);
+    }
+    let new = new_shell(state, asked)?;
+    let attached = state
+        .shells
+        .attach(&asked.session, size, Some(new.opening))?;
+    if !attached.resumed {
+        let agent = asked
+            .agent
+            .as_deref()
+            .filter(|_| new.surface == Surface::Mcp);
+        state.broker.file(&new.token, &asked.session, agent);
+    }
+    Ok(attached)
+}
+
 async fn serve(state: AppState, asked: Asked, mut socket: WebSocket) {
     let size = Size {
         cols: asked.cols,
         rows: asked.rows,
     };
-    // A shell already running answers whatever became of its project and its agent since; only a new one needs them.
-    let attached = if state.shells.holds(&asked.session) {
-        state.shells.attach(&asked.session, size, None)
-    } else {
-        opening_for(&state, &asked)
-            .and_then(|opening| state.shells.attach(&asked.session, size, Some(opening)))
-    };
-    let attached = match attached {
+    let attached = match attach(&state, &asked, size) {
         Ok(attached) => attached,
         Err(refusal) => {
             let _ = socket

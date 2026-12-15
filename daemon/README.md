@@ -10,6 +10,9 @@ The one brood backend that runs locally on the machine, written in Rust. It port
 - `src/watch/`: one recursive watch on the open project, settled per root, that tells the events feed a root changed.
 - `src/project.rs`: how a project folder is laid out.
 - `src/terminal/`: login shells in ptys that outlive the pages watching them (`shells.rs` holds them, `shell.rs` is one, `spawn.rs` starts it), and the terminal agents one can open as (`agent.rs`). `GET /api/terminals/socket` attaches a page to one.
+- `src/context/`: the brief a shell is born with, which tells an agent where it stands (`brief.rs`), and the skills and personas the project carries (`catalog.rs`). It is in the shell's `BROOD_BRIEF`, as a TOML string in `BROOD_BRIEF_TOML` and as a first message in `BROOD_BRIEF_MUSE`.
+- `src/a2a.rs`: how the agents in a project reach each other: names, inboxes and nudges. An agent is one of them when its line takes brood's tools from `BROOD_MCP_URL` or `BROOD_MCP_CONFIG`.
+- `src/api/mcp.rs`: those tools, as an MCP server at `/mcp/{token}`, where each shell has a token of its own. No page can call it.
 - `src/utils/`: `error.rs` (a refusal worth showing the person who asked), `fs.rs` (atomic JSON writes) and `process.rs` (what is running on the machine).
 - `tests/`: one file per module under test.
 

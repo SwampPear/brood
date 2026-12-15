@@ -21,7 +21,7 @@ pub struct Projects {
     projects: Vec<ProjectSummary>,
 }
 
-fn projects_of(config: &Config) -> Projects {
+pub fn projects_of(config: &Config) -> Projects {
     Projects {
         open: config.open_project.clone(),
         projects: config

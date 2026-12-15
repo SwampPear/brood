@@ -25,6 +25,8 @@ tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
 portable-pty = "0.9.0"
 regex = "1.13.2"
+rmcp = { version = "3", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
+uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

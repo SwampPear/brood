@@ -110,6 +110,11 @@ impl Shells {
         });
     }
 
+    /// The project a running shell is in.
+    pub fn project_of(&self, session: &str) -> Option<String> {
+        self.held(session).map(|shell| shell.project())
+    }
+
     pub fn holds(&self, session: &str) -> bool {
         self.held(session).is_some()
     }
@@ -155,14 +160,9 @@ impl Shells {
     }
 
     /// Has a line typed into the shell's agent when it will not interrupt, and only if `still_wanted` says so as it goes.
-    pub fn nudge(
-        &self,
-        session: &str,
-        line: &str,
-        still_wanted: impl Fn() -> bool + Send + 'static,
-    ) {
+    pub fn nudge(&self, session: &str, line: &str, still_wanted: Box<dyn Fn() -> bool + Send>) {
         if let Some(shell) = self.held(session) {
-            shell.nudge(line, Box::new(still_wanted));
+            shell.nudge(line, still_wanted);
         }
     }
 

@@ -1,12 +1,10 @@
 //! The brood daemon: the one backend that runs locally on the machine.
 
-use brood_daemon::api::{router, web_origins, AppState};
+use brood_daemon::api::{local_url, router, web_origins, AppState, DEFAULT_PORT};
 use brood_daemon::config::Store;
 use brood_daemon::utils::error::{Error, Result};
 use std::net::SocketAddr;
 use std::path::Path;
-
-const DEFAULT_PORT: u16 = 4000;
 
 fn port() -> Result<u16> {
     match std::env::var("BROOD_PORT") {
@@ -21,7 +19,10 @@ fn port() -> Result<u16> {
 
 async fn run() -> Result<()> {
     let port = port()?;
-    let state = AppState::new(Store::open_default()?);
+    let state = AppState {
+        url: local_url(port),
+        ..AppState::new(Store::open_default()?)
+    };
     let store = &state.store;
     if let Some(aside) = &store.set_aside {
         eprintln!(

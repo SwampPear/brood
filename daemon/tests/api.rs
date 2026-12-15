@@ -749,4 +749,201 @@ mod terminals {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(close_of(&mut socket).await.0, 4001);
     }
+
+    /// A shell opened as Claude on a line that tells the test what it was born with. No test starts a real agent.
+    async fn open_as_agent(served: &Served, session: &str, line: &str) -> Socket {
+        served
+            .state
+            .store
+            .update(|config| {
+                let commands = [("claude".to_owned(), line.to_owned())].into();
+                config.profiles = vec![brood_daemon::config::Profile {
+                    name: "me".into(),
+                    terminal_agent_commands: commands,
+                    ..Default::default()
+                }];
+                config.profile = Some("me".into());
+                Ok(())
+            })
+            .unwrap();
+        served.open(session, "&agent=claude").await
+    }
+
+    /// Opens an agent and answers where its tools are, as its own shell was told.
+    async fn tools_of(served: &Served, session: &str) -> String {
+        let line = "echo \"at[$BROOD_MCP_URL]\"";
+        let mut socket = open_as_agent(served, session, line).await;
+        let frames = until_said(&mut socket, "at[http").await;
+        let mut said: String = frames
+            .iter()
+            .filter_map(|frame| frame["data"].as_str())
+            .collect();
+        while !said.rsplit("at[http").next().unwrap().contains(']') {
+            let Some(Ok(Message::Text(text))) = socket.next().await else {
+                panic!("closed after {said:?}");
+            };
+            let frame: serde_json::Value = serde_json::from_str(&text).unwrap();
+            said.push_str(frame["data"].as_str().unwrap_or(""));
+        }
+        let url = said
+            .rsplit("at[")
+            .next()
+            .unwrap()
+            .split(']')
+            .next()
+            .unwrap();
+        url.strip_prefix("http://127.0.0.1:4000")
+            .unwrap()
+            .to_owned()
+    }
+
+    async fn ask(
+        app: &axum::Router,
+        path: &str,
+        origin: Option<&str>,
+        method: &str,
+        params: serde_json::Value,
+    ) -> (StatusCode, serde_json::Value) {
+        let body =
+            serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
+        let mut request = Request::builder()
+            .method("POST")
+            .uri(path)
+            .header(header::HOST, "127.0.0.1:4000")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::ACCEPT, "application/json, text/event-stream");
+        if let Some(origin) = origin {
+            request = request.header(header::ORIGIN, origin);
+        }
+        let request = request.body(Body::from(body.to_string())).unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&bytes).unwrap_or_default())
+    }
+
+    /// What a tool answered, and whether it refused.
+    async fn call(
+        app: &axum::Router,
+        path: &str,
+        tool: &str,
+        arguments: serde_json::Value,
+    ) -> (String, bool) {
+        let params = serde_json::json!({ "name": tool, "arguments": arguments });
+        let (status, answer) = ask(app, path, None, "tools/call", params).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        let result = &answer["result"];
+        (
+            result["content"][0]["text"].as_str().unwrap().to_owned(),
+            result["isError"] == true,
+        )
+    }
+
+    #[tokio::test]
+    async fn an_agent_is_born_with_the_brief_and_a_line_without_the_tools_gets_the_plain_one() {
+        let served = served().await;
+        let line =
+            "echo \"$BROOD_MCP_CONFIG\" | cut -c1-30; echo \"$BROOD_BRIEF\" | grep -c a2a_hello";
+        let mut socket = open_as_agent(&served, "connected", line).await;
+        until_said(&mut socket, "{\"mcpServers\":{\"brood\":{\"type").await;
+        until_said(&mut socket, "1\r\n").await;
+
+        let line = "echo \"$BROOD_BRIEF\" | grep -o 'curl -s .*api/config'";
+        let mut socket = open_as_agent(&served, "plain", line).await;
+        until_said(&mut socket, "curl -s 'http://127.0.0.1:4000/api/config").await;
+    }
+
+    #[tokio::test]
+    async fn agents_reach_each_other_through_their_tools() {
+        let served = served().await;
+        let first = tools_of(&served, "a1").await;
+        let second = tools_of(&served, "b2").await;
+        let hello = serde_json::json!({ "model": "Opus 5" });
+        assert_eq!(
+            call(&served.app, &first, "a2a_hello", hello).await,
+            ("You are opus-5#1.".into(), false)
+        );
+        let sending = serde_json::json!({ "to": "b2", "text": "taking the README" });
+        call(&served.app, &first, "a2a_send", sending).await;
+        let (mail, _) = call(&served.app, &second, "a2a_inbox", serde_json::json!({})).await;
+        assert!(
+            mail.contains("from opus-5#1 to b2:\ntaking the README"),
+            "{mail}"
+        );
+
+        let nobody = serde_json::json!({ "to": "zz", "text": "hi" });
+        let (why, refused) = call(&served.app, &first, "a2a_send", nobody).await;
+        assert!(refused && why.contains("There is no agent zz"), "{why}");
+    }
+
+    #[tokio::test]
+    async fn the_tools_are_the_six_and_api_reads_only_the_state_routes() {
+        let served = served().await;
+        let tools = tools_of(&served, "a1").await;
+        let (_, answer) = ask(
+            &served.app,
+            &tools,
+            None,
+            "tools/list",
+            serde_json::json!({}),
+        )
+        .await;
+        let mut names: Vec<_> = answer["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap())
+            .collect();
+        names.sort_unstable();
+        assert_eq!(
+            names,
+            [
+                "a2a_agents",
+                "a2a_hello",
+                "a2a_inbox",
+                "a2a_send",
+                "a2a_whoami",
+                "api"
+            ]
+        );
+        for route in ["/api/config", "/api/projects", "/api/terminal-agents"] {
+            let (said, refused) = call(
+                &served.app,
+                &tools,
+                "api",
+                serde_json::json!({ "route": route }),
+            )
+            .await;
+            let (_, want) = send(served.app.clone(), "GET", route, None).await;
+            assert!(!refused);
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&said).unwrap(),
+                want
+            );
+        }
+        let other = serde_json::json!({ "route": "/api/health" });
+        assert!(call(&served.app, &tools, "api", other).await.1);
+    }
+
+    #[tokio::test]
+    async fn no_page_reaches_the_tools_and_an_ended_shells_are_gone() {
+        let served = served().await;
+        let tools = tools_of(&served, "a1").await;
+        let list = |path: String, origin| {
+            let app = served.app.clone();
+            async move {
+                ask(&app, &path, origin, "tools/list", serde_json::json!({}))
+                    .await
+                    .0
+            }
+        };
+        assert_eq!(list(tools.clone(), None).await, StatusCode::OK);
+        assert_eq!(
+            list(tools.clone(), Some(ORIGIN)).await,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(list("/mcp/none".into(), None).await, StatusCode::NOT_FOUND);
+        assert!(served.state.shells.finish("a1"));
+        assert_eq!(list(tools, None).await, StatusCode::NOT_FOUND);
+    }
 }

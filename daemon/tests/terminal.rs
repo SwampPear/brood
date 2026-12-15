@@ -343,8 +343,8 @@ async fn cat_as_agent(setup: &Setup) -> Watching {
 async fn a_nudge_is_typed_into_the_agent_and_a_newer_one_replaces_it() {
     let setup = Setup::new();
     let mut shell = cat_as_agent(&setup).await;
-    setup.shells.nudge("tab", "first-nudge", || true);
-    setup.shells.nudge("tab", "second-nudge", || true);
+    setup.shells.nudge("tab", "first-nudge", Box::new(|| true));
+    setup.shells.nudge("tab", "second-nudge", Box::new(|| true));
     shell.says("second-nudge\r\nsecond-nudge").await;
     assert!(!shell.said.contains("first-nudge"));
 }
@@ -354,7 +354,7 @@ async fn a_nudge_is_not_typed_at_the_prompt_an_exited_agent_left() {
     let setup = Setup::new();
     let mut shell = setup.open("tab", setup.agent("echo", "echo launched-$((40+2))"));
     shell.says("launched-42").await;
-    setup.shells.nudge("tab", "nudged", || true);
+    setup.shells.nudge("tab", "nudged", Box::new(|| true));
     assert!(!shell
         .listens_for(Duration::from_secs(1))
         .await
@@ -367,7 +367,7 @@ async fn a_nudge_is_not_typed_into_a_program_that_is_not_the_agent() {
     let mut shell = setup.open("tab", setup.agent("claude", "cat"));
     shell.says("cat\r\n").await;
     sleep(Duration::from_millis(400)).await;
-    setup.shells.nudge("tab", "nudged", || true);
+    setup.shells.nudge("tab", "nudged", Box::new(|| true));
     assert!(!shell
         .listens_for(Duration::from_secs(1))
         .await
@@ -378,7 +378,7 @@ async fn a_nudge_is_not_typed_into_a_program_that_is_not_the_agent() {
 async fn a_nudge_no_longer_wanted_is_not_typed() {
     let setup = Setup::new();
     let mut shell = cat_as_agent(&setup).await;
-    setup.shells.nudge("tab", "nudged", || false);
+    setup.shells.nudge("tab", "nudged", Box::new(|| false));
     assert!(!shell
         .listens_for(Duration::from_secs(1))
         .await
@@ -391,7 +391,7 @@ async fn a_nudge_waits_for_the_person_to_stop_typing() {
     let mut shell = cat_as_agent(&setup).await;
     let typed = Instant::now();
     setup.type_in("tab", "by-hand");
-    setup.shells.nudge("tab", "nudged", || true);
+    setup.shells.nudge("tab", "nudged", Box::new(|| true));
     shell.says("nudged").await;
     assert!(typed.elapsed() > Duration::from_millis(4500));
 }
@@ -416,7 +416,7 @@ async fn an_agent_whose_launcher_hands_off_to_its_own_binary_is_nudged() {
     let mut shell = setup.open("tab", setup.agent("agentx", &line));
     shell.says("agentx\r\n").await;
     sleep(Duration::from_millis(500)).await;
-    setup.shells.nudge("tab", "nudged", || true);
+    setup.shells.nudge("tab", "nudged", Box::new(|| true));
     shell.says("nudged\r\nnudged").await;
 }
 

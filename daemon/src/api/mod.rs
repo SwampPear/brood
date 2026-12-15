@@ -5,11 +5,13 @@ mod doc;
 mod events;
 mod folders;
 mod health;
+mod mcp;
 mod profiles;
 mod projects;
 mod terminals;
 mod tree;
 
+use crate::a2a::{Broker, Hooks};
 use crate::config::Store;
 use crate::events::Events;
 use crate::terminal::Shells;
@@ -18,7 +20,7 @@ use crate::watch::Watcher;
 use axum::{
     http::HeaderValue,
     middleware::from_fn_with_state,
-    routing::{delete, get, post, put},
+    routing::{any, delete, get, post, put},
     Router,
 };
 use std::sync::Arc;
@@ -33,6 +35,30 @@ async fn blocking<T: Send + 'static>(
         .map_err(|e| Error::Io(std::io::Error::other(e)))?
 }
 
+/// The port the daemon listens on when it is not told one.
+pub const DEFAULT_PORT: u16 = 4000;
+
+/// How the agents' broker reaches the shells and the open profile.
+fn hooks(shells: &Arc<Shells>, store: &Arc<Store>) -> Hooks {
+    let (asked, nudged, store) = (shells.clone(), shells.clone(), store.clone());
+    Hooks {
+        project_of: Box::new(move |session| asked.project_of(session)),
+        nudges_on: Box::new(move |agent| {
+            store
+                .config()
+                .profile_open()
+                .is_none_or(|profile| profile.nudges_on(agent))
+        }),
+        nudge: Box::new(move |session, line, still_wanted| {
+            nudged.nudge(session, line, still_wanted)
+        }),
+    }
+}
+
+pub fn local_url(port: u16) -> String {
+    format!("http://127.0.0.1:{port}")
+}
+
 /// What every route can reach.
 #[derive(Clone)]
 pub struct AppState {
@@ -40,15 +66,22 @@ pub struct AppState {
     pub events: Arc<Events>,
     pub watcher: Arc<Watcher>,
     pub shells: Arc<Shells>,
+    pub broker: Arc<Broker>,
+    /// Where a shell reaches the daemon.
+    pub url: String,
 }
 
 impl AppState {
     pub fn new(store: Store) -> AppState {
         let events = Arc::new(Events::new());
+        let store = Arc::new(store);
+        let shells = Shells::new(events.clone());
         AppState {
-            store: Arc::new(store),
+            broker: Arc::new(Broker::new(hooks(&shells, &store))),
+            store,
             watcher: Arc::new(Watcher::new(events.clone())),
-            shells: Shells::new(events.clone()),
+            shells,
+            url: local_url(DEFAULT_PORT),
             events,
         }
     }
@@ -86,6 +119,7 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
         .route("/api/terminals", delete(terminals::finish))
         .route("/api/terminals/socket", terminal_socket)
         .route("/api/terminal-agents", get(terminals::agents))
+        .route("/mcp/{token}", any(mcp::serve))
         .route("/api/events", get(events::events))
         .layer(
             CorsLayer::new()
