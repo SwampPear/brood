@@ -11,7 +11,7 @@ You can't judge shape from a diff. Before forming an opinion:
 3. Read the full file for any substantial change, not just the diff.
 4. Find the sibling that already solves this problem. It is a comparison, not a template: author-chosen divergence is not a finding.
 5. Search the call sites of everything the change touches. Measure blast radius in callers, not files.
-6. Run `make test` and `make e2e` at the root. A failure in either is a P1 keep, and so is a user-facing change with no end-to-end test, or an existing test deleted or weakened without the behaviour it checks having changed on purpose.
+6. Run `make test` at the root, and `make e2e` as the Tests section of `AGENTS.md` says: whole for a significant change, and otherwise only the files the change touches. Use results the author already has for the same code. A failure in either is a P1 keep, and so is a user-facing change with no end-to-end test, or an existing test deleted or weakened without the behaviour it checks having changed on purpose.
 
 ## Bar
 

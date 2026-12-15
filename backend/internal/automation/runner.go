@@ -131,6 +131,25 @@ type starting struct {
 	handoffs  []agent.Handoff
 }
 
+// keepingSchedules makes room in a full log by the oldest run no schedule is measured from, so runs a connector started never push out the one an every trigger counts from.
+func keepingSchedules(runs []Run) []Run {
+	if len(runs) <= keptRuns {
+		return runs
+	}
+	measured, oldest := map[string]bool{}, -1
+	for index, run := range runs {
+		if !isByConnector(run) && !measured[run.Automation] {
+			measured[run.Automation] = true
+			continue
+		}
+		oldest = index
+	}
+	if oldest < 0 {
+		return runs
+	}
+	return slices.Delete(runs, oldest, oldest+1)
+}
+
 // copyOf is a run whose steps are its own, since a run in flight goes on changing the steps it holds.
 func copyOf(run Run) Run {
 	run.Steps = slices.Clone(run.Steps)
@@ -230,13 +249,17 @@ func (runner *Runner) Run(project, projectDir, name string, event agent.Event, f
 			step.Outcome = Skipped
 			if fired == nil || slices.Contains(fired, node.Name) {
 				step.Outcome, step.StartedAt, step.EndedAt = agent.Ended, &now, &now
+				// What a connector saw is handed to the steps after its trigger; a schedule's subject, its interval, tells them nothing.
+				if event.Kind != EveryKind {
+					step.Note = event.Subject
+				}
 			}
 		}
 		one.run.Steps = append(one.run.Steps, step)
 	}
 	runner.running[one.run.ID] = one
 	starts := runner.settled(one)
-	if err := runner.runs.Write(projectDir, append([]Run{one.run}, runs...)); err != nil {
+	if err := runner.runs.Write(projectDir, keepingSchedules(append([]Run{one.run}, runs...))); err != nil {
 		stop()
 		delete(runner.running, one.run.ID)
 		runner.mutex.Unlock()

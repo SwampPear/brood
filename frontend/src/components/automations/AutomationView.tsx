@@ -3,6 +3,7 @@
 import { Failure } from '@/components/core/form/Failure'
 import { useAgents } from '@/hooks/agents/useAgents'
 import { useAutomations } from '@/hooks/automations/useAutomations'
+import { useConnectors } from '@/hooks/connectors/useConnectors'
 import { useNamedFileTab } from '@/hooks/tabs/useNamedFileTab'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import { DECISION_TYPE } from '@/types/Agent'
@@ -27,6 +28,7 @@ function ProjectAutomation({ project, name, drop }: AutomationViewProps) {
   const workspace = useWorkspace()
   const automations = useAutomations(project, workspace.automationsHeard)
   const agents = useAgents(project, workspace.agentsHeard)
+  const { connectors, failure: connectorsFailure } = useConnectors(workspace.automationsHeard)
   const saved = automations.automations.find((one) => one.name === name)
   const namedFileTab = useNamedFileTab({
     kind: 'automation',
@@ -41,7 +43,7 @@ function ProjectAutomation({ project, name, drop }: AutomationViewProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-6 pt-6 pb-6 text-xs text-ink">
-      <Failure message={automations.failure} />
+      <Failure message={automations.failure ?? connectorsFailure} />
       {automations.loaded && (
         <AutomationEditor
           automation={automation}
@@ -49,6 +51,7 @@ function ProjectAutomation({ project, name, drop }: AutomationViewProps) {
           latestRun={automations.runs.find((run) => run.automation === name) ?? null}
           agents={agents.agents.map((one) => one.name)}
           decisionAgents={agents.agents.filter((one) => one.type === DECISION_TYPE && !one.problem).map((one) => one.name)}
+          connectors={connectors}
           onSave={saved === undefined ? automations.create : automations.save}
           onRename={namedFileTab.rename}
           onRun={automations.run}

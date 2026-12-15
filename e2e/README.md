@@ -14,13 +14,13 @@ E2E_KEEP_SANDBOX=1 make e2e               # keep each test's sandbox and print w
 
 ## Sandboxes
 
-Every test gets a fresh temp folder holding `userData/` and `projects/`, and a backend of its own pointed at `userData/` through `BROOD_USER_DATA_DIR`, so no test sees another's state and none touches the real user data directory. `api.createProject` makes its project in `projects/`, `sandbox.projectsDir`. A test fails before it starts if the backend does not announce the sandbox as its settings folder. The folder and the backend go away when the test ends, pass or fail. The backend finds a stand-in `osascript` and `zenity` in the sandbox's `bin/` first on its `PATH`, so the native folder dialog never opens: it answers with the path a test writes to `sandbox.chosenFolder`, and is cancelled while nothing is written there. The backend's git reads `sandbox.gitConfig` as its only config, which signs commits as a test identity; a test that empties it sees brood with no git identity.
+Every test gets a fresh temp folder holding `userData/` and `projects/`, and a backend of its own pointed at `userData/` through `BROOD_USER_DATA_DIR`, so no test sees another's state and none touches the real user data directory. `api.createProject` makes its project in `projects/`, `sandbox.projectsDir`. A test fails before it starts if the backend does not announce the sandbox as its settings folder. The folder and the backend go away when the test ends, pass or fail. The backend finds a stand-in `osascript` and `zenity` in the sandbox's `bin/` first on its `PATH`, so the native folder dialog never opens: it answers with the path a test writes to `sandbox.chosenFolder`, and is cancelled while nothing is written there. The backend's GitHub is `gitHub`, a stand-in each test gets of its own, polled every second, so no test reaches the real one. The backend's git reads `sandbox.gitConfig` as its only config, which signs commits as a test identity; a test that empties it sees brood with no git identity.
 
 ## Layout
 
 ```
 e2e.config.ts        The target: the built site, on a port the Makefile picks
-fixtures/brood.ts    sandbox, backend, api and disk: the fixtures every test builds on
+fixtures/brood.ts    sandbox, gitHub, backend, api and disk: the fixtures every test builds on
 fixtures/helpers.ts  Steps and types more than one test file uses: row, git, run, waitForFile and the like
 tests/<feature>/     One folder per feature in frontend/src/components, one *.e2e.ts per subject
 ```

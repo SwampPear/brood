@@ -63,6 +63,8 @@ type Automation struct {
 	Notes string `json:"notes"`
 	// Problem is why the file cannot run as it stands, and empty when it can.
 	Problem string `json:"problem"`
+	// Notice is what keeps a trigger from firing though the file can run, filled in where automations are listed for the page.
+	Notice string `json:"notice,omitempty"`
 }
 
 type header struct {
@@ -379,7 +381,7 @@ func Write(projectDir string, automation Automation) (Automation, error) {
 		}
 	}
 	automation.Notes = strings.TrimSpace(automation.Notes)
-	automation.Problem = ""
+	automation.Problem, automation.Notice = "", ""
 	if problem := problemOf(automation); problem != "" {
 		return Automation{}, apperr.Invalidf("%s", problem)
 	}
