@@ -2,6 +2,7 @@
 
 import { AgentsTree } from '@/components/agents/AgentsTree'
 import { Container } from '@/components/core/Container'
+import { BranchMenu } from '@/components/explorer/BranchMenu'
 import { Tree } from '@/components/explorer/Tree'
 import { EmptyView } from '@/components/layout/EmptyView'
 import { LogBar } from '@/components/log/LogBar'
@@ -43,6 +44,7 @@ export default function IndexPage() {
           <div className="flex min-w-0 flex-1 flex-col gap-gutter">
             <Container bg={false} className="flex h-row shrink-0 items-center gap-gutter">
               <TabStrip />
+              <BranchMenu />
               <OpenProfileMenu />
               <InboxButton />
             </Container>

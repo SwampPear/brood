@@ -76,12 +76,13 @@ interface MenuProps {
   sections: MenuSection[]
   align?: 'start' | 'end'
   anchorClass?: string
+  onOpen?: () => void // As it opens, for a menu that reads what it lists.
   children: ReactNode
 }
 
-export function Menu({ label, sections, align = 'start', anchorClass, children }: MenuProps) {
+export function Menu({ label, sections, align = 'start', anchorClass, onOpen, children }: MenuProps) {
   return (
-    <Dropdown.Root>
+    <Dropdown.Root onOpenChange={(open) => open && onOpen?.()}>
       <Dropdown.Trigger asChild>
         <button type="button" className={anchorClass} aria-label={label}>
           {children}

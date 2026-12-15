@@ -1,6 +1,6 @@
 # Plan: worktrees and the branch menu
 
-**Status: steps 1 to 3 are built. The branch menu, step 4, is next.** Show every worktree of a repo in the sidebar, and put back the branch menu at the end of the tab strip: pick a branch to work in its checkout, or make a new one. The old code is `old/backend/internal/{worktree,utils/git}`, `old/backend/internal/app/branches.go`, `old/frontend/src/components/explorer/BranchMenu.tsx` and the checkout half of `old/frontend/src/utils/tabs/Tabs.ts`.
+**Status: built.** Show every worktree of a repo in the sidebar, and put back the branch menu at the end of the tab strip: pick a branch to work in its checkout, or make a new one. The old code is `old/backend/internal/{worktree,utils/git}`, `old/backend/internal/app/branches.go`, `old/frontend/src/components/explorer/BranchMenu.tsx` and the checkout half of `old/frontend/src/utils/tabs/Tabs.ts`.
 
 ## Where this starts
 

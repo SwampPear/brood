@@ -20,6 +20,7 @@ export function TreeRow({ row, selected, icon = iconFor(row.name), action, onAct
     <RowLine
       interactive
       role="treeitem"
+      aria-label={row.kind === 'file' ? displayName(row.name) : row.name}
       tabIndex={0}
       aria-level={row.depth + 1}
       aria-expanded={folder ? row.open : undefined}
