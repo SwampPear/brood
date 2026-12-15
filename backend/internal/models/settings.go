@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -94,10 +95,18 @@ func assertChoice(role string, choice ModelChoice) error {
 	return nil
 }
 
+func isLoopback(hostname string) bool {
+	ip := net.ParseIP(hostname)
+	return hostname == "localhost" || (ip != nil && ip.IsLoopback())
+}
+
 func assertBaseURL(baseURL string) error {
 	parsed, err := url.Parse(baseURL)
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
 		return apperr.Invalidf("The Other host's base URL must be a web address, such as %s, not %q.", strings.TrimSuffix(openRouterBase, "/"), baseURL)
+	}
+	if parsed.Scheme == "http" && !isLoopback(parsed.Hostname()) {
+		return apperr.Invalidf("The Other host's base URL must start with https://, since its key goes with every call; plain http:// is for this computer alone.")
 	}
 	return nil
 }

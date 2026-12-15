@@ -110,7 +110,7 @@ func TestWithNoKeyNothingIsSent(t *testing.T) {
 	userDataDir := keyed(t, endpoint)
 	WriteSettings(userDataDir, SettingsChange{Keys: map[string]string{CustomHost: ""}})
 	_, err := Ask(context.Background(), userDataDir, requestOf(t, findRequest))
-	if err == nil || err.Error() != "brood.decide needs a decision model, which is set in Settings." {
+	if err == nil || err.Error() != "brood.decide needs a key for the Other host, which is set in Settings, under Models." {
 		t.Errorf("got %v", err)
 	}
 	if heard.body != nil {

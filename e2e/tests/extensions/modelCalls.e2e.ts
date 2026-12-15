@@ -142,8 +142,8 @@ test('with no key set each call fails, saying where to set one, and nothing is s
   const page = await openAskerAllowed(app, screen, browser)
 
   await page.getByRole('button', 'Ask').click()
-  await expect(page.getByRole('status')).toHaveText('brood.decide needs a decision model, which is set in Settings.')
+  await expect(page.getByRole('status')).toHaveText('brood.decide needs a key for OpenRouter, which is set in Settings, under Models.')
   await page.getByRole('button', 'Write').click()
-  await expect(page.getByRole('status')).toHaveText('brood.generate needs a reasoning model, which is set in Settings.')
+  await expect(page.getByRole('status')).toHaveText('brood.generate needs a key for OpenRouter, which is set in Settings, under Models.')
   expect(host.heard).toHaveLength(0)
 })

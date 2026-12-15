@@ -388,7 +388,7 @@ The page names no model, host or key. The person sets them in Settings, under Wo
 
 | Failure | Message |
 |---|---|
-| No key is set. | `brood.decide needs a decision model, which is set in Settings.` |
+| No key is set for the Decision Model's host. | `brood.decide needs a key for <host>, which is set in Settings, under Models.` |
 | The state is over 32,000 bytes as JSON, where the model reads more slowly and less well. | `The state is <n> bytes, and brood.decide sends at most 32000.` |
 | A choice offers more than 255 options. | `The choice question "<name>" offers <n> options, and a decision model takes at most 255.` |
 | A question is of another type, or its criteria are not in its type's shape. | A message naming the question and the shape it takes. |
@@ -418,7 +418,7 @@ The person sets the Reasoning Model in Settings, under Workflow, Models, beside 
 
 | Failure | Message |
 |---|---|
-| No key is set for the Reasoning Model's host. | `brood.generate needs a reasoning model, which is set in Settings.` |
+| No key is set for the Reasoning Model's host. | `brood.generate needs a key for <host>, which is set in Settings, under Models.` |
 | No instructions, or a schema that is not a JSON object. | A message saying what it takes. |
 | The state is over 200,000 bytes as JSON. | `The state is <n> bytes, and brood.generate sends at most 200000.` |
 | The model ran out of room, at 16,000 tokens. | `The reasoning model stopped before it finished.` |

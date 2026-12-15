@@ -72,6 +72,7 @@ func TestAGenerationThatCannotWorkIsRefusedBeforeItIsSent(t *testing.T) {
 	for name, request := range map[string]GenerateRequest{
 		"no instructions":     {Schema: json.RawMessage(bracketSchema)},
 		"no schema":           {Instructions: "Holes."},
+		"a null schema":       {Instructions: "Holes.", Schema: json.RawMessage(`null`)},
 		"a schema not object": {Instructions: "Holes.", Schema: json.RawMessage(`"object"`)},
 		"a state too long":    {Instructions: "Holes.", Schema: json.RawMessage(bracketSchema), State: json.RawMessage(`"` + strings.Repeat("a", MaxGenerateStateBytes) + `"`)},
 	} {
@@ -89,7 +90,7 @@ func TestWithNoReasoningKeyNothingIsGenerated(t *testing.T) {
 	userDataDir := keyed(t, endpoint)
 	WriteSettings(userDataDir, SettingsChange{Keys: map[string]string{CustomHost: ""}})
 	_, err := Generate(context.Background(), userDataDir, generateRequestOf(t, "Holes."))
-	if err == nil || err.Error() != "brood.generate needs a reasoning model, which is set in Settings." {
+	if err == nil || err.Error() != "brood.generate needs a key for the Other host, which is set in Settings, under Models." {
 		t.Errorf("got %v", err)
 	}
 	if heard.body != nil {

@@ -15,6 +15,8 @@ import (
 // mostAnswerBytes bounds what is read of a host's answer, well above the longest a model is asked for.
 const mostAnswerBytes = 4 << 20
 
+var hostNames = map[string]string{OpenRouterHost: "OpenRouter", GatewayHost: "the Vercel AI Gateway", CustomHost: "the Other host"}
+
 // hostFailure reads either host's error body: OpenRouter and the Gateway's provider errors nest the message, the Gateway's own refusals do not.
 type hostFailure struct {
 	Message string `json:"message"`
@@ -35,8 +37,7 @@ func failureOf(kind string, status int, body []byte) error {
 	return fmt.Errorf("The %s model answered %d: %s", kind, status, message)
 }
 
-// callHost posts body to the host a model is chosen on, as its kind of call, and answers what the host sent back; unset says what the extension is told when no key is set.
-func callHost(ctx context.Context, userDataDir string, pick func(savedSettings) ModelChoice, path, kind, unset string, body func(model string, host string) (any, error), timeout time.Duration) ([]byte, error) {
+func callHost(ctx context.Context, userDataDir string, pick func(savedSettings) ModelChoice, path, kind, method string, body func(model string, host string) (any, error), timeout time.Duration) ([]byte, error) {
 	saved, err := readSaved(userDataDir)
 	if err != nil {
 		return nil, err
@@ -44,7 +45,7 @@ func callHost(ctx context.Context, userDataDir string, pick func(savedSettings) 
 	choice := pick(saved)
 	endpoint, key := endpointOf(saved, choice, path)
 	if key == "" {
-		return nil, apperr.Invalidf("%s", unset)
+		return nil, apperr.Invalidf("%s needs a key for %s, which is set in Settings, under Models.", method, hostNames[choice.Host])
 	}
 	if choice.Host == CustomHost && saved.CustomBaseURL == "" {
 		return nil, apperr.Invalidf("The %s model is on the Other host, which has no base URL. It is set in Settings.", kind)

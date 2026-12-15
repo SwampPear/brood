@@ -62,7 +62,7 @@ func chatOf(model, host string, request GenerateRequest) (chatRequest, error) {
 		return chatRequest{}, apperr.Invalidf("brood.generate takes instructions, saying what to write.")
 	}
 	var schema map[string]any
-	if json.Unmarshal(request.Schema, &schema) != nil {
+	if json.Unmarshal(request.Schema, &schema) != nil || schema == nil {
 		return chatRequest{}, apperr.Invalidf("brood.generate takes a schema as a JSON Schema object, such as {\"type\": \"object\", …}.")
 	}
 	state := "null"
@@ -111,7 +111,7 @@ type GenerateRequest struct {
 func Generate(ctx context.Context, userDataDir string, request GenerateRequest) (json.RawMessage, error) {
 	chat := func(model, host string) (any, error) { return chatOf(model, host, request) }
 	answered, err := callHost(ctx, userDataDir, func(saved savedSettings) ModelChoice { return saved.Reasoning }, chatPath, "reasoning",
-		"brood.generate needs a reasoning model, which is set in Settings.", chat, generateTimeout)
+		"brood.generate", chat, generateTimeout)
 	if err != nil {
 		return nil, err
 	}

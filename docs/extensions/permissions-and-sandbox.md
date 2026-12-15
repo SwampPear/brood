@@ -6,7 +6,7 @@ Read it as an author before you rely on storage, the network or a path brood may
 
 ## The permissions
 
-There are four. A manifest that asks for any other is refused with `brood.json asks for the permission "<name>", which brood does not have.`
+There are seven. A manifest that asks for any other is refused with `brood.json asks for the permission "<name>", which brood does not have.`
 
 | Permission | Methods it unlocks | What the person is told |
 |---|---|---|
@@ -14,6 +14,7 @@ There are four. A manifest that asks for any other is refused with `brood.json a
 | `docs:write` | `brood.docs.write(root, path, text)` | "Change any document in this project and its repos, apart from hidden files and brood's agents, automations and extensions." |
 | `tabs` | `brood.tabs.openDoc(root, path)` | "Open documents in tabs." |
 | `events` | `brood.events.on('tree', handler)`, which sends the bridge method `events.subscribe` | "Know when files change." |
+| `file` | `brood.file.read()`, `brood.file.write(text)`, `brood.file.imageUrl(link)`, in a view with `serves: "file"` | "Show each file of its kind you open in place of the editor, change it, read the images beside it, and send what it reads anywhere." |
 | `decide` | `brood.decide({ state, questions })` | "Send what it chooses to a decision model, through the key you set in brood, at your cost." |
 | `generate` | `brood.generate({ instructions, state, schema })` | "Send what it chooses to a reasoning model, which writes an answer, through the key you set in brood, at your cost." |
 | none | `brood.context()`, `brood.settings.read()` | Not listed. |

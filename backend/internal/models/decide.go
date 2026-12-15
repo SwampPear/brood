@@ -144,7 +144,7 @@ type Answer struct {
 func Ask(ctx context.Context, userDataDir string, request Request) (map[string]Answer, error) {
 	wire := func(model, _ string) (any, error) { return wireOf(model, request) }
 	answered, err := callHost(ctx, userDataDir, func(saved savedSettings) ModelChoice { return saved.Decision }, decisionsPath, "decision",
-		"brood.decide needs a decision model, which is set in Settings.", wire, decideTimeout)
+		"brood.decide", wire, decideTimeout)
 	if err != nil {
 		return nil, err
 	}

@@ -45,11 +45,13 @@ func TestAKeyIsKeptForItsHostByItsOwnerAloneAndNeverShown(t *testing.T) {
 func TestSettingsThatCannotWorkAreRefused(t *testing.T) {
 	userDataDir := t.TempDir()
 	notAWebAddress := "file:///etc/passwd"
+	cleartextElsewhere := "http://proxy.example.com/v1"
 	for name, change := range map[string]SettingsChange{
 		"an unknown host":   {Decision: &ModelChoice{Host: "elsewhere", Model: DefaultDecisionModel}},
 		"no model":          {Reasoning: &ModelChoice{Host: OpenRouterHost}},
 		"a key for nothing": {Keys: map[string]string{"elsewhere": "sk"}},
 		"not a web address": {CustomBaseURL: &notAWebAddress},
+		"http to elsewhere": {CustomBaseURL: &cleartextElsewhere},
 	} {
 		if _, err := WriteSettings(userDataDir, change); err == nil {
 			t.Errorf("%s was saved", name)
