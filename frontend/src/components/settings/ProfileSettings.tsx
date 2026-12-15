@@ -11,6 +11,7 @@ import type { Profile } from '@/types/Profile'
 import type { TerminalAgentId } from '@/types/Terminal'
 import { PROFILE_COLORS } from '@/utils/profile/Colors'
 import { ColorField } from './ColorField'
+import { ModelsForm } from './ModelsForm'
 import { SettingsPage } from './SettingsPage'
 import { TerminalAgentsField } from './TerminalAgentsField'
 import { ThemeField } from './ThemeField'
@@ -81,9 +82,14 @@ function Form({ profile }: { profile: Profile }) {
   )
 }
 
-// The open profile's settings: what it is called, the colour its initial wears, the theme it is painted in and how its agents are opened.
+// The open profile's settings: what it is called, the colour its initial wears, the theme it is painted in and how its agents are opened. The models under them are the person's, the same in every profile.
 export function ProfileSettings() {
   const { profile } = useProfiles()
   // Keyed by the profile, so a draft made for one is not carried to the next.
-  return <SettingsPage missing={profile ? undefined : 'No profile is open.'}>{profile && <Form key={profile.name} profile={profile} />}</SettingsPage>
+  return (
+    <SettingsPage missing={profile ? undefined : 'No profile is open.'}>
+      {profile && <Form key={profile.name} profile={profile} />}
+      {profile && <ModelsForm />}
+    </SettingsPage>
+  )
 }

@@ -11,6 +11,7 @@ pub mod extension;
 pub mod file;
 pub mod github;
 pub mod inbox;
+pub mod models;
 pub mod project;
 pub mod terminal;
 pub mod utils;

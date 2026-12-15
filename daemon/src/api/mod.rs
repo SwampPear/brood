@@ -11,6 +11,7 @@ mod folders;
 mod health;
 mod inbox;
 mod mcp;
+mod models;
 mod profiles;
 mod projects;
 mod terminals;
@@ -25,6 +26,7 @@ use crate::config::Store;
 use crate::events::Events;
 use crate::github::GitHub;
 use crate::inbox::Inbox;
+use crate::models::Models;
 use crate::terminal::Shells;
 use crate::utils::blocking::blocking;
 use crate::watch::Watcher;
@@ -34,7 +36,7 @@ use axum::{
     routing::{any, delete, get, post, put},
     Router,
 };
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
@@ -74,6 +76,7 @@ pub struct AppState {
     pub runner: Arc<Runner>,
     pub triggers: Arc<automation::Triggers>,
     pub automations: Arc<automation::Runner>,
+    pub models: Arc<Models>,
     /// Where a shell reaches the daemon.
     pub url: String,
     pub extensions_dir: Option<PathBuf>, // Where the built extensions are.
@@ -95,6 +98,7 @@ impl AppState {
             triggers: Arc::new(automation::Triggers::new(GitHub::new("gh"), events.clone())),
             automations: automation::Runner::new(runner.clone(), shells.clone(), events.clone()),
             runner,
+            models: Arc::new(Models::new(store.file.parent().unwrap_or(Path::new("")))), // Set beside the config.
             inbox,
             broker: Arc::new(Broker::new(hooks(&shells, &store))),
             store,
@@ -151,6 +155,10 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
         .route("/api/automations", get(automations::list))
         .route("/api/automations/run", post(automations::run))
         .route("/api/automations/run", delete(automations::stop))
+        .route("/api/models/settings", get(models::settings))
+        .route("/api/models/settings", put(models::change))
+        .route("/api/decide", post(models::decide))
+        .route("/api/generate", post(models::generate))
         .route("/api/inbox", get(inbox::list))
         .route("/api/inbox", delete(inbox::dismiss))
         .route("/api/inbox/answer", post(inbox::answer))

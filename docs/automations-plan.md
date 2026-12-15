@@ -1,6 +1,6 @@
 # Plan: automations, and the decision and reasoning models
 
-**Status: every decision is taken. Steps 1 to 4 are built.** Port automations: a markdown file in a project's `automations/` folder whose frontmatter is a graph of triggers and the agents they run, each step told what the ones before it handed off. Port with them the two models the person sets in Settings: the decision model, which chooses where a run goes on to, and the reasoning model, which writes JSON for extensions. The old code is `old/backend/internal/{automation,models}`, `old/backend/internal/api/{automations,models}.go`, the `automations` folders under `old/frontend/src/{components,hooks,utils}`, and `ModelsPanel.tsx`, `ModelDialog.tsx` and `ModelHosts.ts`.
+**Status: every decision is taken. Steps 1 to 5 are built.** Port automations: a markdown file in a project's `automations/` folder whose frontmatter is a graph of triggers and the agents they run, each step told what the ones before it handed off. Port with them the two models the person sets in Settings: the decision model, which chooses where a run goes on to, and the reasoning model, which writes JSON for extensions. The old code is `old/backend/internal/{automation,models}`, `old/backend/internal/api/{automations,models}.go`, the `automations` folders under `old/frontend/src/{components,hooks,utils}`, and `ModelsPanel.tsx`, `ModelDialog.tsx` and `ModelHosts.ts`.
 
 ## Where this starts
 
