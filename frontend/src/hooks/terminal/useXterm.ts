@@ -14,14 +14,16 @@ interface XtermOptions {
   session: string
   theme: Theme
   acceptsInput: boolean
+  // Whether it takes the keyboard once it has opened on show.
+  takesFocus: boolean
   connect: (terminal: Terminal, resizeToHost: () => void) => SocketConnection<TerminalClientMessage>
 }
 
 // An xterm terminal in the host element, attached to the socket connect opens, for as long as the session stays the same.
-export function useXterm(host: RefObject<HTMLDivElement | null>, { session, theme, acceptsInput, connect }: XtermOptions) {
+export function useXterm(host: RefObject<HTMLDivElement | null>, { session, theme, acceptsInput, takesFocus, connect }: XtermOptions) {
   const terminalRef = useRef<Terminal | null>(null)
-  const latest = useRef({ theme, acceptsInput, connect })
-  latest.current = { theme, acceptsInput, connect }
+  const latest = useRef({ theme, acceptsInput, takesFocus, connect })
+  latest.current = { theme, acceptsInput, takesFocus, connect }
 
   useEffect(() => {
     const node = host.current
@@ -61,7 +63,7 @@ export function useXterm(host: RefObject<HTMLDivElement | null>, { session, them
       const observer = new ResizeObserver(resizeToHost)
       observer.observe(node)
       terminalRef.current = terminal
-      if (takesInput && node.clientHeight) terminal.focus()
+      if (latest.current.takesFocus && node.clientHeight) terminal.focus()
 
       dispose = () => {
         observer.disconnect()

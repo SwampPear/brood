@@ -6,7 +6,7 @@ import { PROJECT_ROOT, type DocChange, type DocRef, type DocRoot } from '@/types
 import { isRepoRoot, isRootRemovedBy } from '@/utils/doc/Roots'
 import type { Extension, ExtensionView } from '@/types/Extension'
 import type { ScopeChange } from '@/types/Project'
-import type { OpenTabs, Tab } from '@/types/Tab'
+import type { OpenTabs, SplitDirection, Tab } from '@/types/Tab'
 import {
   NO_TABS,
   selectedRootOf,
@@ -29,6 +29,9 @@ import {
   withTabOpened,
   withTabPicked,
   withTabsClosed,
+  withTerminalPaneClosed,
+  withTerminalSplit,
+  withTerminalSplitResized,
 } from '@/utils/tabs/Tabs'
 import { keysWithin } from '@/utils/core/Scopes'
 
@@ -136,6 +139,15 @@ export function useTabsState(
     },
     dropped(tabScope: string, id: string) {
       setOpenTabs((current) => withTabsClosed(current, tabScope, [id], tabScope === scope ? knownRoots : []))
+    },
+    splitTerminal(tabScope: string, id: string, session: string, direction: SplitDirection) {
+      setOpenTabs((current) => withTerminalSplit(current, tabScope, id, session, direction))
+    },
+    resizeTerminalSplit(tabScope: string, id: string, path: string, ratio: number) {
+      setOpenTabs((current) => withTerminalSplitResized(current, tabScope, id, path, ratio))
+    },
+    closeTerminalPane(tabScope: string, id: string, session: string) {
+      setOpenTabs((current) => withTerminalPaneClosed(current, tabScope, id, session, tabScope === scope ? knownRoots : []))
     },
   }
 }

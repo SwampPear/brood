@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Tab } from '@/types/Tab'
-import { rootStatuses, withTerminalChange } from '@/utils/terminal/TerminalStates'
+import { mostUrgentOf, rootStatuses, withTerminalChange } from '@/utils/terminal/TerminalStates'
 
 const terminal = (id: string, root?: Tab['root']): Tab => ({ kind: 'terminal', id, ...(root && { root }) })
 
@@ -17,6 +17,19 @@ describe('terminal states', () => {
       'repo:api:feature': { state: 'waiting', label: '1 waiting, 1 working, 1 idle' },
       'repo:api': { state: 'working', label: '1 working' },
     })
+  })
+
+  it('counts every pane of a split tab, and shows the tab the most urgent', () => {
+    const tab: Tab = {
+      kind: 'terminal',
+      id: 'terminal:1',
+      root: 'repo:api',
+      layout: { direction: 'down', ratio: 0.5, first: 'terminal:2', second: 'terminal:3' },
+    }
+    const states = { 'terminal:2': 'working', 'terminal:3': 'waiting' } as const
+    expect(rootStatuses([tab], states, [])).toEqual({ 'repo:api': { state: 'waiting', label: '1 waiting, 1 working' } })
+    expect(mostUrgentOf(states, ['terminal:2', 'terminal:3'])).toBe('waiting')
+    expect(mostUrgentOf({}, ['terminal:2'])).toBe('idle')
   })
 
   it('leaves out terminals with no root, and documents', () => {

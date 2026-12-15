@@ -10,7 +10,8 @@ import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Tab } from '@/types/Tab'
 import { cx } from '@/utils/core/Cx'
 import { branchRootOf, newTerminalTab, terminalRootOf } from '@/utils/tabs/Tabs'
-import { stateOf } from '@/utils/terminal/TerminalStates'
+import { layoutOf, sessionsOf } from '@/utils/terminal/PaneLayout'
+import { mostUrgentOf } from '@/utils/terminal/TerminalStates'
 import { BranchMenu } from '@/components/explorer/BranchMenu'
 import { terminalAgentLookOf } from '@/components/terminal/TerminalAgentLooks'
 import { StatusDot } from '@/components/terminal/StatusDot'
@@ -72,6 +73,7 @@ export function TabStrip() {
         {tabs.shown.map((tab, index) => {
           const kind = tabKindOf(tab)
           const label = kind.label(tab)
+          const state = tab.kind === 'terminal' ? mostUrgentOf(workspace.terminalStates, sessionsOf(layoutOf(tab))) : null
           return (
             <ContextMenu key={tab.id} label={label} sections={menuFor(tab, index)}>
               <div
@@ -86,9 +88,7 @@ export function TabStrip() {
               >
                 <Icon name={kind.icon(tab)} size={12} className="shrink-0" />
                 <span className="min-w-0 truncate">{label}</span>
-                {tab.kind === 'terminal' && (
-                  <StatusDot state={stateOf(workspace.terminalStates, tab.id)} label={stateOf(workspace.terminalStates, tab.id)} />
-                )}
+                {state && <StatusDot state={state} label={state} />}
                 <IconButton
                   icon="close"
                   iconSize={10}
