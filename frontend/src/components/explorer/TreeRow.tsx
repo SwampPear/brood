@@ -33,7 +33,9 @@ export function TreeRow({ row, selected, icon = iconFor(row.name), action, onAct
         }
       }}
     >
-      {folder ? (
+      {row.kind === 'checkout' ? (
+        <Icon name="branch" size={12} className="shrink-0 text-fg/40" />
+      ) : folder ? (
         <Icon name={row.open ? 'chevron-down' : 'chevron-right'} size={12} className="shrink-0 text-fg/40" />
       ) : (
         <Icon name={icon} size={12} className="shrink-0" />

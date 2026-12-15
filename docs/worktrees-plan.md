@@ -1,6 +1,6 @@
 # Plan: worktrees and the branch menu
 
-**Status: the daemon half, steps 1 and 2, is built. The page, steps 3 and 4, is next.** Show every worktree of a repo in the sidebar, and put back the branch menu at the end of the tab strip: pick a branch to work in its checkout, or make a new one. The old code is `old/backend/internal/{worktree,utils/git}`, `old/backend/internal/app/branches.go`, `old/frontend/src/components/explorer/BranchMenu.tsx` and the checkout half of `old/frontend/src/utils/tabs/Tabs.ts`.
+**Status: steps 1 to 3 are built. The branch menu, step 4, is next.** Show every worktree of a repo in the sidebar, and put back the branch menu at the end of the tab strip: pick a branch to work in its checkout, or make a new one. The old code is `old/backend/internal/{worktree,utils/git}`, `old/backend/internal/app/branches.go`, `old/frontend/src/components/explorer/BranchMenu.tsx` and the checkout half of `old/frontend/src/utils/tabs/Tabs.ts`.
 
 ## Where this starts
 
@@ -52,9 +52,9 @@
 
 ## Frontend
 
-1. **`types/Tree.ts`** gains `branch`, and **`types/Branch.ts`** is new. `utils/explorer/Roots.ts` holds `repoOf(root)` and `isWorktree(root)`, and takes over `terminalRootOf`.
-2. **`utils/explorer/Rows.ts`**: a repository's row holds a row for each checkout, named for its branch with the branch icon, its own checkout first. A plain folder stays one row. Only the checkout on show starts open.
-3. **The checkout on show.** `OpenTabs` gains `checkoutByProject` and `activeByCheckout`. Opening a file or terminal in a checkout chooses it, as does its row in the sidebar or the branch menu. One that has gone falls back to its repo's own. Tabs saved before this read as they are.
+1. **`types/Tree.ts`** gains `branch`, and **`types/Branch.ts`** is new. `utils/explorer/Roots.ts` holds `repoOf(root)`, `isWorktree(root)` and `checkoutOnShow`, which replaces `terminalRootOf`.
+2. **`utils/explorer/Rows.ts`**: a repository's row holds a row for each checkout, named for its branch with the branch icon, its own checkout first. A plain folder stays one row. Only the checkout on show is ever open, since choosing one is how its row opens.
+3. **The checkout on show.** `OpenTabs` gains `checkoutByProject` and `activeByCheckout`. Opening a file or terminal in a checkout chooses it, as does its row in the sidebar or the branch menu. One that has gone falls back to its repo's own, and a terminal left in it shows in every checkout, since its shell may still be running. Tabs saved before this read as they are.
 4. **`components/explorer/BranchMenu.tsx`**, at the end of the strip, says what the checkout on show is on. It lists branches with a checkout, then those without, then New Branch. Choosing one opens and chooses it. New Branch asks for the name in a `Modal` and shows a refusal there.
 5. **Delete Worktree** is on a worktree's row, with no confirmation, since git refuses one that holds changes.
 6. **Terminals.** A new tab and the bottom terminal open in the checkout on show. Each checkout has a bottom terminal of its own, so `Panels` is kept by project and checkout.
@@ -74,7 +74,7 @@ Each is reviewed against `.agents/review.md` in a fresh session.
 - **`daemon/tests/{project,watch,api,context}.rs`**: the roots and their order; a worktree made with git alone is told to the pages; a change in one is told as that root's; deleting one ends its shells; the brief names each repo once.
 - **`frontend/tests/utils/`**: the rows, the strip for each checkout, and tabs saved by an earlier version.
 - **`tests/explorer/branches.e2e.ts`**, from the old file of that name: a new branch gets a worktree and is chosen; one made in a terminal appears with no reload; choosing a checkout brings back its tabs; a terminal opens in the checkout on show; one with changes is not deleted and says why; a refused name makes nothing.
-- The existing tests that find a repo's files directly under its row change in step 3, on purpose: they now sit under its checkout.
+- **`tests/explorer/checkouts.e2e.ts`** has those of step 3: the rows, the strip and the terminals of each checkout. The existing tests keep their repos as plain folders, which stay one row, so none of them changed.
 
 Run one end-to-end file at a time while working, and the whole suite once after step 4.
 

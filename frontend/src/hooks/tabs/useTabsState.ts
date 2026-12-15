@@ -6,6 +6,7 @@ import { useProjects } from '@/hooks/explorer/useProjects'
 import { useTree } from '@/hooks/explorer/useTree'
 import type { PaneLayout, Tab, TabSide } from '@/types/Tab'
 import type { TerminalAgentId } from '@/types/Terminal'
+import { PROJECT_ROOT } from '@/types/Tree'
 import {
   NO_TABS,
   docTab,
@@ -13,9 +14,11 @@ import {
   inboxTab,
   projectSettingsTab,
   settingsTab,
-  terminalRootOf,
+  tabsOnShow,
   terminalTab,
   watchingTab,
+  withCheckoutChosen,
+  withCheckoutDeleted,
   withFileMoved,
   withTabMoved,
   withTabOpened,
@@ -42,8 +45,10 @@ export function useTabsState() {
     setOpenTabs((current) => withTabsPruned(current, project, tree.roots))
   }, [hydrated, project, tree.project, tree.roots, tree.error, setOpenTabs])
 
-  const tabs = project === null ? [] : (openTabs.tabsByProject[project] ?? [])
-  const activeId = project === null ? null : (openTabs.activeByProject[project] ?? null)
+  const roots = tree.project === project ? tree.roots : []
+  const shown = project === null ? { checkout: null, tabs: [], activeId: null } : tabsOnShow(openTabs, project, roots)
+  const { tabs, activeId } = shown
+  const checkout = shown.checkout ?? (project !== null && tree.error !== null ? PROJECT_ROOT : null)
 
   const open = (tab: Tab) => {
     if (project !== null) setOpenTabs((current) => withTabOpened(current, project, tab))
@@ -51,16 +56,25 @@ export function useTabsState() {
 
   return {
     project,
-    tabs,
+    checkout, // Null until the project's roots are read.
+    branch: roots.find((one) => one.root === checkout)?.branch ?? null,
+    tabs, // The checkout's and the project's.
+    allTabs: project === null ? [] : (openTabs.tabsByProject[project] ?? []),
     activeId,
     activeTab: tabs.find((tab) => tab.id === activeId) ?? null,
     openFile: (root: string, path: string) => open(docTab(root, path)),
-    openTerminal: (agent?: TerminalAgentId) => open(terminalTab(newSession(), terminalRootOf(tree.roots), agent)),
+    openTerminal: (agent?: TerminalAgentId) => open(terminalTab(newSession(), checkout ?? PROJECT_ROOT, agent)),
     // A shell that has a tab already is shown in that one.
     watchShell: (session: string, name: string) => open(watchingTab(session, name)),
     openSettings: () => open(settingsTab()),
     openInbox: () => open(inboxTab()),
     openProjectSettings: () => open(projectSettingsTab()),
+    chooseCheckout(root: string) {
+      if (project !== null) setOpenTabs((current) => withCheckoutChosen(current, project, root))
+    },
+    checkoutDeleted(root: string) {
+      if (project !== null) setOpenTabs((current) => withCheckoutDeleted(current, project, root))
+    },
     // The project at `from` was renamed to `to`, or deleted when `to` is null.
     projectMoved(from: string, to: string | null) {
       setOpenTabs((current) => withProjectMoved(current, from, to))

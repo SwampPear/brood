@@ -24,6 +24,7 @@ const agentsFolderIn = (tree: TreeRoot) => (tree.root === PROJECT_ROOT ? tree.en
 export const agentTreeOf = (roots: TreeRoot[]): TreeRoot => ({
   root: PROJECT_ROOT,
   label: 'Agents',
+  branch: null,
   entries: roots.flatMap((tree) => agentsFolderIn(tree)?.children?.filter(isAgentFile) ?? []),
 })
 

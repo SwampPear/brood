@@ -8,9 +8,11 @@ import {
   parseStoredTabs,
   projectSettingsTab,
   settingsTab,
-  terminalRootOf,
+  tabsOnShow,
   terminalTab,
   watchingTab,
+  withCheckoutChosen,
+  withCheckoutDeleted,
   withFileMoved,
   withProjectMoved,
   withTabMoved,
@@ -89,10 +91,11 @@ describe('withTabMoved', () => {
 
 describe('withTabsPruned', () => {
   const roots: TreeRoot[] = [
-    { root: 'project', label: 'handbook', entries: [{ kind: 'file', path: 'a.md', name: 'a.md' }] },
+    { root: 'project', label: 'handbook', branch: null, entries: [{ kind: 'file', path: 'a.md', name: 'a.md' }] },
     {
       root: 'repo:site',
       label: 'site',
+      branch: null,
       entries: [{ kind: 'dir', path: 'src', name: 'src', children: [{ kind: 'file', path: 'src/c.rs', name: 'c.rs' }] }],
     },
   ]
@@ -123,7 +126,7 @@ describe('parseStoredTabs', () => {
 
   it('drops a tab of a shape it does not know and an active id that is not open', () => {
     const stored = JSON.stringify({ tabsByProject: { [P]: [a, { kind: 'terminal', id: 't' }] }, activeByProject: { [P]: 'terminal' } })
-    expect(parseStoredTabs(stored)).toEqual({ tabsByProject: { [P]: [a] }, activeByProject: { [P]: null } })
+    expect(parseStoredTabs(stored)).toEqual({ ...NO_TABS, tabsByProject: { [P]: [a] }, activeByProject: { [P]: null } })
   })
 })
 
@@ -186,20 +189,13 @@ describe('a terminal tab', () => {
   const open = withTabOpened(opened(a), P, terminalTab('one-shell', 'repo:gone'))
 
   it('stays when the tree has no root for it, since closing it would end its shell', () => {
-    expect(ids(withTabsPruned(open, P, [{ root: 'project', label: 'p', entries: [{ kind: 'file', name: 'a.md', path: 'a.md' }] }]))).toEqual([
-      a.id,
-      'one-shell',
-    ])
+    expect(
+      ids(withTabsPruned(open, P, [{ root: 'project', label: 'p', branch: null, entries: [{ kind: 'file', name: 'a.md', path: 'a.md' }] }])),
+    ).toEqual([a.id, 'one-shell'])
   })
 
   it('is read back from storage', () => {
     expect(parseStoredTabs(JSON.stringify(open))).toEqual(open)
-  })
-
-  it("opens in the project's first repo, or in its folder when it has none", () => {
-    const tree = (name: string) => ({ root: name, label: name, entries: [] })
-    expect(terminalRootOf([tree('project'), tree('repo:api'), tree('repo:site')])).toBe('repo:api')
-    expect(terminalRootOf([tree('project')])).toBe('project')
   })
 })
 
@@ -226,5 +222,58 @@ describe('withProjectMoved', () => {
 
   it('reads the project settings tab back from storage', () => {
     expect(parseStoredTabs(JSON.stringify(open))).toEqual(open)
+  })
+})
+
+describe('the checkout on show', () => {
+  const SITE = 'repo:site'
+  const FEATURE = 'repo:site:feature'
+  const root = (name: string): TreeRoot => ({ root: name, label: name, branch: null, entries: [] })
+  const roots = ['project', SITE, FEATURE].map(root)
+  const other = docTab(SITE, 'other.rs')
+  const draft = docTab(FEATURE, 'draft.rs')
+  const shell = terminalTab('a-shell', FEATURE)
+  const shownIn = (open: OpenTabs, from = roots) => {
+    const { checkout, tabs, activeId } = tabsOnShow(open, P, from)
+    return { checkout, ids: tabs.map((tab) => tab.id), activeId }
+  }
+
+  it('shows its own tabs and the project’s, and is chosen by a tab opened or picked in it', () => {
+    const open = opened(a, c, draft)
+    expect(shownIn(open)).toEqual({ checkout: FEATURE, ids: [a.id, draft.id], activeId: draft.id })
+    expect(shownIn(withTabPicked(open, P, c.id))).toEqual({ checkout: SITE, ids: [a.id, c.id], activeId: c.id })
+    expect(shownIn(withTabPicked(open, P, a.id))).toEqual({ checkout: FEATURE, ids: [a.id, draft.id], activeId: a.id })
+  })
+
+  it('is the first repo’s until one is chosen, and the notes’ with no repo', () => {
+    expect(shownIn(opened(a))).toEqual({ checkout: SITE, ids: [a.id], activeId: a.id })
+    expect(shownIn(opened(a), [root('project')]).checkout).toBe('project')
+    expect(shownIn(opened(a), []).checkout).toBeNull()
+  })
+
+  it('brings back the tab last on show in it, and keeps the project’s where it has none', () => {
+    const open = withTabOpened(withTabPicked(opened(c, other), P, c.id), P, draft)
+    expect(withCheckoutChosen(open, P, SITE).activeByProject[P]).toBe(c.id)
+    expect(withCheckoutChosen(opened(c, a), P, FEATURE).activeByProject[P]).toBe(a.id)
+    expect(withCheckoutChosen(opened(c), P, FEATURE).activeByProject[P]).toBeNull()
+  })
+
+  it('hands the strip to a tab that shows there when one closes', () => {
+    expect(withTabsClosed(opened(a, draft, c), P, [c.id]).activeByProject[P]).toBe(a.id)
+  })
+
+  it('that has gone is stood in for by its repo’s own until it is back, with a terminal of its still reached', () => {
+    const left = [root('project'), { ...root(SITE), entries: [{ kind: 'file' as const, path: 'src/c.rs', name: 'c.rs' }] }]
+    const open = withTabsPruned(opened(c, shell, draft), P, left)
+    expect(shownIn(open, left)).toEqual({ checkout: SITE, ids: [c.id, shell.id], activeId: shell.id })
+    expect(shownIn(open).checkout).toBe(FEATURE)
+    expect(shownIn(withCheckoutDeleted(open, P, FEATURE), left)).toEqual({ checkout: SITE, ids: [c.id], activeId: c.id })
+  })
+
+  it('is read back from storage, and taken from the tab on show in tabs saved before there was one', () => {
+    const open = opened(a, c, draft)
+    expect(parseStoredTabs(JSON.stringify(open))).toEqual(open)
+    const { tabsByProject, activeByProject } = open
+    expect(parseStoredTabs(JSON.stringify({ tabsByProject, activeByProject })).checkoutByProject).toEqual({ [P]: FEATURE })
   })
 })

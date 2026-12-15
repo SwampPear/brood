@@ -31,6 +31,7 @@ describe('the agents apart from the files', () => {
   const treeWith = (...children: TreeEntry[]): TreeRoot => ({
     root: 'project',
     label: 'handbook',
+    branch: null,
     entries: [{ kind: 'dir', path: 'agents', name: 'agents', children }, file('plan.md')],
   })
 

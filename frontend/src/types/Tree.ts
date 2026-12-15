@@ -8,8 +8,9 @@ export interface TreeEntry {
 }
 
 export interface TreeRoot {
-  root: string // `project`, or `repo:<name>`.
+  root: string // `project`, `repo:<name>` for a repo's own checkout, or `repo:<name>:<folder>` for a worktree.
   label: string
+  branch: string | null // What a repository's checkout is on, empty when that is no branch; null for the notes and a plain folder.
   entries: TreeEntry[]
 }
 

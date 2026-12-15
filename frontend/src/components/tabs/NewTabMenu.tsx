@@ -10,7 +10,7 @@ import { TERMINAL_AGENT_IDS, TERMINAL_AGENT_LOOKS } from '@/utils/terminal/Termi
 // What a tab can open as that is not a file.
 export function NewTabMenu() {
   const tabs = useTabs()
-  if (tabs.project === null) return null
+  if (tabs.checkout === null) return null
   const sections = menuOf(
     section(
       { id: 'terminal', label: 'Terminal', icon: 'terminal', onSelect: () => tabs.openTerminal() },

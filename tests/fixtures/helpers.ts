@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { test } from './brood.ts'
@@ -42,6 +43,28 @@ export async function seedProject(fixtures: Pick<Fixtures, 'daemon' | 'sandbox'>
   })
   if (!response.ok) throw new Error(`opening ${folder} answered ${response.status}`)
   return folder
+}
+
+// Runs git with nothing read from the person's own config.
+export const git = (dir: string, ...args: string[]) =>
+  execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
+    cwd: dir,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
+  }).trim()
+
+// Makes a project whose repo `api` is a repository on main, with its files in one commit, and opens it.
+export async function seedRepository(fixtures: Pick<Fixtures, 'daemon' | 'sandbox'>, files: Record<string, string> = { 'main.go': 'x' }) {
+  const folder = await seedProject(fixtures, 'handbook', {
+    'notes.md': 'x',
+    ...Object.fromEntries(Object.entries(files).map(([path, content]) => [`.repos/api/${path}`, content])),
+  })
+  const repo = join(folder, '.repos/api')
+  git(repo, 'init', '--quiet', '--initial-branch=main')
+  git(repo, 'add', '.')
+  git(repo, 'commit', '--quiet', '--message=first')
+  return { folder, repo, worktrees: join(folder, '.brood/worktrees/api') }
 }
 
 // The locator's click has no button but the primary, so a right or middle click is sent to the element as the event the page would get.

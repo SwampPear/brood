@@ -23,12 +23,12 @@ const parseHeight = (stored: string | null) => {
   return height >= MIN_HEIGHT ? height : INITIAL_HEIGHT
 }
 
-// The open project's bottom terminal, shown and hidden with ⌘J.
+// The bottom terminal of the checkout on show, shown and hidden with ⌘J.
 export function TerminalPanel() {
   const { project, panel, toggle } = usePanels()
   useKeyShortcut('j', toggle)
-  // Keyed by the project, so each one's shells are its own.
-  return project !== null && panel && <OpenPanel key={project} project={project} panel={panel} />
+  // Keyed by the project and the checkout, so each one's shells are its own.
+  return project !== null && panel && <OpenPanel key={`${project} ${panel.root}`} project={project} panel={panel} />
 }
 
 function OpenPanel({ project, panel }: { project: string; panel: Panel }) {
@@ -88,7 +88,7 @@ function OpenPanel({ project, panel }: { project: string; panel: Panel }) {
                 root={panel.root}
                 agent={kind === 'shell' ? undefined : kind}
                 focused={session === shown}
-                onExit={() => panels.shellGone(project, session)}
+                onExit={() => panels.shellGone(project, panel.root, session)}
               />
             </div>
           )

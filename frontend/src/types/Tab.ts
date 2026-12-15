@@ -18,6 +18,8 @@ export type TabOf<Kind extends Tab['kind']> = Extract<Tab, { kind: Kind }>
 export interface OpenTabs {
   tabsByProject: Record<string, Tab[]> // Keyed by the project's folder.
   activeByProject: Record<string, string | null>
+  checkoutByProject: Record<string, string> // The root of the checkout chosen last, absent until one is.
+  activeByCheckout: Record<string, Record<string, string>> // By project and then root, the tab last on show in each checkout.
 }
 
 export type TabSide = 'before' | 'after'
