@@ -1,6 +1,7 @@
 import type { OpenTabs, Tab, TabSide } from '@/types/Tab'
 import type { TerminalAgentId } from '@/types/Terminal'
 import type { TreeEntry, TreeRoot } from '@/types/Tree'
+import { isRecord } from '@/utils/core/Records'
 import { parseStored } from '@/utils/core/Stored'
 import { rowKey } from '@/utils/explorer/Rows'
 import { isTerminalAgentId } from '@/utils/terminal/TerminalAgents'
@@ -90,8 +91,6 @@ export function withTabsPruned(tabs: OpenTabs, project: string, roots: TreeRoot[
         gone.map((tab) => tab.id),
       )
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const isTab = (value: unknown): value is Tab =>
   isRecord(value) &&

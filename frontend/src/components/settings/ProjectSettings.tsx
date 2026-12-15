@@ -9,12 +9,14 @@ import { TextField } from '@/components/form/TextField'
 import { useAttempt } from '@/hooks/core/useAttempt'
 import { useProjects } from '@/hooks/explorer/useProjects'
 import { useTabs } from '@/hooks/tabs/useTabs'
+import { usePanels } from '@/hooks/terminal/usePanels'
 import type { Project } from '@/types/Project'
 import { SettingsPage } from './SettingsPage'
 
 function RenameForm({ project }: { project: Project }) {
   const projects = useProjects()
   const tabs = useTabs()
+  const panels = usePanels()
   const rename = useAttempt()
   const [draft, setDraft] = useState(project.name)
   const name = draft.trim()
@@ -27,8 +29,11 @@ function RenameForm({ project }: { project: Project }) {
         event.preventDefault()
         void rename.attempt(async () => {
           const renamed = await projects.renameProject(project.folder, name)
-          // The tabs are kept under the folder, which the rename changed.
-          if (renamed.open !== null && renamed.open !== project.folder) tabs.projectMoved(project.folder, renamed.open)
+          // The tabs and the bottom terminal are kept under the folder, which the rename changed.
+          if (renamed.open !== null && renamed.open !== project.folder) {
+            tabs.projectMoved(project.folder, renamed.open)
+            panels.projectMoved(project.folder, renamed.open)
+          }
         })
       }}
     >
@@ -53,6 +58,7 @@ function RenameForm({ project }: { project: Project }) {
 function DeleteDialog({ project, onClose }: { project: Project; onClose: () => void }) {
   const projects = useProjects()
   const tabs = useTabs()
+  const panels = usePanels()
   const removal = useAttempt()
   const [typed, setTyped] = useState('')
   const matches = typed === project.name
@@ -61,6 +67,7 @@ function DeleteDialog({ project, onClose }: { project: Project; onClose: () => v
     const removed = await removal.attempt(async () => {
       await projects.deleteProject(project.folder)
       tabs.projectMoved(project.folder, null)
+      panels.projectMoved(project.folder, null)
     })
     if (removed) onClose()
   }
