@@ -3,9 +3,7 @@ use axum::http::{header, Request, StatusCode};
 use brood_daemon::api::{router, AppState};
 use brood_daemon::config::Store;
 use brood_daemon::file::{read_text, write_text, MAX_TEXT_BYTES};
-use brood_daemon::watch::Watcher;
 use http_body_util::BodyExt;
-use std::sync::Arc;
 use tower::ServiceExt;
 
 #[test]
@@ -94,21 +92,16 @@ fn setup() -> Setup {
     let config = tempfile::tempdir().unwrap();
     let project = tempfile::tempdir().unwrap();
     std::fs::create_dir(project.path().join(".repos")).unwrap();
-    let store = Arc::new(Store::open(config.path().join("config.json")).unwrap());
+    let state = AppState::new(Store::open(config.path().join("config.json")).unwrap());
     let folder = project.path().to_string_lossy().into_owned();
-    store
+    state
+        .store
         .update(|c| {
             c.open_project = Some(folder);
             Ok(())
         })
         .unwrap();
-    let app = router(
-        AppState {
-            store,
-            watcher: Arc::new(Watcher::new()),
-        },
-        vec![],
-    );
+    let app = router(state, vec![]);
     Setup {
         app,
         project,

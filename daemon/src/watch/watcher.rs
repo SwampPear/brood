@@ -1,28 +1,16 @@
+use crate::events::{Event, Events};
 use crate::file::{read_root, Entry};
 use crate::project::{roots, Root, CONTEXT_FOLDER, PROJECT_ROOT, REPOS_FOLDER};
 use crate::utils::error::{Error, Result};
 use notify::{Event as Heard, EventKind, RecommendedWatcher, RecursiveMode, Watcher as _};
-use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Component, Path};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::sync::{broadcast, watch};
 
 /// How long after the first change of a burst a root is read again. The wait does not start over with each change, so a steady stream still gets through.
 const SETTLE: Duration = Duration::from_millis(100);
-const QUEUE: usize = 64;
-
-/// What the page is told. It carries no paths: the page reads a root whole.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "type", rename_all = "lowercase")]
-pub enum Event {
-    /// A root's files changed.
-    Tree { root: String },
-    /// Anything may have changed: read everything again.
-    Resync,
-}
 
 /// Something the watch heard, as the settling thread takes it.
 enum Heard_ {
@@ -36,38 +24,19 @@ struct Following {
 }
 
 pub struct Watcher {
-    events: broadcast::Sender<Event>,
-    closing: watch::Sender<bool>,
+    events: Arc<Events>,
     following: Mutex<Option<Following>>,
 }
 
-impl Default for Watcher {
-    fn default() -> Self {
-        Watcher::new()
-    }
-}
-
 impl Watcher {
-    pub fn new() -> Watcher {
+    pub fn new(events: Arc<Events>) -> Watcher {
         Watcher {
-            events: broadcast::channel(QUEUE).0,
-            closing: watch::channel(false).0,
+            events,
             following: Mutex::new(None),
         }
     }
 
-    /// A page's feed of events. One too far behind to take another is told to read everything, since the event it missed may be one nothing says again.
-    pub fn subscribe(&self) -> broadcast::Receiver<Event> {
-        self.events.subscribe()
-    }
-
-    /// Resolves once the watcher is closed, so a page's feed can end rather than hold the daemon open.
-    pub fn closed(&self) -> watch::Receiver<bool> {
-        self.closing.subscribe()
-    }
-
     pub fn close(&self) {
-        self.closing.send_replace(true);
         *self.following.lock().unwrap() = None;
     }
 
@@ -78,7 +47,7 @@ impl Watcher {
         if let Some(project) = project {
             *following = Some(self.watch(project)?);
         }
-        let _ = self.events.send(Event::Resync);
+        self.events.publish(Event::Resync);
         Ok(())
     }
 
@@ -149,11 +118,7 @@ fn tell(sender: &Sender<Heard_>, project: &Path, event: &Heard) {
 }
 
 /// Reads a root again once its burst of changes has settled, and tells the pages only if what it read is not what they have.
-fn settle(
-    roots: Vec<Root>,
-    heard: std::sync::mpsc::Receiver<Heard_>,
-    events: broadcast::Sender<Event>,
-) {
+fn settle(roots: Vec<Root>, heard: std::sync::mpsc::Receiver<Heard_>, events: Arc<Events>) {
     let read = |root: &Root| read_root(root).ok();
     let mut known: HashMap<String, Option<Vec<Entry>>> = roots
         .iter()
@@ -172,7 +137,7 @@ fn settle(
                 due.entry(root).or_insert(now + SETTLE);
             }
             Ok(Heard_::Everything) => {
-                let _ = events.send(Event::Resync);
+                events.publish(Event::Resync);
                 due.clear();
                 known = roots
                     .iter()
@@ -196,7 +161,7 @@ fn settle(
             let now_read = read(root);
             if known.get(&name) != Some(&now_read) {
                 known.insert(name.clone(), now_read);
-                let _ = events.send(Event::Tree { root: name });
+                events.publish(Event::Tree { root: name });
             }
         }
     }

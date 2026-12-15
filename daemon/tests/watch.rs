@@ -1,5 +1,7 @@
-use brood_daemon::watch::{Event, Watcher};
+use brood_daemon::events::{Event, Events};
+use brood_daemon::watch::Watcher;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::broadcast::{error::TryRecvError, Receiver};
 use tokio::time::{sleep, timeout};
@@ -18,8 +20,9 @@ fn project() -> (tempfile::TempDir, PathBuf) {
 
 /// Follows the project, and waits until what making it left behind has been heard.
 async fn following(project: &Path) -> (Watcher, Receiver<Event>) {
-    let watcher = Watcher::new();
-    let mut heard = watcher.subscribe();
+    let events = Arc::new(Events::new());
+    let mut heard = events.subscribe();
+    let watcher = Watcher::new(events);
     watcher.follow(Some(project)).unwrap();
     assert_eq!(heard.recv().await.unwrap(), Event::Resync);
     sleep(Duration::from_millis(600)).await;
@@ -135,15 +138,15 @@ async fn a_project_reached_through_a_link_is_watched_by_its_real_path() {
 
 #[tokio::test]
 async fn a_folder_that_is_not_there_cannot_be_followed() {
-    let watcher = Watcher::new();
+    let watcher = Watcher::new(Arc::new(Events::new()));
     assert!(watcher.follow(Some(Path::new("/no/such/folder"))).is_err());
 }
 
 #[tokio::test]
 async fn closing_resolves_the_closed_signal() {
-    let watcher = Watcher::new();
-    let mut closed = watcher.closed();
-    watcher.close();
+    let events = Events::new();
+    let mut closed = events.closed();
+    events.close();
     timeout(Duration::from_secs(1), closed.wait_for(|closed| *closed))
         .await
         .unwrap()

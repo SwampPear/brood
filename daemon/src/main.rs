@@ -3,10 +3,8 @@
 use brood_daemon::api::{router, web_origins, AppState};
 use brood_daemon::config::Store;
 use brood_daemon::utils::error::{Error, Result};
-use brood_daemon::watch::Watcher;
 use std::net::SocketAddr;
 use std::path::Path;
-use std::sync::Arc;
 
 const DEFAULT_PORT: u16 = 4000;
 
@@ -23,7 +21,8 @@ fn port() -> Result<u16> {
 
 async fn run() -> Result<()> {
     let port = port()?;
-    let store = Arc::new(Store::open_default()?);
+    let state = AppState::new(Store::open_default()?);
+    let store = &state.store;
     if let Some(aside) = &store.set_aside {
         eprintln!(
             "daemon: {} would not parse; it was moved to {} and the defaults are in use",
@@ -32,26 +31,20 @@ async fn run() -> Result<()> {
         );
     }
     let origins = web_origins(&std::env::var("BROOD_WEB_ORIGINS").unwrap_or_default());
-    let watcher = Arc::new(Watcher::new());
     if let Some(project) = store.config().open_project {
-        if let Err(err) = watcher.follow(Some(Path::new(&project))) {
+        if let Err(err) = state.watcher.follow(Some(Path::new(&project))) {
             eprintln!("daemon: {project} is not watched: {err}");
         }
     }
-    let app = router(
-        AppState {
-            store,
-            watcher: watcher.clone(),
-        },
-        origins,
-    );
+    let app = router(state.clone(), origins);
     let address = SocketAddr::from(([127, 0, 0, 1], port)); // Local only: never listen beyond loopback.
     let listener = tokio::net::TcpListener::bind(address).await?;
     println!("brood daemon listening on {address}");
     axum::serve(listener, app)
         .with_graceful_shutdown(async move {
             shutdown().await;
-            watcher.close(); // Ends each page's feed, which would otherwise hold the shutdown open.
+            state.events.close(); // Ends each page's feed, which would otherwise hold the shutdown open.
+            state.watcher.close();
         })
         .await?;
     Ok(())

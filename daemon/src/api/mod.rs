@@ -10,6 +10,7 @@ mod projects;
 mod tree;
 
 use crate::config::Store;
+use crate::events::Events;
 use crate::watch::Watcher;
 use axum::{
     http::HeaderValue,
@@ -23,7 +24,19 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 #[derive(Clone)]
 pub struct AppState {
     pub store: Arc<Store>,
+    pub events: Arc<Events>,
     pub watcher: Arc<Watcher>,
+}
+
+impl AppState {
+    pub fn new(store: Store) -> AppState {
+        let events = Arc::new(Events::new());
+        AppState {
+            store: Arc::new(store),
+            watcher: Arc::new(Watcher::new(events.clone())),
+            events,
+        }
+    }
 }
 
 /// The origins named in `BROOD_WEB_ORIGINS`, comma separated; a name that is not a header value is left out.

@@ -2,4 +2,4 @@
 
 mod watcher;
 
-pub use watcher::{Event, Watcher};
+pub use watcher::Watcher;
