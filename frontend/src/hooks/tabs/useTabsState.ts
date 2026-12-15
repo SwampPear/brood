@@ -5,6 +5,7 @@ import { usePersistedState } from '@/hooks/core/usePersistedState'
 import { useProjects } from '@/hooks/explorer/useProjects'
 import { useTree } from '@/hooks/explorer/useTree'
 import type { Tab, TabSide } from '@/types/Tab'
+import type { TerminalAgentId } from '@/types/Terminal'
 import {
   NO_TABS,
   docTab,
@@ -50,7 +51,7 @@ export function useTabsState() {
     activeId,
     activeTab: tabs.find((tab) => tab.id === activeId) ?? null,
     openFile: (root: string, path: string) => open(docTab(root, path)),
-    openTerminal: () => open(terminalTab(newSession(), terminalRootOf(tree.roots))),
+    openTerminal: (agent?: TerminalAgentId) => open(terminalTab(newSession(), terminalRootOf(tree.roots), agent)),
     openSettings: () => open(settingsTab()),
     openInbox: () => open(inboxTab()),
     openProjectSettings: () => open(projectSettingsTab()),

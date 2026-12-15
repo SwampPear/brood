@@ -87,7 +87,7 @@ export async function dragTab(browser: Fixtures['browser'], from: Element, to: E
 // Writes the profiles the daemon opens on, Personal the open one, and restarts the daemon so it reads them.
 export async function seedProfiles(
   fixtures: Pick<Fixtures, 'daemon' | 'sandbox'>,
-  profiles: { name: string; color: string; theme?: string }[] = [
+  profiles: { name: string; color: string; theme?: string; terminalAgentCommands?: Record<string, string> }[] = [
     { name: 'Personal', color: '#818cf8' },
     { name: 'Work', color: '#34d399' },
   ],

@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useContext } from 'react'
-import type { Profiles } from '@/types/Profile'
+import type { Profile, Profiles } from '@/types/Profile'
 import { useJson } from '@/hooks/core/useJson'
 import { putJson } from '@/utils/core/Api'
 
@@ -14,7 +14,7 @@ export function useProfilesState() {
     profile: profiles.find((one) => one.name === data?.profile) ?? null,
     profiles,
     error,
-    async update(name: string, changes: { name?: string; color?: string; theme?: string }) {
+    async update(name: string, changes: Partial<Profile>) {
       await putJson<Profiles>(`/api/profiles/${encodeURIComponent(name)}`, changes)
       await reload()
     },

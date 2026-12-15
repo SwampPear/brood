@@ -8,5 +8,5 @@ import { TerminalView } from './TerminalView'
 export function TerminalTab({ tab, shown }: { tab: TabOf<'terminal'>; shown: boolean }) {
   const tabs = useTabs()
   if (tabs.project === null) return null
-  return <TerminalView session={tab.id} project={tabs.project} root={tab.root} focused={shown} onExit={() => tabs.close([tab])} />
+  return <TerminalView session={tab.id} project={tabs.project} root={tab.root} agent={tab.agent} focused={shown} onExit={() => tabs.close([tab])} />
 }

@@ -1,17 +1,24 @@
 use super::AppState;
 use crate::config::Config;
+use crate::terminal::{agent_by_id, Agent};
 use crate::utils::error::{Error, Result};
 use axum::{
     extract::{Path, State},
     Json,
 };
 use serde::Deserialize;
+use std::collections::BTreeMap;
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Changes {
     name: Option<String>,
     color: Option<String>,
     theme: Option<String>,
+    #[serde(default)]
+    terminal_agent_commands: BTreeMap<String, String>, // By agent id; an empty line, or the default itself, goes back to the default.
+    #[serde(default)]
+    nudges: BTreeMap<String, bool>,
 }
 
 /// A name that can sit in a menu and in a config key: no slash, no colon, no leading dot.
@@ -41,7 +48,11 @@ fn assert_color(color: &str) -> Result<()> {
     }
 }
 
-/// Changes the named profile's name, colour or theme, and keeps it the open profile when it was. A name already taken, or a change that is refused, leaves the config as it was.
+fn known_agent(id: &str) -> Result<&'static Agent> {
+    agent_by_id(id).ok_or_else(|| Error::Invalid(format!("There is no terminal agent {id}.")))
+}
+
+/// Changes the named profile's name, colour, theme, or what it says of the terminal agents named, and keeps it the open profile when it was. A name already taken, or a change that is refused, leaves the config as it was.
 pub async fn update(
     State(state): State<AppState>,
     Path(from): Path<String>,
@@ -62,6 +73,23 @@ pub async fn update(
         }
         if let Some(theme) = changes.theme {
             profile.theme = theme;
+        }
+        for (id, command) in changes.terminal_agent_commands {
+            let default_command = known_agent(&id)?.default_command;
+            let line = command.trim();
+            if line.is_empty() || line == default_command {
+                profile.terminal_agent_commands.remove(&id);
+            } else {
+                profile.terminal_agent_commands.insert(id, line.to_owned());
+            }
+        }
+        for (id, on) in changes.nudges {
+            known_agent(&id)?;
+            if on {
+                profile.nudges.remove(&id);
+            } else {
+                profile.nudges.insert(id, false);
+            }
         }
         assert_name(&profile.name)?;
         assert_color(&profile.color)?;

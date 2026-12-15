@@ -1,14 +1,16 @@
 import type { OpenTabs, Tab, TabSide } from '@/types/Tab'
+import type { TerminalAgentId } from '@/types/Terminal'
 import type { TreeEntry, TreeRoot } from '@/types/Tree'
 import { parseStored } from '@/utils/core/Stored'
 import { rowKey } from '@/utils/explorer/Rows'
+import { isTerminalAgentId } from '@/utils/terminal/TerminalAgents'
 
 export const NO_TABS: OpenTabs = { tabsByProject: {}, activeByProject: {} }
 
 // A tab is its file, so one file never has two.
 export const docTab = (root: string, path: string): Tab => ({ kind: 'doc', id: rowKey(root, path), root, path })
 
-export const terminalTab = (session: string, root: string): Tab => ({ kind: 'terminal', id: session, root })
+export const terminalTab = (session: string, root: string, agent?: TerminalAgentId): Tab => ({ kind: 'terminal', id: session, root, agent })
 
 // A terminal opens in the project's first repo, and only a project with none has nowhere but its own folder.
 export const terminalRootOf = (roots: TreeRoot[]) => roots.find((tree) => tree.root.startsWith('repo:'))?.root ?? 'project'
@@ -95,7 +97,8 @@ const isTab = (value: unknown): value is Tab =>
   isRecord(value) &&
   ((typeof value.id === 'string' &&
     typeof value.root === 'string' &&
-    (value.kind === 'terminal' || (value.kind === 'doc' && typeof value.path === 'string'))) ||
+    ((value.kind === 'terminal' && (value.agent === undefined || isTerminalAgentId(value.agent))) ||
+      (value.kind === 'doc' && typeof value.path === 'string'))) ||
     SINGLETON_KINDS.some((kind) => value.kind === kind && value.id === kind))
 
 export function parseStoredTabs(stored: string | null): OpenTabs {

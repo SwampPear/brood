@@ -399,6 +399,39 @@ async fn renaming_another_profile_keeps_the_open_one() {
     assert_eq!(body["profiles"][1]["name"], "Job");
 }
 
+#[tokio::test]
+async fn an_agents_line_and_nudges_are_changed_alone_and_put_back() {
+    let (app, _dir) = app_with_profiles();
+    let change = |body| send(app.clone(), "PUT", "/api/profiles/Personal", Some(body));
+    change(serde_json::json!({"terminalAgentCommands": {"claude": " claude -c "}, "nudges": {"codex": false}})).await;
+    let (status, body) =
+        change(serde_json::json!({"terminalAgentCommands": {"muse": "muse"}})).await;
+    assert_eq!(status, StatusCode::OK);
+    let profile = &body["profiles"][0];
+    assert_eq!(
+        profile["terminalAgentCommands"],
+        serde_json::json!({"claude": "claude -c", "muse": "muse"})
+    );
+    assert_eq!(profile["nudges"], serde_json::json!({"codex": false}));
+
+    let (_, body) = change(
+        serde_json::json!({"terminalAgentCommands": {"claude": ""}, "nudges": {"codex": true}}),
+    )
+    .await;
+    let profile = &body["profiles"][0];
+    assert_eq!(
+        profile["terminalAgentCommands"],
+        serde_json::json!({"muse": "muse"})
+    );
+    assert_eq!(profile["nudges"], serde_json::json!({}));
+    for unknown in [
+        serde_json::json!({"terminalAgentCommands": {"nobody": "x"}}),
+        serde_json::json!({"nudges": {"nobody": false}}),
+    ] {
+        assert_eq!(change(unknown).await.0, StatusCode::BAD_REQUEST);
+    }
+}
+
 async fn opened(app: &axum::Router, folder: &str) {
     let (status, _) = send(
         app.clone(),

@@ -145,6 +145,12 @@ describe('the settings tab', () => {
 })
 
 describe('a terminal tab', () => {
+  it('comes back from storage as the agent it was opened as, and not as one there is no more', () => {
+    const agent = withTabOpened(NO_TABS, P, terminalTab('a-shell', 'project', 'codex'))
+    expect(parseStoredTabs(JSON.stringify(agent))).toEqual(agent)
+    expect(parseStoredTabs(JSON.stringify(agent).replace('codex', 'gone')).tabsByProject[P]).toEqual([])
+  })
+
   const open = withTabOpened(opened(a), P, terminalTab('one-shell', 'repo:gone'))
 
   it('stays when the tree has no root for it, since closing it would end its shell', () => {

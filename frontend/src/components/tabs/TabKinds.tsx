@@ -8,6 +8,7 @@ import { ProfileSettings } from '@/components/settings/ProfileSettings'
 import { TerminalTab } from '@/components/terminal/TerminalTab'
 import { basename } from '@/utils/core/Path'
 import { displayName, iconFor } from '@/utils/file/Files'
+import { TERMINAL_AGENT_LOOKS } from '@/utils/terminal/TerminalAgents'
 
 interface TabKind<KindTab extends Tab> {
   label: (tab: KindTab) => string
@@ -25,8 +26,8 @@ const TAB_KINDS: TabKinds = {
     Pane: ({ tab, shown }) => <DocView key={`${tab.root}:${tab.path}`} root={tab.root} path={tab.path} shown={shown} />,
   },
   terminal: {
-    label: () => 'Terminal',
-    icon: () => 'terminal',
+    label: (tab) => (tab.agent ? TERMINAL_AGENT_LOOKS[tab.agent].label : 'Terminal'),
+    icon: (tab) => (tab.agent ? TERMINAL_AGENT_LOOKS[tab.agent].icon : 'terminal'),
     Pane: TerminalTab,
   },
   settings: {

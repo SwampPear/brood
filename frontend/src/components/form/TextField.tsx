@@ -8,10 +8,20 @@ interface TextFieldProps {
   label?: string
   autoFocus?: boolean
   mono?: boolean // Set in a monospaced face, for a value read the way a shell shows it.
+  optional?: boolean // Whether it may be left empty.
   action?: ReactNode // Beside the field, as a button that fills it.
 }
 
-export function TextField({ value, onChange, placeholder, label = 'Name', autoFocus = true, mono = false, action }: TextFieldProps) {
+export function TextField({
+  value,
+  onChange,
+  placeholder,
+  label = 'Name',
+  autoFocus = true,
+  mono = false,
+  optional = false,
+  action,
+}: TextFieldProps) {
   return (
     <label className={FIELD}>
       {label}
@@ -23,7 +33,7 @@ export function TextField({ value, onChange, placeholder, label = 'Name', autoFo
           value={value}
           onChange={(event) => onChange(event.target.value)}
           placeholder={placeholder}
-          required
+          required={!optional}
           autoFocus={autoFocus}
         />
         {action}

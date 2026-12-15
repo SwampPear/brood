@@ -1,3 +1,11 @@
+export type TerminalAgentId = 'claude' | 'muse' | 'codex'
+
+// A program a terminal can open as, as the daemon lists it.
+export interface TerminalAgent {
+  id: TerminalAgentId
+  defaultCommand: string
+}
+
 export type ToShell = { type: 'input'; data: string } | { type: 'resize'; cols: number; rows: number }
 
 // `ready` comes first on every connection; `resumed` is false for a new shell, the first or one standing in for a shell that is gone.
@@ -8,6 +16,7 @@ export interface ShellOpening {
   session: string
   project: string // The project's folder.
   root: string
+  agent?: TerminalAgentId // Left out, the shell runs nothing of its own.
   dark: boolean
 }
 

@@ -3,12 +3,14 @@
 import { useRef } from 'react'
 import { useProfiles } from '@/hooks/profile/useProfiles'
 import { useShell } from '@/hooks/terminal/useShell'
+import type { TerminalAgentId } from '@/types/Terminal'
 import { themeOf } from '@/utils/profile/Themes'
 
 interface TerminalViewProps {
   session: string
   project: string // Where a new shell opens if this one is gone.
   root: string
+  agent?: TerminalAgentId
   focused: boolean
   onExit: () => void
 }
