@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -14,7 +15,7 @@ import (
 )
 
 const (
-	// routedFrom is how likely the decision model must hold its answer of a part for it to stand: a part it is less sure of is handed to every step the run goes on to, and sends the run on to none by itself.
+	// routedFrom is how likely the decision model must hold its answer of a part for it to stand: a part it is less sure of counts as one for every step.
 	routedFrom = 0.5
 	// mostParts is the most parts one decision routes: the rest of what it was handed goes with the last one routed.
 	mostParts = 60
@@ -78,7 +79,7 @@ func choicesOf(options []Option) (json.RawMessage, error) {
 	return json.Marshal(choices)
 }
 
-// routeOf asks the decision model which step one part is for, under the decision's own instructions, and takes an answer it is not sure of, or will not give, as every step. answered is whether it gave one at all.
+// routeOf asks the decision model which step one part is for, under the decision's own instructions, and takes an answer it is not sure of, will not give, or gives as something it was not offered, as every step. answered is whether it gave one at all.
 func routeOf(ctx context.Context, userDataDir string, deciding Deciding, choices json.RawMessage, part notePart) (choice string, answered bool, err error) {
 	asked := "Which step does the run go on to?"
 	if part.from != "" {
@@ -97,14 +98,19 @@ func routeOf(ctx context.Context, userDataDir string, deciding Deciding, choices
 	if answer.Type != models.ChoiceQuestion {
 		return everyStep, false, nil
 	}
-	if answer.Probabilities[answer.Choice] < routedFrom {
+	offered := answer.Choice == noStep || slices.ContainsFunc(deciding.Options, func(option Option) bool {
+		return choiceOf(slices.Index(deciding.Options, option), option) == answer.Choice
+	})
+	if !offered || answer.Probabilities[answer.Choice] < routedFrom {
 		return everyStep, true, nil
 	}
 	return answer.Choice, true, nil
 }
 
-// routed asks of every part, a few at a time, and fails with the first that cannot be asked.
+// routed asks of every part, a few at a time, and fails with the first that cannot be asked, asking of no more once one has.
 func routed(ctx context.Context, userDataDir string, deciding Deciding, choices json.RawMessage, parts []notePart) (answered bool, err error) {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
 	var asking sync.WaitGroup
 	var mutex sync.Mutex
 	atOnce := make(chan struct{}, partsAskedAtOnce)
@@ -118,8 +124,9 @@ func routed(ctx context.Context, userDataDir string, deciding Deciding, choices 
 			mutex.Lock()
 			defer mutex.Unlock()
 			parts[index].choice, answered = choice, answered || one
-			if err == nil {
+			if err == nil && failed != nil {
 				err = failed
+				stop()
 			}
 		}()
 	}

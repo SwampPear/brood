@@ -48,7 +48,7 @@ function ProjectAutomation({ project, name, drop }: AutomationViewProps) {
           saved={saved !== undefined}
           latestRun={automations.runs.find((run) => run.automation === name) ?? null}
           agents={agents.agents.map((one) => one.name)}
-          decisionAgents={agents.agents.filter((one) => one.type === DECISION_TYPE).map((one) => one.name)}
+          decisionAgents={agents.agents.filter((one) => one.type === DECISION_TYPE && !one.problem).map((one) => one.name)}
           onSave={saved === undefined ? automations.create : automations.save}
           onRename={namedFileTab.rename}
           onRun={automations.run}

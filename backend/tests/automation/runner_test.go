@@ -614,7 +614,10 @@ func TestAStepAfterTwoDecisionsIsHandedEachNoteOnceAndADecisionHandsOnWhatADecis
 	}
 	settledAs(t, runner, project, map[string]agent.Outcome{"triage": agent.Ended, "outer": agent.Ended, "inner": agent.Ended, "last": agent.Running})
 	handed := []agent.Handoff{{Step: "triage", Note: "Three tickets."}}
-	if event := fake.launched[1].event; event.Subject != "automation p, step last, after outer, inner, each ended" || !slices.Equal(event.Handoffs, handed) {
+	fake.mutex.Lock()
+	event := fake.launched[1].event
+	fake.mutex.Unlock()
+	if event.Subject != "automation p, step last, after outer, inner, each ended" || !slices.Equal(event.Handoffs, handed) {
 		t.Errorf("last was started by %+v", event)
 	}
 	if asked := fake.askedOf()[1]; asked.Step != "inner" || !slices.Equal(asked.Handoffs, handed) {

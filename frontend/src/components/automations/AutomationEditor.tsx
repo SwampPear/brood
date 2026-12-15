@@ -88,12 +88,12 @@ export function AutomationEditor({
     const name = unusedNodeName(draft.nodes, base)
     const linked = afterSelected && selectedNode !== null && takesAnotherFollower(draft.nodes, selectedNode.name, decisionAgents)
     const after = linked && selectedNode ? [selectedNode.name] : []
+    changeNodes((nodes) => [...nodes, { name, after, ...fields }])
+    setSelected(name)
     if (afterSelected && selectedNode && !linked)
       form.refuse(
         `${name} stands apart: ${selectedNode.name} has a node after it already, and only a step that runs a decision agent goes on to more than one.`,
       )
-    changeNodes((nodes) => [...nodes, { name, after, ...fields }])
-    setSelected(name)
   }
 
   const link = (from: string, to: string) => {

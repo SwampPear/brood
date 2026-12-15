@@ -431,6 +431,8 @@ test('a decision is an agent made on its page with the decision model in place o
   await screen.getByRole('menuitemradio', 'Untitled').tap()
   await panel.getByRole('button', 'Add Node').tap()
   await screen.getByRole('menuitem', 'Agent').tap()
+  await panel.getByLabel('agent 2 node').getByRole('button', 'Agent').tap()
+  await screen.getByRole('menuitemradio', 'first').tap()
   await panel.getByLabel('agent node', { exact: true }).tap()
   await panel.getByRole('button', 'Add Node').tap()
   await screen.getByRole('menuitem', 'Agent').tap()
@@ -487,7 +489,7 @@ test('a decision with no key for its model fails where the page says why, and a 
   await expect(panel.getByLabel('two node, skipped')).toBeVisible()
   await expect(panel.getByText(/^route failed: .*set in Settings/)).toBeVisible()
 
-  await panel.getByLabel('one node').tap()
+  await panel.getByLabel('one node, ended').tap()
   await panel.getByRole('button', 'Add Node').tap()
   await screen.getByRole('menuitem', 'Agent').tap()
   await expect(

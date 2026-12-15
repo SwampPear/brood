@@ -170,6 +170,16 @@ func TestWhenNoPartIsForOneStepTheRunGoesOnToEveryStepIfAPartIsForEveryStepAndTo
 	}
 }
 
+func TestAnAnswerThatIsNoneOfWhatWasOfferedCountsAsEveryStep(t *testing.T) {
+	userDataDir, _ := decisionModel(t, map[string]route{"One.": {"7. nowhere", 0.9}, "Two.": {"quick", 0.9}})
+	split := routing
+	split.Handoffs = []agent.Handoff{{Step: "triage", Note: "One.\n\nTwo."}}
+	chose, err := DecideWith(userDataDir)(context.Background(), split)
+	if err != nil || !slices.Equal(stepsOf(chose), []string{"quick", "plan", "again"}) || !slices.Equal(chose[0].Handoffs, split.Handoffs) {
+		t.Errorf("chose %+v, %v", chose, err)
+	}
+}
+
 func TestADecisionHandedNothingIsAskedWhichStepTheRunGoesOnTo(t *testing.T) {
 	userDataDir, fake := decisionModel(t, map[string]route{"": {"2. plan", 0.8}})
 	unhanded := routing
