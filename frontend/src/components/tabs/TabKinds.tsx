@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
 import type { IconName } from '@/components/icon/Icon'
-import type { Tab } from '@/types/Tab'
+import type { Tab, TabOf } from '@/types/Tab'
 import { DocView } from '@/components/doc/DocView'
 import { InboxView } from '@/components/inbox/InboxView'
 import { ProjectSettings } from '@/components/settings/ProjectSettings'
 import { ProfileSettings } from '@/components/settings/ProfileSettings'
+import { TerminalTab } from '@/components/terminal/TerminalTab'
 import { basename } from '@/utils/core/Path'
 import { displayName, iconFor } from '@/utils/file/Files'
 
@@ -14,7 +15,7 @@ interface TabKind<KindTab extends Tab> {
   Pane: (props: { tab: KindTab; shown: boolean }) => ReactNode // `shown` is whether the tab is the one on show; a pane stays mounted when it is not.
 }
 
-type TabKinds = { [Kind in Tab['kind']]: TabKind<Extract<Tab, { kind: Kind }>> }
+type TabKinds = { [Kind in Tab['kind']]: TabKind<TabOf<Kind>> }
 
 // The one place that knows what a kind of tab is called, looks like and shows. The strip and the panes read it and name no kind.
 const TAB_KINDS: TabKinds = {
@@ -22,6 +23,11 @@ const TAB_KINDS: TabKinds = {
     label: (tab) => displayName(basename(tab.path)),
     icon: (tab) => iconFor(tab.path),
     Pane: ({ tab, shown }) => <DocView key={`${tab.root}:${tab.path}`} root={tab.root} path={tab.path} shown={shown} />,
+  },
+  terminal: {
+    label: () => 'Terminal',
+    icon: () => 'terminal',
+    Pane: TerminalTab,
   },
   settings: {
     label: () => 'Profile Settings',

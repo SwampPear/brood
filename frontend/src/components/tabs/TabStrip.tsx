@@ -8,6 +8,7 @@ import { useTabs } from '@/hooks/tabs/useTabs'
 import type { Tab } from '@/types/Tab'
 import type { MenuSection } from '@/types/Menu'
 import { menuOf, section } from '@/utils/core/Menus'
+import { NewTabMenu } from './NewTabMenu'
 import { tabKindOf } from './TabKinds'
 
 const TAB =
@@ -39,7 +40,7 @@ export function TabStrip() {
   }
 
   return (
-    <div className="flex min-w-0 flex-1 items-center" onDragOver={drag.overStrip} onDragLeave={drag.leaveStrip} onDrop={drag.drop}>
+    <div className="flex min-w-0 flex-1 items-center gap-gutter" onDragOver={drag.overStrip} onDragLeave={drag.leaveStrip} onDrop={drag.drop}>
       <div className="flex min-w-0 items-center gap-gutter overflow-x-auto" role="tablist" aria-label="Open tabs" onDragOver={drag.overTabs}>
         {tabs.tabs.map((tab, index) => {
           const kind = tabKindOf(tab)
@@ -80,6 +81,7 @@ export function TabStrip() {
           )
         })}
       </div>
+      <NewTabMenu />
     </div>
   )
 }

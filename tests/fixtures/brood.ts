@@ -40,6 +40,7 @@ function requiredEnv(name: string): string {
 
 const apiPort = requiredEnv('BROOD_E2E_API_PORT')
 const daemonBinary = requiredEnv('BROOD_E2E_DAEMON')
+const extensionsDir = requiredEnv('BROOD_E2E_EXTENSIONS')
 const webOrigin = `http://127.0.0.1:${requiredEnv('BROOD_E2E_WEB_PORT')}`
 const keepSandbox = process.env.E2E_KEEP_SANDBOX === '1'
 
@@ -85,6 +86,7 @@ export const test = base.extend<{ sandbox: Sandbox; daemon: Daemon; disk: Disk }
       await writeFile(join(root, 'bin', program), fakeFolderDialog)
       await chmod(join(root, 'bin', program), 0o755)
     }
+    await mkdir(join(root, 'zsh')) // No startup files of the person's own in a shell a test opens.
     await mkdir(sandbox.userDataDir)
     await mkdir(sandbox.projectsDir)
     assertInsideSandbox(root, sandbox.userDataDir)
@@ -109,9 +111,12 @@ export const test = base.extend<{ sandbox: Sandbox; daemon: Daemon; disk: Disk }
           env: {
             PATH: `${join(sandbox.root, 'bin')}:${process.env.PATH}`,
             HOME: process.env.HOME,
+            SHELL: '/bin/zsh',
+            ZDOTDIR: join(sandbox.root, 'zsh'),
             BROOD_PORT: apiPort,
             BROOD_WEB_ORIGINS: webOrigin,
             BROOD_USER_DATA_DIR: sandbox.userDataDir,
+            BROOD_EXTENSIONS_DIR: extensionsDir,
           },
         })
         process_.stderr!.on('data', (chunk: Buffer) => (output += chunk.toString()))

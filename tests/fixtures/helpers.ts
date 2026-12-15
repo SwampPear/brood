@@ -7,6 +7,17 @@ export type Screen = Fixtures['screen']
 
 export const row = (screen: Screen, name: string) => screen.getByRole('treeitem', name)
 
+export async function openNewTab(screen: Screen, item: string) {
+  await screen.getByRole('button', 'New tab').click()
+  await screen.getByRole('menuitem', item).click()
+}
+
+// Types a line into whatever has the keyboard, and runs it.
+export async function run(browser: Fixtures['browser'], line: string) {
+  await browser.keyboard.type(line)
+  await browser.keyboard.press('Enter')
+}
+
 export async function waitForFile(disk: Fixtures['disk'], path: string) {
   const deadline = Date.now() + 10_000
   while (!(await disk.exists(path)) || (await disk.read(path)) === '') {
@@ -76,7 +87,7 @@ export async function dragTab(browser: Fixtures['browser'], from: Element, to: E
 // Writes the profiles the daemon opens on, Personal the open one, and restarts the daemon so it reads them.
 export async function seedProfiles(
   fixtures: Pick<Fixtures, 'daemon' | 'sandbox'>,
-  profiles = [
+  profiles: { name: string; color: string; theme?: string }[] = [
     { name: 'Personal', color: '#818cf8' },
     { name: 'Work', color: '#34d399' },
   ],

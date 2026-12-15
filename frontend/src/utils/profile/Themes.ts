@@ -73,6 +73,15 @@ export const THEMES = [SAND, INK, GROOVY, SAGE]
 
 export const themeOf = (id: string | undefined) => THEMES.find((theme) => theme.id === id) ?? SAND
 
+// xterm takes hex colours rather than CSS variables.
+export const terminalPaintOf = ({ colors }: Theme) => ({
+  background: colors['surface-raised'],
+  foreground: colors.fg,
+  cursor: colors.fg,
+  cursorAccent: colors['surface-raised'],
+  selectionBackground: colors['surface-hover'],
+})
+
 // The custom properties Tailwind's colour utilities read, so setting them on the root repaints every class at once.
 export const cssVariablesOf = (theme: Theme): Record<string, string> =>
   Object.fromEntries(Object.entries(theme.colors).map(([slot, value]) => [`--color-${slot}`, value]))

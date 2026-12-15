@@ -1,0 +1,16 @@
+export type ToShell = { type: 'input'; data: string } | { type: 'resize'; cols: number; rows: number }
+
+// `ready` comes first on every connection; `resumed` is false for a new shell, the first or one standing in for a shell that is gone.
+export type FromShell = { type: 'ready'; resumed: boolean } | { type: 'output'; data: string } | { type: 'exit'; code: number }
+
+// What a new shell is opened with; one already running is left as it is.
+export interface ShellOpening {
+  session: string
+  project: string // The project's folder.
+  root: string
+  dark: boolean
+}
+
+// The close codes the daemon ends a socket with when coming back would not help. A refusal carries its reason.
+export const SHELL_TAKEN = 4000
+export const SHELL_ENDED = 4001

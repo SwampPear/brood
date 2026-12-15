@@ -12,6 +12,8 @@ import {
   inboxTab,
   projectSettingsTab,
   settingsTab,
+  terminalRootOf,
+  terminalTab,
   withTabMoved,
   withTabOpened,
   withTabPicked,
@@ -19,6 +21,7 @@ import {
   withProjectMoved,
   withTabsPruned,
 } from '@/utils/tabs/Tabs'
+import { endShell, newSession } from '@/utils/terminal/Shells'
 
 const TABS_KEY = 'brood.tabs'
 
@@ -47,6 +50,7 @@ export function useTabsState() {
     activeId,
     activeTab: tabs.find((tab) => tab.id === activeId) ?? null,
     openFile: (root: string, path: string) => open(docTab(root, path)),
+    openTerminal: () => open(terminalTab(newSession(), terminalRootOf(tree.roots))),
     openSettings: () => open(settingsTab()),
     openInbox: () => open(inboxTab()),
     openProjectSettings: () => open(projectSettingsTab()),
@@ -60,7 +64,9 @@ export function useTabsState() {
     move(id: string, besideId: string, side: TabSide) {
       if (project !== null) setOpenTabs((current) => withTabMoved(current, project, id, besideId, side))
     },
+    // A terminal's shell ends with its tab.
     close(closing: Tab[]) {
+      for (const tab of closing) if (tab.kind === 'terminal') endShell(tab.id)
       if (project !== null)
         setOpenTabs((current) =>
           withTabsClosed(

@@ -8,6 +8,11 @@ export const NO_TABS: OpenTabs = { tabsByProject: {}, activeByProject: {} }
 // A tab is its file, so one file never has two.
 export const docTab = (root: string, path: string): Tab => ({ kind: 'doc', id: rowKey(root, path), root, path })
 
+export const terminalTab = (session: string, root: string): Tab => ({ kind: 'terminal', id: session, root })
+
+// A terminal opens in the project's first repo, and only a project with none has nowhere but its own folder.
+export const terminalRootOf = (roots: TreeRoot[]) => roots.find((tree) => tree.root.startsWith('repo:'))?.root ?? 'project'
+
 const SINGLETON_KINDS = ['settings', 'inbox', 'project-settings'] as const
 
 const singletonTab = (kind: (typeof SINGLETON_KINDS)[number]) => ({ kind, id: kind }) as Tab
@@ -88,7 +93,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 const isTab = (value: unknown): value is Tab =>
   isRecord(value) &&
-  ((value.kind === 'doc' && typeof value.id === 'string' && typeof value.root === 'string' && typeof value.path === 'string') ||
+  ((typeof value.id === 'string' &&
+    typeof value.root === 'string' &&
+    (value.kind === 'terminal' || (value.kind === 'doc' && typeof value.path === 'string'))) ||
     SINGLETON_KINDS.some((kind) => value.kind === kind && value.id === kind))
 
 export function parseStoredTabs(stored: string | null): OpenTabs {

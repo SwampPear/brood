@@ -8,6 +8,8 @@ import {
   parseStoredTabs,
   projectSettingsTab,
   settingsTab,
+  terminalRootOf,
+  terminalTab,
   withProjectMoved,
   withTabMoved,
   withTabOpened,
@@ -139,6 +141,27 @@ describe('the settings tab', () => {
   it('is read back from storage', () => {
     const open = withTabOpened(NO_TABS, P, settingsTab())
     expect(parseStoredTabs(JSON.stringify(open))).toEqual(open)
+  })
+})
+
+describe('a terminal tab', () => {
+  const open = withTabOpened(opened(a), P, terminalTab('one-shell', 'repo:gone'))
+
+  it('stays when the tree has no root for it, since closing it would end its shell', () => {
+    expect(ids(withTabsPruned(open, P, [{ root: 'project', label: 'p', entries: [{ kind: 'file', name: 'a.md', path: 'a.md' }] }]))).toEqual([
+      a.id,
+      'one-shell',
+    ])
+  })
+
+  it('is read back from storage', () => {
+    expect(parseStoredTabs(JSON.stringify(open))).toEqual(open)
+  })
+
+  it("opens in the project's first repo, or in its folder when it has none", () => {
+    const tree = (name: string) => ({ root: name, label: name, entries: [] })
+    expect(terminalRootOf([tree('project'), tree('repo:api'), tree('repo:site')])).toBe('repo:api')
+    expect(terminalRootOf([tree('project')])).toBe('project')
   })
 })
 
