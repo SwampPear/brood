@@ -8,6 +8,7 @@ pub mod context;
 pub mod events;
 pub mod extension;
 pub mod file;
+pub mod github;
 pub mod inbox;
 pub mod project;
 pub mod terminal;
