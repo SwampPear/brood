@@ -5,6 +5,7 @@ use crate::utils::error::{Error, Result};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::io::Read;
+use std::path::Path;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
@@ -23,7 +24,7 @@ pub struct Listed {
     pub state: State,
 }
 
-/// The shells the daemon is running, which outlive the pages watching them: a shell ends when it exits, when it or its project is ended, when the daemon stops, or when nobody has come back for it in a day.
+/// The shells the daemon is running, which outlive the pages watching them: a shell ends when it exits, when it, its project or its worktree is ended, when the daemon stops, or when nobody has come back for it in a day.
 pub struct Shells {
     events: Arc<Events>,
     held: Mutex<BTreeMap<String, Arc<Shell>>>,
@@ -212,6 +213,13 @@ impl Shells {
     pub fn finish_project(&self, project: &str) {
         let mut shells = self.all();
         shells.retain(|shell| shell.project() == project);
+        self.end_all(shells, Departure::Ended);
+    }
+
+    /// Ends every shell opened in a folder that is gone.
+    pub fn finish_in(&self, dir: &Path) {
+        let mut shells = self.all();
+        shells.retain(|shell| shell.was_opened_in(dir));
         self.end_all(shells, Departure::Ended);
     }
 

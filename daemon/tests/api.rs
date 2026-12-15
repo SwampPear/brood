@@ -1,3 +1,5 @@
+mod common;
+
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use brood_daemon::api::{router, web_origins, AppState};
@@ -307,6 +309,114 @@ async fn a_project_that_cannot_be_made_is_refused_and_leaves_nothing_open() {
     let (_, projects) = send(app, "GET", "/api/projects", None).await;
     assert_eq!(projects["open"], serde_json::Value::Null);
     assert!(!parent.join("taken/.repos").exists());
+}
+
+/// The daemon with a project open whose `site` repo is a repository.
+async fn app_with_a_repository() -> (axum::Router, AppState, tempfile::TempDir, String) {
+    let (dir, project) = common::project_with_a_repository();
+    let state = AppState::new(Store::open(dir.path().join("config.json")).unwrap());
+    let app = router(state.clone(), vec![]);
+    let project = project.to_string_lossy().into_owned();
+    opened(&app, &project).await;
+    (app, state, dir, project)
+}
+
+#[tokio::test]
+async fn the_tree_says_what_each_checkout_is_on() {
+    let (app, _state, _dir, project) = app_with_a_repository().await;
+    let worktree = std::path::Path::new(&project).join(".brood/worktrees/site/feat-login");
+    common::add_worktree(project.as_ref(), "feat/login", &worktree);
+    std::fs::write(worktree.join("draft.md"), "draft").unwrap();
+    let (_, tree) = send(app.clone(), "GET", "/api/tree", None).await;
+    let said: Vec<_> = tree["roots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|root| serde_json::json!([root["root"], root["label"], root["branch"]]))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            serde_json::json!(["project", "handbook", null]),
+            serde_json::json!(["repo:site", "site", "main"]),
+            serde_json::json!(["repo:site:feat-login", "feat/login", "feat/login"]),
+        ]
+    );
+    assert_eq!(tree["roots"][2]["entries"][0]["name"], "draft.md");
+    let doc = "/api/doc?root=repo:site:feat-login&path=draft.md";
+    let (status, text) = send(app.clone(), "GET", doc, None).await;
+    assert_eq!((status, &text["text"]), (StatusCode::OK, &"draft".into()));
+    let (status, _) = send(app, "GET", "/api/doc?root=repo:site:/etc&path=hosts", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_branch_is_made_listed_opened_and_its_worktree_removed() {
+    let (app, state, _dir, project) = app_with_a_repository().await;
+    common::git(
+        &std::path::Path::new(&project).join(".repos/site"),
+        &["branch", "idle"],
+    );
+    let of = encoded(&project);
+    let body = serde_json::json!({ "project": project, "repo": "site", "name": "feat/login" });
+    let (status, made) = send(app.clone(), "POST", "/api/branches", Some(body.clone())).await;
+    assert_eq!(
+        (status, made),
+        (
+            StatusCode::OK,
+            serde_json::json!({ "root": "repo:site:feat-login" })
+        )
+    );
+    let (status, refused) = send(app.clone(), "POST", "/api/branches", Some(body)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(refused["error"], "The branch feat/login already exists.");
+
+    let listing = format!("/api/branches?project={of}&repo=site");
+    let (_, branches) = send(app.clone(), "GET", &listing, None).await;
+    let branch = |name: &str, root: Option<&str>| serde_json::json!({ "name": name, "root": root, "detached": false, "locked": false, "outside": false });
+    assert_eq!(
+        branches,
+        serde_json::json!([
+            branch("main", Some("repo:site")),
+            branch("feat/login", Some("repo:site:feat-login")),
+            branch("idle", None),
+        ])
+    );
+
+    for (name, root) in [("main", "repo:site"), ("idle", "repo:site:idle")] {
+        let body = serde_json::json!({ "project": project, "repo": "site", "branch": name });
+        let (status, opened) = send(app.clone(), "POST", "/api/worktrees", Some(body)).await;
+        assert_eq!(
+            (status, opened),
+            (StatusCode::OK, serde_json::json!({ "root": root }))
+        );
+    }
+
+    let key = format!("{project}#site");
+    state
+        .store
+        .update(|config| {
+            config.repos.entry(key).or_default().default_branch = "gone".into();
+            Ok(())
+        })
+        .unwrap();
+    let body = serde_json::json!({ "project": project, "repo": "site", "name": "another" });
+    let (status, refused) = send(app.clone(), "POST", "/api/branches", Some(body)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        refused["error"],
+        "There is no branch gone to cut a new branch from."
+    );
+
+    let removal = format!("/api/worktrees?project={of}&root=repo:site:idle");
+    let (status, _) = send(app.clone(), "DELETE", &removal, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = send(app.clone(), "DELETE", &removal, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (_, branches) = send(app.clone(), "GET", &listing, None).await;
+    assert_eq!(branches[2], branch("idle", None));
+    let (status, _) = send(app, "GET", "/api/branches?project=/nowhere&repo=site", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 fn app_with_profiles() -> (axum::Router, tempfile::TempDir) {
@@ -781,6 +891,46 @@ mod terminals {
         let (status, _) = send(served.app.clone(), "DELETE", &path, None).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(close_of(&mut socket).await.0, 4001);
+    }
+
+    #[tokio::test]
+    async fn removing_a_worktree_ends_the_shells_in_it_and_a_refusal_ends_none() {
+        let served = served().await;
+        let project = std::path::Path::new(&served.project);
+        common::repository(&project.join(".repos/site"));
+        let worktree = project.join(".brood/worktrees/site/feature");
+        common::add_worktree(project, "feature", &worktree);
+        let mut inside = served.open("inside", "&root=repo:site:feature").await;
+        type_in(&mut inside, "touch made-here; echo up-$((1+1))").await;
+        until_said(&mut inside, "up-2").await;
+        let mut beside = served.open("beside", "&root=repo:site").await;
+        type_in(&mut beside, "echo up-$((1+1))").await;
+        until_said(&mut beside, "up-2").await;
+        let body = serde_json::json!({ "folder": served.project, "name": "renamed" });
+        let (status, _) = send(
+            served.app.clone(),
+            "PUT",
+            "/api/projects/rename",
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let renamed = served.project.replace("handbook", "renamed");
+        let removal = format!("/api/worktrees?project={renamed}&root=repo:site:feature");
+        let (status, refused) = send(served.app.clone(), "DELETE", &removal, None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(refused["error"].as_str().unwrap().contains("untracked"));
+        assert_eq!(served.state.shells.list().len(), 2);
+
+        let worktree = std::path::Path::new(&renamed).join(".brood/worktrees/site/feature");
+        std::fs::remove_file(worktree.join("made-here")).unwrap();
+        let (status, _) = send(served.app.clone(), "DELETE", &removal, None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        assert_eq!(close_of(&mut inside).await.0, 4001);
+        assert!(!worktree.exists());
+        let left = served.state.shells.list();
+        assert_eq!((left.len(), left[0].session.as_str()), (1, "beside"));
     }
 
     /// A shell opened as Claude on a line that tells the test what it was born with. No test starts a real agent.

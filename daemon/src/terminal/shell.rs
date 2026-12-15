@@ -7,6 +7,7 @@ use crate::utils::error::Result;
 use crate::utils::process::running_in_group;
 use serde::Serialize;
 use std::io::Read;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 use tokio::sync::{mpsc, oneshot};
@@ -44,6 +45,7 @@ struct Watcher {
 struct Live {
     ended: Option<oneshot::Sender<Departure>>, // Told how the shell ended, for a shell brood started itself.
     project: String,
+    dir: PathBuf, // Where it was opened.
     backlog: Backlog,
     watcher: Option<Watcher>,
     watchers: u64,
@@ -148,6 +150,7 @@ impl Shell {
             live: Mutex::new(Live {
                 ended: None,
                 project: opening.project,
+                dir: opening.dir,
                 backlog: Backlog::default(),
                 watcher: None,
                 watchers: 0,
@@ -242,8 +245,16 @@ impl Shell {
         self.live.lock().unwrap().project.clone()
     }
 
+    pub fn was_opened_in(&self, dir: &Path) -> bool {
+        self.live.lock().unwrap().dir.starts_with(dir)
+    }
+
     pub fn moved_to(&self, project: &str) {
-        self.live.lock().unwrap().project = project.to_owned();
+        let mut live = self.live.lock().unwrap();
+        if let Ok(inside) = live.dir.strip_prefix(&live.project) {
+            live.dir = Path::new(project).join(inside);
+        }
+        live.project = project.to_owned();
     }
 
     pub fn left_for(&self, span: Duration) -> bool {

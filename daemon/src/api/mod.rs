@@ -1,6 +1,7 @@
 //! The daemon's HTTP routes, one module per concern.
 
 mod agents;
+mod branches;
 mod config;
 mod doc;
 mod events;
@@ -126,6 +127,10 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
         .route("/api/projects/rename", put(projects::rename))
         .route("/api/folders/choose", post(folders::choose))
         .route("/api/tree", get(tree::tree))
+        .route("/api/branches", get(branches::list))
+        .route("/api/branches", post(branches::create))
+        .route("/api/worktrees", post(branches::open))
+        .route("/api/worktrees", delete(branches::remove))
         .route("/api/doc", get(doc::read))
         .route("/api/doc", put(doc::write))
         .route("/api/doc", post(doc::create))
