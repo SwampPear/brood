@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -15,7 +16,10 @@ import (
 	"github.com/SwampPear/brood/backend/internal/a2a"
 	"github.com/SwampPear/brood/backend/internal/api"
 	"github.com/SwampPear/brood/backend/internal/app"
+	"github.com/SwampPear/brood/backend/internal/automation"
 	"github.com/SwampPear/brood/backend/internal/config"
+	"github.com/SwampPear/brood/backend/internal/connector"
+	"github.com/SwampPear/brood/backend/internal/connector/github"
 	"github.com/SwampPear/brood/backend/internal/extension"
 	"github.com/SwampPear/brood/backend/internal/terminal"
 	"github.com/SwampPear/brood/backend/internal/watch"
@@ -46,6 +50,18 @@ func folderFromEnv(name string, fallback func() (string, error)) (string, error)
 		return "", fmt.Errorf("%s is set but empty", name)
 	}
 	return filepath.Abs(raw)
+}
+
+func connectorPollEvery() (time.Duration, error) {
+	raw, ok := os.LookupEnv("BROOD_CONNECTOR_POLL_EVERY")
+	if !ok {
+		return automation.PollEvery, nil
+	}
+	every, err := time.ParseDuration(raw)
+	if err != nil || every <= 0 {
+		return 0, fmt.Errorf("BROOD_CONNECTOR_POLL_EVERY %q is not a duration, such as 1m", raw)
+	}
+	return every, nil
 }
 
 func webOrigins() []string {
@@ -102,7 +118,13 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	pollEvery, err := connectorPollEvery()
+	if err != nil {
+		return err
+	}
 	events := watch.NewHub()
+	// The page reads the connectors again whenever it reads the automations, so one event tells it of both.
+	connector.Open(userData.Dir, func() { events.Publish(watch.Event{Type: "automations"}) }, github.New(cmp.Or(os.Getenv("BROOD_GITHUB_API_URL"), github.DefaultAPIURL)))
 	watcher := watch.Start(events, func() watch.Target {
 		project, checkouts := workspace.Watched()
 		return watch.Target{Project: project, Checkouts: checkouts, ExtensionFolders: extensionFoldersOf(userData.Dir, workspace.BuiltinExtensionsDir, project)}
@@ -122,7 +144,7 @@ func run() error {
 	})
 	defer stopSweeping()
 	defer server.Agents.Stop()
-	stopWatching := server.Automations.Watch(api.OpenProject(workspace), func(err error) {
+	stopWatching := server.Automations.Watch(api.OpenProject(workspace), pollEvery, func(err error) {
 		fmt.Fprintf(os.Stderr, "brood: running automations: %s\n", err)
 	})
 	defer stopWatching()

@@ -54,15 +54,16 @@ func watchClock(ctx context.Context, watch Watch) {
 
 // CheckClock fires each clock trigger that came due since the last check. Times missed while brood was not running are not made up: a trigger overdue by any number of them fires once.
 func CheckClock(watch Watch, now time.Time) {
-	armed, err := watch.Armed(EveryKind)
+	standing, err := watch.Standing(EveryKind)
 	failures := []error{err}
 	fired := map[string]bool{}
-	for _, one := range armed {
+	for _, one := range standing.Armed {
 		if fired[one.Automation] || !isDue(one, now) {
 			continue
 		}
 		fired[one.Automation] = true
-		failures = append(failures, fire(one, agent.Event{Kind: one.Trigger.Kind, Subject: fmt.Sprint(one.Trigger.Config)}))
+		_, err := fire(one, agent.Event{Kind: one.Trigger.Kind, Subject: fmt.Sprint(one.Trigger.Config)})
+		failures = append(failures, err)
 	}
 	if err := errors.Join(failures...); err != nil {
 		watch.Failed(err)

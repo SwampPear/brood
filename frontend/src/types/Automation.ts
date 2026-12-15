@@ -5,11 +5,9 @@ export const AUTOMATIONS_FOLDER = 'automations'
 
 export type AutomationNodeKind = 'trigger' | 'agent'
 
-export type TriggerKind = 'every' | 'manual'
-
-// A trigger starts an active automation: every waits a duration as Go writes one, such as 30m, after its last run, and manual fires only when it is run by hand.
+// A trigger starts an active automation: every waits a duration as Go writes one, such as 30m, after its last run, and manual fires only when it is run by hand, and a connector's kind, such as github, when its service has something new.
 export interface Trigger {
-  kind: TriggerKind
+  kind: string
   // A string as the page writes it. A file written by hand can hold anything here, which the automation's problem then names.
   config: unknown
 }
@@ -30,6 +28,8 @@ export interface Automation {
   notes: string
   // Why the file cannot run as it stands, empty when it can.
   problem?: string
+  // What keeps a trigger from firing though the file can run, such as GitHub not being connected, left out when nothing does.
+  notice?: string
 }
 
 export type StepOutcome = RunOutcome | 'pending' | 'skipped' | 'not chosen'

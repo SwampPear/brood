@@ -43,6 +43,9 @@ func automationRoutes(mux *http.ServeMux, workspace *app.Workspace, broker *a2a.
 		if err != nil {
 			return automationsView{}, err
 		}
+		for index := range automations {
+			automations[index].Notice = automation.NoticeOf(automations[index])
+		}
 		runs, err := runner.Runs(dir)
 		return automationsView{Automations: automations, Runs: runs}, err
 	}))

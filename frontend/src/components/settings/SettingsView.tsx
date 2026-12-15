@@ -12,6 +12,7 @@ import { repoSectionId, settingsUrlOf } from '@/utils/settings/Sections'
 import type { SettingsScope } from '@/types/Settings'
 import { TerminalAgentsPanel } from './TerminalAgentsPanel'
 import { ModelsPanel } from './ModelsPanel'
+import { ConnectorsPanel } from './ConnectorsPanel'
 import { ExtensionsPanel } from './ExtensionsPanel'
 import { GeneralPanel } from './GeneralPanel'
 import { ProjectPanel } from './ProjectPanel'
@@ -46,6 +47,15 @@ const PROFILE_SECTIONS: Section[] = [
     shown: (workspace) => workspace.profile !== null,
     subject: (workspace) => workspace.profile?.name ?? '',
     panel: () => <GeneralPanel />,
+  },
+  {
+    id: 'connectors',
+    label: 'Connectors',
+    icon: 'plug',
+    group: 'General',
+    shown: (workspace) => workspace.profile !== null,
+    subject: () => '',
+    panel: () => <ConnectorsPanel />,
   },
   {
     id: 'agents',

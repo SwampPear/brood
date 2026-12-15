@@ -1,6 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { homedir, platform, tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { test as base } from '@e2e-dev/web'
@@ -35,6 +37,18 @@ export interface Sandbox {
   chosenFolder: string
   // The backend's git reads this as its global config, which signs commits as a test identity and nothing of the real machine's.
   gitConfig: string
+}
+
+// Stands in for GitHub: the one token it takes is gitHub.token, whose account is octotester, and its one repo is o/r.
+export interface GitHub {
+  apiUrl: string
+  token: string
+  openPullRequest: (title: string) => void
+  openIssue: (title: string) => void
+  // Refuses the token from now on, and takes a new one, which gitHub.token then is.
+  replaceToken: () => void
+  // How many times o/r has been read, so a test knows a trigger's first poll is over before it opens anything.
+  polls: () => number
 }
 
 // Stands in for osascript and zenity on the backend's PATH, so the native folder dialog never opens during a run.
@@ -93,7 +107,7 @@ async function stopBackend(backend: ChildProcess) {
   clearTimeout(killTimer)
 }
 
-export const test = base.extend<{ sandbox: Sandbox; backend: Backend; api: BroodApi; disk: Disk }>({
+export const test = base.extend<{ sandbox: Sandbox; gitHub: GitHub; backend: Backend; api: BroodApi; disk: Disk }>({
   sandbox: async ({}, use) => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'brood-e2e-')))
     const sandbox = {
@@ -120,8 +134,50 @@ export const test = base.extend<{ sandbox: Sandbox; backend: Backend; api: Brood
     }
   },
 
+  gitHub: async ({}, use) => {
+    let token = 'fake-github-token'
+    // GitHub numbers pull requests and issues together, and lists both as issues, a pull request with a pull_request of its own.
+    const opened: { number: number; pull_request?: object }[] = []
+    let polls = 0
+    const server = createServer((request, response) => {
+      const answer = (status: number, body: unknown) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+      if (request.headers.authorization !== `Bearer ${token}`) return answer(401, { message: 'Bad credentials' })
+      if (request.url === '/user') return answer(200, { login: 'octotester' })
+      const list = /^\/repos\/o\/r\/(pulls|issues)\?/.exec(request.url!)?.[1]
+      if (!list) return answer(404, { message: 'Not Found' })
+      polls++
+      answer(200, list === 'issues' ? opened : opened.filter((one) => one.pull_request))
+    })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    try {
+      await use({
+        apiUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+        get token() {
+          return token
+        },
+        replaceToken: () => {
+          token += '-replaced'
+        },
+        openPullRequest: (title) => {
+          const number = opened.length + 1
+          const url = `https://github.com/o/r/pull/${number}?${title}`
+          opened.unshift({ number, title, body: title, head: { ref: title }, html_url: url, pull_request: { html_url: url } })
+        },
+        openIssue: (title) => {
+          const number = opened.length + 1
+          opened.unshift({ number, title, body: title, html_url: `https://github.com/o/r/issues/${number}?${title}` })
+        },
+        polls: () => polls,
+      })
+    } finally {
+      server.closeAllConnections()
+      server.close()
+    }
+  },
+
   backend: [
-    async ({ sandbox }, use) => {
+    async ({ sandbox, gitHub }, use) => {
       const apiUrl = `http://127.0.0.1:${apiPort}`
       let output = ''
       let process_: ChildProcess | undefined
@@ -138,6 +194,8 @@ export const test = base.extend<{ sandbox: Sandbox; backend: Backend; api: Brood
             BROOD_USER_DATA_DIR: sandbox.userDataDir,
             BROOD_CLAUDE_STATE_FILE: join(sandbox.root, 'claude.json'),
             BROOD_BUILTIN_EXTENSIONS_DIR: builtinExtensionsDir,
+            BROOD_GITHUB_API_URL: gitHub.apiUrl,
+            BROOD_CONNECTOR_POLL_EVERY: '1s',
             GIT_CONFIG_GLOBAL: sandbox.gitConfig,
             GIT_CONFIG_NOSYSTEM: '1',
           },

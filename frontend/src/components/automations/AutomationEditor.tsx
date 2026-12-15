@@ -11,6 +11,7 @@ import { IconButton } from '@/components/core/surface/IconButton'
 import { useFileDraft } from '@/hooks/core/useFileDraft'
 import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import type { Automation, AutomationNode, AutomationRun } from '@/types/Automation'
+import type { Connector } from '@/types/Connector'
 import type { Refusal } from '@/types/Refusal'
 import {
   isDecisionStep,
@@ -34,6 +35,7 @@ interface AutomationEditorProps {
   agents: string[]
   // Those of them that are decisions, whose steps go on to more than one node.
   decisionAgents: string[]
+  connectors: Connector[]
   onSave: (automation: Automation) => Promise<Refusal>
   onRename: (name: string) => Promise<Refusal>
   onRun: (name: string) => Promise<Refusal>
@@ -41,11 +43,14 @@ interface AutomationEditorProps {
   onDelete: (name: string) => Promise<Refusal>
 }
 
+// The server answers a trigger's settings in an order of its own, so they are compared sorted.
+const comparableConfig = (config: unknown) => (typeof config === 'object' && config !== null ? Object.entries(config).sort() : (config ?? null))
+
 // The server writes a node's fields in an order of its own and leaves out those empty, so nodes are compared field by field.
 const comparableNode = (node: AutomationNode) => ({
   name: node.name,
   after: node.after,
-  trigger: node.trigger ? { kind: node.trigger.kind, config: node.trigger.config ?? null } : null,
+  trigger: node.trigger ? { kind: node.trigger.kind, config: comparableConfig(node.trigger.config) } : null,
   agent: node.agent ?? null,
 })
 
@@ -57,6 +62,7 @@ export function AutomationEditor({
   latestRun,
   agents,
   decisionAgents,
+  connectors,
   onSave,
   onRename,
   onRun,
@@ -141,6 +147,7 @@ export function AutomationEditor({
           </div>
         </div>
         {automation.problem && <Failure message={automation.problem} />}
+        {automation.notice && <Failure message={automation.notice} />}
         <Notice
           message={
             changedElsewhere ? "This automation's file changed since you began editing it. Your next change writes your version over it." : null
@@ -160,7 +167,7 @@ export function AutomationEditor({
             <AutomationDiagram
               nodes={draft.nodes}
               addSections={[
-                { heading: 'Trigger', actions: addTriggerActions((trigger) => add('trigger', { trigger }, false)) },
+                { heading: 'Trigger', actions: addTriggerActions(connectors, (trigger) => add('trigger', { trigger }, false)) },
                 {
                   heading: 'Step',
                   actions: [

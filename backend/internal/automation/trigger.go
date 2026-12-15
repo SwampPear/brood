@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
+	"sync"
 	"time"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/SwampPear/brood/backend/internal/agent"
+	"github.com/SwampPear/brood/backend/internal/connector"
 	"github.com/SwampPear/brood/backend/internal/utils/apperr"
 )
 
@@ -41,21 +44,30 @@ func (trigger *Trigger) UnmarshalYAML(node *yaml.Node) error {
 type Armed struct {
 	// Automation is what the trigger starts, so two of its triggers due at once start it once.
 	Automation string
+	ProjectDir string
+	Node       string
 	Trigger    Trigger
 	// Running is an automation whose latest run has not ended, which its triggers pass over.
 	Running bool
-	// LastStartedAt is when the automation's latest run started, by any trigger or by hand, and nil before its first.
+	// LastStartedAt is when the automation's latest run by its schedule or by hand started, and nil before its first. One a connector started is passed over, so steady news does not put a schedule off for good.
 	LastStartedAt *time.Time
-	// Start runs the automation from this trigger, answering a refusal taken while it runs already.
+	// Start runs the automation from this trigger, answering a refusal taken while it runs already or, for a connector's trigger, while the agent of a step right after it does: what a connector saw does not come round again, as a schedule does.
 	Start func(event agent.Event) error
 }
 
-// Watch is what the clock watches with.
+// Standing is the open project's automations as they were read at one moment, and their armed triggers of the kinds asked for.
+type Standing struct {
+	ProjectDir  string
+	Automations []Automation
+	Armed       []Armed
+}
+
+// Watch is what the clock and the connectors are watched with.
 type Watch struct {
-	// Armed is the open project's armed triggers of the kinds named.
-	Armed  func(kinds ...string) ([]Armed, error)
-	Now    func() time.Time
-	Failed func(err error)
+	// Standing is empty while no project is open.
+	Standing func(kinds ...string) (Standing, error)
+	Now      func() time.Time
+	Failed   func(err error)
 }
 
 // CheckTrigger says whether a trigger is one brood knows, with settings its kind takes.
@@ -69,79 +81,107 @@ func CheckTrigger(trigger Trigger) error {
 		}
 		return nil
 	default:
-		return apperr.Invalidf("Its trigger %q is not one brood knows: use %s or %s.", trigger.Kind, EveryKind, agent.ManualKind)
+		if slices.Contains(connector.Kinds(), trigger.Kind) {
+			return connector.CheckTrigger(trigger.Kind, trigger.Config)
+		}
+		known := append([]string{EveryKind, agent.ManualKind}, connector.Kinds()...)
+		return apperr.Invalidf("Its trigger %q is not one brood knows: use %s.", trigger.Kind, strings.Join(known, " or "))
 	}
 }
 
-// Watch arms the triggers of the open project: the clock watches until the answer is called.
-func (runner *Runner) Watch(openProject func() (name, dir string, open bool), failed func(err error)) (stop func()) {
+// Watch arms the triggers of the open project: the clock and the connectors, polled every pollEvery, are watched until the answer is called.
+func (runner *Runner) Watch(openProject func() (name, dir string, open bool), pollEvery time.Duration, failed func(err error)) (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		watchClock(ctx, runner.WatchOf(openProject, failed))
-		close(done)
-	}()
+	watch := runner.WatchOf(openProject, failed)
+	var watching sync.WaitGroup
+	watching.Go(func() { watchClock(ctx, watch) })
+	watching.Go(func() { watchConnectors(ctx, watch, pollEvery) })
 	return func() {
 		cancel()
-		<-done
+		watching.Wait()
 	}
 }
 
-// WatchOf is what the clock watches the open project with.
+// WatchOf is what the open project's triggers are watched with.
 func (runner *Runner) WatchOf(openProject func() (name, dir string, open bool), failed func(err error)) Watch {
 	return Watch{
-		Armed: func(kinds ...string) ([]Armed, error) {
+		Standing: func(kinds ...string) (Standing, error) {
 			name, dir, open := openProject()
 			if !open {
-				return nil, nil
+				return Standing{}, nil
 			}
-			return runner.armed(name, dir, kinds)
+			return runner.standing(name, dir, kinds)
 		},
 		Now:    runner.now,
 		Failed: failed,
 	}
 }
 
-// armed is the triggers of the kinds named of each active automation that can run.
-func (runner *Runner) armed(project, projectDir string, kinds []string) ([]Armed, error) {
+// isByConnector says whether a run was started by what a connector saw.
+func isByConnector(run Run) bool { return slices.Contains(connector.Kinds(), run.Event.Kind) }
+
+// refuseBusyAgents refuses with taken when the agent of a step right after a trigger is running already, for another automation or by hand.
+func (runner *Runner) refuseBusyAgents(projectDir string, nodes []Node, trigger string) error {
+	runs, err := runner.agents.Runs(projectDir)
+	if err != nil {
+		return err
+	}
+	for _, node := range nodes {
+		if slices.Contains(node.After, trigger) && slices.ContainsFunc(runs, func(run agent.Run) bool { return run.Agent == node.Agent && run.Outcome == agent.Running }) {
+			return apperr.Takenf("%s is already running.", node.Agent)
+		}
+	}
+	return nil
+}
+
+// standing is a project's automations, with the triggers of the kinds named armed of each active one that can run.
+func (runner *Runner) standing(project, projectDir string, kinds []string) (Standing, error) {
 	automations, err := List(projectDir)
 	if err != nil {
-		return nil, err
+		return Standing{}, err
 	}
 	runs, err := runner.Runs(projectDir)
 	if err != nil {
-		return nil, err
+		return Standing{}, err
 	}
 	armed := []Armed{}
 	for _, automation := range automations {
 		if !automation.Active || automation.Problem != "" {
 			continue
 		}
-		target := Armed{Automation: automation.Name}
+		target := Armed{Automation: automation.Name, ProjectDir: projectDir}
 		if last := slices.IndexFunc(runs, func(run Run) bool { return run.Automation == automation.Name }); last >= 0 {
-			target.LastStartedAt, target.Running = &runs[last].StartedAt, runs[last].Outcome == agent.Running
+			target.Running = runs[last].Outcome == agent.Running
+		}
+		if last := slices.IndexFunc(runs, func(run Run) bool { return run.Automation == automation.Name && !isByConnector(run) }); last >= 0 {
+			target.LastStartedAt = &runs[last].StartedAt
 		}
 		for _, node := range automation.Nodes {
 			if node.Kind() != TriggerNode || !slices.Contains(kinds, node.Trigger.Kind) {
 				continue
 			}
 			one := target
-			one.Trigger = *node.Trigger
+			one.Node, one.Trigger = node.Name, *node.Trigger
 			one.Start = func(event agent.Event) error {
+				if slices.Contains(connector.Kinds(), node.Trigger.Kind) {
+					if err := runner.refuseBusyAgents(projectDir, automation.Nodes, node.Name); err != nil {
+						return err
+					}
+				}
 				_, err := runner.Run(project, projectDir, automation.Name, event, []string{node.Name})
 				return err
 			}
 			armed = append(armed, one)
 		}
 	}
-	return armed, nil
+	return Standing{ProjectDir: projectDir, Automations: automations, Armed: armed}, nil
 }
 
-// fire starts an armed trigger's automation, passing over one that is running already.
-func fire(armed Armed, event agent.Event) error {
-	err := armed.Start(event)
+// fire starts an armed trigger's automation and says whether it did, passing over one that is running already or whose agent is.
+func fire(armed Armed, event agent.Event) (started bool, err error) {
+	err = armed.Start(event)
 	if refusal, isOne := errors.AsType[*apperr.Error](err); isOne && refusal.Kind == apperr.Taken {
-		return nil
+		return false, nil
 	}
-	return err
+	return err == nil, err
 }

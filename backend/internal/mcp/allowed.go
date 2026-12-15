@@ -15,6 +15,7 @@ import (
 //	/api/projects writes         making, opening, linking, renaming and deleting moves the ground under the person
 //	/api/repos                   making and deleting a repo is the person's call
 //	POST /api/folders/choose     opens a native dialog on the person's screen
+//	/api/connectors              the tokens and the accounts they belong to are the person's
 //	/api/terminal                a shell opening or ending somebody's shell
 //	/api/tree, /api/doc          these reach the project open in the app, which may not be the agent's; the document tools reach the agent's own
 var Allowed = []string{

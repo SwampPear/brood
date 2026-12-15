@@ -20,6 +20,7 @@ import { Icon, type IconName } from '@/components/core/icon/Icon'
 import { Menu, type MenuSection } from '@/components/core/menu/Menu'
 import { Select } from '@/components/core/menu/Select'
 import { IconButton } from '@/components/core/surface/IconButton'
+import { GitHubRepoField } from './GitHubRepoField'
 import { ScheduleField } from './ScheduleField'
 import type { AutomationNode, AutomationRun, StepOutcome } from '@/types/Automation'
 import { cx } from '@/utils/core/Cx'
@@ -33,6 +34,7 @@ import {
   nodeKindOf,
   type Bounds,
 } from '@/utils/automations/AutomationGraph'
+import { GITHUB_KIND, gitHubSettingsOf, gitHubTriggerOf } from '@/utils/automations/GitHubTrigger'
 
 interface AutomationDiagramProps {
   nodes: AutomationNode[]
@@ -79,6 +81,7 @@ const OUTCOME_LOOKS: Record<StepOutcome, string> = {
 const DECISION_ICON: IconName = 'branch'
 
 function iconOf(node: AutomationNode, decisionAgents: string[]): IconName {
+  if (node.trigger?.kind === GITHUB_KIND) return 'plug'
   if (node.trigger) return node.trigger.kind === 'manual' ? 'bolt' : 'clock'
   return isDecisionStep(node, decisionAgents) ? DECISION_ICON : 'workflow'
 }
@@ -125,6 +128,12 @@ function AutomationNodeCard({ data, selected }: NodeProps<DiagramNode>) {
       <span className="nodrag flex min-h-row items-center gap-2 text-ink-faint">
         {node.trigger?.kind === 'every' && (
           <ScheduleField label="Schedule" every={node.trigger.config} onChange={(config) => change({ trigger: { kind: 'every', config } })} />
+        )}
+        {node.trigger?.kind === GITHUB_KIND && (
+          <GitHubRepoField
+            {...gitHubSettingsOf(node.trigger.config)}
+            onChange={(repo) => change({ trigger: gitHubTriggerOf(gitHubSettingsOf(node.trigger?.config).on, repo) })}
+          />
         )}
         {node.trigger?.kind === 'manual' && TRIGGER_KIND_LABELS.manual}
         {nodeKindOf(node) === 'agent' &&

@@ -7,6 +7,7 @@ import type { Agent, AgentList, AgentRun } from '@/types/Agent'
 import type { Automation, AutomationList, AutomationRun } from '@/types/Automation'
 import type { DecisionAnswer, DecisionRequest } from '@/types/Decide'
 import type { GenerateRequest, ModelsSettings, ModelsSettingsChange } from '@/types/Models'
+import type { Connector } from '@/types/Connector'
 import type { Extension, ExtensionSettings, ExtensionSource } from '@/types/Extension'
 import type { Profile, ProfileChanges } from '@/types/Profile'
 import type { Project } from '@/types/Project'
@@ -166,6 +167,10 @@ export const broodApi = {
   stopAutomation: (name: string) => request<{ ok: true }>('POST', '/api/automations/stop', { name }),
   answerAutomationStep: (automation: string, node: string, question: string, answer: string) =>
     request<{ ok: true }>('POST', '/api/automations/answer', { automation, node, question, answer }),
+
+  connectors: () => request<Connector[]>('GET', '/api/connectors'),
+  connect: (id: string, token: string) => request<Connector>('PUT', `/api/connectors/${id}`, { token }),
+  disconnect: (id: string) => request<{ ok: true }>('DELETE', `/api/connectors/${id}`),
 
   // The opening and size are asked for on each reconnect, since either may have changed while the socket was away.
   terminal: (session: string, opening: () => TerminalOpening, size: () => TerminalSize, handlers: SocketHandlers<TerminalServerMessage>) =>
