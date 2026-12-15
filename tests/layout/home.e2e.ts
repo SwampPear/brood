@@ -1,0 +1,14 @@
+import { expect } from 'e2e'
+import { test } from '../fixtures/brood.ts'
+
+test('the home page shows the brand, the profile and the main area', async ({ app, screen }) => {
+  await app.open('/')
+  await expect(screen.getByText('brood', { exact: true })).toBeVisible()
+  await expect(screen.getByRole('group', 'Profile')).toContainText('Personal')
+  await expect(screen.getByText('main', { exact: true })).toBeVisible()
+})
+
+test('the page is titled brood', async ({ app, browser }) => {
+  await app.open('/')
+  await expect(browser).toHaveTitle('brood')
+})

@@ -1,0 +1,66 @@
+import { expect } from 'e2e'
+import { rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { test } from '../fixtures/brood.ts'
+
+const getConfig = async (apiUrl: string) => (await fetch(`${apiUrl}/api/config`)).json()
+
+test('a fresh user data folder serves the empty config', async ({ daemon }) => {
+  expect(await getConfig(daemon.apiUrl)).toEqual({
+    profile: null,
+    profiles: [],
+    openProject: null,
+    projectFolders: [],
+    openWorktrees: {},
+    repos: {},
+  })
+})
+
+test('a saved config is read as it is and its profiles get their defaults', async ({ daemon, sandbox }) => {
+  await writeFile(
+    join(sandbox.userDataDir, 'config.json'),
+    JSON.stringify({
+      profile: 'you',
+      profiles: [{ name: 'you', color: '#c084fc', terminalAgentCommands: { claude: 'claude --x', nope: 'x' }, nudges: { claude: false, codex: true } }],
+      projectFolders: ['/p/handbook'],
+      openProject: '/p/handbook',
+    }),
+  )
+  await daemon.restart()
+  const config = await getConfig(daemon.apiUrl)
+  expect(config.profile).toBe('you')
+  expect(config.openProject).toBe('/p/handbook')
+  expect(config.projectFolders).toEqual(['/p/handbook'])
+  expect(config.profiles).toEqual([
+    {
+      name: 'you',
+      color: '#c084fc',
+      theme: 'sand',
+      terminalAgentCommands: { claude: 'claude --x' },
+      nudges: { claude: false },
+      sleepAfterDays: 14,
+    },
+  ])
+})
+
+test('a chosen profile that no longer exists is cleared', async ({ daemon, sandbox }) => {
+  await writeFile(join(sandbox.userDataDir, 'config.json'), JSON.stringify({ profile: 'gone', profiles: [{ name: 'you', color: '#fff' }] }))
+  await daemon.restart()
+  expect((await getConfig(daemon.apiUrl)).profile).toBeNull()
+})
+
+test('a config that will not parse is set aside and the defaults are served', async ({ daemon, sandbox, disk }) => {
+  await writeFile(join(sandbox.userDataDir, 'config.json'), '{ not json')
+  await daemon.restart()
+  expect((await getConfig(daemon.apiUrl)).profiles).toEqual([])
+  expect(await disk.exists('userData/config.json')).toBe(false)
+  expect(await disk.read('userData/config.json.malformed')).toBe('{ not json')
+  expect(daemon.stderr()).toContain('would not parse')
+})
+
+test('the daemon makes its user data folder when it is missing', async ({ daemon, sandbox, disk }) => {
+  await rm(sandbox.userDataDir, { recursive: true })
+  await daemon.restart()
+  expect(await disk.exists('userData')).toBe(true)
+  expect((await getConfig(daemon.apiUrl)).profile).toBeNull()
+})
