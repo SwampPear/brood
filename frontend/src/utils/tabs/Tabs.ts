@@ -1,6 +1,6 @@
 import type { OpenTabs, PaneLayout, Tab, TabSide } from '@/types/Tab'
 import type { TerminalAgentId } from '@/types/Terminal'
-import type { TreeEntry, TreeRoot } from '@/types/Tree'
+import { PROJECT_ROOT, type TreeEntry, type TreeRoot } from '@/types/Tree'
 import { isRecord } from '@/utils/core/Records'
 import { parseStored } from '@/utils/core/Stored'
 import { rowKey } from '@/utils/explorer/Rows'
@@ -14,8 +14,10 @@ export const docTab = (root: string, path: string): Tab => ({ kind: 'doc', id: r
 
 export const terminalTab = (session: string, root: string, agent?: TerminalAgentId): Tab => ({ kind: 'terminal', id: session, root, agent })
 
+export const watchingTab = (session: string, watching: string): Tab => ({ kind: 'terminal', id: session, root: PROJECT_ROOT, watching })
+
 // A terminal opens in the project's first repo, and only a project with none has nowhere but its own folder.
-export const terminalRootOf = (roots: TreeRoot[]) => roots.find((tree) => tree.root.startsWith('repo:'))?.root ?? 'project'
+export const terminalRootOf = (roots: TreeRoot[]) => roots.find((tree) => tree.root.startsWith('repo:'))?.root ?? PROJECT_ROOT
 
 const SINGLETON_KINDS = ['settings', 'inbox', 'project-settings'] as const
 
@@ -111,7 +113,8 @@ const isTab = (value: unknown): value is Tab =>
     typeof value.root === 'string' &&
     ((value.kind === 'terminal' &&
       (value.agent === undefined || isTerminalAgentId(value.agent)) &&
-      (value.layout === undefined || isPaneLayout(value.layout))) ||
+      (value.layout === undefined || isPaneLayout(value.layout)) &&
+      ['undefined', 'string'].includes(typeof value.watching)) ||
       (value.kind === 'doc' && typeof value.path === 'string'))) ||
     SINGLETON_KINDS.some((kind) => value.kind === kind && value.id === kind))
 

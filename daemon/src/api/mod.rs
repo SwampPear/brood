@@ -1,10 +1,12 @@
 //! The daemon's HTTP routes, one module per concern.
 
+mod agents;
 mod config;
 mod doc;
 mod events;
 mod folders;
 mod health;
+mod inbox;
 mod mcp;
 mod profiles;
 mod projects;
@@ -12,8 +14,10 @@ mod terminals;
 mod tree;
 
 use crate::a2a::{Broker, Hooks};
+use crate::agent::{Limits, Runner};
 use crate::config::Store;
 use crate::events::Events;
+use crate::inbox::Inbox;
 use crate::terminal::Shells;
 use crate::utils::error::{Error, Result};
 use crate::watch::Watcher;
@@ -67,6 +71,8 @@ pub struct AppState {
     pub watcher: Arc<Watcher>,
     pub shells: Arc<Shells>,
     pub broker: Arc<Broker>,
+    pub inbox: Arc<Inbox>,
+    pub runner: Arc<Runner>,
     /// Where a shell reaches the daemon.
     pub url: String,
 }
@@ -76,7 +82,15 @@ impl AppState {
         let events = Arc::new(Events::new());
         let store = Arc::new(store);
         let shells = Shells::new(events.clone());
+        let inbox = Arc::new(Inbox::new(shells.clone(), events.clone()));
         AppState {
+            runner: Runner::new(
+                shells.clone(),
+                inbox.clone(),
+                events.clone(),
+                Limits::default(),
+            ),
+            inbox,
             broker: Arc::new(Broker::new(hooks(&shells, &store))),
             store,
             watcher: Arc::new(Watcher::new(events.clone())),
@@ -119,6 +133,11 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
         .route("/api/terminals", delete(terminals::finish))
         .route("/api/terminals/socket", terminal_socket)
         .route("/api/terminal-agents", get(terminals::agents))
+        .route("/api/agents", get(agents::list))
+        .route("/api/agents/run", post(agents::run))
+        .route("/api/inbox", get(inbox::list))
+        .route("/api/inbox", delete(inbox::dismiss))
+        .route("/api/inbox/answer", post(inbox::answer))
         .route("/mcp/{token}", any(mcp::serve))
         .route("/api/events", get(events::events))
         .layer(

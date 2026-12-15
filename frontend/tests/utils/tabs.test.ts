@@ -10,6 +10,7 @@ import {
   settingsTab,
   terminalRootOf,
   terminalTab,
+  watchingTab,
   withProjectMoved,
   withTabMoved,
   withTabOpened,
@@ -153,6 +154,13 @@ describe('a terminal tab', () => {
     const left = withTerminalLaidOut(split, P, 'one', () => 'two')
     expect(left.tabsByProject[P]).toEqual([{ kind: 'terminal', id: 'one', root: 'project', layout: 'two' }])
     expect(withTerminalLaidOut(left, P, 'one', () => null).tabsByProject[P]).toEqual([])
+  })
+
+  it('that watches a shell comes back as it was, and is not added beside the tab the shell has already', () => {
+    const watching = withTabOpened(NO_TABS, P, watchingTab('a-shell', 'tidy'))
+    expect(parseStoredTabs(JSON.stringify(watching))).toEqual(watching)
+    const own = withTabOpened(NO_TABS, P, terminalTab('a-shell', 'project', 'codex'))
+    expect(withTabOpened(own, P, watchingTab('a-shell', 'codex#1'))).toEqual(own)
   })
 
   it('comes back from storage as the agent it was opened as, and not as one there is no more', () => {

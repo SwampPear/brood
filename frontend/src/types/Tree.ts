@@ -1,3 +1,5 @@
+export const PROJECT_ROOT = 'project' // The root that is the project's own notes.
+
 export interface TreeEntry {
   kind: 'file' | 'dir'
   path: string // From its root, with slashes.

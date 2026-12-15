@@ -13,7 +13,9 @@ The one brood backend that runs locally on the machine, written in Rust. It port
 - `src/context/`: the brief a shell is born with, which tells an agent where it stands (`brief.rs`), and the skills and personas the project carries (`catalog.rs`). It is in the shell's `BROOD_BRIEF`, as a TOML string in `BROOD_BRIEF_TOML` and as a first message in `BROOD_BRIEF_MUSE`.
 - `src/a2a.rs`: how the agents in a project reach each other: names, inboxes and nudges. An agent is one of them when its line takes brood's tools from `BROOD_MCP_URL` or `BROOD_MCP_CONFIG`.
 - `src/api/mcp.rs`: those tools, as an MCP server at `/mcp/{token}`, where each shell has a token of its own. No page can call it.
-- `src/utils/`: `error.rs` (a refusal worth showing the person who asked), `fs.rs` (atomic JSON writes) and `process.rs` (what is running on the machine).
+- `src/agent/`: a project's agents, each a markdown file in its `agents/` folder (`file.rs`), and the runs made of them: one task follows each run's shell to its end (`runner.rs`), and `.brood/agents/run-log.json` keeps the last 200 (`log.rs`). `POST /api/agents/run` starts one.
+- `src/inbox/`: the questions agents have asked the person with `ask_person`, kept in memory until they are answered, dismissed, or their shell ends. `GET /api/inbox` adds the runs whose terminal needs somebody.
+- `src/utils/`: `error.rs` (a refusal worth showing the person who asked), `fs.rs` (atomic JSON writes), `frontmatter.rs` (the `key: value` lines a markdown file opens with) and `process.rs` (what is running on the machine).
 - `tests/`: one file per module under test.
 
 `make dev` runs it, `make build` writes `target/release/brood-daemon`, `make vet` and `make test` check it.

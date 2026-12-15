@@ -24,6 +24,7 @@ export interface ShellOpening {
   project: string // The project's folder.
   root: string
   agent?: TerminalAgentId // Left out, the shell runs nothing of its own.
+  resumeOnly?: boolean // Refused when the session has no shell, rather than given a new one.
   dark: boolean
 }
 

@@ -42,6 +42,7 @@ struct Watcher {
 }
 
 struct Live {
+    ended: Option<oneshot::Sender<Departure>>, // Told how the shell ended, for a shell brood started itself.
     project: String,
     backlog: Backlog,
     watcher: Option<Watcher>,
@@ -145,6 +146,7 @@ impl Shell {
             agent: opening.agent,
             pty,
             live: Mutex::new(Live {
+                ended: None,
                 project: opening.project,
                 backlog: Backlog::default(),
                 watcher: None,
@@ -190,12 +192,21 @@ impl Shell {
         }
     }
 
+    /// Has the caller told how the shell ends. Such a shell is the caller's to end, and is never left waiting for a watcher.
+    pub fn follow_end(&self) -> oneshot::Receiver<Departure> {
+        let (ended, told) = oneshot::channel();
+        self.live.lock().unwrap().ended = Some(ended);
+        told
+    }
+
     /// Lets a watcher go if it still watches, and starts the wait for somebody to come back for the shell.
     pub fn detach(&self, watcher: u64) {
         let mut live = self.live.lock().unwrap();
         if live.watcher.as_ref().is_some_and(|one| one.id == watcher) {
             live.watcher = None;
-            live.detached_at = Some(SystemTime::now());
+            if live.ended.is_none() {
+                live.detached_at = Some(SystemTime::now());
+            }
         }
     }
 
@@ -309,9 +320,15 @@ impl Shell {
         self.pty.exit_code()
     }
 
-    /// Tells whoever is watching why the shell is going.
+    /// Tells whoever is watching, and whoever follows its end, why the shell is going.
     pub fn let_go(&self, why: Departure) {
-        let watcher = self.live.lock().unwrap().watcher.take();
+        let (watcher, ended) = {
+            let mut live = self.live.lock().unwrap();
+            (live.watcher.take(), live.ended.take())
+        };
+        if let Some(ended) = ended {
+            let _ = ended.send(why);
+        }
         if let Some(watcher) = watcher {
             let _ = watcher.departed.send(why);
         }

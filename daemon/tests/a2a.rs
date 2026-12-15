@@ -303,3 +303,35 @@ async fn a_burst_of_mail_is_one_nudge_and_then_one_more() {
     tokio::time::sleep(Duration::from_millis(400)).await;
     assert_eq!(setup.nudges(), 2);
 }
+
+#[tokio::test]
+async fn the_persons_answer_is_mail_that_nudges_even_an_agent_whose_nudges_are_off() {
+    let setup = Setup::new();
+    let muse = setup.open("b2", Some("muse"));
+    setup.quiet("muse");
+    setup.broker.tell("b2", "Yes, drop it.").unwrap();
+    setup.nudged_times(1).await;
+    assert!((setup.world.nudged.lock().unwrap()[0].still_wanted)());
+    let mail = unread(&muse).await;
+    assert!(
+        mail.ends_with("from the person, answering you to muse#1:\nYes, drop it."),
+        "{mail}"
+    );
+    assert!(!(setup.world.nudged.lock().unwrap()[0].still_wanted)());
+
+    setup.open("a1", Some("codex"));
+    setup
+        .broker
+        .seat("token-a1")
+        .unwrap()
+        .send("b2", "hi", None)
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(setup.nudges(), 1);
+
+    setup.end("b2");
+    refused(
+        setup.broker.tell("b2", "Yes.").map(|()| String::new()),
+        "shell has ended",
+    );
+}

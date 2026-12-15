@@ -132,3 +132,16 @@ fn a_brief_given_as_a_first_message_says_to_wait() {
     assert!(message.starts_with("the brief\n\n"));
     assert!(message.contains("wait for the person"));
 }
+
+#[test]
+fn an_agents_run_is_told_nobody_is_watching_in_place_of_how_to_answer() {
+    let home = tempfile::tempdir().unwrap();
+    let project = project_in(home.path());
+    for (surface, hands_off) in [(Surface::Mcp, true), (Surface::Http, false)] {
+        let mut brief = Brief::of(surface, "", None, &project, &project).unwrap();
+        brief.unattended = true;
+        let got = brief.write();
+        assert!(got.contains("## Unattended") && !got.contains("## Answering"));
+        assert_eq!(got.contains("`hand_off`"), hands_off);
+    }
+}

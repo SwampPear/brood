@@ -1,3 +1,4 @@
+use crate::agent::AGENTS_FOLDER;
 use crate::events::{Event, Events};
 use crate::file::{read_root, Entry};
 use crate::project::{roots, Root, CONTEXT_FOLDER, PROJECT_ROOT, REPOS_FOLDER};
@@ -15,6 +16,8 @@ const SETTLE: Duration = Duration::from_millis(100);
 /// Something the watch heard, as the settling thread takes it.
 enum Heard_ {
     Changed(String),
+    /// An agent's file: what it says matters, where a tree is only which files there are.
+    Agents,
     Everything,
 }
 
@@ -105,6 +108,10 @@ fn tell(sender: &Sender<Heard_>, project: &Path, event: &Heard) {
                 }
                 _ => Heard_::Everything,
             },
+            Some(AGENTS_FOLDER) => {
+                let _ = sender.send(Heard_::Agents);
+                Heard_::Changed(PROJECT_ROOT.to_string())
+            }
             _ => Heard_::Changed(PROJECT_ROOT.to_string()),
         };
         if let Heard_::Changed(root) = &heard {
@@ -136,6 +143,9 @@ fn settle(roots: Vec<Root>, heard: std::sync::mpsc::Receiver<Heard_>, events: Ar
             Ok(Heard_::Changed(root)) => {
                 due.entry(root).or_insert(now + SETTLE);
             }
+            Ok(Heard_::Agents) => {
+                due.entry(AGENTS_FOLDER.to_owned()).or_insert(now + SETTLE);
+            }
             Ok(Heard_::Everything) => {
                 events.publish(Event::Resync);
                 due.clear();
@@ -155,6 +165,10 @@ fn settle(roots: Vec<Root>, heard: std::sync::mpsc::Receiver<Heard_>, events: Ar
             .collect();
         for name in ready {
             due.remove(&name);
+            if name == AGENTS_FOLDER {
+                events.publish(Event::Agents);
+                continue;
+            }
             let Some(root) = roots.iter().find(|root| root.name == name) else {
                 continue;
             };

@@ -13,6 +13,10 @@ pub enum Event {
     Tree { root: String },
     /// A shell opened, ended, or is doing something else.
     Terminals,
+    /// An agent's file changed, or a run of one started, ended, or is stuck.
+    Agents,
+    /// A question to the person was asked, answered or dismissed.
+    Inbox,
     /// Anything may have changed: read everything again.
     Resync,
 }

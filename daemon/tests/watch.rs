@@ -152,3 +152,13 @@ async fn closing_resolves_the_closed_signal() {
         .unwrap()
         .unwrap();
 }
+
+#[tokio::test]
+async fn a_write_to_an_agents_file_is_told_even_though_it_changes_no_name() {
+    let (_dir, project) = project();
+    std::fs::create_dir(project.join("agents")).unwrap();
+    std::fs::write(project.join("agents/tidy.md"), "x").unwrap();
+    let (_watcher, mut heard) = following(&project).await;
+    std::fs::write(project.join("agents/tidy.md"), "y").unwrap();
+    assert_eq!(next(&mut heard).await, Event::Agents);
+}

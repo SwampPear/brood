@@ -910,7 +910,7 @@ mod terminals {
     }
 
     #[tokio::test]
-    async fn the_tools_are_the_six_and_api_reads_only_the_state_routes() {
+    async fn the_tools_are_the_eight_and_api_reads_only_the_state_routes() {
         let served = served().await;
         let tools = tools_of(&served, "a1").await;
         let (_, answer) = ask(
@@ -936,7 +936,9 @@ mod terminals {
                 "a2a_inbox",
                 "a2a_send",
                 "a2a_whoami",
-                "api"
+                "api",
+                "ask_person",
+                "hand_off"
             ]
         );
         for route in ["/api/config", "/api/projects", "/api/terminal-agents"] {
@@ -978,5 +980,169 @@ mod terminals {
         assert_eq!(list("/mcp/none".into(), None).await, StatusCode::NOT_FOUND);
         assert!(served.state.shells.finish("a1"));
         assert_eq!(list(tools, None).await, StatusCode::NOT_FOUND);
+    }
+
+    async fn waiting(served: &Served) -> serde_json::Value {
+        let path = format!("/api/inbox?project={}", served.project);
+        send(served.app.clone(), "GET", &path, None).await.1
+    }
+
+    #[tokio::test]
+    async fn an_agents_question_waits_in_its_projects_inbox_and_the_answer_is_its_mail() {
+        let served = served().await;
+        let tools = tools_of(&served, "a1").await;
+        let asking = serde_json::json!({ "question": "Drop the old table?" });
+        let (_, refused) = call(&served.app, &tools, "ask_person", asking).await;
+        assert!(!refused);
+
+        let question = waiting(&served).await["questions"][0].clone();
+        assert_eq!(question["question"], "Drop the old table?");
+        assert_eq!(question["asker"], "claude#1");
+        assert_eq!(question["session"], "a1");
+
+        let other = project_folder(served.dir.path(), "other");
+        open_project(&served.app, &other).await;
+        let path = format!("/api/inbox?project={other}");
+        let (_, elsewhere) = send(served.app.clone(), "GET", &path, None).await;
+        assert_eq!(elsewhere["questions"], serde_json::json!([]));
+
+        let answer = |text: &str| {
+            let body = serde_json::json!({ "id": question["id"], "answer": text });
+            send(served.app.clone(), "POST", "/api/inbox/answer", Some(body))
+        };
+        assert_eq!(answer(" ").await.0, StatusCode::BAD_REQUEST);
+        assert_eq!(answer("Yes, drop it.").await.0, StatusCode::OK);
+        assert_eq!(waiting(&served).await["questions"], serde_json::json!([]));
+        assert_eq!(answer("Again.").await.0, StatusCode::NOT_FOUND);
+
+        let (mail, _) = call(&served.app, &tools, "a2a_inbox", serde_json::json!({})).await;
+        assert!(
+            mail.ends_with("from the person, answering you to claude#1:\nYes, drop it."),
+            "{mail}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_question_dismissed_goes_with_no_mail() {
+        let served = served().await;
+        let tools = tools_of(&served, "a1").await;
+        let asking = serde_json::json!({ "question": "Which one?" });
+        call(&served.app, &tools, "ask_person", asking).await;
+        let id = waiting(&served).await["questions"][0]["id"].clone();
+        let path = format!("/api/inbox?id={}", id.as_str().unwrap());
+        let (status, _) = send(served.app.clone(), "DELETE", &path, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(waiting(&served).await["questions"], serde_json::json!([]));
+        let (mail, _) = call(&served.app, &tools, "a2a_inbox", serde_json::json!({})).await;
+        assert_eq!(mail, "Nothing new.");
+    }
+
+    #[tokio::test]
+    async fn an_agent_waiting_on_its_inbox_is_let_go_as_the_daemon_stops() {
+        let served = served().await;
+        let tools = tools_of(&served, "a1").await;
+        let events = served.state.events.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            events.close();
+        });
+        let wait = serde_json::json!({ "wait_seconds": 45 });
+        let answered = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            call(&served.app, &tools, "a2a_inbox", wait),
+        );
+        let (said, refused) = answered.await.expect("it held on");
+        assert!(refused && said.contains("stopping"), "{said}");
+    }
+
+    async fn agents_of(served: &Served) -> serde_json::Value {
+        let path = format!("/api/agents?project={}", served.project);
+        send(served.app.clone(), "GET", &path, None).await.1
+    }
+
+    async fn run_agent(served: &Served, name: &str) -> (StatusCode, serde_json::Value) {
+        let body = serde_json::json!({ "project": served.project, "name": name });
+        send(served.app.clone(), "POST", "/api/agents/run", Some(body)).await
+    }
+
+    #[tokio::test]
+    async fn an_agent_is_run_with_its_task_and_hands_off_with_its_tools() {
+        let served = served().await;
+        let agents = std::path::Path::new(&served.project).join("agents");
+        std::fs::create_dir(&agents).unwrap();
+        let file = "---\nterminalAgent: claude\nmodel: opus\n---\n\nTidy the notes.\n";
+        std::fs::write(agents.join("tidy.md"), file).unwrap();
+        std::fs::write(agents.join("broken.md"), "Tidy.").unwrap();
+
+        // Opened only for the line it leaves in the profile.
+        let line = "echo \"$BROOD_MODEL: $BROOD_TASK\" > told.txt; echo \"$BROOD_BRIEF\" > brief.txt; echo \"$BROOD_MCP_URL\" > url.part; mv url.part url.txt; sleep 60";
+        open_as_agent(&served, "s1", "true").await;
+        served
+            .state
+            .store
+            .update(|config| {
+                let commands = &mut config.profiles[0].terminal_agent_commands;
+                commands.insert("claude".into(), line.into());
+                Ok(())
+            })
+            .unwrap();
+
+        assert_eq!(
+            run_agent(&served, "broken").await.0,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(run_agent(&served, "nobody").await.0, StatusCode::NOT_FOUND);
+        let (status, run) = run_agent(&served, "tidy").await;
+        assert_eq!(status, StatusCode::OK, "{run}");
+        assert_eq!(run_agent(&served, "tidy").await.0, StatusCode::CONFLICT);
+
+        let project = std::path::Path::new(&served.project);
+        let started = std::time::Instant::now();
+        while !project.join("url.txt").exists() {
+            assert!(started.elapsed().as_secs() < 15, "it never ran");
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let read = |name: &str| std::fs::read_to_string(project.join(name)).unwrap();
+        assert_eq!(read("told.txt"), "opus: Tidy the notes.\n");
+        let brief = read("brief.txt");
+        assert!(brief.contains("## Unattended") && !brief.contains("## Answering"));
+
+        let tools = read("url.txt");
+        let tools = tools
+            .trim()
+            .strip_prefix("http://127.0.0.1:4000")
+            .unwrap()
+            .to_owned();
+        let asking = serde_json::json!({ "question": "Which notes?" });
+        call(&served.app, &tools, "ask_person", asking).await;
+        assert_eq!(waiting(&served).await["questions"][0]["asker"], "tidy");
+        let note = serde_json::json!({ "note": "tidied" });
+        let (_, refused) = call(&served.app, &tools, "hand_off", note).await;
+        assert!(!refused);
+        while agents_of(&served).await["runs"][0]["outcome"] == "running" {
+            assert!(started.elapsed().as_secs() < 30, "it never ended");
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let said = agents_of(&served).await;
+        assert_eq!(said["runs"][0]["outcome"], "ended");
+        assert_eq!(said["runs"][0]["note"], "tidied");
+        assert_eq!(said["agents"][0]["name"], "broken");
+        assert_eq!(said["agents"][1]["problem"], serde_json::Value::Null);
+
+        let query = format!("{}&resume_only=true", run["session"].as_str().unwrap());
+        let mut socket = served.open(&query, "").await;
+        assert_eq!(
+            close_of(&mut socket).await,
+            (4004, "This shell has ended.".into())
+        );
+    }
+
+    #[tokio::test]
+    async fn an_agent_in_an_ordinary_terminal_has_no_run_to_hand_off() {
+        let served = served().await;
+        let tools = tools_of(&served, "a1").await;
+        let note = serde_json::json!({ "note": "done" });
+        let (why, refused) = call(&served.app, &tools, "hand_off", note).await;
+        assert!(refused && why.contains("nothing to hand off"), "{why}");
     }
 }

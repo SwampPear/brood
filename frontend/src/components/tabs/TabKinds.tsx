@@ -26,7 +26,7 @@ const TAB_KINDS: TabKinds = {
     Pane: ({ tab, shown }) => <DocView key={`${tab.root}:${tab.path}`} root={tab.root} path={tab.path} shown={shown} />,
   },
   terminal: {
-    label: (tab) => (tab.agent ? TERMINAL_AGENT_LOOKS[tab.agent].label : 'Terminal'),
+    label: (tab) => tab.watching ?? (tab.agent ? TERMINAL_AGENT_LOOKS[tab.agent].label : 'Terminal'),
     icon: (tab) => (tab.agent ? TERMINAL_AGENT_LOOKS[tab.agent].icon : 'terminal'),
     Pane: TerminalTab,
   },

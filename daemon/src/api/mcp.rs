@@ -2,6 +2,7 @@
 
 use super::{projects::projects_of, AppState};
 use crate::a2a::Seat;
+use crate::agent::HandOff;
 use crate::context::STATE_ROUTES;
 use crate::terminal::AGENTS;
 use crate::utils::error::{self, Error};
@@ -59,12 +60,28 @@ struct Waiting {
     wait_seconds: Option<u64>,
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+struct Asking {
+    /// what you need the person to decide, with what they need to know to decide it
+    question: String,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+struct HandingOff {
+    /// what you did, and what whoever comes next needs to know
+    note: String,
+    /// true when you could not do the work
+    failed: Option<bool>,
+}
+
 struct Tools {
     state: AppState,
     seat: Seat,
 }
 
-fn said(answer: error::Result<String>) -> Said {
+fn said<Answer>(answer: error::Result<Answer>) -> Result<Answer, String> {
     answer.map_err(|refusal| refusal.to_string())
 }
 
@@ -123,7 +140,34 @@ impl Tools {
     )]
     async fn a2a_inbox(&self, Parameters(waiting): Parameters<Waiting>) -> Said {
         let wait = Duration::from_secs(waiting.wait_seconds.unwrap_or(0));
-        said(self.seat.inbox(wait).await)
+        let mut closed = self.state.events.closed();
+        tokio::select! {
+            answer = self.seat.inbox(wait) => said(answer),
+            _ = closed.wait_for(|closed| *closed) => Err("Brood is stopping.".into()), // The wait would otherwise hold the daemon open.
+        }
+    }
+
+    #[rmcp::tool(
+        description = "Ask the person a question you cannot go on without an answer to, such as leave for something destructive or a choice the files do not settle. It goes to their inbox in the app, in place of any question of yours still there. Stop once you have called it: their answer comes as mail in your inbox, however long they take."
+    )]
+    fn ask_person(&self, Parameters(asking): Parameters<Asking>) -> Said {
+        let (session, name) = said(self.seat.caller())?;
+        let asker = self.state.runner.agent_of(&session).unwrap_or(name);
+        said(self.state.inbox.ask(&session, &asker, &asking.question))?;
+        Ok("Asked: your question is in the person's inbox. Stop now. Brood types a line starting [brood a2a] into your terminal when they answer, and the answer is in your inbox.".into())
+    }
+
+    #[rmcp::tool(
+        description = "Only when you run one of the project's agents: end your run once your work is done, with a note of what you did and what whoever comes next needs. Say failed when you could not do the work. Brood closes your terminal once you have called it."
+    )]
+    fn hand_off(&self, Parameters(handing): Parameters<HandingOff>) -> Said {
+        let (session, _) = said(self.seat.caller())?;
+        let handed = HandOff {
+            note: handing.note,
+            failed: handing.failed.unwrap_or(false),
+        };
+        said(self.state.runner.hand_off(&session, handed))?;
+        Ok("Handed off. Your run is over, and brood is closing this terminal.".into())
     }
 }
 

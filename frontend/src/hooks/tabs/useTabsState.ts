@@ -15,6 +15,7 @@ import {
   settingsTab,
   terminalRootOf,
   terminalTab,
+  watchingTab,
   withTabMoved,
   withTabOpened,
   withTabPicked,
@@ -54,6 +55,8 @@ export function useTabsState() {
     activeTab: tabs.find((tab) => tab.id === activeId) ?? null,
     openFile: (root: string, path: string) => open(docTab(root, path)),
     openTerminal: (agent?: TerminalAgentId) => open(terminalTab(newSession(), terminalRootOf(tree.roots), agent)),
+    // A shell that has a tab already is shown in that one.
+    watchShell: (session: string, name: string) => open(watchingTab(session, name)),
     openSettings: () => open(settingsTab()),
     openInbox: () => open(inboxTab()),
     openProjectSettings: () => open(projectSettingsTab()),
@@ -70,9 +73,10 @@ export function useTabsState() {
     move(id: string, besideId: string, side: TabSide) {
       if (project !== null) setOpenTabs((current) => withTabMoved(current, project, id, besideId, side))
     },
-    // A terminal's shell ends with its tab.
+    // A terminal's shell ends with its tab, unless the tab was only watching it.
     close(closing: Tab[]) {
-      for (const tab of closing) if (tab.kind === 'terminal') for (const session of sessionsOf(layoutOf(tab))) endShell(session)
+      for (const tab of closing)
+        if (tab.kind === 'terminal' && tab.watching === undefined) for (const session of sessionsOf(layoutOf(tab))) endShell(session)
       if (project !== null)
         setOpenTabs((current) =>
           withTabsClosed(

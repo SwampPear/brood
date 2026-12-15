@@ -1,11 +1,14 @@
 'use client'
 
+import { AgentBar } from '@/components/agents/AgentBar'
 import { Editor } from '@/components/editor/Editor'
 import { ExtensionFileView } from '@/components/extensions/ExtensionFileView'
 import { Failure } from '@/components/form/Failure'
 import { useDocText } from '@/hooks/doc/useDocText'
 import { useExtensions } from '@/hooks/extensions/useExtensions'
+import { useTabs } from '@/hooks/tabs/useTabs'
 import { useProfiles } from '@/hooks/profile/useProfiles'
+import { agentNameOf } from '@/utils/agents/Agents'
 import { fileHandlingOf } from '@/utils/extensions/FileHandlers'
 import { isImagePath } from '@/utils/file/Files'
 import { themeOf } from '@/utils/profile/Themes'
@@ -26,10 +29,13 @@ function TextView({ root, path, shown }: DocViewProps) {
   const doc = useDocText(root, path, shown)
   const theme = themeOf(useProfiles().profile?.theme)
   const extensions = useExtensions()
+  const { project } = useTabs()
+  const agent = agentNameOf(root, path)
   const handling = fileHandlingOf(extensions.data ?? [], path)
   const listed = extensions.data !== null || extensions.error !== null
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {agent !== null && project !== null && <AgentBar project={project} name={agent} />}
       <Failure message={doc.failure ?? extensions.error} className="px-3 py-1 text-xs" />
       {doc.text !== null && listed && (
         <div className="min-h-0 flex-1">

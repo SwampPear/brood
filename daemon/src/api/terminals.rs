@@ -1,4 +1,5 @@
 use super::AppState;
+use crate::config::Config;
 use crate::context::{as_first_message, as_toml_string, Brief, Surface};
 use crate::project::{assert_project, root_dir, PROJECT_ROOT};
 use crate::terminal::{agent_by_id, Agent, Attached, Departure, Listed, Opening, Size, AGENTS};
@@ -35,18 +36,20 @@ const CLOSE_REASON_BYTES: usize = 123;
 /// How long a page has to answer a close before its socket is dropped.
 const CLOSE_WITHIN: Duration = Duration::from_secs(1);
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 pub struct Asked {
-    session: String,
-    project: String, // Its folder.
-    root: Option<String>,
-    agent: Option<String>,
+    pub session: String,
+    pub project: String, // Its folder.
+    pub root: Option<String>,
+    pub agent: Option<String>,
     #[serde(default)]
-    cols: u16,
+    pub resume_only: bool, // Refuses rather than opening a new shell when the session has none, as for a run that is over.
     #[serde(default)]
-    rows: u16,
+    pub cols: u16,
     #[serde(default)]
-    dark: bool,
+    pub rows: u16,
+    #[serde(default)]
+    pub dark: bool,
 }
 
 #[derive(Deserialize)]
@@ -79,12 +82,21 @@ fn closing(code: u16, reason: &str) -> Message {
 
 /// What a new shell is born with: the brief in each form an agent takes it, and where brood's tools are.
 fn environment(url: &str, token: &str, brief: &Brief) -> BTreeMap<String, String> {
+    let unattended = brief.unattended;
     let brief = brief.write();
     let mcp_url = format!("{url}/mcp/{token}");
     let mcp_config = json!({ "mcpServers": { "brood": { "type": "http", "url": mcp_url } } });
     [
         ("BROOD_BRIEF_TOML", as_toml_string(&brief)),
-        ("BROOD_BRIEF_MUSE", as_first_message(&brief)),
+        (
+            "BROOD_BRIEF_MUSE",
+            // A run's task follows its brief, so it is not told to wait for one.
+            if unattended {
+                brief.clone()
+            } else {
+                as_first_message(&brief)
+            },
+        ),
         ("BROOD_BRIEF", brief),
         ("BROOD_MCP_CONFIG", mcp_config.to_string()),
         ("BROOD_MCP_URL", mcp_url),
@@ -94,23 +106,26 @@ fn environment(url: &str, token: &str, brief: &Brief) -> BTreeMap<String, String
 }
 
 /// A new shell, and what its card is filed under once it is running.
-struct NewShell {
-    opening: Opening,
-    token: String,
-    surface: Surface,
+pub struct NewShell {
+    pub opening: Opening,
+    pub token: String,
+    pub card: Option<String>, // The terminal agent the others see it as, and none for a shell they do not.
+}
+
+/// The folder of a project brood knows, refused when it is not one.
+pub fn known_project<'a>(config: &Config, folder: &'a str) -> Result<&'a Path> {
+    if !config.project_folders.iter().any(|one| one == folder) {
+        return Err(Error::NotFound(format!("There is no project at {folder}.")));
+    }
+    let project = Path::new(folder);
+    assert_project(project)?;
+    Ok(project)
 }
 
 /// Where a new shell starts and what it runs: in the folder of a root of a project brood knows, as the open profile's line for its agent. A line that takes brood's tools from the environment makes it one of the project's agents.
-fn new_shell(state: &AppState, asked: &Asked) -> Result<NewShell> {
+pub fn new_shell(state: &AppState, asked: &Asked, unattended: bool) -> Result<NewShell> {
     let config = state.store.config();
-    if !config.project_folders.contains(&asked.project) {
-        return Err(Error::NotFound(format!(
-            "There is no project at {}.",
-            asked.project
-        )));
-    }
-    let project = Path::new(&asked.project);
-    assert_project(project)?;
+    let project = known_project(&config, &asked.project)?;
     let dir = root_dir(project, asked.root.as_deref().unwrap_or(PROJECT_ROOT))?;
     let command = match &asked.agent {
         None => None,
@@ -137,7 +152,8 @@ fn new_shell(state: &AppState, asked: &Asked) -> Result<NewShell> {
         Surface::Http
     };
     let token = Uuid::new_v4().to_string();
-    let brief = Brief::of(surface, &state.url, config.profile.clone(), project, &dir)?;
+    let mut brief = Brief::of(surface, &state.url, config.profile.clone(), project, &dir)?;
+    brief.unattended = unattended;
     let opening = Opening {
         project: asked.project.clone(),
         env: environment(&state.url, &token, &brief),
@@ -149,7 +165,7 @@ fn new_shell(state: &AppState, asked: &Asked) -> Result<NewShell> {
     Ok(NewShell {
         opening,
         token,
-        surface,
+        card: asked.agent.clone().filter(|_| connected),
     })
 }
 
@@ -186,19 +202,17 @@ async fn show(mut page: SplitSink<WebSocket, Message>, mut attached: Attached) {
 
 /// Hands a page the shell it asked for. One already running answers whatever became of its project and its agent since; only a new one needs them.
 fn attach(state: &AppState, asked: &Asked, size: Size) -> Result<Attached> {
-    if state.shells.holds(&asked.session) {
+    if asked.resume_only || state.shells.holds(&asked.session) {
         return state.shells.attach(&asked.session, size, None);
     }
-    let new = new_shell(state, asked)?;
+    let new = new_shell(state, asked, false)?;
     let attached = state
         .shells
         .attach(&asked.session, size, Some(new.opening))?;
     if !attached.resumed {
-        let agent = asked
-            .agent
-            .as_deref()
-            .filter(|_| new.surface == Surface::Mcp);
-        state.broker.file(&new.token, &asked.session, agent);
+        state
+            .broker
+            .file(&new.token, &asked.session, new.card.as_deref());
     }
     Ok(attached)
 }

@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
+use tokio::sync::oneshot;
 
 /// Long enough to survive a laptop shut overnight.
 const DETACHED_FOR: Duration = Duration::from_secs(24 * 60 * 60);
@@ -140,6 +141,25 @@ impl Shells {
         Ok(attached)
     }
 
+    /// Opens a shell no page asked for, and answers what will say how it ended.
+    pub fn start(
+        self: &Arc<Self>,
+        session: &str,
+        opening: Opening,
+    ) -> Result<oneshot::Receiver<Departure>> {
+        let mut held = self.held.lock().unwrap();
+        if held.contains_key(session) {
+            return Err(Error::Taken(format!("{session} is already running.")));
+        }
+        let (shell, reader) = Shell::open(session, opening, Size::default())?;
+        let shell = Arc::new(shell);
+        let ended = shell.follow_end();
+        held.insert(session.to_owned(), shell.clone());
+        self.follow(shell, reader);
+        self.events.publish(Event::Terminals);
+        Ok(ended)
+    }
+
     pub fn detach(&self, session: &str, watcher: u64) {
         if let Some(shell) = self.held(session) {
             shell.detach(watcher);
@@ -164,6 +184,11 @@ impl Shells {
         if let Some(shell) = self.held(session) {
             shell.nudge(line, still_wanted);
         }
+    }
+
+    /// What a shell is doing, or None once it has ended.
+    pub fn state(&self, session: &str) -> Option<State> {
+        self.held(session).map(|shell| shell.state())
     }
 
     pub fn list(&self) -> Vec<Listed> {

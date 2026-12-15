@@ -20,9 +20,18 @@ export function isExpectedRunning(session: string): boolean {
 
 export function connectShell(opening: () => ShellOpening, size: () => { cols: number; rows: number }, handlers: SocketHandlers<FromShell>) {
   return openReconnectingSocket<ToShell, FromShell>(() => {
-    const { session, project, root, agent, dark } = opening()
+    const { session, project, root, agent, resumeOnly = false, dark } = opening()
     const { cols, rows } = size()
-    const query = new URLSearchParams({ session, project, root, dark: String(dark), cols: String(cols), rows: String(rows), ...(agent && { agent }) })
+    const query = new URLSearchParams({
+      session,
+      project,
+      root,
+      resume_only: String(resumeOnly),
+      dark: String(dark),
+      cols: String(cols),
+      rows: String(rows),
+      ...(agent && { agent }),
+    })
     return `${apiUrl('/api/terminals/socket').replace(/^http/, 'ws')}?${query}`
   }, handlers)
 }

@@ -11,6 +11,7 @@ interface TerminalViewProps {
   project: string // Where a new shell opens if this one is gone.
   root: string
   agent?: TerminalAgentId
+  resumeOnly?: boolean
   focused: boolean
   onExit: () => void
 }

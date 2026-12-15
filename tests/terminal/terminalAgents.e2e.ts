@@ -1,31 +1,10 @@
 import { expect } from 'e2e'
 import { test } from '../fixtures/brood.ts'
-import { type Fixtures, openNewTab, seedProfiles, seedProject, waitForFile } from '../fixtures/helpers.ts'
+import { callTool, type Fixtures, openNewTab, seedProfiles, seedProject, waitForFile } from '../fixtures/helpers.ts'
 
 // No test starts a real agent: each line writes down what the agent would have been given.
 const seedLines = (fixtures: Pick<Fixtures, 'daemon' | 'sandbox'>, terminalAgentCommands: Record<string, string>) =>
   seedProfiles(fixtures, [{ name: 'Personal', color: '#818cf8', terminalAgentCommands }])
-
-async function callTool(url: string, name: string, args: Record<string, unknown>, origin?: string) {
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      accept: 'application/json, text/event-stream',
-      ...(origin && { origin }),
-    },
-    body: JSON.stringify({
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'tools/call',
-      params: { name, arguments: args },
-    }),
-  })
-  return {
-    status: response.status,
-    said: response.ok ? ((await response.json()).result.content[0].text as string) : '',
-  }
-}
 
 async function openSettings(screen: Fixtures['screen']) {
   await screen.getByRole('button', 'Profiles').click()

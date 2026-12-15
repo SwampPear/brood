@@ -16,6 +16,15 @@ const AGENTS: &str = "## Agents
 
 Brood may be running other agents in this project, each in a terminal of its own, and `a2a_agents` shows who they are, each named for the model it runs on. As you start, call `a2a_hello` with the model you run on, so your name holds it too. Use `a2a_send` to coordinate with one before you touch something it owns or is working on, and when you disagree with one, tell it rather than undo or overwrite its work. When a line starting `[brood a2a]` appears in your terminal, it is brood telling you there is mail: call `a2a_inbox`. If your nudges are off no line comes, so call `a2a_inbox` as well when you start a task, before you touch shared code, and when you finish a step.";
 
+const ASKING_THE_PERSON: &str = "When you cannot go on without the person's say and they may not be watching this terminal, call `ask_person` with your question, then stop: it goes to their inbox in the app, and their answer comes as mail in your inbox.";
+
+/// Stands in for how to answer in an agent's run: a question typed there would hold the run until its time limit.
+const UNATTENDED: &str = "## Unattended
+
+You are running one of the project's agents, and nobody is watching this terminal: nobody will answer a question typed here or confirm an action. Do the task with what you have. Leave out any step that needs the person's say and that you cannot ask for, such as one that is destructive, and end by saying what you did and what you left for them.";
+
+const HANDING_OFF: &str = "When your work is done, call `hand_off` with a note of what you did and what whoever comes next needs. That ends your run at once. Say `failed` when you could not do the work. Without it the run waits until you have sat idle for five minutes. While a question of yours is in the person's inbox your run waits however long they take.";
+
 const ANSWERING: &str = r#"## Answering
 
 Shape every answer so the person can act on it.
@@ -69,6 +78,7 @@ pub struct Brief {
     pub profile: Option<String>,
     pub project: PathBuf,
     pub cwd: PathBuf,
+    pub unattended: bool, // Whether it is for an agent's run, which nobody watches.
     roots: Vec<Root>,
     skills: Vec<Carried>,
     personas: Vec<Carried>,
@@ -114,6 +124,7 @@ impl Brief {
             profile,
             project: project.to_path_buf(),
             cwd: cwd.to_path_buf(),
+            unattended: false,
             roots: roots(project)?,
             skills: skills(project),
             personas: personas(project),
@@ -223,6 +234,14 @@ impl Brief {
         ))
     }
 
+    fn answering(&self) -> String {
+        match (self.unattended, self.surface) {
+            (false, _) => ANSWERING.to_owned(),
+            (true, Surface::Http) => UNATTENDED.to_owned(),
+            (true, Surface::Mcp) => format!("{UNATTENDED}\n\n{HANDING_OFF}"),
+        }
+    }
+
     pub fn write(&self) -> String {
         [
             Some(OPENING.to_owned()),
@@ -232,8 +251,8 @@ impl Brief {
             self.personas(),
             Some(self.asking()),
             self.branching(),
-            (self.surface == Surface::Mcp).then(|| AGENTS.to_owned()),
-            Some(ANSWERING.to_owned()),
+            (self.surface == Surface::Mcp).then(|| format!("{AGENTS}\n\n{ASKING_THE_PERSON}")),
+            Some(self.answering()),
             Some(HERE.to_owned()),
         ]
         .into_iter()

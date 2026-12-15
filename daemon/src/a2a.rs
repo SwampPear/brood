@@ -39,6 +39,7 @@ struct Card {
     arrived: Arc<Notify>,
     nudged_at: Option<Instant>,
     nudge_waiting: bool,
+    owed_an_answer: bool, // The person has answered it, and it stopped to wait for that, so it is nudged even with its nudges off.
 }
 
 #[derive(Default)]
@@ -160,6 +161,7 @@ impl Broker {
             arrived: Arc::default(),
             nudged_at: None,
             nudge_waiting: false,
+            owed_an_answer: false,
         };
         filed.by_token.insert(token.to_owned(), card);
     }
@@ -233,10 +235,39 @@ impl Broker {
         }
     }
 
+    /// Puts the person's answer in the inbox of the agent that asked them.
+    pub fn tell(self: &Arc<Self>, session: &str, text: &str) -> Result<()> {
+        let mut filed = self.filed();
+        let found = filed
+            .by_token
+            .iter_mut()
+            .find(|(_, card)| card.session == session);
+        let alive = (self.hooks.project_of)(session).is_some();
+        let Some((token, card)) = found.filter(|_| alive) else {
+            return Err(Error::NotFound("That agent's shell has ended.".into()));
+        };
+        card.owed_an_answer = true;
+        let (token, to) = (token.clone(), card.name());
+        filed.messages += 1;
+        let id = format!("m{}", filed.messages);
+        let mail = Mail {
+            thread: id.clone(),
+            id,
+            from: "the person, answering you".into(),
+            to,
+            text: text.to_owned(),
+            at: Instant::now(),
+        };
+        self.deliver(&mut filed, &token, mail);
+        Ok(())
+    }
+
     fn still_wanted(&self, token: &str) -> bool {
         let agent = match self.filed().by_token.get(token) {
-            Some(card) if !card.inbox.is_empty() => card.agent.clone(),
-            _ => None,
+            Some(card) if card.inbox.is_empty() => return false,
+            Some(card) if card.owed_an_answer => return true,
+            Some(card) => card.agent.clone(),
+            None => return false,
         };
         agent.is_some_and(|agent| (self.hooks.nudges_on)(&agent))
     }
@@ -252,6 +283,14 @@ impl Seat {
             (Some(_), Some(_)) => Err(Error::Invalid("This shell is not one of brood's agents: only a terminal opened as an agent, on a line that connects brood's tools, can reach the others.".into())),
             _ => Err(Error::NotFound("This shell has ended.".into())),
         }
+    }
+
+    /// The caller's session and name.
+    pub fn caller(&self) -> Result<(String, String)> {
+        let filed = self.broker.filed();
+        self.project(&filed)?;
+        let card = &filed.by_token[&self.token];
+        Ok((card.session.clone(), card.name()))
     }
 
     pub fn whoami(&self) -> Result<String> {
@@ -356,6 +395,7 @@ impl Seat {
                 let mut filed = self.broker.filed();
                 self.project(&filed)?;
                 let card = filed.by_token.get_mut(&self.token).expect("a live card");
+                card.owed_an_answer = false;
                 (
                     std::mem::take(&mut card.inbox),
                     card.arrived.clone(),

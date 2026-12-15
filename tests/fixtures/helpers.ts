@@ -95,3 +95,25 @@ export async function seedProfiles(
   await writeFile(join(fixtures.sandbox.userDataDir, 'config.json'), JSON.stringify({ profile: profiles[0].name, profiles }))
   await fixtures.daemon.restart()
 }
+
+// Calls one of brood's tools as the agent whose shell was given this url.
+export async function callTool(url: string, name: string, args: Record<string, unknown>, origin?: string) {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      ...(origin && { origin }),
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name, arguments: args },
+    }),
+  })
+  return {
+    status: response.status,
+    said: response.ok ? ((await response.json()).result.content[0].text as string) : '',
+  }
+}
