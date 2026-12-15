@@ -4,6 +4,21 @@ use crate::utils::error::{Error, Result};
 use crate::utils::fs::if_present;
 use std::path::{Path, PathBuf};
 
+/// The name of the root that is the project's own notes; a repo's root is `repo:<name>`.
+pub const PROJECT_ROOT: &str = "project";
+
+/// A folder the sidebar shows files of: the project's notes, or one repo's checkout.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Root {
+    pub name: String,
+    pub label: String,
+    pub dir: PathBuf,
+}
+
+pub fn repo_root(repo: &str) -> String {
+    format!("repo:{repo}")
+}
+
 pub const REPOS_FOLDER: &str = ".repos";
 pub const CONTEXT_FOLDER: &str = ".brood";
 /// Inside the context folder, and each holds a folder for each repo.
@@ -113,4 +128,23 @@ pub fn delete_repo(project: &Path, name: &str) -> Result<()> {
         if_present(std::fs::remove_dir_all(folder))?;
     }
     Ok(())
+}
+
+/// The roots of a project, its notes first and then each repo's primary checkout.
+pub fn roots(project: &Path) -> Result<Vec<Root>> {
+    let mut roots = vec![Root {
+        name: PROJECT_ROOT.into(),
+        label: project
+            .file_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
+        dir: project.to_path_buf(),
+    }];
+    for repo in repos(project)? {
+        roots.push(Root {
+            name: repo_root(&repo),
+            dir: primary_of(project, &repo),
+            label: repo,
+        });
+    }
+    Ok(roots)
 }

@@ -2,9 +2,15 @@
 
 mod config;
 mod health;
+mod projects;
+mod tree;
 
 use crate::config::Store;
-use axum::{http::HeaderValue, routing::get, Router};
+use axum::{
+    http::HeaderValue,
+    routing::{get, put},
+    Router,
+};
 use std::sync::Arc;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
@@ -27,6 +33,9 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
     Router::new()
         .route("/api/health", get(health::health))
         .route("/api/config", get(config::config))
+        .route("/api/projects", get(projects::list))
+        .route("/api/projects/open", put(projects::open))
+        .route("/api/tree", get(tree::tree))
         .layer(
             CorsLayer::new()
                 .allow_origin(AllowOrigin::list(origins))

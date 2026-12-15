@@ -2,6 +2,7 @@
 
 pub mod api;
 pub mod config;
+pub mod file;
 pub mod project;
 pub mod terminal;
 pub mod utils;

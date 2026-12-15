@@ -39,3 +39,25 @@ fn repos_are_made_listed_found_and_deleted_with_their_worktrees() {
     delete_repo(project, "site").unwrap();
     assert!(!worktrees.exists() && repos(project).unwrap().is_empty());
 }
+
+#[test]
+fn the_roots_of_a_project_are_its_notes_then_each_repo() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("handbook");
+    create_repo(&project, "site").unwrap();
+    create_repo(&project, "api").unwrap();
+    let roots = roots(&project).unwrap();
+    let names: Vec<_> = roots
+        .iter()
+        .map(|root| (root.name.as_str(), root.label.as_str()))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            (PROJECT_ROOT, "handbook"),
+            ("repo:api", "api"),
+            ("repo:site", "site")
+        ]
+    );
+    assert_eq!(roots[2].dir, primary_of(&project, "site"));
+}

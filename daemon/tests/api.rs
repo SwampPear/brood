@@ -70,3 +70,149 @@ fn web_origins_leaves_out_blanks() {
     assert_eq!(web_origins("a, ,b,").len(), 2);
     assert!(web_origins("").is_empty());
 }
+
+fn project_folder(dir: &std::path::Path, name: &str) -> String {
+    let project = dir.join(name);
+    std::fs::create_dir_all(project.join(".repos/site/src")).unwrap();
+    std::fs::write(project.join("notes.md"), "x").unwrap();
+    std::fs::write(project.join(".repos/site/src/main.rs"), "x").unwrap();
+    project.to_string_lossy().into_owned()
+}
+
+async fn send(
+    app: axum::Router,
+    method: &str,
+    path: &str,
+    body: Option<serde_json::Value>,
+) -> (StatusCode, serde_json::Value) {
+    let request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::CONTENT_TYPE, "application/json");
+    let request = request
+        .body(body.map_or_else(Body::empty, |body| Body::from(body.to_string())))
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
+    )
+}
+
+#[tokio::test]
+async fn with_no_project_open_the_tree_is_empty() {
+    let (app, _dir) = app("");
+    let (status, body) = send(app.clone(), "GET", "/api/projects", None).await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::OK,
+            serde_json::json!({"open": null, "projects": []})
+        )
+    );
+    let (_, tree) = send(app, "GET", "/api/tree", None).await;
+    assert_eq!(tree, serde_json::json!({"project": null, "roots": []}));
+}
+
+#[tokio::test]
+async fn opening_a_project_lists_it_first_and_reads_its_roots() {
+    let (app, dir) = app("");
+    let first = project_folder(dir.path(), "handbook");
+    let second = project_folder(dir.path(), "notes");
+    send(
+        app.clone(),
+        "PUT",
+        "/api/projects/open",
+        Some(serde_json::json!({"folder": first})),
+    )
+    .await;
+    let (status, body) = send(
+        app.clone(),
+        "PUT",
+        "/api/projects/open",
+        Some(serde_json::json!({"folder": second})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["open"], second);
+    assert_eq!(
+        body["projects"][0],
+        serde_json::json!({"name": "notes", "folder": second})
+    );
+    assert_eq!(body["projects"][1]["name"], "handbook");
+    let (_, tree) = send(app, "GET", "/api/tree", None).await;
+    assert_eq!(tree["project"], second);
+    assert_eq!(tree["roots"][0]["root"], "project");
+    assert_eq!(tree["roots"][0]["label"], "notes");
+    let notes: Vec<_> = tree["roots"][0]["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["name"].clone())
+        .collect();
+    assert_eq!(notes, [serde_json::json!("notes.md")]);
+    assert_eq!(tree["roots"][1]["root"], "repo:site");
+    assert_eq!(
+        tree["roots"][1]["entries"][0]["children"][0]["path"],
+        "src/main.rs"
+    );
+}
+
+#[tokio::test]
+async fn reopening_a_project_does_not_list_it_twice() {
+    let (app, dir) = app("");
+    let folder = project_folder(dir.path(), "handbook");
+    for _ in 0..2 {
+        send(
+            app.clone(),
+            "PUT",
+            "/api/projects/open",
+            Some(serde_json::json!({"folder": folder})),
+        )
+        .await;
+    }
+    let (_, body) = send(app, "GET", "/api/projects", None).await;
+    assert_eq!(body["projects"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_folder_that_is_not_a_project_or_not_absolute_is_refused() {
+    let (app, dir) = app("");
+    let plain = dir.path().join("plain");
+    std::fs::create_dir_all(&plain).unwrap();
+    for folder in [
+        plain.to_string_lossy().into_owned(),
+        "relative/path".to_string(),
+        "/no/such/folder".to_string(),
+    ] {
+        let (status, body) = send(
+            app.clone(),
+            "PUT",
+            "/api/projects/open",
+            Some(serde_json::json!({"folder": folder})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{folder}");
+        assert!(body["error"].is_string());
+    }
+    let (_, body) = send(app, "GET", "/api/projects", None).await;
+    assert_eq!(body["open"], serde_json::Value::Null);
+}
+
+#[tokio::test]
+async fn an_open_project_whose_folder_is_gone_is_an_error_not_an_empty_tree() {
+    let (app, dir) = app("");
+    let folder = project_folder(dir.path(), "handbook");
+    send(
+        app.clone(),
+        "PUT",
+        "/api/projects/open",
+        Some(serde_json::json!({"folder": folder})),
+    )
+    .await;
+    std::fs::remove_dir_all(&folder).unwrap();
+    let (status, _) = send(app, "GET", "/api/tree", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
