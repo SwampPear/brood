@@ -1,0 +1,109 @@
+//! How a project folder is laid out: a project is its own notes and a .repos folder holding each repo's primary checkout, .repos/<repo>; a branch's own checkouts are in .brood/worktrees/<repo>.
+
+use crate::utils::error::{Error, Result};
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+pub const REPOS_FOLDER: &str = ".repos";
+pub const CONTEXT_FOLDER: &str = ".brood";
+/// Relative to the project, and hold a folder for each repo.
+pub const WORKTREES_FOLDER: &str = ".brood/worktrees";
+pub const ASLEEP_FOLDER: &str = ".brood/asleep";
+
+/// Refuses a name that cannot be a folder's of its own, or that brood would hide.
+pub fn assert_name(what: &str, name: &str) -> Result<()> {
+    if name.is_empty() {
+        Err(Error::Invalid(format!("A {what} needs a name.")))
+    } else if name.contains(['/', '\\']) {
+        Err(Error::Invalid(format!(
+            "A {what} name cannot hold a slash."
+        )))
+    } else if name.contains(':') {
+        Err(Error::Invalid(format!(
+            "A {what} name cannot hold a colon."
+        )))
+    } else if name.starts_with('.') {
+        Err(Error::Invalid(format!(
+            "A {what} name cannot start with a dot."
+        )))
+    } else {
+        Ok(())
+    }
+}
+
+/// Refuses a folder that is not a brood project: one is a folder of notes with its repos in .repos.
+pub fn assert_project(project: &Path) -> Result<()> {
+    match std::fs::metadata(project.join(REPOS_FOLDER)) {
+        Ok(info) if info.is_dir() => Ok(()),
+        Err(e) if e.kind() != ErrorKind::NotFound => Err(e.into()),
+        _ => Err(Error::Invalid(format!(
+            "{} is not a brood project: it has no {REPOS_FOLDER} folder.",
+            project.display()
+        ))),
+    }
+}
+
+/// Gives a project the folder brood keeps its context in.
+pub fn prepare(project: &Path) -> Result<()> {
+    Ok(std::fs::create_dir_all(project.join(CONTEXT_FOLDER))?)
+}
+
+/// The name of every repo in the project, by its spelling on disk, which is the only spelling a name is matched against: a case-insensitive disk would otherwise answer to "FOO" for "Foo" and the config would keep both.
+pub fn repos(project: &Path) -> Result<Vec<String>> {
+    let found = match std::fs::read_dir(project.join(REPOS_FOLDER)) {
+        Ok(found) => found,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) => return Err(e.into()),
+    };
+    let mut names = vec![];
+    for item in found {
+        let item = item?;
+        let name = item.file_name().to_string_lossy().into_owned();
+        if item.file_type()?.is_dir() && !name.starts_with('.') {
+            names.push(name);
+        }
+    }
+    names.sort();
+    Ok(names)
+}
+
+/// The folder holding a repo's own files, unchecked: .repos/<name>.
+pub fn primary_of(project: &Path, name: &str) -> PathBuf {
+    project.join(REPOS_FOLDER).join(name)
+}
+
+/// The folder holding a repo's files, its primary checkout, refused when there is no such repo.
+pub fn checkout(project: &Path, name: &str) -> Result<PathBuf> {
+    assert_name("repo", name)?;
+    if !repos(project)?.iter().any(|repo| repo == name) {
+        return Err(Error::NotFound(format!("There is no repo named {name}.")));
+    }
+    Ok(primary_of(project, name))
+}
+
+/// Makes the repo's folder, empty, which is its primary checkout.
+pub fn create_repo(project: &Path, name: &str) -> Result<PathBuf> {
+    assert_name("repo", name)?;
+    std::fs::create_dir_all(project.join(REPOS_FOLDER))?;
+    let dir = primary_of(project, name);
+    match std::fs::create_dir(&dir) {
+        Ok(()) => Ok(dir),
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => {
+            Err(Error::Taken(format!("{name} already exists.")))
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Takes a repo's folder in .repos and its worktrees and sleeping worktrees in .brood with it.
+pub fn delete_repo(project: &Path, name: &str) -> Result<()> {
+    let dir = checkout(project, name)?;
+    std::fs::remove_dir_all(dir)?;
+    for folder in [WORKTREES_FOLDER, ASLEEP_FOLDER] {
+        match std::fs::remove_dir_all(project.join(folder).join(name)) {
+            Err(e) if e.kind() != ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+    }
+    Ok(())
+}

@@ -1,19 +1,19 @@
 .PHONY: dev build start vet test clean
 
 dev:
-	go run ./cmd/daemon
+	cargo run
 
 build:
-	go build -o bin/brood-daemon ./cmd/daemon
+	cargo build --release
 
 start: dev
 
 vet:
-	gofmt -l . | tee /dev/stderr | (! read)
-	go vet ./...
+	cargo fmt --check
+	cargo clippy --all-targets -- -D warnings
 
 test:
-	go test ./...
+	cargo test
 
 clean:
-	rm -rf bin
+	cargo clean

@@ -1,8 +1,12 @@
 # daemon
 
-The one brood backend that runs locally on the machine. It ports over most of the old backend (`old/backend`), but as a single process serving every project instead of one backend per project.
+The one brood backend that runs locally on the machine, written in Rust. It ports over most of the old backend (`old/backend`), but as a single process serving every project instead of one backend per project.
 
-- `cmd/daemon`: entrypoint. Listens on `127.0.0.1:$BROOD_PORT` (default 4000); `GET /api/health` reports it is up.
-- `internal/`: packages ported over from the old backend, one at a time.
+- `src/main.rs`: the entry point. Listens on `127.0.0.1:$BROOD_PORT` (default 4000); `GET /api/health` reports it is up.
+- `src/config/`: the app's own state in the user data directory: `types.rs` (profiles, repo settings), `store.rs` (loading, migrating and saving config.json), `repo_keys.rs` (the `<project>#<repo>` keys), `user_data.rs` (the user data folder).
+- `src/project.rs`: how a project folder is laid out.
+- `src/terminal/`: the terminal agents a profile can open (the rest of the old `terminal` is not ported).
+- `src/utils/`: `error.rs` (a refusal worth showing the person who asked) and `fs.rs` (atomic JSON writes).
+- `tests/`: one file per module under test.
 
-`make dev` runs it, `make build` writes `bin/brood-daemon`, `make vet` and `make test` check it.
+`make dev` runs it, `make build` writes `target/release/brood-daemon`, `make vet` and `make test` check it.
