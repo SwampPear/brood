@@ -13,7 +13,7 @@ export interface Row {
 export const rowKey = (root: string, path: string) => `${root}:${path}`
 
 // A root's row starts open and a folder's starts closed; `toggled` holds the rows the person has turned the other way.
-export const isOpen = (kind: Row['kind'], key: string, toggled: ReadonlySet<string>) => (kind === 'group') !== toggled.has(key)
+const isOpen = (kind: Row['kind'], key: string, toggled: ReadonlySet<string>) => (kind === 'group') !== toggled.has(key)
 
 function entryRows(root: string, entries: TreeEntry[], depth: number, toggled: ReadonlySet<string>): Row[] {
   return entries.flatMap((entry) => {

@@ -1,9 +1,8 @@
 'use client'
 
 import { Icon } from '@/components/icon/Icon'
-import { ICON_BUTTON_ANCHOR } from '@/components/core/IconButton'
-import { Menu } from '@/components/core/Menu'
-import { ROW_LAYOUT } from '@/components/core/Row'
+import { OptionsMenu } from '@/components/core/OptionsMenu'
+import { Row } from '@/components/core/Row'
 import type { MenuBranch, MenuSection } from '@/types/Menu'
 import type { Project } from '@/types/Project'
 
@@ -51,12 +50,10 @@ export function ProjectMenu({ projects, activeFolder, onSelect, onOpen, onNew, o
   ]
 
   return (
-    <div className={`${ROW_LAYOUT} shrink-0 pr-[calc(0.4rem-3px)] text-sm`}>
+    <Row className="shrink-0 pr-[calc(0.4rem-3px)]">
       <Icon name="brood" size={14} className="shrink-0 text-accent" />
       <span className="truncate">{projects.find((project) => project.folder === activeFolder)?.name ?? 'No project'}</span>
-      <Menu label="Projects" sections={sections} align="end" anchorClass={`${ICON_BUTTON_ANCHOR} ml-auto`}>
-        <Icon name="more" size={14} />
-      </Menu>
-    </div>
+      <OptionsMenu label="Projects" sections={sections} />
+    </Row>
   )
 }

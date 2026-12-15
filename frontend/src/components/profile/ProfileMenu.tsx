@@ -2,10 +2,9 @@
 
 import { Avatar } from '@/components/profile/Avatar'
 import { Container } from '@/components/core/Container'
-import { ICON_BUTTON_ANCHOR } from '@/components/core/IconButton'
 import { ROW_LAYOUT } from '@/components/core/Row'
 import { Icon } from '@/components/icon/Icon'
-import { Menu } from '@/components/core/Menu'
+import { OptionsMenu } from '@/components/core/OptionsMenu'
 import type { MenuSection } from '@/types/Menu'
 import type { Profile } from '@/types/Profile'
 import { initialOf } from '@/utils/core/Strings'
@@ -49,12 +48,10 @@ export function ProfileMenu({ profile, profiles, onSelect, onAdd, onSettings }: 
   ]
 
   return (
-    <Container className={`${ROW_LAYOUT} h-row max-w-44 shrink-0 text-sm`} role="group" aria-label="Profile">
+    <Container className={`${ROW_LAYOUT} h-row max-w-44 shrink-0`} role="group" aria-label="Profile">
       {profile ? <Avatar initials={initialOf(profile.name)} color={profile.color} size={16} /> : <Icon name="user" size={14} className="shrink-0" />}
       <span className="min-w-0 truncate">{profile?.name ?? 'No profile'}</span>
-      <Menu label="Profiles" sections={sections} align="end" anchorClass={`${ICON_BUTTON_ANCHOR} ml-auto`}>
-        <Icon name="more" size={14} />
-      </Menu>
+      <OptionsMenu label="Profiles" sections={sections} />
     </Container>
   )
 }

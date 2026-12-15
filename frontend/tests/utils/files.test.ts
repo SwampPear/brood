@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { displayName, fileTag, iconFor, isImagePath } from '@/utils/file/Files'
+import { displayName, iconFor, isImagePath } from '@/utils/file/Files'
 
 describe('Files', () => {
   it('picks an icon by extension', () => {
@@ -12,13 +12,10 @@ describe('Files', () => {
     expect(iconFor('Makefile')).toBe('file')
   })
 
-  it('titles a note by its basename and tags every other file by its extension', () => {
+  it('titles a note by its basename and leaves every other file named in full', () => {
     expect(displayName('plan.md')).toBe('plan')
     expect(displayName('main.rs')).toBe('main.rs')
-    expect(fileTag('plan.md')).toBeNull()
-    expect(fileTag('main.rs')).toBe('rs')
-    expect(fileTag('Makefile')).toBeNull()
-    expect(fileTag('.env')).toBeNull()
+    expect(displayName('.env')).toBe('.env')
   })
 
   it('knows the image types', () => {

@@ -17,8 +17,3 @@ export function iconFor(path: string): IconName {
 export function displayName(name: string) {
   return extensionOf(name) === 'md' ? name.slice(0, -'.md'.length) : name
 }
-
-export function fileTag(name: string) {
-  const extension = extensionOf(name)
-  return extension === 'md' ? null : extension || null
-}

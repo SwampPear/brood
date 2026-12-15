@@ -28,12 +28,12 @@ test('each root is drawn by its label, open, with its files under it', async ({ 
   await expect(row(screen, 'README')).toBeVisible()
 })
 
-test('a notes file is titled without .md and any other file carries its extension as a tag', async ({ app, screen, daemon, sandbox }) => {
+test('a note is titled without .md and any other file is named in full, with no label beside it', async ({ app, screen, daemon, sandbox }) => {
   await seedProject({ daemon, sandbox }, 'handbook', files)
   await app.open('/')
   await row(screen, 'src').click()
-  await expect(screen.getByRole('treeitem', { name: /^main\.rs/ })).toContainText('rs')
-  await expect(row(screen, 'notes')).not.toContainText('md')
+  await expect(row(screen, 'main.rs')).toHaveText('main.rs')
+  await expect(row(screen, 'notes')).toHaveText('notes')
 })
 
 test('the project root leaves out the repos and the context folder, and a repo leaves out what its .gitignore names', async ({ app, screen, daemon, sandbox }) => {

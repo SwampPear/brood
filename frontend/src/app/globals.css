@@ -50,6 +50,13 @@
 }
 
 @layer base {
+  * {
+    scrollbar-width: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+  }
+
   *:focus,
   *:focus-visible {
     outline: none;
