@@ -1138,6 +1138,22 @@ mod terminals {
     }
 
     #[tokio::test]
+    async fn an_agent_started_by_github_is_told_by_what_and_so_is_the_page() {
+        let served = served().await;
+        let agents = std::path::Path::new(&served.project).join("agents");
+        std::fs::create_dir(&agents).unwrap();
+        let file = "---\nterminalAgent: claude\nonIssue: o/r\n---\n\nTidy the notes.\n";
+        std::fs::write(agents.join("tidy.md"), file).unwrap();
+        open_as_agent(&served, "s1", "true").await; // Opened only for the line it leaves in the profile.
+        let hooks = brood_daemon::api::trigger_hooks(served.state.clone());
+        (hooks.start)(&served.project, "tidy", "o/r#1".into()).unwrap();
+        let said = agents_of(&served).await;
+        assert_eq!(said["runs"][0]["startedBy"], "o/r#1");
+        assert_eq!(said["agents"][0]["onIssue"], "o/r");
+        assert_eq!(said["agents"][0]["notice"], serde_json::Value::Null);
+    }
+
+    #[tokio::test]
     async fn an_agent_in_an_ordinary_terminal_has_no_run_to_hand_off() {
         let served = served().await;
         let tools = tools_of(&served, "a1").await;

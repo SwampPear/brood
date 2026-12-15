@@ -1,6 +1,6 @@
 # Plan: GitHub starts an agent
 
-**Status: step 1 is built.** Port the old GitHub connector: a new pull request or issue in a repo starts a run. The old code is `old/backend/internal/connector/`, `old/backend/internal/automation/connectors.go`, `old/backend/internal/api/connectors.go`, and `ConnectorsPanel.tsx`, `GitHubTrigger.ts` and `GitHubRepoField.tsx` in `old/frontend/src`. The same code on `main` is identical.
+**Status: steps 1 and 2 are built.** Port the old GitHub connector: a new pull request or issue in a repo starts a run. The old code is `old/backend/internal/connector/`, `old/backend/internal/automation/connectors.go`, `old/backend/internal/api/connectors.go`, and `ConnectorsPanel.tsx`, `GitHubTrigger.ts` and `GitHubRepoField.tsx` in `old/frontend/src`. The same code on `main` is identical.
 
 ## Where this starts
 
@@ -51,13 +51,14 @@
    - Each failure is worded by brood, and what GitHub wrote is left out: `gh` is not installed; nobody is signed in (exit status 4), so run `gh auth login`; the login was refused (`HTTP 401` on stderr); there is no such repo that the login can read (`HTTP 404`); any other status, by its number; no status at all, GitHub could not be reached.
 2. **`agent/file.rs`** gains `on_pull_request` and `on_issue`, both `Option<String>`. A value that is not `owner/name` is the file's `problem`, and the message about an unknown key names the new ones.
 3. **`agent/triggers.rs`** holds `(project, agent, opened, repo) → { highest, waiting, polled_at, failure }` in memory.
-   - Each look reads the open project's agents, polls the triggers that are due, reads the agents again, and starts at most one waiting run for each agent. The second read means a trigger removed during a slow poll starts nothing.
+   - Each look reads the open project's agents, polls the triggers that are due, reads the agents again, and starts a run on the first thing waiting for each trigger. An agent already running refuses it, so it waits. The second read means a trigger removed during a slow poll starts nothing.
    - A place whose trigger is gone is dropped, and so is every place of a project that is no longer open.
    - A start refused as `Taken` stays waiting. Any other refusal is let go: the runner has already logged it as a failed run, and trying again every five seconds would fill the log.
-   - A `failure` that changes publishes `Event::Agents`.
+   - A `failure` that changes publishes `Event::Agents`. The notice is the first failure of an agent's two triggers, and names the repo.
+   - The loop stops with the events hub. A start under way is seen through before the shells are closed, so none is left running.
 4. **`Run` gains `started_by: Option<String>`**, such as `SwampPear/brood#17 — https://github.com/SwampPear/brood/pull/17`, and none for a run by hand. `command_for` puts it under the instructions as `## What started this run`. Runs already in `run-log.json` read as none.
 5. **`api/agents.rs`**: the body of `run` becomes `start(state, project, name, started_by)`, which the route and the triggers both call. `GET /api/agents` adds `notice` to each agent. No route is added.
-6. **`main.rs`** spawns the loop. `$BROOD_GITHUB_POLL_SECONDS` sets the time between polls, 60 by default, so the end-to-end tests do not wait a minute.
+6. **`main.rs`** spawns the loop. `$BROOD_GITHUB_POLL_SECONDS` sets the time between polls, 60 by default, so the end-to-end tests do not wait a minute. It is a whole number of 1 or more, and anything else stops the daemon from starting.
 
 ## Frontend
 

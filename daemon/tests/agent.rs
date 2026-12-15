@@ -52,7 +52,7 @@ impl Setup {
     }
 
     fn run(&self, command: &str) -> Result<Run> {
-        self.runner.run(self.project(), "tidy", |agent, _| {
+        self.runner.run(self.project(), "tidy", None, |agent, _| {
             let home = self.dir.path().to_string_lossy().into_owned();
             Ok(Opening {
                 project: self.project().into(),
@@ -110,6 +110,8 @@ fn a_file_says_which_terminal_agent_runs_it_and_what_that_is_told() {
             name: "tidy".into(),
             terminal_agent: "claude".into(),
             model: Some("opus".into()),
+            on_pull_request: None,
+            on_issue: None,
             instructions: "Tidy.\n\n---\n\nAll of it.".into(),
             problem: None,
         }
@@ -163,23 +165,68 @@ fn the_model_and_the_task_go_where_the_line_names_them_else_after_it() {
     );
     let mut env = BTreeMap::new();
     assert_eq!(
-        command_for("claude", &agent, &mut env),
+        command_for("claude", &agent, None, &mut env),
         r#"claude --model "$BROOD_MODEL" -- "$BROOD_TASK"; exit"#
     );
     assert_eq!(env["BROOD_MODEL"], "opus");
     assert_eq!(env["BROOD_TASK"], "-x marks it");
     let own = r#"mine "$BROOD_TASK" "$BROOD_MODEL""#;
-    assert_eq!(command_for(own, &agent, &mut env), format!("{own}; exit"));
+    assert_eq!(
+        command_for(own, &agent, None, &mut env),
+        format!("{own}; exit")
+    );
 
     env.insert("BROOD_BRIEF_MUSE".into(), "the brief".into());
     assert_eq!(
-        command_for(r#"muse "$BROOD_BRIEF_MUSE""#, &agent, &mut env),
+        command_for(r#"muse "$BROOD_BRIEF_MUSE""#, &agent, None, &mut env),
         r#"muse "$BROOD_BRIEF_MUSE" --model "$BROOD_MODEL"; exit"#
     );
     assert_eq!(
         env["BROOD_BRIEF_MUSE"],
         "the brief\n\n## Your task\n\n-x marks it"
     );
+}
+
+#[test]
+fn a_file_names_the_repos_in_which_something_new_starts_its_agent() {
+    let text = |repo: &str| format!("---\nterminalAgent: claude\nonIssue: {repo}\n---\nTidy.");
+    let both = "---\nterminalAgent: claude\nonPullRequest: o/r\nonIssue: \"a-b/c.d_e\"\n---\nTidy.";
+    let agent = parse("tidy", both);
+    assert_eq!(agent.problem, None);
+    assert_eq!(agent.on_pull_request.as_deref(), Some("o/r"));
+    assert_eq!(agent.on_issue.as_deref(), Some("a-b/c.d_e"));
+    let empty = parse("tidy", &text(""));
+    assert_eq!((empty.on_issue, empty.problem), (None, None));
+    for repo in [
+        "r", "/r", "o/", "o/r/x", "o/r?x=y", "o/..", "o/.", "ö/r", "o/a b",
+    ] {
+        let problem = parse("tidy", &text(repo)).problem.expect(repo);
+        assert!(problem.contains("onIssue"), "{repo} says {problem}");
+    }
+}
+
+#[test]
+fn the_task_ends_with_what_started_the_run() {
+    let agent = parse("tidy", RUNNABLE);
+    let mut env = BTreeMap::from([("BROOD_BRIEF_MUSE".to_owned(), "the brief".to_owned())]);
+    let task = "Tidy the notes.\n\n## What started this run\n\no/r#1";
+    command_for("claude", &agent, Some("o/r#1"), &mut env);
+    assert_eq!(env["BROOD_TASK"], task);
+    command_for("muse $BROOD_BRIEF_MUSE", &agent, Some("o/r#1"), &mut env);
+    assert_eq!(
+        env["BROOD_BRIEF_MUSE"],
+        format!("the brief\n\n## Your task\n\n{task}")
+    );
+}
+
+#[test]
+fn a_run_logged_before_github_could_start_one_still_reads() {
+    let setup = Setup::new(no_limits());
+    let log = setup.dir.path().join(".brood/agents/run-log.json");
+    std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+    let run = r#"[{"agent":"tidy","session":"s","terminalAgent":"claude","model":null,"startedAt":1,"endedAt":2,"outcome":"ended","error":null,"note":null}]"#;
+    std::fs::write(log, run).unwrap();
+    assert_eq!(setup.logged().started_by, None);
 }
 
 #[tokio::test]
@@ -239,7 +286,7 @@ async fn a_run_whose_shell_cannot_start_is_refused_and_logged_and_can_be_tried_a
     let setup = Setup::new(no_limits());
     let refused = setup
         .runner
-        .run(setup.project(), "tidy", |_, _| {
+        .run(setup.project(), "tidy", None, |_, _| {
             Err(Error::NotFound("nowhere to run".into()))
         })
         .unwrap_err();

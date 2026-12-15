@@ -1,5 +1,6 @@
 //! Small helpers the rest share.
 
+pub mod blocking;
 pub mod error;
 pub mod frontmatter;
 pub mod fs;

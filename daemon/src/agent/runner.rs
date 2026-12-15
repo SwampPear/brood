@@ -110,20 +110,29 @@ fn finished(mut going: Going, why: Departure) -> Run {
     going.run
 }
 
-/// An agent's line with its model and its task: each where the line names its variable, else put after it as every terminal agent takes it. Muse's first message is its brief, so its task goes after that. The shell exits with the agent, and with its status.
-pub fn command_for(line: &str, agent: &Agent, env: &mut BTreeMap<String, String>) -> String {
+/// An agent's line with its model and its task, which ends with what started the run: each where the line names its variable, else put after it as every terminal agent takes it. Muse's first message is its brief, so its task goes after that. The shell exits with the agent, and with its status.
+pub fn command_for(
+    line: &str,
+    agent: &Agent,
+    started_by: Option<&str>,
+    env: &mut BTreeMap<String, String>,
+) -> String {
     let mut line = line.to_owned();
+    let mut task = agent.instructions.clone();
+    if let Some(started_by) = started_by {
+        task += &format!("\n\n## What started this run\n\n{started_by}");
+    }
     if let Some(model) = &agent.model {
         env.insert("BROOD_MODEL".into(), model.clone());
         if !line.contains("BROOD_MODEL") {
             line += r#" --model "$BROOD_MODEL""#;
         }
     }
-    env.insert("BROOD_TASK".into(), agent.instructions.clone());
+    env.insert("BROOD_TASK".into(), task.clone());
     if !line.contains("BROOD_TASK") {
         match env.get_mut("BROOD_BRIEF_MUSE") {
             Some(brief) if line.contains("BROOD_BRIEF_MUSE") => {
-                *brief += &format!("\n\n## Your task\n\n{}", agent.instructions);
+                *brief += &format!("\n\n## Your task\n\n{task}");
             }
             // Behind --, so a task that starts with a dash is not taken for an option.
             _ => line += r#" -- "$BROOD_TASK""#,
@@ -183,6 +192,7 @@ impl Runner {
         self: &Arc<Self>,
         project: &str,
         name: &str,
+        started_by: Option<String>,
         opening_for: impl FnOnce(&Agent, &str) -> Result<Opening>,
     ) -> Result<Run> {
         let agent = read(Path::new(project), name)?;
@@ -204,6 +214,7 @@ impl Runner {
             outcome: Outcome::Running,
             error: None,
             note: None,
+            started_by,
         };
         {
             let mut going = self.going.lock().unwrap();

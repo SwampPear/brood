@@ -33,6 +33,7 @@ pub struct Run {
     pub outcome: Outcome,
     pub error: Option<String>,
     pub note: Option<String>, // What the agent handed off as it ended the run.
+    pub started_by: Option<String>, // What was opened on GitHub; None for a run by hand.
 }
 
 fn log_of(project: &Path) -> PathBuf {

@@ -14,13 +14,16 @@ mod projects;
 mod terminals;
 mod tree;
 
+pub use agents::trigger_hooks;
+
 use crate::a2a::{Broker, Hooks};
-use crate::agent::{Limits, Runner};
+use crate::agent::{Limits, Runner, Triggers};
 use crate::config::Store;
 use crate::events::Events;
+use crate::github::GitHub;
 use crate::inbox::Inbox;
 use crate::terminal::Shells;
-use crate::utils::error::{Error, Result};
+use crate::utils::blocking::blocking;
 use crate::watch::Watcher;
 use axum::{
     http::HeaderValue,
@@ -31,15 +34,6 @@ use axum::{
 use std::path::PathBuf;
 use std::sync::Arc;
 use tower_http::cors::{AllowOrigin, CorsLayer};
-
-/// Runs work that waits on the disk or a process off the threads that answer requests.
-async fn blocking<T: Send + 'static>(
-    work: impl FnOnce() -> Result<T> + Send + 'static,
-) -> Result<T> {
-    tokio::task::spawn_blocking(work)
-        .await
-        .map_err(|e| Error::Io(std::io::Error::other(e)))?
-}
 
 /// The port the daemon listens on when it is not told one.
 pub const DEFAULT_PORT: u16 = 4000;
@@ -75,6 +69,7 @@ pub struct AppState {
     pub broker: Arc<Broker>,
     pub inbox: Arc<Inbox>,
     pub runner: Arc<Runner>,
+    pub triggers: Arc<Triggers>,
     /// Where a shell reaches the daemon.
     pub url: String,
     pub extensions_dir: Option<PathBuf>, // Where the built extensions are.
@@ -93,6 +88,7 @@ impl AppState {
                 events.clone(),
                 Limits::default(),
             ),
+            triggers: Arc::new(Triggers::new(GitHub::new("gh"), events.clone())),
             inbox,
             broker: Arc::new(Broker::new(hooks(&shells, &store))),
             store,
