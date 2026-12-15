@@ -1,11 +1,12 @@
 import { PROJECT_ROOT, type DocRef, type DocRoot, type DocTreeChange } from '@/types/Doc'
 import type { TreeRoot } from '@/types/Tree'
 import { isRepoRoot, isRoot, isRootRemovedBy, repoOf, repoRoot, sameRef, withRepoRenamed } from '@/utils/doc/Roots'
-import type { DocTab, ExtensionTab, NamedTabKind, OpenTabs, Tab, TabKindName } from '@/types/Tab'
+import type { DocTab, ExtensionTab, NamedTabKind, OpenTabs, SplitDirection, Tab, TabKindName, TerminalTab } from '@/types/Tab'
 import { isInsideFolder, rebasePath } from '@/utils/core/Path'
 import { isRecord } from '@/utils/core/Records'
 import { isProjectScope, withoutScopes, withScopeKeysRenamed } from '@/utils/core/Scopes'
 import { parseStored } from '@/utils/core/Stored'
+import { isPaneLayout, layoutOf, sessionsOf, withoutPane, withPaneSplit, withSplitRatio } from '@/utils/terminal/PaneLayout'
 
 export const NO_TABS: OpenTabs = { tabsByScope: {}, activeByScope: {}, rootByScope: {}, activeByRoot: {} }
 
@@ -17,7 +18,8 @@ function nextIdOf(tabs: OpenTabs, kind: TabKindName): string {
   const kindIds = Object.values(tabs.tabsByScope)
     .flat()
     .filter((tab) => tab.kind === kind)
-    .map((tab) => numberOf(tab.id))
+    .flatMap((tab) => (tab.kind === 'terminal' ? [tab.id, ...sessionsOf(layoutOf(tab))] : [tab.id]))
+    .map(numberOf)
   return `${kind}:${Math.max(0, ...kindIds) + 1}`
 }
 
@@ -30,6 +32,38 @@ export const newTerminalTab = (tabs: OpenTabs, terminalAgent?: string, root?: Do
   ...(terminalAgent && { agent: terminalAgent }),
   ...(root && { root }),
 })
+
+const terminalTabOf = (tabs: OpenTabs, scope: string, id: string) =>
+  (tabs.tabsByScope[scope] ?? []).find((tab): tab is TerminalTab => tab.kind === 'terminal' && tab.id === id)
+
+const withTabReplaced = (tabs: OpenTabs, scope: string, replacement: Tab): OpenTabs => ({
+  ...tabs,
+  tabsByScope: {
+    ...tabs.tabsByScope,
+    [scope]: (tabs.tabsByScope[scope] ?? []).map((tab) => (tab.id === replacement.id ? replacement : tab)),
+  },
+})
+
+export function withTerminalSplit(tabs: OpenTabs, scope: string, id: string, session: string, direction: SplitDirection): OpenTabs {
+  const tab = terminalTabOf(tabs, scope, id)
+  if (!tab) return tabs
+  return withTabReplaced(tabs, scope, { ...tab, layout: withPaneSplit(layoutOf(tab), session, direction, nextTerminalId(tabs)) })
+}
+
+export function withTerminalSplitResized(tabs: OpenTabs, scope: string, id: string, path: string, ratio: number): OpenTabs {
+  const tab = terminalTabOf(tabs, scope, id)
+  return tab ? withTabReplaced(tabs, scope, { ...tab, layout: withSplitRatio(layoutOf(tab), path, ratio) }) : tabs
+}
+
+// The last pane takes its tab with it. The agent goes with its own pane, and leaves a tab of plain shells.
+export function withTerminalPaneClosed(tabs: OpenTabs, scope: string, id: string, session: string, knownRoots: DocRoot[] = []): OpenTabs {
+  const tab = terminalTabOf(tabs, scope, id)
+  if (!tab) return tabs
+  const layout = withoutPane(layoutOf(tab), session)
+  if (layout === null) return withTabsClosed(tabs, scope, [id], knownRoots)
+  const { agent, ...rest } = tab
+  return withTabReplaced(tabs, scope, { ...rest, ...(agent && session !== id && { agent }), layout })
+}
 
 // The checkout whose branch the strip offers: the one chosen, else the project's first.
 export function branchRootOf(roots: TreeRoot[], chosen: DocRoot): TreeRoot | undefined {
@@ -247,7 +281,11 @@ function isTab(value: unknown): value is Tab {
       typeof tab.icon === 'string' &&
       (tab.root === undefined || isRoot(tab.root))
     )
-  return (tab.agent === undefined || typeof tab.agent === 'string') && (tab.root === undefined || typeof tab.root === 'string')
+  return (
+    (tab.agent === undefined || typeof tab.agent === 'string') &&
+    (tab.root === undefined || typeof tab.root === 'string') &&
+    (tab.layout === undefined || isPaneLayout(tab.layout))
+  )
 }
 
 export function parseStoredTabs(stored: string | null): OpenTabs {

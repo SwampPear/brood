@@ -26,6 +26,9 @@ import {
   withTabOpened,
   withTabPicked,
   withTabsClosed,
+  withTerminalPaneClosed,
+  withTerminalSplit,
+  withTerminalSplitResized,
 } from '@/utils/tabs/Tabs'
 
 const terminal = (id: string): Tab => ({ kind: 'terminal', id })
@@ -398,5 +401,35 @@ describe('tabs', () => {
       expect(ids(tabsShownIn(open, 'repo:api'))).toEqual(['extension:1'])
       expect(ids(tabsShownIn(open, 'project'))).toEqual(['extension:1'])
     })
+  })
+})
+
+describe('split terminals', () => {
+  const agentTab: Tab = { kind: 'terminal', id: 'terminal:1', agent: 'claude', root: 'repo:api' }
+  const split = withTerminalSplit(withTabOpened(NO_TABS, 'p', agentTab), 'p', 'terminal:1', 'terminal:1', 'right')
+
+  it('opens a pane under a name no shell has, counting the panes of every tab', () => {
+    expect(split.tabsByScope.p).toEqual([{ ...agentTab, layout: { direction: 'right', ratio: 0.5, first: 'terminal:1', second: 'terminal:2' } }])
+    expect(nextTerminalId(split)).toBe('terminal:3')
+  })
+
+  it('keeps the tab and its id when the first pane goes, without its agent, and closes it with the last', () => {
+    const left = withTerminalPaneClosed(split, 'p', 'terminal:1', 'terminal:1')
+    expect(left.tabsByScope.p).toEqual([{ kind: 'terminal', id: 'terminal:1', root: 'repo:api', layout: 'terminal:2' }])
+    expect(nextTerminalId(left)).toBe('terminal:3')
+    const closed = withTerminalPaneClosed(left, 'p', 'terminal:1', 'terminal:2')
+    expect(closed.tabsByScope.p).toEqual([])
+    expect(closed.activeByScope.p).toBeNull()
+  })
+
+  it('keeps the agent when another pane goes', () => {
+    expect(withTerminalPaneClosed(split, 'p', 'terminal:1', 'terminal:2').tabsByScope.p).toEqual([{ ...agentTab, layout: 'terminal:1' }])
+  })
+
+  it('comes back from storage as it was, and drops a tab whose layout is broken', () => {
+    const resized = withTerminalSplitResized(split, 'p', 'terminal:1', '', 0.3)
+    expect(parseStoredTabs(JSON.stringify(resized))).toEqual(resized)
+    const broken = { ...split, tabsByScope: { p: [{ ...agentTab, layout: { direction: 'up' } }] } }
+    expect(parseStoredTabs(JSON.stringify(broken)).tabsByScope.p).toEqual([])
   })
 })

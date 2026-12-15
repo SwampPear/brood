@@ -9,10 +9,11 @@ import { InboxView } from '@/components/inbox/InboxView'
 import { AutomationView } from '@/components/automations/AutomationView'
 import { displayName, iconFor } from '@/components/explorer/Files'
 import { terminalAgentLookOf } from '@/components/terminal/TerminalAgentLooks'
-import { TerminalSession } from '@/components/terminal/TerminalSession'
+import { TerminalPanes } from '@/components/terminal/TerminalPanes'
 import { worktreeBranchOf } from '@/utils/doc/Roots'
 import type { Tab, TabKindName } from '@/types/Tab'
-import { endShell, forgetShell } from '@/utils/terminal/KnownShells'
+import { endShell } from '@/utils/terminal/KnownShells'
+import { layoutOf, sessionsOf } from '@/utils/terminal/PaneLayout'
 import { basename } from '@/utils/core/Path'
 
 interface TabKind<KindTab extends Tab> {
@@ -29,20 +30,8 @@ const TAB_KINDS: TabKinds = {
     label: (tab) =>
       [tab.agent ? terminalAgentLookOf(tab.agent).label : 'Terminal', tab.root && worktreeBranchOf(tab.root)].filter(Boolean).join(' · '),
     icon: (tab) => (tab.agent ? terminalAgentLookOf(tab.agent).icon : 'terminal'),
-    Pane: ({ tab, project, active, drop }) => (
-      <TerminalSession
-        name={tab.id}
-        project={project}
-        root={tab.root}
-        terminalAgent={tab.agent}
-        active={active}
-        onExit={() => {
-          forgetShell(tab.id)
-          drop()
-        }}
-      />
-    ),
-    closed: (tab) => endShell(tab.id),
+    Pane: TerminalPanes,
+    closed: (tab) => sessionsOf(layoutOf(tab)).forEach(endShell),
   },
   doc: {
     label: (tab) => displayName(basename(tab.path)),

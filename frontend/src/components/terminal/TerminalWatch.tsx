@@ -22,6 +22,7 @@ export function TerminalWatch({ session, label, active }: TerminalWatchProps) {
     session,
     theme,
     acceptsInput: false,
+    takesFocus: false,
     connect(terminal, resizeToHost) {
       const ended = () => {
         connection.close()
