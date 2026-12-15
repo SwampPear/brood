@@ -113,8 +113,6 @@ fn a_file_says_which_terminal_agent_runs_it_and_what_that_is_told() {
             name: "tidy".into(),
             terminal_agent: "claude".into(),
             model: Some("opus".into()),
-            on_pull_request: None,
-            on_issue: None,
             instructions: "Tidy.\n\n---\n\nAll of it.".into(),
             problem: None,
         }
@@ -135,6 +133,10 @@ fn a_file_that_cannot_run_says_why() {
         (
             "---\nterminalAgent: claude\ntriggers:\n  - every: 1h\n---\nTidy.",
             "triggers",
+        ),
+        (
+            "---\nterminalAgent: claude\nonIssue: o/r\n---\nTidy.",
+            "onIssue",
         ),
         ("---\ntype: decision\n---\nChoose.", "type"),
     ] {
@@ -193,24 +195,6 @@ fn the_model_and_the_task_go_where_the_line_names_them_else_after_it() {
         env["BROOD_BRIEF_MUSE"],
         "the brief\n\n## Your task\n\n-x marks it"
     );
-}
-
-#[test]
-fn a_file_names_the_repos_in_which_something_new_starts_its_agent() {
-    let text = |repo: &str| format!("---\nterminalAgent: claude\nonIssue: {repo}\n---\nTidy.");
-    let both = "---\nterminalAgent: claude\nonPullRequest: o/r\nonIssue: \"a-b/c.d_e\"\n---\nTidy.";
-    let agent = parse("tidy", both);
-    assert_eq!(agent.problem, None);
-    assert_eq!(agent.on_pull_request.as_deref(), Some("o/r"));
-    assert_eq!(agent.on_issue.as_deref(), Some("a-b/c.d_e"));
-    let empty = parse("tidy", &text(""));
-    assert_eq!((empty.on_issue, empty.problem), (None, None));
-    for repo in [
-        "r", "/r", "o/", "o/r/x", "o/r?x=y", "o/..", "o/.", "ö/r", "o/a b",
-    ] {
-        let problem = parse("tidy", &text(repo)).problem.expect(repo);
-        assert!(problem.contains("onIssue"), "{repo} says {problem}");
-    }
 }
 
 #[test]

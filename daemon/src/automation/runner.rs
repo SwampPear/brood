@@ -34,6 +34,7 @@ struct Going {
 
 /// Runs automations, each on a task of its own that starts its steps and waits for them, and logs how each run went.
 pub struct Runner {
+    agents: Arc<agent::Runner>,
     shells: Arc<Shells>,
     events: Arc<Events>,
     going: Mutex<BTreeMap<String, Going>>, // By the run's id, and held while the log is written, so a project being deleted is not written to.
@@ -68,8 +69,13 @@ fn fail(step: &mut StepRun, outcome: Outcome, error: Option<String>) {
 }
 
 impl Runner {
-    pub fn new(shells: Arc<Shells>, events: Arc<Events>) -> Arc<Runner> {
+    pub fn new(
+        agents: Arc<agent::Runner>,
+        shells: Arc<Shells>,
+        events: Arc<Events>,
+    ) -> Arc<Runner> {
         Arc::new(Runner {
+            agents,
             shells,
             events,
             going: Mutex::new(BTreeMap::new()),
@@ -92,7 +98,7 @@ impl Runner {
             .collect())
     }
 
-    /// Runs an automation now from the trigger that fired, or from all of them when somebody runs it by hand.
+    /// Runs an automation now from the trigger that fired, or from all of them when somebody runs it by hand. What was opened on GitHub does not come round again, so it is refused as taken while the first agent it would run is busy, rather than started to fail.
     pub fn run(
         self: &Arc<Self>,
         project: &str,
@@ -103,6 +109,20 @@ impl Runner {
         let automation = read(Path::new(project), name)?;
         if let Some(problem) = automation.problem {
             return Err(Error::Invalid(problem));
+        }
+        if let Some(Firing {
+            trigger,
+            subject: Some(_),
+        }) = &fired
+        {
+            for node in &automation.nodes {
+                let Kind::Agent(agent) = &node.kind else {
+                    continue;
+                };
+                if node.after.contains(trigger) && self.agents.is_running(project, agent) {
+                    return Err(Error::Taken(format!("{agent} is already running.")));
+                }
+            }
         }
         let started_at = now();
         let steps = automation.nodes.iter();
@@ -177,7 +197,11 @@ impl Runner {
         start_agent: StartAgent,
     ) {
         let mut going = JoinSet::new();
+        let closing = self.events.closed();
         while let Some(ready) = self.advance(&id, &nodes) {
+            if *closing.borrow() {
+                return; // So no shell opens after the rest are closed.
+            }
             let has_started = !ready.is_empty();
             for start in ready {
                 let Some(ended) = self.start(&id, &start, &start_agent).await else {

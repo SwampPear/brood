@@ -1,6 +1,6 @@
 use super::terminals::{known_project, new_shell, Asked};
 use super::{blocking, AppState};
-use crate::agent::{command_for, list as agents_in, Agent, Cause, Run, TriggerHooks};
+use crate::agent::{command_for, list as agents_in, Agent, Cause, Run};
 use crate::utils::error::Result;
 use axum::{
     extract::{Query, State},
@@ -15,15 +15,8 @@ pub struct Of {
 }
 
 #[derive(Serialize)]
-struct Listed {
-    #[serde(flatten)]
-    agent: Agent,
-    notice: Option<String>, // Why nothing on GitHub starts it, though it can be run by hand.
-}
-
-#[derive(Serialize)]
 pub struct Agents {
-    agents: Vec<Listed>,
+    agents: Vec<Agent>,
     runs: Vec<Run>, // Newest first.
 }
 
@@ -31,13 +24,7 @@ pub async fn list(State(state): State<AppState>, Query(of): Query<Of>) -> Result
     blocking(move || {
         let project = known_project(&state.store.config(), &of.project)?;
         Ok(Json(Agents {
-            agents: agents_in(project)?
-                .into_iter()
-                .map(|agent| Listed {
-                    notice: state.triggers.notice(&of.project, &agent.name),
-                    agent,
-                })
-                .collect(),
+            agents: agents_in(project)?,
             runs: state.runner.runs(&of.project)?,
         }))
     })
@@ -91,19 +78,4 @@ pub async fn run(State(state): State<AppState>, Json(body): Json<Start>) -> Resu
         Ok(Json(run))
     })
     .await
-}
-
-/// How what is opened on GitHub finds the open project and runs its agents.
-pub fn trigger_hooks(state: AppState) -> TriggerHooks {
-    let store = state.store.clone();
-    TriggerHooks {
-        open_project: Box::new(move || store.config().open_project),
-        start: Box::new(move |project, name, started_by| {
-            let cause = Cause {
-                started_by: Some(started_by),
-                ..Cause::default()
-            };
-            start(&state, project, name, &cause).map(|_| ())
-        }),
-    }
 }

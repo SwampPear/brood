@@ -1,6 +1,6 @@
 # Plan: GitHub starts an agent
 
-**Status: steps 1 and 2 are built.** Port the old GitHub connector: a new pull request or issue in a repo starts a run. The old code is `old/backend/internal/connector/`, `old/backend/internal/automation/connectors.go`, `old/backend/internal/api/connectors.go`, and `ConnectorsPanel.tsx`, `GitHubTrigger.ts` and `GitHubRepoField.tsx` in `old/frontend/src`. The same code on `main` is identical.
+**Status: built, then changed by the automations plan: the triggers are an automation's, `onPullRequest` and `onIssue` are gone, and step 3 is dropped.** Port the old GitHub connector: a new pull request or issue in a repo starts a run. The old code is `old/backend/internal/connector/`, `old/backend/internal/automation/connectors.go`, `old/backend/internal/api/connectors.go`, and `ConnectorsPanel.tsx`, `GitHubTrigger.ts` and `GitHubRepoField.tsx` in `old/frontend/src`. The same code on `main` is identical.
 
 ## Where this starts
 

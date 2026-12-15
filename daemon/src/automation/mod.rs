@@ -4,8 +4,10 @@ mod file;
 mod graph;
 mod log;
 mod runner;
+mod triggers;
 
 pub use file::{list, parse, read, Automation, Kind, Node, Trigger, AUTOMATIONS_FOLDER};
 pub use graph::{settle, StepOutcome, StepRun};
 pub use log::Run;
 pub use runner::{Firing, Runner, StartAgent};
+pub use triggers::{TriggerHooks, Triggers};

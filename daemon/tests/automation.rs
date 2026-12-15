@@ -250,6 +250,7 @@ struct Scripts {
 }
 
 struct Setup {
+    events: Arc<Events>,
     shells: Arc<Shells>,
     agents: Arc<agent::Runner>,
     runner: Arc<Runner>,
@@ -271,9 +272,11 @@ impl Setup {
         }
         let file = format!("---\nnodes:\n{nodes}---\n");
         std::fs::write(dir.path().join("automations/p.md"), file).unwrap();
+        let agents = agent::Runner::new(shells.clone(), inbox, events.clone(), Limits::default());
         Setup {
-            agents: agent::Runner::new(shells.clone(), inbox, events.clone(), Limits::default()),
-            runner: Runner::new(shells.clone(), events),
+            runner: Runner::new(agents.clone(), shells.clone(), events.clone()),
+            agents,
+            events,
             scripts: Arc::default(),
             shells,
             dir,
@@ -475,7 +478,11 @@ async fn a_run_left_by_a_daemon_that_stopped_is_interrupted() {
     setup.script("one", "sleep 30");
     setup.run(None).unwrap();
     setup.session_of(1).await;
-    let next = Runner::new(setup.shells.clone(), Arc::new(Events::new()));
+    let next = Runner::new(
+        setup.agents.clone(),
+        setup.shells.clone(),
+        Arc::new(Events::new()),
+    );
     let left = next.runs(setup.project()).unwrap().remove(0);
     assert_eq!(left.outcome, Outcome::Interrupted);
     assert_eq!(
@@ -547,4 +554,42 @@ async fn a_run_is_logged_where_its_project_went_and_not_at_all_once_that_is_dele
     setup.shells.finish(&session);
     sleep(Duration::from_millis(500)).await;
     assert!(!Path::new(setup.project()).join(".brood").exists());
+}
+
+#[tokio::test]
+async fn what_was_opened_waits_for_the_agent_of_its_first_step_and_a_run_by_hand_does_not() {
+    let setup = Setup::new(CHAIN);
+    setup.script("one", "sleep 30");
+    let by_hand = (setup.start_agent())(setup.project(), "one", &Cause::default());
+    by_hand.unwrap();
+    let fired = |subject: Option<&str>| {
+        Some(Firing {
+            trigger: "go".into(),
+            subject: subject.map(str::to_owned),
+        })
+    };
+    let refused = setup.run(fired(Some("o/r#1"))).unwrap_err();
+    assert!(matches!(refused, Error::Taken(_)), "{refused}");
+    assert!(setup.runner.runs(setup.project()).unwrap().is_empty());
+    setup.run(fired(None)).unwrap();
+    assert_eq!(setup.ended().await.outcome, Outcome::Failed);
+}
+
+#[tokio::test]
+async fn no_step_starts_once_the_daemon_is_stopping() {
+    let setup = Setup::new(CHAIN);
+    setup.script("one", "sleep 30");
+    setup.script("two", "true");
+    setup.run(None).unwrap();
+    let session = setup.session_of(1).await;
+    setup.events.close();
+    let note = HandOff {
+        note: "done".into(),
+        failed: false,
+    };
+    setup.agents.hand_off(&session, note).unwrap();
+    let is_gone = || !setup.shells.holds(&session);
+    setup.until("the step never ended", is_gone).await;
+    sleep(Duration::from_millis(300)).await;
+    assert_eq!(setup.told().len(), 1);
 }

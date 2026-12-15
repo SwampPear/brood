@@ -1287,22 +1287,6 @@ mod terminals {
         );
     }
 
-    #[tokio::test]
-    async fn an_agent_started_by_github_is_told_by_what_and_so_is_the_page() {
-        let served = served().await;
-        let agents = std::path::Path::new(&served.project).join("agents");
-        std::fs::create_dir(&agents).unwrap();
-        let file = "---\nterminalAgent: claude\nonIssue: o/r\n---\n\nTidy the notes.\n";
-        std::fs::write(agents.join("tidy.md"), file).unwrap();
-        open_as_agent(&served, "s1", "true").await; // Opened only for the line it leaves in the profile.
-        let hooks = brood_daemon::api::trigger_hooks(served.state.clone());
-        (hooks.start)(&served.project, "tidy", "o/r#1".into()).unwrap();
-        let said = agents_of(&served).await;
-        assert_eq!(said["runs"][0]["startedBy"], "o/r#1");
-        assert_eq!(said["agents"][0]["onIssue"], "o/r");
-        assert_eq!(said["agents"][0]["notice"], serde_json::Value::Null);
-    }
-
     async fn automations_of(served: &Served) -> serde_json::Value {
         let path = format!("/api/automations?project={}", served.project);
         send(served.app.clone(), "GET", &path, None).await.1
@@ -1385,6 +1369,47 @@ mod terminals {
         assert_eq!(said["automations"][1]["active"], false);
         assert_eq!(said["runs"][0]["steps"][1]["note"], "two bugs");
         assert_eq!(said["runs"][0]["steps"][1]["outcome"], "ended");
+    }
+
+    #[tokio::test]
+    async fn an_automation_started_by_github_tells_its_first_agent_and_the_page_by_what() {
+        let served = served().await;
+        let project = std::path::Path::new(&served.project);
+        for (file, text) in [
+            ("agents/tidy.md", "---\nterminalAgent: claude\n---\nTidy."),
+            (
+                "automations/triage.md",
+                "---\nactive: true\nnodes:\n  new: {trigger: {github: {on: issue, repo: o/r}}}\n  first: {after: [new], agent: tidy}\n---\n",
+            ),
+        ] {
+            let file = project.join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+        }
+        open_as_agent(&served, "s1", "true").await; // Opened only for the line it leaves in the profile.
+        let set_line = |config: &mut brood_daemon::config::Config| {
+            let commands = &mut config.profiles[0].terminal_agent_commands;
+            commands.insert("claude".into(), "echo \"$BROOD_TASK\" > told.txt".into());
+            Ok(())
+        };
+        served.state.store.update(set_line).unwrap();
+        let hooks = brood_daemon::api::trigger_hooks(served.state.clone());
+        let fired = brood_daemon::automation::Firing {
+            trigger: "new".into(),
+            subject: Some("o/r#1".into()),
+        };
+        (hooks.start)(&served.project, "triage", fired).unwrap();
+        let started = std::time::Instant::now();
+        while automations_of(&served).await["runs"][0]["outcome"] == "running" {
+            assert!(started.elapsed().as_secs() < 20, "it never ended");
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let told = std::fs::read_to_string(project.join("told.txt")).unwrap();
+        assert_eq!(told, "Tidy.\n\n## What started this run\n\ntriage, step first, after new\n\n### What new handed off\n\no/r#1\n");
+        let said = automations_of(&served).await;
+        assert_eq!(said["runs"][0]["startedBy"], "o/r#1");
+        assert_eq!(said["automations"][0]["notice"], serde_json::Value::Null);
+        assert_eq!((hooks.runs)(&served.project).unwrap().len(), 1);
     }
 
     #[tokio::test]

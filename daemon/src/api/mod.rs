@@ -16,10 +16,10 @@ mod projects;
 mod terminals;
 mod tree;
 
-pub use agents::trigger_hooks;
+pub use automations::trigger_hooks;
 
 use crate::a2a::{Broker, Hooks};
-use crate::agent::{Limits, Runner, Triggers};
+use crate::agent::{Limits, Runner};
 use crate::automation;
 use crate::config::Store;
 use crate::events::Events;
@@ -72,7 +72,7 @@ pub struct AppState {
     pub broker: Arc<Broker>,
     pub inbox: Arc<Inbox>,
     pub runner: Arc<Runner>,
-    pub triggers: Arc<Triggers>,
+    pub triggers: Arc<automation::Triggers>,
     pub automations: Arc<automation::Runner>,
     /// Where a shell reaches the daemon.
     pub url: String,
@@ -85,15 +85,16 @@ impl AppState {
         let store = Arc::new(store);
         let shells = Shells::new(events.clone());
         let inbox = Arc::new(Inbox::new(shells.clone(), events.clone()));
+        let runner = Runner::new(
+            shells.clone(),
+            inbox.clone(),
+            events.clone(),
+            Limits::default(),
+        );
         AppState {
-            runner: Runner::new(
-                shells.clone(),
-                inbox.clone(),
-                events.clone(),
-                Limits::default(),
-            ),
-            triggers: Arc::new(Triggers::new(GitHub::new("gh"), events.clone())),
-            automations: automation::Runner::new(shells.clone(), events.clone()),
+            triggers: Arc::new(automation::Triggers::new(GitHub::new("gh"), events.clone())),
+            automations: automation::Runner::new(runner.clone(), shells.clone(), events.clone()),
+            runner,
             inbox,
             broker: Arc::new(Broker::new(hooks(&shells, &store))),
             store,

@@ -189,6 +189,13 @@ impl Runner {
         Ok(runs)
     }
 
+    pub fn is_running(&self, project: &str, agent: &str) -> bool {
+        let going = self.going.lock().unwrap();
+        going
+            .values()
+            .any(|one| one.project == project && one.run.agent == agent)
+    }
+
     /// The agent a session is a run of, if it is one.
     pub fn agent_of(&self, session: &str) -> Option<String> {
         let going = self.going.lock().unwrap();

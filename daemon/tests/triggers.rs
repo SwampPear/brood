@@ -1,7 +1,9 @@
-use brood_daemon::agent::{TriggerHooks, Triggers};
+use brood_daemon::agent::Outcome;
+use brood_daemon::automation::{Run, TriggerHooks, Triggers};
 use brood_daemon::events::{Event, Events};
 use brood_daemon::github::GitHub;
 use brood_daemon::utils::error::{Error, Result};
+use brood_daemon::utils::time::now;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -18,7 +20,7 @@ if [ -f "$here/${list##*/}.json" ]; then cat "$here/${list##*/}.json"; else echo
 "#;
 
 const SIGNED_OUT: &str = "exit 4";
-const REVIEWS: &str = "---\nterminalAgent: claude\nonPullRequest: o/r\n---\n\nReview it.\n";
+const REVIEWS: &str = "{github: {on: pull_request, repo: o/r}}";
 
 type Refusal = fn() -> Error;
 
@@ -29,6 +31,7 @@ struct Setup {
     open: Arc<Mutex<Option<String>>>,
     started: Arc<Mutex<Vec<String>>>,
     refusal: Arc<Mutex<Option<Refusal>>>,
+    runs: Arc<Mutex<Vec<Run>>>,
     gh: tempfile::TempDir,
     project: tempfile::TempDir,
 }
@@ -45,18 +48,21 @@ impl Setup {
         )));
         let started = Arc::new(Mutex::new(vec![]));
         let refusal = Arc::new(Mutex::new(None::<Refusal>));
+        let runs = Arc::new(Mutex::new(vec![]));
+        let logged = runs.clone();
         let events = Arc::new(Events::new());
         let (opened, starts, refuses) = (open.clone(), started.clone(), refusal.clone());
         let hooks = Arc::new(TriggerHooks {
             open_project: Box::new(move || opened.lock().unwrap().clone()),
-            start: Box::new(move |_, agent, started_by| -> Result<()> {
+            runs: Box::new(move |_| Ok(logged.lock().unwrap().clone())),
+            start: Box::new(move |_, automation, fired| -> Result<()> {
                 if let Some(refusal) = *refuses.lock().unwrap() {
                     return Err(refusal());
                 }
-                starts
-                    .lock()
-                    .unwrap()
-                    .push(format!("{agent}: {started_by}"));
+                starts.lock().unwrap().push(format!(
+                    "{automation}: {}",
+                    fired.subject.unwrap_or(fired.trigger)
+                ));
                 Ok(())
             }),
         });
@@ -67,6 +73,7 @@ impl Setup {
             open,
             started,
             refusal,
+            runs,
             gh,
             project,
         };
@@ -74,10 +81,37 @@ impl Setup {
         setup
     }
 
-    fn write(&self, agent: &str, text: &str) {
-        let agents = self.project.path().join("agents");
-        std::fs::create_dir_all(&agents).unwrap();
-        std::fs::write(agents.join(format!("{agent}.md")), text).unwrap();
+    /// An active automation that the trigger written starts.
+    fn write(&self, automation: &str, trigger: &str) {
+        self.write_file(
+            automation,
+            &format!("---\nactive: true\nnodes:\n  go: {{trigger: {trigger}}}\n  step: {{after: [go], agent: worker}}\n---\n"),
+        );
+    }
+
+    fn write_file(&self, automation: &str, text: &str) {
+        for (folder, name, text) in [
+            ("agents", "worker", "---\nterminalAgent: claude\n---\nWork."),
+            ("automations", automation, text),
+        ] {
+            let folder = self.project.path().join(folder);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join(format!("{name}.md")), text).unwrap();
+        }
+    }
+
+    /// Logs a run that started this long ago, as the newest.
+    fn ran(&self, automation: &str, ago: Duration, started_by: Option<&str>) {
+        let run = Run {
+            automation: automation.into(),
+            id: "a run".into(),
+            started_at: now() - ago.as_millis() as u64,
+            ended_at: None,
+            outcome: Outcome::Ended,
+            started_by: started_by.map(str::to_owned),
+            steps: vec![],
+        };
+        self.runs.lock().unwrap().insert(0, run);
     }
 
     /// What GitHub lists, newest first.
@@ -140,12 +174,9 @@ async fn a_first_poll_starts_nothing_and_each_thing_opened_after_it_starts_a_run
 }
 
 #[tokio::test]
-async fn an_issue_starts_the_agent_that_names_it() {
+async fn an_issue_starts_the_automation_that_names_it() {
     let setup = Setup::new();
-    setup.write(
-        "review",
-        &REVIEWS.replace("---\n\n", "onIssue: o/other\n---\n\n"),
-    );
+    setup.write("review", "{github: {on: issue, repo: o/other}}");
     setup.look().await;
     setup.opened("issues", &[1]);
     setup.look().await;
@@ -156,7 +187,7 @@ async fn an_issue_starts_the_agent_that_names_it() {
 }
 
 #[tokio::test]
-async fn what_is_opened_while_its_agent_runs_waits_for_it() {
+async fn what_is_opened_while_its_automation_runs_waits_for_it() {
     let setup = Setup::new();
     setup.look().await;
     setup.opened("pulls", &[1]);
@@ -197,13 +228,13 @@ async fn what_came_while_polls_failed_starts_once_one_works_and_the_pages_are_to
         setup.notice().unwrap(),
         "o/r is not being watched. Nobody is signed in to GitHub: run gh auth login in a terminal."
     );
-    assert_eq!(told.try_recv(), Ok(Event::Agents));
+    assert_eq!(told.try_recv(), Ok(Event::Automations));
     assert!(told.try_recv().is_err());
 
     setup.during_a_poll("");
     setup.look().await;
     assert_eq!(setup.notice(), None);
-    assert_eq!(told.try_recv(), Ok(Event::Agents));
+    assert_eq!(told.try_recv(), Ok(Event::Automations));
     assert_eq!(setup.started(), [pull(1)]);
 }
 
@@ -212,7 +243,7 @@ async fn a_trigger_removed_while_a_poll_is_out_starts_nothing() {
     let setup = Setup::new();
     setup.look().await;
     setup.opened("pulls", &[1]);
-    let file = setup.project.path().join("agents/review.md");
+    let file = setup.project.path().join("automations/review.md");
     setup.during_a_poll(&format!("rm '{}'", file.display()));
     setup.look().await;
     setup.during_a_poll("");
@@ -222,14 +253,14 @@ async fn a_trigger_removed_while_a_poll_is_out_starts_nothing() {
 }
 
 #[tokio::test]
-async fn only_agents_that_can_run_in_the_open_project_are_polled() {
+async fn only_active_automations_that_can_run_in_the_open_project_are_polled() {
     let setup = Setup::new();
-    setup.write("review", "---\nterminalAgent: claude\nonIssue: o/r\n---\n");
-    setup.write(
-        "broken",
-        "---\nterminalAgent: vim\nonIssue: o/r\n---\nTidy.",
+    setup.write_file(
+        "review",
+        "---\nnodes:\n  go: {trigger: {github: {on: issue, repo: o/r}}}\n---\n",
     );
-    setup.write("by-hand", "---\nterminalAgent: claude\n---\nTidy.");
+    setup.write_file("broken", "---\nactive: true\nnodes:\n  go: {trigger: {github: {on: issue, repo: o/r}}}\n  step: {after: [go], agent: nobody}\n---\n");
+    setup.write("by-hand", "manual");
     setup.look().await;
     assert_eq!(setup.polls(), 0);
     setup.write("review", REVIEWS);
@@ -290,4 +321,75 @@ async fn watching_stops_at_once_when_the_daemon_does_though_a_poll_is_out() {
         .await
         .expect("it went on watching")
         .unwrap();
+}
+
+const HOUR: Duration = Duration::from_secs(60 * 60);
+
+async fn due(setup: &Setup) -> Vec<String> {
+    setup.started.lock().unwrap().clear();
+    setup.triggers.start_due(&setup.hooks).await.unwrap();
+    setup.started()
+}
+
+#[tokio::test]
+async fn a_schedule_is_due_its_interval_after_the_last_run_github_did_not_start() {
+    let setup = Setup::new();
+    setup.write("tidy", "{every: 1h}");
+    assert_eq!(due(&setup).await, ["tidy: go"]);
+    setup.ran("tidy", HOUR * 3, None);
+    assert_eq!(due(&setup).await, ["tidy: go"]);
+    setup.ran("tidy", HOUR / 2, Some("o/r#1"));
+    assert_eq!(due(&setup).await, ["tidy: go"]);
+    setup.ran("review", HOUR / 2, None);
+    assert_eq!(due(&setup).await, ["tidy: go"]);
+    setup.ran("tidy", HOUR - Duration::from_secs(40), None);
+    assert!(due(&setup).await.is_empty());
+    setup.runs.lock().unwrap().remove(0);
+    setup.ran("tidy", HOUR - Duration::from_secs(20), None);
+    assert_eq!(due(&setup).await, ["tidy: go"]);
+}
+
+#[tokio::test]
+async fn a_schedule_is_passed_over_while_its_automation_runs_or_is_not_active() {
+    let setup = Setup::new();
+    setup.write("tidy", "{every: 1h}");
+    setup.refuse(Some(|| Error::Taken("tidy is already running.".into())));
+    assert!(due(&setup).await.is_empty());
+    setup.refuse(None);
+    assert_eq!(due(&setup).await, ["tidy: go"]);
+    setup.write_file("tidy", "---\nnodes:\n  go: {trigger: {every: 1h}}\n---\n");
+    assert!(due(&setup).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_schedule_goes_before_what_waits_from_github() {
+    let setup = Setup::new();
+    setup.write("tidy", "{every: 1h}");
+    setup.look().await;
+    setup.opened("pulls", &[1]);
+    setup
+        .triggers
+        .poll(Duration::ZERO, &setup.hooks)
+        .await
+        .unwrap();
+    let started = setup.started.clone();
+    let Setup {
+        triggers,
+        events,
+        hooks,
+        gh: _gh,
+        project: _project,
+        ..
+    } = setup;
+    let hooks = Arc::into_inner(hooks).unwrap();
+    let watching = tokio::spawn(async move { triggers.watch(HOUR, hooks).await });
+    while started.lock().unwrap().len() < 2 {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    events.close();
+    watching.await.unwrap();
+    assert_eq!(
+        started.lock().unwrap()[..2],
+        ["tidy: go".to_owned(), pull(1)]
+    );
 }
