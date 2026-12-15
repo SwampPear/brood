@@ -13,7 +13,7 @@ test('with no project opened the row says so and the menu offers no Settings', a
 test('the project row names the open project', async ({ app, screen, daemon, sandbox }) => {
   await seedProject({ daemon, sandbox }, 'handbook')
   await app.open('/')
-  await expect(screen.getByText('handbook', { exact: true })).toBeVisible()
+  await expect(screen.getByText('handbook', { exact: true }).first()).toBeVisible()
 })
 
 test('the project menu offers Select Project and Settings', async ({ app, screen, daemon, sandbox }) => {
@@ -44,6 +44,6 @@ test('choosing a project opens it, closes the menu and is kept by the daemon', a
   await screen.getByRole('menuitem', 'Select Project').click()
   await screen.getByRole('menuitemradio', 'notes').click()
   await expect(screen.getByRole('menu')).toHaveCount(0)
-  await expect(screen.getByText('notes', { exact: true })).toBeVisible()
+  await expect(screen.getByText('notes', { exact: true }).first()).toBeVisible()
   expect((await (await fetch(`${daemon.apiUrl}/api/projects`)).json()).open).toBe(`${sandbox.projectsDir}/notes`)
 })

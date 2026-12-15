@@ -5,7 +5,7 @@ import { seedProject } from '../fixtures/helpers.ts'
 test('the home page shows the project, the profile and the main area', async ({ app, screen, daemon, sandbox }) => {
   await seedProject({ daemon, sandbox }, 'handbook')
   await app.open('/')
-  await expect(screen.getByText('handbook', { exact: true })).toBeVisible()
+  await expect(screen.getByText('handbook', { exact: true }).first()).toBeVisible()
   await expect(screen.getByRole('group', 'Profile')).toContainText('Personal')
   await expect(screen.getByText('main', { exact: true })).toBeVisible()
 })
