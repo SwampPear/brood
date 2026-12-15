@@ -1,9 +1,8 @@
 //! The brood daemon: the one backend that runs locally on the machine.
 
-use axum::{extract::State, routing::get, Json, Router};
-use brood_daemon::config::{Config, Store};
+use brood_daemon::api::{router, web_origins, AppState};
+use brood_daemon::config::Store;
 use brood_daemon::utils::error::{Error, Result};
-use serde_json::{json, Value};
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -20,14 +19,6 @@ fn port() -> Result<u16> {
     }
 }
 
-async fn health() -> Json<Value> {
-    Json(json!({ "ok": true }))
-}
-
-async fn config(State(store): State<Arc<Store>>) -> Json<Config> {
-    Json(store.config())
-}
-
 async fn run() -> Result<()> {
     let port = port()?;
     let store = Arc::new(Store::open_default()?);
@@ -38,10 +29,8 @@ async fn run() -> Result<()> {
             aside.display()
         );
     }
-    let app = Router::new()
-        .route("/api/health", get(health))
-        .route("/api/config", get(config))
-        .with_state(store);
+    let origins = web_origins(&std::env::var("BROOD_WEB_ORIGINS").unwrap_or_default());
+    let app = router(AppState { store }, origins);
     let address = SocketAddr::from(([127, 0, 0, 1], port)); // Local only: never listen beyond loopback.
     let listener = tokio::net::TcpListener::bind(address).await?;
     println!("brood daemon listening on {address}");

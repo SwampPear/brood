@@ -1,0 +1,42 @@
+//! The daemon's HTTP routes, one module per concern.
+
+mod config;
+mod health;
+
+use crate::config::Store;
+use axum::{http::HeaderValue, routing::get, Router};
+use std::sync::Arc;
+use tower_http::cors::{AllowOrigin, CorsLayer};
+
+/// What every route can reach.
+#[derive(Clone)]
+pub struct AppState {
+    pub store: Arc<Store>,
+}
+
+/// The origins named in `BROOD_WEB_ORIGINS`, comma separated; a name that is not a header value is left out.
+pub fn web_origins(raw: &str) -> Vec<HeaderValue> {
+    raw.split(',')
+        .filter_map(|origin| HeaderValue::from_str(origin.trim()).ok())
+        .filter(|origin| !origin.is_empty())
+        .collect()
+}
+
+/// Every route, answering only a page on one of `origins`: the site and the daemon listen on ports of their own, so a page can reach the daemon only through CORS.
+pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
+    Router::new()
+        .route("/api/health", get(health::health))
+        .route("/api/config", get(config::config))
+        .layer(
+            CorsLayer::new()
+                .allow_origin(AllowOrigin::list(origins))
+                .allow_methods([
+                    axum::http::Method::GET,
+                    axum::http::Method::PUT,
+                    axum::http::Method::POST,
+                    axum::http::Method::DELETE,
+                ])
+                .allow_headers([axum::http::header::CONTENT_TYPE]),
+        )
+        .with_state(state)
+}

@@ -8,7 +8,7 @@ test: node_modules
 	api=$$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'); \
 	web=$$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'); \
 	(cd ../daemon && cargo build --release) && \
-	(cd ../frontend && npm run --silent build) && \
+	(cd ../frontend && NEXT_PUBLIC_API_URL=http://127.0.0.1:$$api npm run --silent build) && \
 	E2E_TELEMETRY_DISABLED=1 BROOD_E2E_API_PORT=$$api BROOD_E2E_WEB_PORT=$$web BROOD_E2E_DAEMON=$$PWD/../daemon/target/release/brood-daemon npx e2e run $(ARGS)
 
 node_modules: package-lock.json

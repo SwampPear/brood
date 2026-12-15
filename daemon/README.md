@@ -2,7 +2,8 @@
 
 The one brood backend that runs locally on the machine, written in Rust. It ports over most of the old backend (`old/backend`), but as a single process serving every project instead of one backend per project.
 
-- `src/main.rs`: the entry point. Listens on `127.0.0.1:$BROOD_PORT` (default 4000); `GET /api/health` reports it is up.
+- `src/main.rs`: the entry point. Listens on `127.0.0.1:$BROOD_PORT` (default 4000) and starts the router.
+- `src/api/`: the routes, one module per concern (`health.rs`, `config.rs`), and `mod.rs` with `AppState` and the router. Only pages on the origins in `$BROOD_WEB_ORIGINS` (comma separated) may reach it, through CORS.
 - `src/config/`: the app's own state in the user data directory: `types.rs` (profiles, repo settings), `store.rs` (loading, migrating and saving config.json), `repo_keys.rs` (the `<project>#<repo>` keys), `user_data.rs` (the user data folder).
 - `src/project.rs`: how a project folder is laid out.
 - `src/terminal/`: the terminal agents a profile can open (the rest of the old `terminal` is not ported).

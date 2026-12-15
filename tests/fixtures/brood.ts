@@ -32,6 +32,7 @@ function requiredEnv(name: string): string {
 
 const apiPort = requiredEnv('BROOD_E2E_API_PORT')
 const daemonBinary = requiredEnv('BROOD_E2E_DAEMON')
+const webOrigin = `http://127.0.0.1:${requiredEnv('BROOD_E2E_WEB_PORT')}`
 const keepSandbox = process.env.E2E_KEEP_SANDBOX === '1'
 
 function realDefaultDirs(): string[] {
@@ -94,6 +95,7 @@ export const test = base.extend<{ sandbox: Sandbox; daemon: Daemon; disk: Disk }
             PATH: process.env.PATH,
             HOME: process.env.HOME,
             BROOD_PORT: apiPort,
+            BROOD_WEB_ORIGINS: webOrigin,
             BROOD_USER_DATA_DIR: sandbox.userDataDir,
           },
         })

@@ -68,7 +68,10 @@ fn start_services(frontend: &Path, urls: &Urls, log: &File) -> Result<(Process, 
     let daemon = Process::start(
         "daemon",
         &format!("{REPO_ROOT}/daemon"),
-        &[("BROOD_PORT".into(), urls.api_port.to_string())],
+        &[
+            ("BROOD_PORT".into(), urls.api_port.to_string()),
+            ("BROOD_WEB_ORIGINS".into(), urls.site_url.clone()),
+        ],
         log,
         "cargo",
         &["run", "--quiet"],
