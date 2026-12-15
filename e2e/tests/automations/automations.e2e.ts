@@ -465,7 +465,7 @@ test('a decision is an agent made on its page with the decision model in place o
   await panel.getByRole('button', 'Terminal Agents').tap()
   await panel.getByRole('tab', 'agent', { exact: true }).tap()
   const decision = panel.getByRole('tabpanel', 'agent decision')
-  await expect(decision.getByText('Continues with agent 3')).toBeVisible()
+  await expect(decision.getByText('Chose agent 3')).toBeVisible()
   await expect(decision.getByText('From one: done with first')).toBeVisible()
   await panel.getByRole('tab', 'one', { exact: true }).tap()
   await expect(panel.getByRole('tabpanel', 'one terminal agent')).toBeVisible()
