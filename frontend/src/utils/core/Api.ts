@@ -1,3 +1,6 @@
+import { messageOf } from '@/utils/core/Errors'
+import { logError } from '@/utils/core/Log'
+
 const base = process.env.NEXT_PUBLIC_API_URL
 
 export function apiUrl(path: string): string {
@@ -10,9 +13,16 @@ async function request<Answer>(method: string, path: string, body?: unknown): Pr
     method,
     headers: body === undefined ? undefined : { 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
+  }).catch((error) => {
+    logError(`${method} ${path}: ${messageOf(error)}`)
+    throw error
   })
   const answer = await response.json().catch(() => null)
-  if (!response.ok) throw new Error(answer?.error ?? `${method} ${path} answered ${response.status}`)
+  if (!response.ok) {
+    const message = answer?.error ?? `${method} ${path} answered ${response.status}`
+    logError(message)
+    throw new Error(message)
+  }
   return answer as Answer
 }
 

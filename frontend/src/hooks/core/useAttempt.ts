@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { messageOf } from '@/utils/core/Errors'
+import { logError } from '@/utils/core/Log'
 
 // Work that may be refused, whose refusal is shown where the person asked rather than lost.
 export function useAttempt() {
@@ -17,6 +18,7 @@ export function useAttempt() {
       return true
     } catch (error) {
       setFailure(messageOf(error))
+      logError(messageOf(error))
       return false
     } finally {
       setBusy(false)
