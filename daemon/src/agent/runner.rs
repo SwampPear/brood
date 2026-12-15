@@ -4,10 +4,11 @@ use crate::events::{Event, Events};
 use crate::inbox::Inbox;
 use crate::terminal::{Departure, Opening, Shells, State};
 use crate::utils::error::{Error, Result};
+use crate::utils::time::now;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 use tokio::sync::oneshot;
 use tokio::time::Instant;
 use uuid::Uuid;
@@ -41,9 +42,24 @@ pub struct HandOff {
     pub failed: bool,
 }
 
+/// What a step of an automation handed off to those after it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Handoff {
+    pub step: String,
+    pub note: String,
+}
+
+/// Why an agent is run; the default is a run by hand.
+#[derive(Debug, Clone, Default)]
+pub struct Cause {
+    pub started_by: Option<String>,
+    pub handoffs: Vec<Handoff>,
+}
+
 struct Going {
     project: String,
     run: Run,
+    ended: oneshot::Sender<Run>,
     handed_off: Option<HandOff>,
     timed_out: bool,
     stuck: bool,
@@ -82,18 +98,22 @@ impl Clocks {
     }
 }
 
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as u64)
+/// The end of an agent's task, which says what started its run and what it was handed, or None for a run by hand.
+fn told_of(cause: &Cause) -> Option<String> {
+    let started_by = cause.started_by.as_ref()?;
+    let mut told = format!("## What started this run\n\n{started_by}");
+    for Handoff { step, note } in &cause.handoffs {
+        told += &format!("\n\n### What {step} handed off\n\n{note}");
+    }
+    Some(told)
 }
 
-fn finished(mut going: Going, why: Departure) -> Run {
-    let run = &mut going.run;
+fn finished(going: &Going, why: Departure) -> Run {
+    let mut run = going.run.clone();
     run.ended_at = Some(now());
     run.outcome = Outcome::Ended;
     run.note = going.handed_off.as_ref().map(|said| said.note.clone());
-    match (going.handed_off, why) {
+    match (&going.handed_off, why) {
         (Some(said), _) if said.failed => {
             run.outcome = Outcome::Failed;
             run.error = Some("Its agent said it could not do the work.".into());
@@ -107,20 +127,20 @@ fn finished(mut going: Going, why: Departure) -> Run {
         }
         _ => {}
     }
-    going.run
+    run
 }
 
 /// An agent's line with its model and its task, which ends with what started the run: each where the line names its variable, else put after it as every terminal agent takes it. Muse's first message is its brief, so its task goes after that. The shell exits with the agent, and with its status.
 pub fn command_for(
     line: &str,
     agent: &Agent,
-    started_by: Option<&str>,
+    cause: &Cause,
     env: &mut BTreeMap<String, String>,
 ) -> String {
     let mut line = line.to_owned();
     let mut task = agent.instructions.clone();
-    if let Some(started_by) = started_by {
-        task += &format!("\n\n## What started this run\n\n{started_by}");
+    if let Some(told) = told_of(cause) {
+        task += &format!("\n\n{told}");
     }
     if let Some(model) = &agent.model {
         env.insert("BROOD_MODEL".into(), model.clone());
@@ -187,21 +207,17 @@ impl Runner {
         runs
     }
 
-    /// Runs an agent now, in the shell `opening_for` describes for its session. One that cannot start is logged as well as refused.
+    /// Runs an agent now, in the shell `opening_for` describes for its session, and answers what will say how the run ended. One that cannot start is logged as well as refused.
     pub fn run(
         self: &Arc<Self>,
         project: &str,
         name: &str,
         started_by: Option<String>,
         opening_for: impl FnOnce(&Agent, &str) -> Result<Opening>,
-    ) -> Result<Run> {
+    ) -> Result<(Run, oneshot::Receiver<Run>)> {
         let agent = read(Path::new(project), name)?;
-        if let Some(problem) = agent.problem {
-            return Err(Error::Invalid(problem));
-        }
-        // Not a problem with the file, which is only not written yet.
-        if agent.instructions.is_empty() {
-            return Err(Error::Invalid(format!("{name} has no instructions.")));
+        if let Some(refusal) = agent.refusal() {
+            return Err(Error::Invalid(refusal));
         }
         let session = format!("agent-{}", Uuid::new_v4());
         let run = Run {
@@ -216,6 +232,7 @@ impl Runner {
             note: None,
             started_by,
         };
+        let (sender, receiver) = oneshot::channel();
         {
             let mut going = self.going.lock().unwrap();
             if going
@@ -230,6 +247,7 @@ impl Runner {
                 Going {
                     project: project.to_owned(),
                     run: run.clone(),
+                    ended: sender,
                     handed_off: None,
                     timed_out: false,
                     stuck: false,
@@ -242,14 +260,14 @@ impl Runner {
         match started {
             Ok(ended) => {
                 tokio::spawn(self.clone().follow(session, ended));
-                Ok(run)
+                Ok((run, receiver))
             }
             Err(refusal) => {
                 self.end(&session, |going| Run {
                     ended_at: Some(now()),
                     outcome: Outcome::Failed,
                     error: Some(refusal.to_string()),
-                    ..going.run
+                    ..going.run.clone()
                 });
                 Err(refusal)
             }
@@ -342,16 +360,16 @@ impl Runner {
         one.handed_off.is_some() || one.timed_out || clocks.idle >= self.limits.idle
     }
 
-    fn end(&self, session: &str, finish: impl FnOnce(Going) -> Run) {
+    fn end(&self, session: &str, finish: impl FnOnce(&Going) -> Run) {
         let mut runs = self.going.lock().unwrap();
         let Some(going) = runs.remove(session) else {
             return;
         };
-        let project = going.project.clone();
-        let run = finish(going);
-        if let Err(failure) = log::write(Path::new(&project), &run) {
+        let run = finish(&going);
+        if let Err(failure) = log::write(Path::new(&going.project), &run) {
             eprintln!("daemon: the run {session} was not logged: {failure}");
         }
         self.events.publish(Event::Agents);
+        let _ = going.ended.send(run); // Nobody waits for a run by hand.
     }
 }

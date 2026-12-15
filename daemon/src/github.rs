@@ -57,8 +57,20 @@ fn refusal(output: &Output) -> Error {
     }
 }
 
+/// Whether this is a repo written as owner/name. It goes into a path GitHub is asked for, so nothing else is let through.
+pub fn is_repo(text: &str) -> bool {
+    let is_word = |word: &str, marks: &str| {
+        let is_allowed = |one: char| one.is_ascii_alphanumeric() || marks.contains(one);
+        !word.is_empty() && word.chars().all(is_allowed)
+    };
+    text.split_once('/').is_some_and(|(owner, name)| {
+        is_word(owner, "-_") && is_word(name, "-_.") && ![".", ".."].contains(&name)
+    })
+}
+
 /// What can be opened in a repo.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Opened {
     PullRequest,
     Issue,

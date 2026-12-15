@@ -7,5 +7,5 @@ mod triggers;
 
 pub use file::{list, parse, read, Agent, AGENTS_FOLDER};
 pub use log::{Outcome, Run};
-pub use runner::{command_for, HandOff, Limits, Runner, NOTE_BYTES};
+pub use runner::{command_for, Cause, HandOff, Handoff, Limits, Runner, NOTE_BYTES};
 pub use triggers::{TriggerHooks, Triggers};

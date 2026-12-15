@@ -1303,6 +1303,90 @@ mod terminals {
         assert_eq!(said["agents"][0]["notice"], serde_json::Value::Null);
     }
 
+    async fn automations_of(served: &Served) -> serde_json::Value {
+        let path = format!("/api/automations?project={}", served.project);
+        send(served.app.clone(), "GET", &path, None).await.1
+    }
+
+    #[tokio::test]
+    async fn an_automation_runs_its_agents_and_hands_each_what_the_one_before_said() {
+        let served = served().await;
+        let project = std::path::Path::new(&served.project);
+        for folder in ["agents", "automations"] {
+            std::fs::create_dir(project.join(folder)).unwrap();
+        }
+        for (name, task) in [("review", "Review."), ("fix", "Fix.")] {
+            let file = format!("---\nterminalAgent: claude\n---\n\n{task}\n");
+            std::fs::write(project.join(format!("agents/{name}.md")), file).unwrap();
+        }
+        let chain = "---\nnodes:\n  go: {trigger: manual}\n  first: {after: [go], agent: review}\n  second: {after: [first], agent: fix}\n---\n";
+        std::fs::write(project.join("automations/chain.md"), chain).unwrap();
+        std::fs::write(project.join("automations/broken.md"), "x").unwrap();
+        open_as_agent(&served, "s1", "true").await; // Opened only for the line it leaves in the profile.
+        let line = "case \"$BROOD_TASK\" in Review*) name=review;; *) name=fix;; esac; echo \"$BROOD_TASK\" > $name.txt; echo \"$BROOD_MCP_URL\" > $name.part; mv $name.part $name.url; sleep 60";
+        let set_line = |config: &mut brood_daemon::config::Config| {
+            let commands = &mut config.profiles[0].terminal_agent_commands;
+            commands.insert("claude".into(), line.into());
+            Ok(())
+        };
+        served.state.store.update(set_line).unwrap();
+
+        let ask = |method: &'static str, name: &str| {
+            let (path, body) = match method {
+                "POST" => {
+                    let body = serde_json::json!({ "project": served.project, "name": name });
+                    ("/api/automations/run".to_owned(), Some(body))
+                }
+                _ => (
+                    format!(
+                        "/api/automations/run?project={}&name={name}",
+                        served.project
+                    ),
+                    None,
+                ),
+            };
+            let app = served.app.clone();
+            async move { send(app, method, &path, body).await.0 }
+        };
+        assert_eq!(ask("POST", "broken").await, StatusCode::BAD_REQUEST);
+        assert_eq!(ask("POST", "nobody").await, StatusCode::NOT_FOUND);
+        assert_eq!(ask("DELETE", "chain").await, StatusCode::NOT_FOUND);
+        assert_eq!(ask("POST", "chain").await, StatusCode::OK);
+        assert_eq!(ask("POST", "chain").await, StatusCode::CONFLICT);
+
+        let started = std::time::Instant::now();
+        let patience = std::time::Duration::from_millis(50);
+        let tools_once_up = async |name: &str| {
+            let url = project.join(format!("{name}.url"));
+            while !url.exists() {
+                assert!(started.elapsed().as_secs() < 20, "{name} never ran");
+                tokio::time::sleep(patience).await;
+            }
+            let url = std::fs::read_to_string(url).unwrap();
+            let tools = url.trim().strip_prefix("http://127.0.0.1:4000");
+            tools.unwrap().to_owned()
+        };
+        let tools = tools_once_up("review").await;
+        let note = serde_json::json!({ "note": "two bugs" });
+        assert!(!call(&served.app, &tools, "hand_off", note).await.1);
+        tools_once_up("fix").await;
+        assert_eq!(
+            std::fs::read_to_string(project.join("fix.txt")).unwrap(),
+            "Fix.\n\n## What started this run\n\nchain, step second, after first\n\n### What first handed off\n\ntwo bugs\n"
+        );
+        assert_eq!(ask("DELETE", "chain").await, StatusCode::OK);
+        while automations_of(&served).await["runs"][0]["outcome"] == "running" {
+            assert!(started.elapsed().as_secs() < 30, "it never stopped");
+            tokio::time::sleep(patience).await;
+        }
+        let said = automations_of(&served).await;
+        assert_eq!(said["automations"][0]["name"], "broken");
+        assert!(said["automations"][0]["problem"].is_string());
+        assert_eq!(said["automations"][1]["active"], false);
+        assert_eq!(said["runs"][0]["steps"][1]["note"], "two bugs");
+        assert_eq!(said["runs"][0]["steps"][1]["outcome"], "ended");
+    }
+
     #[tokio::test]
     async fn an_agent_in_an_ordinary_terminal_has_no_run_to_hand_off() {
         let served = served().await;

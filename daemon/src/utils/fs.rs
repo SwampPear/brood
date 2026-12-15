@@ -23,3 +23,27 @@ pub fn if_present<T>(result: std::io::Result<T>) -> std::io::Result<Option<T>> {
         Err(e) => Err(e),
     }
 }
+
+/// The name and the text of each markdown file directly in a folder, by name; none when there is no folder.
+pub fn read_markdown_files(dir: &Path) -> Result<Vec<(String, String)>> {
+    let Some(found) = if_present(std::fs::read_dir(dir))? else {
+        return Ok(vec![]);
+    };
+    let mut files = vec![];
+    for item in found {
+        let path = item?.path();
+        let (Some(name), Some("md")) = (
+            path.file_stem().and_then(|stem| stem.to_str()),
+            path.extension().and_then(|extension| extension.to_str()),
+        ) else {
+            continue;
+        };
+        if name.starts_with('.') || !path.is_file() {
+            continue;
+        }
+        let text = String::from_utf8_lossy(&std::fs::read(&path)?).into_owned();
+        files.push((name.to_owned(), text));
+    }
+    files.sort();
+    Ok(files)
+}

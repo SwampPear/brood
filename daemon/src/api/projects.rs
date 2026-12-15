@@ -172,6 +172,7 @@ pub async fn rename(
     })?;
     state.shells.project_moved(&body.folder, &target);
     state.runner.project_moved(&body.folder, &target);
+    state.automations.project_moved(&body.folder, &target);
     Ok(Json(projects_of(&config)))
 }
 
@@ -197,6 +198,7 @@ pub async fn delete(
         if was_open {
             state.watcher.follow(None)?;
         }
+        state.automations.forget_project(&body.folder);
         state.runner.forget_project(&body.folder);
         state.shells.finish_project(&body.folder);
         let removed = match std::fs::metadata(folder) {

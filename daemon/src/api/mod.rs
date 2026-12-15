@@ -1,6 +1,7 @@
 //! The daemon's HTTP routes, one module per concern.
 
 mod agents;
+mod automations;
 mod branches;
 mod config;
 mod doc;
@@ -19,6 +20,7 @@ pub use agents::trigger_hooks;
 
 use crate::a2a::{Broker, Hooks};
 use crate::agent::{Limits, Runner, Triggers};
+use crate::automation;
 use crate::config::Store;
 use crate::events::Events;
 use crate::github::GitHub;
@@ -71,6 +73,7 @@ pub struct AppState {
     pub inbox: Arc<Inbox>,
     pub runner: Arc<Runner>,
     pub triggers: Arc<Triggers>,
+    pub automations: Arc<automation::Runner>,
     /// Where a shell reaches the daemon.
     pub url: String,
     pub extensions_dir: Option<PathBuf>, // Where the built extensions are.
@@ -90,6 +93,7 @@ impl AppState {
                 Limits::default(),
             ),
             triggers: Arc::new(Triggers::new(GitHub::new("gh"), events.clone())),
+            automations: automation::Runner::new(shells.clone(), events.clone()),
             inbox,
             broker: Arc::new(Broker::new(hooks(&shells, &store))),
             store,
@@ -143,6 +147,9 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
         .route("/api/terminal-agents", get(terminals::agents))
         .route("/api/agents", get(agents::list))
         .route("/api/agents/run", post(agents::run))
+        .route("/api/automations", get(automations::list))
+        .route("/api/automations/run", post(automations::run))
+        .route("/api/automations/run", delete(automations::stop))
         .route("/api/inbox", get(inbox::list))
         .route("/api/inbox", delete(inbox::dismiss))
         .route("/api/inbox/answer", post(inbox::answer))

@@ -1,5 +1,6 @@
 use brood_daemon::agent::{
-    command_for, list, parse, Agent, HandOff, Limits, Outcome, Run, Runner, NOTE_BYTES,
+    command_for, list, parse, Agent, Cause, HandOff, Handoff, Limits, Outcome, Run, Runner,
+    NOTE_BYTES,
 };
 use brood_daemon::events::Events;
 use brood_daemon::inbox::Inbox;
@@ -52,22 +53,24 @@ impl Setup {
     }
 
     fn run(&self, command: &str) -> Result<Run> {
-        self.runner.run(self.project(), "tidy", None, |agent, _| {
-            let home = self.dir.path().to_string_lossy().into_owned();
-            Ok(Opening {
-                project: self.project().into(),
-                dir: self.dir.path().to_path_buf(),
-                agent: Some(agent.terminal_agent.clone()),
-                command: Some(format!("{command}; exit")),
-                env: [
-                    ("SHELL".into(), "/bin/sh".into()),
-                    ("HOME".into(), home),
-                    ("PS1".into(), "$ ".into()),
-                ]
-                .into(),
-                ..Opening::default()
+        self.runner
+            .run(self.project(), "tidy", None, |agent, _| {
+                let home = self.dir.path().to_string_lossy().into_owned();
+                Ok(Opening {
+                    project: self.project().into(),
+                    dir: self.dir.path().to_path_buf(),
+                    agent: Some(agent.terminal_agent.clone()),
+                    command: Some(format!("{command}; exit")),
+                    env: [
+                        ("SHELL".into(), "/bin/sh".into()),
+                        ("HOME".into(), home),
+                        ("PS1".into(), "$ ".into()),
+                    ]
+                    .into(),
+                    ..Opening::default()
+                })
             })
-        })
+            .map(|(run, _)| run)
     }
 
     fn logged(&self) -> Run {
@@ -165,20 +168,25 @@ fn the_model_and_the_task_go_where_the_line_names_them_else_after_it() {
     );
     let mut env = BTreeMap::new();
     assert_eq!(
-        command_for("claude", &agent, None, &mut env),
+        command_for("claude", &agent, &Cause::default(), &mut env),
         r#"claude --model "$BROOD_MODEL" -- "$BROOD_TASK"; exit"#
     );
     assert_eq!(env["BROOD_MODEL"], "opus");
     assert_eq!(env["BROOD_TASK"], "-x marks it");
     let own = r#"mine "$BROOD_TASK" "$BROOD_MODEL""#;
     assert_eq!(
-        command_for(own, &agent, None, &mut env),
+        command_for(own, &agent, &Cause::default(), &mut env),
         format!("{own}; exit")
     );
 
     env.insert("BROOD_BRIEF_MUSE".into(), "the brief".into());
     assert_eq!(
-        command_for(r#"muse "$BROOD_BRIEF_MUSE""#, &agent, None, &mut env),
+        command_for(
+            r#"muse "$BROOD_BRIEF_MUSE""#,
+            &agent,
+            &Cause::default(),
+            &mut env
+        ),
         r#"muse "$BROOD_BRIEF_MUSE" --model "$BROOD_MODEL"; exit"#
     );
     assert_eq!(
@@ -209,13 +217,35 @@ fn a_file_names_the_repos_in_which_something_new_starts_its_agent() {
 fn the_task_ends_with_what_started_the_run() {
     let agent = parse("tidy", RUNNABLE);
     let mut env = BTreeMap::from([("BROOD_BRIEF_MUSE".to_owned(), "the brief".to_owned())]);
+    let cause = Cause {
+        started_by: Some("o/r#1".into()),
+        ..Cause::default()
+    };
     let task = "Tidy the notes.\n\n## What started this run\n\no/r#1";
-    command_for("claude", &agent, Some("o/r#1"), &mut env);
+    command_for("claude", &agent, &cause, &mut env);
     assert_eq!(env["BROOD_TASK"], task);
-    command_for("muse $BROOD_BRIEF_MUSE", &agent, Some("o/r#1"), &mut env);
+    command_for("muse $BROOD_BRIEF_MUSE", &agent, &cause, &mut env);
     assert_eq!(
         env["BROOD_BRIEF_MUSE"],
         format!("the brief\n\n## Your task\n\n{task}")
+    );
+}
+
+#[test]
+fn the_task_has_what_each_step_before_it_handed_off() {
+    let handoff = |step: &str, note: &str| Handoff {
+        step: step.into(),
+        note: note.into(),
+    };
+    let cause = Cause {
+        started_by: Some("PR Review, step fix, after review, lint".into()),
+        handoffs: vec![handoff("review", "Two bugs."), handoff("lint", "Clean.")],
+    };
+    let mut env = BTreeMap::new();
+    command_for("claude", &parse("tidy", RUNNABLE), &cause, &mut env);
+    assert_eq!(
+        env["BROOD_TASK"],
+        "Tidy the notes.\n\n## What started this run\n\nPR Review, step fix, after review, lint\n\n### What review handed off\n\nTwo bugs.\n\n### What lint handed off\n\nClean."
     );
 }
 

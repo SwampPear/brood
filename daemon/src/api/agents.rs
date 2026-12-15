@@ -1,12 +1,13 @@
 use super::terminals::{known_project, new_shell, Asked};
 use super::{blocking, AppState};
-use crate::agent::{command_for, list as agents_in, Agent, Run, TriggerHooks};
+use crate::agent::{command_for, list as agents_in, Agent, Cause, Run, TriggerHooks};
 use crate::utils::error::Result;
 use axum::{
     extract::{Query, State},
     Json,
 };
 use serde::{Deserialize, Serialize};
+use tokio::sync::oneshot;
 
 #[derive(Deserialize)]
 pub struct Of {
@@ -49,37 +50,47 @@ pub struct Start {
     name: String,
 }
 
-/// Runs an agent in a shell of its own, in the project's folder.
-fn start(state: &AppState, project: &str, name: &str, started_by: Option<String>) -> Result<Run> {
+/// Runs an agent in a shell of its own, in the project's folder, and answers what will say how the run ended.
+pub fn start(
+    state: &AppState,
+    project: &str,
+    name: &str,
+    cause: &Cause,
+) -> Result<(Run, oneshot::Receiver<Run>)> {
     known_project(&state.store.config(), project)?;
     let mut filing = None;
-    let run = state
-        .runner
-        .run(project, name, started_by.clone(), |agent, session| {
-            let asked = Asked {
-                session: session.to_owned(),
-                project: project.to_owned(),
-                agent: Some(agent.terminal_agent.clone()),
-                ..Asked::default()
-            };
-            let mut new = new_shell(state, &asked, true)?;
-            let env = &mut new.opening.env;
-            new.opening.command = new
-                .opening
-                .command
-                .map(|line| command_for(&line, agent, started_by.as_deref(), env));
-            filing = Some((new.token, new.card));
-            Ok(new.opening)
-        })?;
+    let (run, ended) =
+        state
+            .runner
+            .run(project, name, cause.started_by.clone(), |agent, session| {
+                let asked = Asked {
+                    session: session.to_owned(),
+                    project: project.to_owned(),
+                    agent: Some(agent.terminal_agent.clone()),
+                    ..Asked::default()
+                };
+                let mut new = new_shell(state, &asked, true)?;
+                let env = &mut new.opening.env;
+                new.opening.command = new
+                    .opening
+                    .command
+                    .map(|line| command_for(&line, agent, cause, env));
+                filing = Some((new.token, new.card));
+                Ok(new.opening)
+            })?;
     if let Some((token, card)) = filing {
         state.broker.file(&token, &run.session, card.as_deref());
     }
-    Ok(run)
+    Ok((run, ended))
 }
 
 /// Runs an agent by hand. Stopping one is ending its shell.
 pub async fn run(State(state): State<AppState>, Json(body): Json<Start>) -> Result<Json<Run>> {
-    blocking(move || start(&state, &body.project, &body.name, None).map(Json)).await
+    blocking(move || {
+        let (run, _) = start(&state, &body.project, &body.name, &Cause::default())?;
+        Ok(Json(run))
+    })
+    .await
 }
 
 /// How what is opened on GitHub finds the open project and runs its agents.
@@ -88,7 +99,11 @@ pub fn trigger_hooks(state: AppState) -> TriggerHooks {
     TriggerHooks {
         open_project: Box::new(move || store.config().open_project),
         start: Box::new(move |project, name, started_by| {
-            start(&state, project, name, Some(started_by)).map(|_| ())
+            let cause = Cause {
+                started_by: Some(started_by),
+                ..Cause::default()
+            };
+            start(&state, project, name, &cause).map(|_| ())
         }),
     }
 }

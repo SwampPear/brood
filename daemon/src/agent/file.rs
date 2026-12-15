@@ -1,6 +1,7 @@
+use crate::github::is_repo;
 use crate::terminal::agent_by_id;
 use crate::utils::error::{Error, Result};
-use crate::utils::{frontmatter, fs::if_present};
+use crate::utils::{frontmatter, fs::read_markdown_files};
 use serde::Serialize;
 use std::path::Path;
 
@@ -24,15 +25,14 @@ pub struct Agent {
     pub problem: Option<String>, // Why the file cannot run as it stands.
 }
 
-/// Whether this is a repo written as owner/name. It goes into a path GitHub is asked for, so nothing else is let through.
-fn is_repo(text: &str) -> bool {
-    let is_word = |word: &str, marks: &str| {
-        let is_allowed = |one: char| one.is_ascii_alphanumeric() || marks.contains(one);
-        !word.is_empty() && word.chars().all(is_allowed)
-    };
-    text.split_once('/').is_some_and(|(owner, name)| {
-        is_word(owner, "-_") && is_word(name, "-_.") && ![".", ".."].contains(&name)
-    })
+impl Agent {
+    /// Why it is not run. Having no instructions is not a problem with the file, which is only not written yet.
+    pub fn refusal(&self) -> Option<String> {
+        let unwritten = || format!("{} has no instructions.", self.name);
+        self.problem
+            .clone()
+            .or_else(|| self.instructions.is_empty().then(unwritten))
+    }
 }
 
 fn problem_of(agent: &Agent, unknown_key: Option<&String>) -> Option<String> {
@@ -97,26 +97,8 @@ pub fn parse(name: &str, text: &str) -> Agent {
 
 /// The project's agents by name: each markdown file directly in its agents folder.
 pub fn list(project: &Path) -> Result<Vec<Agent>> {
-    let Some(found) = if_present(std::fs::read_dir(project.join(AGENTS_FOLDER)))? else {
-        return Ok(vec![]);
-    };
-    let mut agents = vec![];
-    for item in found {
-        let path = item?.path();
-        let (Some(name), Some("md")) = (
-            path.file_stem().and_then(|stem| stem.to_str()),
-            path.extension().and_then(|extension| extension.to_str()),
-        ) else {
-            continue;
-        };
-        if name.starts_with('.') || !path.is_file() {
-            continue;
-        }
-        let text = String::from_utf8_lossy(&std::fs::read(&path)?).into_owned();
-        agents.push(parse(name, &text));
-    }
-    agents.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(agents)
+    let files = read_markdown_files(&project.join(AGENTS_FOLDER))?;
+    Ok(files.iter().map(|(name, text)| parse(name, text)).collect())
 }
 
 pub fn read(project: &Path, name: &str) -> Result<Agent> {

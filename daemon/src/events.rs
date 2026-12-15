@@ -15,6 +15,8 @@ pub enum Event {
     Terminals,
     /// An agent's file changed, or a run of one started, ended, or is stuck.
     Agents,
+    /// An automation's file changed, or a run of one moved on.
+    Automations,
     /// A question to the person was asked, answered or dismissed.
     Inbox,
     /// Anything may have changed: read everything again.

@@ -1,4 +1,5 @@
 use crate::agent::AGENTS_FOLDER;
+use crate::automation::AUTOMATIONS_FOLDER;
 use crate::events::{Event, Events};
 use crate::file::{read_root, Entry};
 use crate::project::{
@@ -27,6 +28,8 @@ enum Due {
     Roots,
     /// An agent's file: what it says matters, where a tree is only which files there are.
     Agents,
+    /// An automation's file, which matters as an agent's does.
+    Automations,
     Tree(String),
 }
 
@@ -134,6 +137,9 @@ impl Settling {
             [AGENTS_FOLDER, ..] => {
                 Meaning::Reads(vec![Due::Agents, Due::Tree(PROJECT_ROOT.to_owned())])
             }
+            [AUTOMATIONS_FOLDER, ..] => {
+                Meaning::Reads(vec![Due::Automations, Due::Tree(PROJECT_ROOT.to_owned())])
+            }
             _ => Meaning::Reads(vec![Due::Tree(PROJECT_ROOT.to_owned())]),
         }
     }
@@ -184,7 +190,8 @@ impl Settling {
     }
 
     fn read_trees(&mut self) {
-        self.due.retain(|due, _| *due == Due::Agents);
+        self.due
+            .retain(|due, _| matches!(due, Due::Agents | Due::Automations));
         self.known = self
             .roots
             .iter()
@@ -203,6 +210,7 @@ impl Settling {
     fn read(&mut self, due: Due) {
         match due {
             Due::Agents => self.events.publish(Event::Agents),
+            Due::Automations => self.events.publish(Event::Automations),
             Due::Roots => {
                 if self.read_roots() {
                     self.watch_outside();

@@ -14,20 +14,28 @@ fn unquoted(value: &str) -> &str {
     value
 }
 
-/// A file's frontmatter and the text under it, or None when it has none. Only flat keys are read: an indented line or a list's item belongs to the key above it and is passed over.
-pub fn read(text: &str) -> Option<(BTreeMap<String, String>, &str)> {
+/// A file's frontmatter as it is written and the text under it, or None when it has none.
+pub fn split(text: &str) -> Option<(&str, &str)> {
     let mut lines = text.split_inclusive('\n');
     let first = lines.next()?;
     if first.trim_end() != "---" {
         return None;
     }
-    let mut keys = BTreeMap::new();
     let mut read = first.len();
     for line in lines {
-        read += line.len();
         if line.trim_end() == "---" {
-            return Some((keys, &text[read..]));
+            return Some((&text[first.len()..read], &text[read + line.len()..]));
         }
+        read += line.len();
+    }
+    None
+}
+
+/// A file's frontmatter by its keys and the text under it, or None when it has none. Only flat keys are read: an indented line or a list's item belongs to the key above it and is passed over.
+pub fn read(text: &str) -> Option<(BTreeMap<String, String>, &str)> {
+    let (written, body) = split(text)?;
+    let mut keys = BTreeMap::new();
+    for line in written.lines() {
         if line.starts_with([' ', '\t', '-', '#']) {
             continue;
         }
@@ -35,5 +43,5 @@ pub fn read(text: &str) -> Option<(BTreeMap<String, String>, &str)> {
             keys.insert(key.trim().to_owned(), unquoted(value.trim()).to_owned());
         }
     }
-    None
+    Some((keys, body))
 }

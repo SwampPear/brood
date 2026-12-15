@@ -35,7 +35,7 @@ type Start = Box<dyn Fn(&str, &str, String) -> Result<()> + Send + Sync>;
 type Places = BTreeMap<Trigger, Place>;
 
 fn triggers_of(project: &str, agent: Agent) -> Vec<Trigger> {
-    if agent.problem.is_some() || agent.instructions.is_empty() {
+    if agent.refusal().is_some() {
         return vec![];
     }
     [

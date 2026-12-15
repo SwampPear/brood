@@ -1,0 +1,288 @@
+use super::file::{read, Kind, Node};
+use super::graph::{outcome_of, settle, Start, StepOutcome, StepRun};
+use super::log::{self, Run};
+use crate::agent::{self, Cause, Outcome};
+use crate::events::{Event, Events};
+use crate::terminal::Shells;
+use crate::utils::blocking::blocking;
+use crate::utils::error::{Error, Result};
+use crate::utils::time::now;
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use tokio::sync::{oneshot, Notify};
+use tokio::task::JoinSet;
+use uuid::Uuid;
+
+/// Runs a project's agent, and answers what will say how its run ended.
+pub type StartAgent = Arc<
+    dyn Fn(&str, &str, &Cause) -> Result<(agent::Run, oneshot::Receiver<agent::Run>)> + Send + Sync,
+>;
+
+/// The one trigger that starts a run, and what it saw.
+#[derive(Debug, Clone)]
+pub struct Firing {
+    pub trigger: String,
+    pub subject: Option<String>, // What was opened on GitHub.
+}
+
+struct Going {
+    project: String,
+    run: Run,
+    stop: Arc<Notify>,
+}
+
+/// Runs automations, each on a task of its own that starts its steps and waits for them, and logs how each run went.
+pub struct Runner {
+    shells: Arc<Shells>,
+    events: Arc<Events>,
+    going: Mutex<BTreeMap<String, Going>>, // By the run's id, and held while the log is written, so a project being deleted is not written to.
+}
+
+/// Where a node stands as a run starts: a trigger has fired or is skipped, and a step waits.
+fn first_step(node: &Node, fired: Option<&Firing>, at: u64) -> StepRun {
+    if let Kind::Agent(_) = node.kind {
+        return StepRun::new(&node.name, StepOutcome::Pending);
+    }
+    if fired.is_some_and(|fired| fired.trigger != node.name) {
+        return StepRun::new(&node.name, StepOutcome::Skipped);
+    }
+    StepRun {
+        started_at: Some(at),
+        ended_at: Some(at),
+        note: fired.and_then(|fired| fired.subject.clone()),
+        ..StepRun::new(&node.name, StepOutcome::Ran(Outcome::Ended))
+    }
+}
+
+fn change_step(run: &mut Run, name: &str, change: impl FnOnce(&mut StepRun)) {
+    if let Some(step) = run.steps.iter_mut().find(|step| step.node == name) {
+        change(step);
+    }
+}
+
+fn fail(step: &mut StepRun, outcome: Outcome, error: Option<String>) {
+    step.ended_at = Some(now());
+    step.outcome = StepOutcome::Ran(outcome);
+    step.error = error;
+}
+
+impl Runner {
+    pub fn new(shells: Arc<Shells>, events: Arc<Events>) -> Arc<Runner> {
+        Arc::new(Runner {
+            shells,
+            events,
+            going: Mutex::new(BTreeMap::new()),
+        })
+    }
+
+    /// A project's runs, newest first.
+    pub fn runs(&self, project: &str) -> Result<Vec<Run>> {
+        let going = self.going.lock().unwrap();
+        let is_left = |run: &Run| run.outcome == Outcome::Running && !going.contains_key(&run.id);
+        Ok(log::read(Path::new(project))?
+            .into_iter()
+            .map(|run| {
+                if is_left(&run) {
+                    run.interrupted()
+                } else {
+                    run
+                }
+            })
+            .collect())
+    }
+
+    /// Runs an automation now from the trigger that fired, or from all of them when somebody runs it by hand.
+    pub fn run(
+        self: &Arc<Self>,
+        project: &str,
+        name: &str,
+        fired: Option<Firing>,
+        start_agent: StartAgent,
+    ) -> Result<Run> {
+        let automation = read(Path::new(project), name)?;
+        if let Some(problem) = automation.problem {
+            return Err(Error::Invalid(problem));
+        }
+        let started_at = now();
+        let steps = automation.nodes.iter();
+        let run = Run {
+            automation: name.to_owned(),
+            id: format!("automation-{}", Uuid::new_v4()),
+            started_at,
+            ended_at: None,
+            outcome: Outcome::Running,
+            steps: steps
+                .map(|node| first_step(node, fired.as_ref(), started_at))
+                .collect(),
+            started_by: fired.and_then(|fired| fired.subject),
+        };
+        let stop = Arc::new(Notify::new());
+        {
+            let mut going = self.going.lock().unwrap();
+            if going
+                .values()
+                .any(|one| one.project == project && one.run.automation == name)
+            {
+                return Err(Error::Taken(format!("{name} is already running.")));
+            }
+            log::write(Path::new(project), &run)?;
+            going.insert(
+                run.id.clone(),
+                Going {
+                    project: project.to_owned(),
+                    run: run.clone(),
+                    stop: stop.clone(),
+                },
+            );
+        }
+        self.events.publish(Event::Automations);
+        let id = run.id.clone();
+        tokio::spawn(self.clone().follow(id, automation.nodes, stop, start_agent));
+        Ok(run)
+    }
+
+    /// Ends a run: its steps not started are skipped, and the shells of those going are ended.
+    pub fn stop(&self, project: &str, name: &str) -> Result<()> {
+        let going = self.going.lock().unwrap();
+        let one = going
+            .values()
+            .find(|one| one.project == project && one.run.automation == name)
+            .ok_or_else(|| Error::NotFound(format!("{name} is not running.")))?;
+        one.stop.notify_one();
+        Ok(())
+    }
+
+    pub fn project_moved(&self, from: &str, to: &str) {
+        for one in self.going.lock().unwrap().values_mut() {
+            if one.project == from {
+                one.project = to.to_owned();
+            }
+        }
+    }
+
+    /// Lets a project's runs go unlogged, since its folder is being deleted.
+    pub fn forget_project(&self, project: &str) {
+        self.going
+            .lock()
+            .unwrap()
+            .retain(|_, one| one.project != project);
+    }
+
+    async fn follow(
+        self: Arc<Self>,
+        id: String,
+        nodes: Vec<Node>,
+        stop: Arc<Notify>,
+        start_agent: StartAgent,
+    ) {
+        let mut going = JoinSet::new();
+        while let Some(ready) = self.advance(&id, &nodes) {
+            let has_started = !ready.is_empty();
+            for start in ready {
+                let Some(ended) = self.start(&id, &start, &start_agent).await else {
+                    continue;
+                };
+                going.spawn(async move { (start.step, ended.await.ok()) });
+            }
+            if has_started {
+                continue; // One that could not start settles those after it.
+            }
+            tokio::select! {
+                biased;
+                _ = stop.notified() => self.end_steps(&id).await,
+                Some(Ok((step, ended))) = going.join_next() => self.change(&id, |run| {
+                    change_step(run, &step, |step| match ended {
+                        Some(ended) => {
+                            step.ended_at = ended.ended_at;
+                            step.outcome = StepOutcome::Ran(ended.outcome);
+                            step.error = ended.error;
+                            step.note = ended.note;
+                        }
+                        None => fail(step, Outcome::Interrupted, None),
+                    });
+                }),
+            }
+        }
+    }
+
+    /// Settles a run and answers the steps made ready, or None once the run is over.
+    fn advance(&self, id: &str, nodes: &[Node]) -> Option<Vec<Start>> {
+        let mut ready = None;
+        self.change(id, |run| {
+            let starts = settle(&run.automation, nodes, &mut run.steps);
+            if run.steps.iter().all(StepRun::is_over) {
+                run.ended_at = Some(now());
+                run.outcome = outcome_of(&run.steps);
+            } else {
+                ready = Some(starts);
+            }
+        });
+        ready
+    }
+
+    /// Starts a step's agent. One that cannot start fails its step.
+    async fn start(
+        &self,
+        id: &str,
+        start: &Start,
+        start_agent: &StartAgent,
+    ) -> Option<oneshot::Receiver<agent::Run>> {
+        let project = self.going.lock().unwrap().get(id)?.project.clone();
+        let (agent, cause, start_agent) = (
+            start.agent.clone(),
+            start.cause.clone(),
+            start_agent.clone(),
+        );
+        let started = blocking(move || start_agent(&project, &agent, &cause)).await;
+        let mut going = None;
+        self.change(id, |run| {
+            change_step(run, &start.step, |step| match started {
+                Ok((run, ended)) => {
+                    step.session = Some(run.session);
+                    going = Some(ended);
+                }
+                Err(refusal) => fail(step, Outcome::Failed, Some(refusal.to_string())),
+            });
+        });
+        going
+    }
+
+    async fn end_steps(&self, id: &str) {
+        let mut sessions = vec![];
+        self.change(id, |run| {
+            for step in &mut run.steps {
+                match step.outcome {
+                    StepOutcome::Pending => step.outcome = StepOutcome::Skipped,
+                    StepOutcome::Ran(Outcome::Running) => sessions.extend(step.session.clone()),
+                    _ => {}
+                }
+            }
+        });
+        for session in sessions {
+            let shells = self.shells.clone();
+            // Off this thread, since a shell that ignores the hang-up is given a moment before it is killed.
+            tokio::task::spawn_blocking(move || shells.finish(&session));
+        }
+    }
+
+    /// Changes a run still going, logs it, and lets it go once it is over.
+    fn change(&self, id: &str, work: impl FnOnce(&mut Run)) {
+        let mut going = self.going.lock().unwrap();
+        let Some(one) = going.get_mut(id) else {
+            return;
+        };
+        let before = one.run.clone();
+        work(&mut one.run);
+        if one.run == before {
+            return;
+        }
+        if let Err(failure) = log::write(Path::new(&one.project), &one.run) {
+            eprintln!("daemon: the run {id} was not logged: {failure}");
+        }
+        if one.run.outcome != Outcome::Running {
+            going.remove(id);
+        }
+        self.events.publish(Event::Automations);
+    }
+}

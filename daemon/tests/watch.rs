@@ -166,6 +166,16 @@ async fn a_write_to_an_agents_file_is_told_even_though_it_changes_no_name() {
     assert_eq!(next(&mut heard).await, Event::Agents);
 }
 
+#[tokio::test]
+async fn a_write_to_an_automations_file_is_told_even_though_it_changes_no_name() {
+    let (_dir, project) = project();
+    std::fs::create_dir(project.join("automations")).unwrap();
+    std::fs::write(project.join("automations/tidy.md"), "x").unwrap();
+    let (_watcher, mut heard) = following(&project).await;
+    std::fs::write(project.join("automations/tidy.md"), "y").unwrap();
+    assert_eq!(next(&mut heard).await, Event::Automations);
+}
+
 /// Waits out what a change set off, and answers what was told of it.
 async fn told(heard: &mut Receiver<Event>) -> Vec<Event> {
     let mut told = vec![next(heard).await];
