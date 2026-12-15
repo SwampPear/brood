@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../../fixtures/brood.ts'
-import { type Fixtures, chooseFromProjectsMenu, run, switchProject, waitForFile } from '../../fixtures/helpers.ts'
+import { type Fixtures, chooseFromProjectsMenu, dragTab, run, switchProject, waitForFile } from '../../fixtures/helpers.ts'
 
 const GUTTER = 4
 
@@ -336,4 +336,66 @@ test('the settings page shows no tab strip, and a terminal tab is still there af
   await screen.getByRole('link', 'Back').tap()
   await expect(screen.getByRole('tab', 'Terminal')).toHaveAttribute('aria-selected', 'true')
   await expect(screen.getByRole('tabpanel', 'Terminal')).toBeVisible()
+})
+
+test('a tab dragged past another takes its place, stays there after a reload, and leaves the tab on show', async ({
+  app,
+  screen,
+  browser,
+  sandbox,
+}) => {
+  const names = ['one', 'two', 'three']
+  for (const name of names) await writeFile(join(sandbox.projectsDir, 'p', `${name}.md`), `# ${name}\n`)
+  await app.open('/')
+  for (const name of names) {
+    await screen.getByRole('treeitem', `${name}.md`).click()
+    await expect(screen.getByRole('tab', name)).toHaveAttribute('aria-selected', 'true')
+  }
+  const tab = (name: string) => screen.getByRole('tab', name)
+  const order = async () => {
+    const placed = await Promise.all(names.map(async (name) => ({ name, x: (await tab(name).boundingBox())!.x })))
+    return placed.sort((a, b) => a.x - b.x).map(({ name }) => name)
+  }
+  expect(await order()).toEqual(['one', 'two', 'three'])
+
+  await dragTab(browser, tab('one'), tab('three'), 'after')
+  await expect.poll(order).toEqual(['two', 'three', 'one'])
+  await expect(tab('three')).toHaveAttribute('aria-selected', 'true')
+
+  await dragTab(browser, tab('one'), tab('two'), 'before')
+  await expect.poll(order).toEqual(['one', 'two', 'three'])
+
+  await dragTab(browser, tab('three'), tab('one'), 'before')
+  await expect.poll(order).toEqual(['three', 'one', 'two'])
+  await browser.reload()
+  await expect(tab('three')).toHaveAttribute('aria-selected', 'true')
+  expect(await order()).toEqual(['three', 'one', 'two'])
+})
+
+test('a tab dropped past the last one goes to the end', async ({ app, screen, browser, sandbox }) => {
+  for (const name of ['one', 'two']) await writeFile(join(sandbox.projectsDir, 'p', `${name}.md`), `# ${name}\n`)
+  await app.open('/')
+  const tabs = screen.getByRole('tablist', 'Open tabs').getByRole('tab')
+  for (const [index, name] of ['one', 'two'].entries()) {
+    await screen.getByRole('treeitem', `${name}.md`).click()
+    await expect(tabs.nth(index)).toHaveAttribute('aria-label', name)
+  }
+
+  await dragTab(browser, tabs.nth(0), screen.getByRole('button', 'New tab'), 'after')
+
+  await expect(tabs.nth(0)).toHaveAttribute('aria-label', 'two')
+  await expect(tabs.nth(1)).toHaveAttribute('aria-label', 'one')
+})
+
+test('a dragged terminal keeps its shell', async ({ app, screen, browser, disk }) => {
+  await app.open('/')
+  const tabs = await openTerminals(screen, 2)
+  await tabs.nth(0).click()
+  await typeInShownTerminal(screen, browser, 'export MARK=first')
+
+  await dragTab(browser, tabs.nth(0), tabs.nth(1), 'after')
+
+  await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true')
+  await typeInShownTerminal(screen, browser, 'echo "[$MARK]" > moved.txt')
+  expect(await waitForFile(disk, 'projects/p/moved.txt')).toBe('[first]\n')
 })

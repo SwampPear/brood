@@ -5,6 +5,7 @@ import { Menu, type MenuSection, type MenuAction } from '@/components/core/menu/
 import { Icon, isIconName } from '@/components/core/icon/Icon'
 import { ICON_BUTTON_ANCHOR, IconButton } from '@/components/core/surface/IconButton'
 import { useExtensions } from '@/hooks/extensions/useExtensions'
+import { useTabDrag } from '@/hooks/tabs/useTabDrag'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useWorkspace } from '@/hooks/workspace/useWorkspace'
 import type { Tab } from '@/types/Tab'
@@ -18,10 +19,14 @@ import { StatusDot } from '@/components/terminal/StatusDot'
 import { tabKindOf } from '@/components/tabs/TabKinds'
 
 const TAB =
-  'group flex h-row min-w-0 max-w-44 cursor-default items-center gap-[0.35rem] rounded-sm pr-[0.15rem] pl-[0.4rem] text-xs font-semibold text-ink/60 hover:bg-ink/6 hover:text-ink aria-selected:bg-raised aria-selected:text-ink'
+  'group flex h-row min-w-0 max-w-44 cursor-default items-center gap-[0.35rem] rounded-sm pr-[0.15rem] pl-[0.4rem] text-xs font-semibold text-ink/60 hover:bg-ink/6 hover:text-ink aria-selected:bg-raised aria-selected:text-ink data-dragging:opacity-45 data-[drop=before]:shadow-[inset_2px_0_var(--color-accent)] data-[drop=after]:shadow-[inset_-2px_0_var(--color-accent)]'
 
 export function TabStrip() {
   const tabs = useTabs()
+  const drag = useTabDrag(
+    tabs.shown.map((tab) => tab.id),
+    tabs.move,
+  )
   const workspace = useWorkspace()
   const listed = useExtensions(tabs.scope)
   if (tabs.scope === null) return <div className="flex-1" />
@@ -68,8 +73,8 @@ export function TabStrip() {
   }
 
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-gutter">
-      <div className="flex min-w-0 items-center gap-gutter overflow-x-auto" role="tablist" aria-label="Open tabs">
+    <div className="flex min-w-0 flex-1 items-center gap-gutter" onDragOver={drag.overStrip} onDragLeave={drag.leaveStrip} onDrop={drag.drop}>
+      <div className="flex min-w-0 items-center gap-gutter overflow-x-auto" role="tablist" aria-label="Open tabs" onDragOver={drag.overTabs}>
         {tabs.shown.map((tab, index) => {
           const kind = tabKindOf(tab)
           const label = kind.label(tab)
@@ -82,6 +87,12 @@ export function TabStrip() {
                 tabIndex={0}
                 aria-label={label}
                 aria-selected={tab.id === tabs.activeId}
+                data-dragging={tab.id === drag.dragging || undefined}
+                data-drop={tab.id === drag.target?.id ? drag.target.side : undefined}
+                draggable
+                onDragStart={(event) => drag.start(event, tab.id)}
+                onDragOver={(event) => drag.overTab(event, tab.id)}
+                onDragEnd={drag.end}
                 onClick={() => tabs.pick(tab.id)}
                 onKeyDown={(event) => event.key === 'Enter' && tabs.pick(tab.id)}
                 onAuxClick={(event) => event.button === 1 && tabs.close([tab])}

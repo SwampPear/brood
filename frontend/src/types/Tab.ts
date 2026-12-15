@@ -35,3 +35,5 @@ export interface OpenTabs {
   // The tab last on show in each checkout of each project, to go back to.
   activeByRoot: Record<string, Record<string, string>>
 }
+
+export type TabSide = 'before' | 'after'
