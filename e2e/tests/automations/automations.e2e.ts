@@ -410,7 +410,7 @@ test('a decision is an agent made on its page with the decision model in place o
   await writeAutomation(sandbox.projectsDir, 'nightly', '---\nactive: false\nnodes:\n  one: {agent: first}\n---\n')
 
   await app.open('/')
-  await screen.getByRole('button', 'Options for Agents').tap()
+  await screen.getByRole('button', 'Agents').secondaryTap()
   await screen.getByRole('menuitem', 'New Agent').tap()
   const agent = screen.getByRole('tabpanel', 'Untitled')
   await agent.getByRole('textbox', 'Instructions').fill('Go on to whichever step the first calls for.')
