@@ -44,7 +44,7 @@ export function ProjectMenu({ projects, activeFolder, onSelect, onOpen, onNew, o
 
   return (
     <Row className="shrink-0 pr-pad-icon">
-      <Icon name="brood" size={14} className="shrink-0 text-accent" />
+      <Icon name="brood" size={14} className="shrink-0 text-fg" />
       <span className="truncate">{projects.find((project) => project.folder === activeFolder)?.name ?? 'No project'}</span>
       <OptionsMenu label="Projects" sections={sections} />
     </Row>

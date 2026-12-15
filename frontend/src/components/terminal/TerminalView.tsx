@@ -23,9 +23,16 @@ export function TerminalView(props: TerminalViewProps) {
   const shell = useShell(host, { ...props, theme })
 
   return (
-    <div className="relative min-h-0 flex-1">
-      {/* A click on the padding around xterm's surface should still reach the shell. */}
-      <div className="absolute inset-0 px-inset py-1" ref={host} onMouseDown={shell.focus} />
+    <div
+      className="relative min-h-0 flex-1"
+      onMouseDown={(event) => {
+        if (event.target !== event.currentTarget) return
+        event.preventDefault() // A click on the space around xterm would otherwise take the keyboard from the shell.
+        shell.focus()
+      }}
+    >
+      {/* Inset rather than padded: xterm fits its rows to this element's whole size, padding included. */}
+      <div className="absolute inset-pad" ref={host} />
       {shell.reconnecting && (
         <p className="absolute right-2 bottom-1 text-xs text-fg/50" role="status">
           reconnecting to the shell…

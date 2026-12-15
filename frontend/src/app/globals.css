@@ -8,7 +8,7 @@
 @theme {
   --spacing-gutter: 4px;
   --spacing-inset: 3px;
-  --spacing-row: 1.6rem;
+  --spacing-row: 1.625rem; /* Whole pixels, or a square button beside a tab is drawn wider or taller than it is. */
   --spacing-pad: 0.4rem;
   --spacing-tight: 0.35rem;
   --spacing-label: 0.3rem;

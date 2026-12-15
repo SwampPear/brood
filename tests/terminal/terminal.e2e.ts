@@ -99,3 +99,31 @@ test('a terminal takes the ground of the theme and repaints when it changes', as
   await screen.getByRole('button', 'Save').click()
   await expect.poll(() => terminalGround(browser)).toBe('rgb(254, 252, 248)')
 })
+
+test('a terminal sits evenly inside its pane, and a click on the space around it types into the shell', async ({ app, screen, browser, daemon, sandbox, disk }) => {
+  await seedProject({ daemon, sandbox }, 'handbook')
+  await app.open('/')
+  await openNewTab(screen, 'Terminal')
+  await expect.poll(() => browser.evaluate(() => document.querySelector('.xterm-screen') !== null)).toBe(true)
+  const pane = (await terminal(screen).boundingBox())!
+  const rows = (await browser.evaluate(() => {
+    const { x, y, height } = document.querySelector('.xterm-screen')!.getBoundingClientRect()
+    return { x, y, height }
+  }))!
+  expect(Math.round(rows.x - pane.x)).toBe(Math.round(rows.y - pane.y))
+  expect(pane.y + pane.height - (rows.y + rows.height)).toBeGreaterThanOrEqual(rows.y - pane.y)
+
+  await browser.mouse.move(pane.x + 2, pane.y + 60)
+  await browser.mouse.down()
+  await browser.mouse.up()
+  await run(browser, 'echo typed > made.txt')
+  expect(await waitForFile(disk, 'projects/handbook/made.txt')).toBe('typed\n')
+})
+
+test('the New tab button is square', async ({ app, screen, daemon, sandbox }) => {
+  await seedProject({ daemon, sandbox }, 'handbook')
+  await app.open('/')
+  const { width, height } = (await screen.getByRole('button', 'New tab').boundingBox())!
+  expect(width).toBe(height)
+  expect(Number.isInteger(width)).toBe(true)
+})
