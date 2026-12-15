@@ -22,7 +22,7 @@ test('a two-step automation built on the page is saved as a file, and running it
   disk,
 }) => {
   await app.open('/')
-  await screen.getByRole('button', 'Options for Automations').tap()
+  await screen.getByRole('button', 'Automations').secondaryTap()
   await screen.getByRole('menuitem', 'New Automation').tap()
 
   const panel = screen.getByRole('tabpanel', 'Untitled')
@@ -51,7 +51,7 @@ test('New Automation opens an Untitled automation at once, and a step can be mad
   disk,
 }) => {
   await app.open('/')
-  await screen.getByRole('button', 'Options for Automations').tap()
+  await screen.getByRole('button', 'Automations').secondaryTap()
   await screen.getByRole('menuitem', 'New Automation').tap()
   await expect(screen.getByRole('tab', 'Untitled')).toHaveAttribute('aria-selected', 'true')
 
@@ -68,7 +68,7 @@ test('New Automation opens an Untitled automation at once, and a step can be mad
 
 test('the page offers no agent step, and an empty diagram says nothing', async ({ app, screen }) => {
   await app.open('/')
-  await screen.getByRole('button', 'Options for Automations').tap()
+  await screen.getByRole('button', 'Automations').secondaryTap()
   await screen.getByRole('menuitem', 'New Automation').tap()
   const panel = screen.getByRole('tabpanel', 'Untitled')
   await panel.getByRole('button', 'Add Node').tap()
@@ -80,7 +80,7 @@ test('the page offers no agent step, and an empty diagram says nothing', async (
 
 test('an automation saves itself: the page has no Save button, and a change to a saved one is written to its file', async ({ app, screen, disk }) => {
   await app.open('/')
-  await screen.getByRole('button', 'Options for Automations').tap()
+  await screen.getByRole('button', 'Automations').secondaryTap()
   await screen.getByRole('menuitem', 'New Automation').tap()
 
   const panel = screen.getByRole('tabpanel', 'Untitled')
@@ -142,7 +142,7 @@ test("the diagram's add button offers a schedule by its unit, edited on the node
   disk,
 }) => {
   await app.open('/')
-  await screen.getByRole('button', 'Options for Automations').tap()
+  await screen.getByRole('button', 'Automations').secondaryTap()
   await screen.getByRole('menuitem', 'New Automation').tap()
 
   const panel = screen.getByRole('tabpanel', 'Untitled')
@@ -249,7 +249,7 @@ test("an automation's title is a field that renames it: a draft at once, a saved
   await writeAutomation(sandbox.projectsDir, 'taken', TWO_NODES)
 
   await app.open('/')
-  await screen.getByRole('button', 'Options for Automations').tap()
+  await screen.getByRole('button', 'Automations').secondaryTap()
   await screen.getByRole('menuitem', 'New Automation').tap()
   await screen.getByRole('textbox', 'Automation name').fill('nightly')
   await screen.getByRole('textbox', 'Automation name').press('Enter')
@@ -324,7 +324,7 @@ test('a project with no agents offers no agent step to add', async ({ app, scree
   await rm(join(sandbox.projectsDir, 'p', 'agents'), { recursive: true })
 
   await app.open('/')
-  await screen.getByRole('button', 'Options for Automations').tap()
+  await screen.getByRole('button', 'Automations').secondaryTap()
   await screen.getByRole('menuitem', 'New Automation').tap()
   await screen.getByRole('tabpanel', 'Untitled').getByRole('button', 'Add Node').tap()
   await expect(screen.getByRole('menuitem', 'Manual')).toBeVisible()
