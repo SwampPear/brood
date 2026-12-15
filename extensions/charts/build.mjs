@@ -21,5 +21,7 @@ await build({
   format: 'esm',
   target: 'es2023',
   external: ['/extensions.js'],
+  // The canvas it shares with the site is in the site's folder, and takes these from here, so a page has one of each.
+  alias: Object.fromEntries(['react', 'react-dom', '@xyflow/react'].map((name) => [name, join(source, 'node_modules', name)])),
   define: { 'process.env.NODE_ENV': '"production"' },
 })

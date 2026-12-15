@@ -1,5 +1,4 @@
 const ICONS = {
-  plus: 'M12 5v14M5 12h14',
   'line-solid': 'M4 12h16',
   'line-dashed': 'M4 12h3M10.5 12h3M17 12h3',
   orthogonal: 'M4 18h8V6h8',

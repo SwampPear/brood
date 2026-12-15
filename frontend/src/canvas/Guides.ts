@@ -1,9 +1,4 @@
-export interface Box {
-  x: number
-  y: number
-  width: number
-  height: number
-}
+import type { Box } from './Model'
 
 export interface Guide {
   axis: 'x' | 'y'

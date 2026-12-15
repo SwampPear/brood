@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { type Box, guidesFor } from '@/utils/Guides'
+import { guidesFor } from '@/canvas/Guides'
+import type { Box } from '@/canvas/Model'
 
 const other: Box = { x: 100, y: 100, width: 100, height: 50 }
 

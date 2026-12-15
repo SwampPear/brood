@@ -1,5 +1,5 @@
 import { useViewport } from '@xyflow/react'
-import type { Guide } from '@/utils/Guides'
+import type { Guide } from './Guides'
 
 // The lines a dragged shape meets on the other shapes' edges and centres, drawn across the whole view.
 export function AlignmentGuides({ guides }: { guides: Guide[] }) {

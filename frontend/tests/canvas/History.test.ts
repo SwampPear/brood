@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commit, historyOf, redo, replace, undo } from '@/utils/History'
+import { commit, historyOf, redo, replace, undo } from '@/canvas/History'
 
 describe('history', () => {
   it('starts with nothing to undo or redo', () => {

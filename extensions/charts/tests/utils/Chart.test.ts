@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { GRID } from '@canvas/Model'
 import type { Line } from '@/types/Chart'
 import {
-  GRID,
   bringToFront,
   insertLine,
   insertShape,
