@@ -7,7 +7,7 @@ interface ColorFieldProps {
 
 export function ColorField({ label, value, colors, onChange }: ColorFieldProps) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex gap-[0.4rem]">
+    <div role="radiogroup" aria-label={label} className="flex gap-pad">
       {colors.map((color) => {
         const chosen = color.toLowerCase() === value.toLowerCase()
         return (

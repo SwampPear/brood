@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { IconName } from '@/components/icon/Icon'
 import type { Tab } from '@/types/Tab'
+import { DocView } from '@/components/doc/DocView'
 import { InboxView } from '@/components/inbox/InboxView'
 import { ProjectSettings } from '@/components/settings/ProjectSettings'
 import { ProfileSettings } from '@/components/settings/ProfileSettings'
@@ -10,7 +11,7 @@ import { displayName, iconFor } from '@/utils/file/Files'
 interface TabKind<KindTab extends Tab> {
   label: (tab: KindTab) => string
   icon: (tab: KindTab) => IconName
-  Pane: (props: { tab: KindTab }) => ReactNode
+  Pane: (props: { tab: KindTab; shown: boolean }) => ReactNode // `shown` is whether the tab is the one on show; a pane stays mounted when it is not.
 }
 
 type TabKinds = { [Kind in Tab['kind']]: TabKind<Extract<Tab, { kind: Kind }>> }
@@ -20,8 +21,7 @@ const TAB_KINDS: TabKinds = {
   doc: {
     label: (tab) => displayName(basename(tab.path)),
     icon: (tab) => iconFor(tab.path),
-    // Until the editor is ported, the file is only named.
-    Pane: ({ tab }) => <div className="p-inset text-xs text-fg/60">{tab.path}</div>,
+    Pane: ({ tab, shown }) => <DocView key={`${tab.root}:${tab.path}`} root={tab.root} path={tab.path} shown={shown} />,
   },
   settings: {
     label: () => 'Profile Settings',

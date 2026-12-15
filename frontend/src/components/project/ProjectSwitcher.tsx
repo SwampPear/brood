@@ -29,7 +29,7 @@ export function ProjectSwitcher() {
         onNew={() => setNaming(true)}
         onSettings={tabs.openProjectSettings}
       />
-      <Failure message={failure ?? projects.error} className="px-[0.4rem] text-xs" />
+      <Failure message={failure ?? projects.error} className="px-pad text-xs" />
       {naming && <NewProjectDialog onSubmit={projects.createProject} onChooseFolder={projects.chooseFolder} onClose={() => setNaming(false)} />}
     </>
   )

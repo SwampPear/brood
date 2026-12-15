@@ -4,6 +4,7 @@ import type { TreeRoot } from '@/types/Tree'
 import {
   NO_TABS,
   docTab,
+  inboxTab,
   parseStoredTabs,
   projectSettingsTab,
   settingsTab,
@@ -137,6 +138,13 @@ describe('the settings tab', () => {
 
   it('is read back from storage', () => {
     const open = withTabOpened(NO_TABS, P, settingsTab())
+    expect(parseStoredTabs(JSON.stringify(open))).toEqual(open)
+  })
+})
+
+describe('the inbox tab', () => {
+  it('is read back from storage', () => {
+    const open = withTabOpened(NO_TABS, P, inboxTab())
     expect(parseStoredTabs(JSON.stringify(open))).toEqual(open)
   })
 })

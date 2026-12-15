@@ -8,13 +8,16 @@ export const NO_TABS: OpenTabs = { tabsByProject: {}, activeByProject: {} }
 // A tab is its file, so one file never has two.
 export const docTab = (root: string, path: string): Tab => ({ kind: 'doc', id: rowKey(root, path), root, path })
 
-// The settings are the profile's rather than a file's, so there is one of them to a project's strip.
-export const settingsTab = (): Tab => ({ kind: 'settings', id: 'settings' })
+const SINGLETON_KINDS = ['settings', 'inbox', 'project-settings'] as const
 
-// The project's inbox is one tab, as its settings are.
-export const inboxTab = (): Tab => ({ kind: 'inbox', id: 'inbox' })
+const singletonTab = (kind: (typeof SINGLETON_KINDS)[number]) => ({ kind, id: kind }) as Tab
 
-export const projectSettingsTab = (): Tab => ({ kind: 'project-settings', id: 'project-settings' })
+// The settings and the inbox are the profile's and the project's rather than a file's, so there is one of each to a project's strip.
+export const settingsTab = () => singletonTab('settings')
+
+export const inboxTab = () => singletonTab('inbox')
+
+export const projectSettingsTab = () => singletonTab('project-settings')
 
 const tabsOf = (tabs: OpenTabs, project: string) => tabs.tabsByProject[project] ?? []
 
@@ -86,8 +89,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const isTab = (value: unknown): value is Tab =>
   isRecord(value) &&
   ((value.kind === 'doc' && typeof value.id === 'string' && typeof value.root === 'string' && typeof value.path === 'string') ||
-    (value.kind === 'settings' && value.id === 'settings') ||
-    (value.kind === 'project-settings' && value.id === 'project-settings'))
+    SINGLETON_KINDS.some((kind) => value.kind === kind && value.id === kind))
 
 export function parseStoredTabs(stored: string | null): OpenTabs {
   const parsed = parseStored(stored)

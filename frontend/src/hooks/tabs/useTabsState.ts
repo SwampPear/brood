@@ -4,8 +4,7 @@ import { useEffect } from 'react'
 import { usePersistedState } from '@/hooks/core/usePersistedState'
 import { useProjects } from '@/hooks/explorer/useProjects'
 import { useTree } from '@/hooks/explorer/useTree'
-import type { Tab } from '@/types/Tab'
-import type { TabSide } from '@/types/Tab'
+import type { Tab, TabSide } from '@/types/Tab'
 import {
   NO_TABS,
   docTab,
@@ -38,23 +37,19 @@ export function useTabsState() {
   const tabs = project === null ? [] : (openTabs.tabsByProject[project] ?? [])
   const activeId = project === null ? null : (openTabs.activeByProject[project] ?? null)
 
+  const open = (tab: Tab) => {
+    if (project !== null) setOpenTabs((current) => withTabOpened(current, project, tab))
+  }
+
   return {
     project,
     tabs,
     activeId,
     activeTab: tabs.find((tab) => tab.id === activeId) ?? null,
-    openFile(root: string, path: string) {
-      if (project !== null) setOpenTabs((current) => withTabOpened(current, project, docTab(root, path)))
-    },
-    openSettings() {
-      if (project !== null) setOpenTabs((current) => withTabOpened(current, project, settingsTab()))
-    },
-    openInbox() {
-      if (project !== null) setOpenTabs((current) => withTabOpened(current, project, inboxTab()))
-    },
-    openProjectSettings() {
-      if (project !== null) setOpenTabs((current) => withTabOpened(current, project, projectSettingsTab()))
-    },
+    openFile: (root: string, path: string) => open(docTab(root, path)),
+    openSettings: () => open(settingsTab()),
+    openInbox: () => open(inboxTab()),
+    openProjectSettings: () => open(projectSettingsTab()),
     // The project at `from` was renamed to `to`, or deleted when `to` is null.
     projectMoved(from: string, to: string | null) {
       setOpenTabs((current) => withProjectMoved(current, from, to))

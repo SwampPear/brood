@@ -2,6 +2,7 @@
 
 import { Container } from '@/components/core/Container'
 import { Tree } from '@/components/explorer/Tree'
+import { EmptyView } from '@/components/layout/EmptyView'
 import { LogBar } from '@/components/log/LogBar'
 import { ProjectSwitcher } from '@/components/project/ProjectSwitcher'
 import { InboxButton } from '@/components/inbox/InboxButton'
@@ -40,7 +41,7 @@ export default function IndexPage() {
             <OpenProfileMenu />
             <InboxButton />
           </Container>
-          <TabPanes empty="main" />
+          <TabPanes empty={<EmptyView />} />
           <LogBar />
         </div>
       </TabsProvider>

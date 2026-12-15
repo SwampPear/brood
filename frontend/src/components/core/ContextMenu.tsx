@@ -17,12 +17,7 @@ export function ContextMenu({ label, sections, children }: ContextMenuProps) {
     <Context.Root>
       <Context.Trigger asChild>{children}</Context.Trigger>
       <Context.Portal>
-        <Context.Content
-          className={SURFACE.replace('--radix-dropdown-menu-content-transform-origin', '--radix-context-menu-content-transform-origin')}
-          aria-label={label}
-          collisionPadding={8}
-          loop
-        >
+        <Context.Content className={SURFACE} aria-label={label} collisionPadding={8} loop>
           {sections.map((section, index) => (
             <div key={index} className="flex flex-col gap-px">
               {section.actions

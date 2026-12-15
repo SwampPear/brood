@@ -8,7 +8,7 @@ test('the home page shows the project, the profile and the main area', async ({ 
   await app.open('/')
   await expect(screen.getByText('handbook', { exact: true }).first()).toBeVisible()
   await expect(screen.getByRole('group', 'Profile')).toContainText('Personal')
-  await expect(screen.getByText('main', { exact: true })).toBeVisible()
+  await expect(screen.getByRole('img', 'brood')).toBeVisible()
 })
 
 test('the page is titled brood', async ({ app, browser }) => {

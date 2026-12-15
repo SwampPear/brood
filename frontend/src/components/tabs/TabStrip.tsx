@@ -7,10 +7,11 @@ import { useTabDrag } from '@/hooks/tabs/useTabDrag'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import type { Tab } from '@/types/Tab'
 import type { MenuSection } from '@/types/Menu'
+import { menuOf, section } from '@/utils/core/Menus'
 import { tabKindOf } from './TabKinds'
 
 const TAB =
-  'group flex h-row min-w-0 max-w-44 cursor-default items-center gap-[0.35rem] rounded-sm pr-[0.15rem] pl-[0.4rem] text-xs font-semibold text-fg/60 hover:bg-fg/6 hover:text-fg aria-selected:bg-surface-raised aria-selected:text-fg data-dragging:opacity-45 data-[drop=before]:shadow-[inset_2px_0_var(--color-accent)] data-[drop=after]:shadow-[inset_-2px_0_var(--color-accent)]'
+  'group flex h-row min-w-0 max-w-44 cursor-default items-center gap-tight rounded-sm pr-[0.15rem] pl-pad text-xs font-semibold text-fg/60 hover:bg-fg/6 hover:text-fg aria-selected:bg-surface-raised aria-selected:text-fg data-dragging:opacity-45 data-[drop=before]:shadow-[inset_2px_0_var(--color-accent)] data-[drop=after]:shadow-[inset_-2px_0_var(--color-accent)]'
 
 export function TabStrip() {
   const tabs = useTabs()
@@ -21,19 +22,20 @@ export function TabStrip() {
 
   // Close to the Right and Close Others are left out where there is nothing for them to close.
   const menuFor = (tab: Tab, index: number): MenuSection[] => {
-    const closing = [
-      { id: 'close-right', label: 'Close to the Right', tabs: tabs.tabs.slice(index + 1) },
-      { id: 'close-others', label: 'Close Others', tabs: tabs.tabs.filter((other) => other.id !== tab.id) },
-    ].filter((one) => one.tabs.length > 0)
-    return [
-      { actions: [{ id: 'close', label: 'Close', icon: 'close', onSelect: () => tabs.close([tab]) }] },
-      {
-        actions: [
-          ...closing.map(({ id, label, tabs: closed }) => ({ id, label, icon: 'close' as const, onSelect: () => tabs.close(closed) })),
-          { id: 'close-all', label: 'Close All', icon: 'close' as const, onSelect: () => tabs.close(tabs.tabs) },
-        ],
-      },
-    ]
+    const closeEntry = (id: string, label: string, closed: Tab[]) =>
+      closed.length > 0 && { id, label, icon: 'close' as const, onSelect: () => tabs.close(closed) }
+    return menuOf(
+      section(closeEntry('close', 'Close', [tab])),
+      section(
+        closeEntry('close-right', 'Close to the Right', tabs.tabs.slice(index + 1)),
+        closeEntry(
+          'close-others',
+          'Close Others',
+          tabs.tabs.filter((other) => other.id !== tab.id),
+        ),
+        closeEntry('close-all', 'Close All', tabs.tabs),
+      ),
+    )
   }
 
   return (

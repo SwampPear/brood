@@ -8,11 +8,12 @@ export function apiUrl(path: string): string {
   return `${base}${path}`
 }
 
-async function request<Answer>(method: string, path: string, body?: unknown): Promise<Answer> {
+async function request<Answer>(method: string, path: string, body?: unknown, keepalive = false): Promise<Answer> {
   const response = await fetch(apiUrl(path), {
     method,
     headers: body === undefined ? undefined : { 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
+    keepalive,
   }).catch((error) => {
     logError(`${method} ${path}: ${messageOf(error)}`)
     throw error
@@ -30,6 +31,6 @@ export const getJson = <Answer>(path: string) => request<Answer>('GET', path)
 
 export const postJson = <Answer>(path: string, body: unknown) => request<Answer>('POST', path, body)
 
-export const putJson = <Answer>(path: string, body: unknown) => request<Answer>('PUT', path, body)
+export const putJson = <Answer>(path: string, body: unknown, keepalive = false) => request<Answer>('PUT', path, body, keepalive)
 
 export const deleteJson = <Answer>(path: string) => request<Answer>('DELETE', path)

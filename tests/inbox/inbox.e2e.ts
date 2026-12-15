@@ -27,3 +27,11 @@ test('the inbox is one tab however often the button is pressed, and closing it u
   await expect(screen.getByRole('tab')).toHaveCount(0)
   await expect(screen.getByRole('button', 'Inbox')).toHaveAttribute('aria-pressed', 'false')
 })
+
+test('the inbox tab comes back after a reload', async ({ app, screen, daemon, sandbox }) => {
+  await seedProject({ daemon, sandbox }, 'handbook')
+  await app.open('/')
+  await screen.getByRole('button', 'Inbox').click()
+  await app.open('/')
+  await expect(screen.getByRole('tab', 'Inbox')).toHaveAttribute('aria-selected', 'true')
+})

@@ -27,7 +27,7 @@ export function LogBar() {
           ))}
         </Container>
       )}
-      <Container className="flex h-full min-w-0 flex-1 items-center gap-gutter pr-[0.15rem] pl-[0.4rem] text-xs" aria-label="Log">
+      <Container className="flex h-full min-w-0 flex-1 items-center gap-gutter pr-[0.15rem] pl-pad text-xs" aria-label="Log">
         <button
           type="button"
           className="min-w-0 flex-1 cursor-default truncate text-left text-danger disabled:text-fg/30"
@@ -35,7 +35,7 @@ export function LogBar() {
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
-          {latest?.message ?? 'No errors'}
+          {latest?.message ?? 'All good here!'}
         </button>
         {latest && (
           <button type="button" aria-label="Clear log" className={ICON_BUTTON} onClick={() => (clearLog(), setOpen(false))}>

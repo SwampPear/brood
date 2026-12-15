@@ -9,6 +9,10 @@
   --spacing-gutter: 4px;
   --spacing-inset: 3px;
   --spacing-row: 1.6rem;
+  --spacing-pad: 0.4rem;
+  --spacing-tight: 0.35rem;
+  --spacing-label: 0.3rem;
+  --spacing-pad-icon: calc(0.4rem - 3px);
 
   --color-surface: #121613;
   --color-surface-raised: #1b211c;

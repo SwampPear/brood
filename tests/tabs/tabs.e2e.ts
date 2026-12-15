@@ -21,7 +21,7 @@ test('with nothing open the strip is empty and the main area shows', async ({ ap
   await seedProject({ daemon, sandbox }, 'handbook', files)
   await app.open('/')
   await expect(screen.getByRole('tab')).toHaveCount(0)
-  await expect(screen.getByText('main', { exact: true })).toBeVisible()
+  await expect(screen.getByRole('img', 'brood')).toBeVisible()
 })
 
 test('clicking a file opens a tab for it and shows it', async ({ app, screen, daemon, sandbox }) => {
@@ -30,7 +30,7 @@ test('clicking a file opens a tab for it and shows it', async ({ app, screen, da
   await openFiles(screen, 'one')
   await expect(tab(screen, 'one')).toHaveAttribute('aria-selected', 'true')
   await expect(screen.getByRole('tabpanel', 'one')).toBeVisible()
-  await expect(screen.getByText('main', { exact: true })).toBeHidden()
+  await expect(screen.getByRole('img', 'brood')).toBeHidden()
 })
 
 test('a file clicked again shows its tab and opens no second', async ({ app, screen, daemon, sandbox }) => {
@@ -86,7 +86,7 @@ test('closing the last tab shows the main area again, and the file is no longer 
   await app.open('/')
   await openFiles(screen, 'one')
   await screen.getByRole('button', 'Close one').click()
-  await expect(screen.getByText('main', { exact: true })).toBeVisible()
+  await expect(screen.getByRole('img', 'brood')).toBeVisible()
   await expect(row(screen, 'one')).toHaveAttribute('aria-selected', 'false')
 })
 
@@ -185,7 +185,7 @@ test('close all empties the strip and shows the main area again', async ({ app, 
   await rightClick(browser, 'tab', 'one')
   await menuItem(screen, 'Close All').click()
   await expect(screen.getByRole('tab')).toHaveCount(0)
-  await expect(screen.getByText('main', { exact: true })).toBeVisible()
+  await expect(screen.getByRole('img', 'brood')).toBeVisible()
 })
 
 test('a middle click closes a tab', async ({ app, screen, browser, daemon, sandbox }) => {

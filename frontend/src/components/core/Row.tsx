@@ -1,7 +1,6 @@
 import type { ComponentProps } from 'react'
 
-export const ROW_LAYOUT =
-  'flex min-h-row cursor-default items-center gap-[0.35rem] rounded-sm px-[0.4rem] py-[0.1rem] text-sm font-semibold text-fg/78'
+export const ROW_LAYOUT = 'flex min-h-row cursor-default items-center gap-tight rounded-sm px-pad py-[0.1rem] text-sm font-semibold text-fg/78'
 
 interface RowProps extends ComponentProps<'div'> {
   interactive?: boolean // Lights on hover and when selected.

@@ -14,7 +14,7 @@ export function TabPanes({ empty }: { empty: ReactNode }) {
 
   return (
     <>
-      <Container className="flex-1 p-inset" hidden={tabs.activeId !== null}>
+      <Container className="flex flex-1 p-inset" hidden={tabs.activeId !== null}>
         {empty}
       </Container>
       {tabs.tabs
@@ -25,7 +25,7 @@ export function TabPanes({ empty }: { empty: ReactNode }) {
           const { label, Pane } = tabKindOf(tab)
           return (
             <Container key={tab.id} className="flex flex-1 flex-col" hidden={tab.id !== tabs.activeId} role="tabpanel" aria-label={label(tab)}>
-              <Pane tab={tab} />
+              <Pane tab={tab} shown={tab.id === tabs.activeId} />
             </Container>
           )
         })}

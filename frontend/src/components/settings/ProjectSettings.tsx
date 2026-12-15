@@ -4,11 +4,13 @@ import { useState } from 'react'
 import { Modal } from '@/components/dialog/Modal'
 import { Button } from '@/components/form/Button'
 import { Failure } from '@/components/form/Failure'
+import { Field } from '@/components/form/Field'
 import { TextField } from '@/components/form/TextField'
 import { useAttempt } from '@/hooks/core/useAttempt'
 import { useProjects } from '@/hooks/explorer/useProjects'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import type { Project } from '@/types/Project'
+import { SettingsPage } from './SettingsPage'
 
 function RenameForm({ project }: { project: Project }) {
   const projects = useProjects()
@@ -96,26 +98,23 @@ export function ProjectSettings() {
   const { open, projects } = useProjects()
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const project = projects.find((one) => one.folder === open)
-  if (!project) return <div className="p-inset text-xs text-fg/60">No project is open.</div>
+  if (!project) return <SettingsPage missing="No project is open." />
 
   return (
-    <div className="min-h-0 flex-1 overflow-auto px-6 pt-12 pb-24 text-xs">
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-5">
-        {/* Keyed by the folder, so a draft made for one project is not carried to the next. */}
-        <RenameForm key={project.folder} project={project} />
-        <div className="flex flex-col gap-[0.3rem] text-fg-faint">
-          Folder
-          <span className="font-mono break-all text-fg/70">{project.folder}</span>
-        </div>
-        <fieldset className="m-0 flex flex-col items-start gap-3 rounded-sm border border-danger/40 bg-danger/5 px-4 pt-2 pb-4">
-          <legend className="px-2 font-semibold text-danger">Danger Zone</legend>
-          <p className="m-0 text-fg/60">Deletes the project folder and every repo in it.</p>
-          <Button danger onClick={() => setConfirmingDelete(true)}>
-            Delete Project…
-          </Button>
-        </fieldset>
-        {confirmingDelete && <DeleteDialog project={project} onClose={() => setConfirmingDelete(false)} />}
-      </div>
-    </div>
+    <SettingsPage>
+      {/* Keyed by the folder, so a draft made for one project is not carried to the next. */}
+      <RenameForm key={project.folder} project={project} />
+      <Field label="Folder">
+        <span className="font-mono break-all text-fg/70">{project.folder}</span>
+      </Field>
+      <fieldset className="m-0 flex flex-col items-start gap-3 rounded-sm border border-danger/40 bg-danger/5 px-4 pt-2 pb-4">
+        <legend className="px-2 font-semibold text-danger">Danger Zone</legend>
+        <p className="m-0 text-fg/60">Deletes the project folder and every repo in it.</p>
+        <Button danger onClick={() => setConfirmingDelete(true)}>
+          Delete Project…
+        </Button>
+      </fieldset>
+      {confirmingDelete && <DeleteDialog project={project} onClose={() => setConfirmingDelete(false)} />}
+    </SettingsPage>
   )
 }
