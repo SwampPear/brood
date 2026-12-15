@@ -5,7 +5,9 @@ import type { test } from './brood.ts'
 export type Fixtures = Parameters<Parameters<typeof test>[1]>[0]
 export type Screen = Fixtures['screen']
 
-export const row = (screen: Screen, name: string) => screen.getByRole('treeitem', name)
+// A file other than a note carries its extension as a tag, which is part of its row's name.
+export const row = (screen: Screen, name: string) =>
+  screen.getByRole('treeitem', { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?: [a-z0-9]+)?$`) })
 
 export async function waitForFile(disk: Fixtures['disk'], path: string) {
   const deadline = Date.now() + 10_000

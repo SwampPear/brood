@@ -4,6 +4,7 @@ import { Container } from '@/components/core/Container'
 import { Tree } from '@/components/explorer/Tree'
 import { ProjectMenu } from '@/components/project/ProjectMenu'
 import { ProfileMenu } from '@/components/profile/ProfileMenu'
+import { useEvents } from '@/hooks/core/useEvents'
 import { useProjects } from '@/hooks/explorer/useProjects'
 import { useTree } from '@/hooks/explorer/useTree'
 
@@ -15,6 +16,11 @@ const PROFILES = [
 export default function IndexPage() {
   const projects = useProjects()
   const tree = useTree()
+
+  useEvents((event) => {
+    void tree.reload()
+    if (event.type === 'resync') void projects.reload()
+  })
 
   return (
     <>

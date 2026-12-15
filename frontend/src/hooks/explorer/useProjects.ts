@@ -12,5 +12,5 @@ export function useProjects() {
     await reload()
   }
 
-  return { open: data?.open ?? null, projects: data?.projects ?? [], error, openProject: open }
+  return { open: data?.open ?? null, projects: data?.projects ?? [], error, openProject: open, reload }
 }
