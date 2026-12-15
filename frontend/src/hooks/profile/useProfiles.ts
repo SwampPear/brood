@@ -14,7 +14,7 @@ export function useProfilesState() {
     profile: profiles.find((one) => one.name === data?.profile) ?? null,
     profiles,
     error,
-    async update(name: string, changes: { name?: string; color?: string }) {
+    async update(name: string, changes: { name?: string; color?: string; theme?: string }) {
       await putJson<Profiles>(`/api/profiles/${encodeURIComponent(name)}`, changes)
       await reload()
     },

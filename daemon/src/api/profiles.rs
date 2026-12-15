@@ -11,6 +11,7 @@ use serde::Deserialize;
 pub struct Changes {
     name: Option<String>,
     color: Option<String>,
+    theme: Option<String>,
 }
 
 /// A name that can sit in a menu and in a config key: no slash, no colon, no leading dot.
@@ -40,7 +41,7 @@ fn assert_color(color: &str) -> Result<()> {
     }
 }
 
-/// Changes the named profile's name or colour, and keeps it the open profile when it was. A name already taken, or a change that is refused, leaves the config as it was.
+/// Changes the named profile's name, colour or theme, and keeps it the open profile when it was. A name already taken, or a change that is refused, leaves the config as it was.
 pub async fn update(
     State(state): State<AppState>,
     Path(from): Path<String>,
@@ -58,6 +59,9 @@ pub async fn update(
         }
         if let Some(color) = changes.color {
             profile.color = color;
+        }
+        if let Some(theme) = changes.theme {
+            profile.theme = theme;
         }
         assert_name(&profile.name)?;
         assert_color(&profile.color)?;

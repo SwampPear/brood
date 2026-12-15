@@ -10,6 +10,7 @@ import { ProfilesProvider } from '@/components/profile/ProfilesProvider'
 import { TabPanes } from '@/components/tabs/TabPanes'
 import { TabsProvider } from '@/components/tabs/TabsProvider'
 import { TabStrip } from '@/components/tabs/TabStrip'
+import { useAppliedTheme } from '@/hooks/profile/useAppliedTheme'
 import { useProfiles } from '@/hooks/profile/useProfiles'
 import { useTabs } from '@/hooks/tabs/useTabs'
 
@@ -19,9 +20,15 @@ function OpenProfileMenu() {
   return <ProfileMenu profile={profile} profiles={profiles} onSelect={() => {}} onAdd={() => {}} onSettings={tabs.openSettings} />
 }
 
+function Themed() {
+  useAppliedTheme()
+  return null
+}
+
 export default function IndexPage() {
   return (
     <ProfilesProvider>
+      <Themed />
       <TabsProvider>
         <Container className="flex w-72 shrink-0 flex-col gap-inset p-inset">
           <ProjectSwitcher />

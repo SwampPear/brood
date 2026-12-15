@@ -107,8 +107,8 @@ export function ProjectSettings() {
           Folder
           <span className="font-mono break-all text-fg/70">{project.folder}</span>
         </div>
-        <fieldset className="m-0 flex flex-col gap-inset rounded-sm border border-danger/40 bg-danger/5 p-inset">
-          <legend className="px-1 font-semibold text-danger">Danger Zone</legend>
+        <fieldset className="m-0 flex flex-col items-start gap-3 rounded-sm border border-danger/40 bg-danger/5 px-4 pt-2 pb-4">
+          <legend className="px-2 font-semibold text-danger">Danger Zone</legend>
           <p className="m-0 text-fg/60">Deletes the project folder and every repo in it.</p>
           <Button danger onClick={() => setConfirmingDelete(true)}>
             Delete Project…
