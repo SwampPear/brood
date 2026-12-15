@@ -13,6 +13,7 @@ import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
 import type { Automation, AutomationNode, AutomationRun } from '@/types/Automation'
 import type { Refusal } from '@/types/Refusal'
 import {
+  isDecisionStep,
   linkRefusalOf,
   takesAnotherFollower,
   unusedNodeName,
@@ -151,7 +152,10 @@ export function AutomationEditor({
 
         <div className="flex min-h-[24rem] flex-1">
           {showingTerminalAgents ? (
-            <AutomationTerminalAgents latestRun={latestRun} />
+            <AutomationTerminalAgents
+              latestRun={latestRun}
+              decisionSteps={draft.nodes.filter((node) => isDecisionStep(node, decisionAgents)).map((node) => node.name)}
+            />
           ) : (
             <AutomationDiagram
               nodes={draft.nodes}
