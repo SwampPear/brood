@@ -1,3 +1,3 @@
 export default function IndexPage() {
-  return <main className="p-4">brood</main>
+  return <main className="p-inset font-display text-accent">brood</main>
 }

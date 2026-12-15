@@ -1,1 +1,57 @@
 @import 'tailwindcss';
+
+@theme inline {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-outfit), sans-serif;
+}
+
+@theme {
+  --spacing-gutter: 4px;
+  --spacing-inset: 3px;
+  --spacing-row: 1.6rem;
+
+  --color-surface: #121613;
+  --color-surface-raised: #1b211c;
+  --color-surface-hover: #252c26;
+  --color-border: #323b33;
+  --color-fg: #e2e8dc;
+  --color-fg-muted: #c3cbbd;
+  --color-fg-faint: #8f9a8a;
+  --color-accent: #b79ad6;
+  --color-danger: #f85149;
+
+  --animate-sweep: sweep 420ms cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+  --ease-snap: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --animate-menu-in: menu-in 110ms ease-out;
+  --animate-fade-in: fade-in 110ms ease-out;
+
+  @keyframes sweep {
+    from {
+      transform: translateX(-101%) skewX(-18deg);
+    }
+    to {
+      transform: translateX(0) skewX(-18deg);
+    }
+  }
+
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+@layer base {
+  *:focus,
+  *:focus-visible {
+    outline: none;
+  }
+}
