@@ -4,6 +4,7 @@ mod agents;
 mod config;
 mod doc;
 mod events;
+mod extensions;
 mod folders;
 mod health;
 mod inbox;
@@ -27,6 +28,7 @@ use axum::{
     routing::{any, delete, get, post, put},
     Router,
 };
+use std::path::PathBuf;
 use std::sync::Arc;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
@@ -75,6 +77,7 @@ pub struct AppState {
     pub runner: Arc<Runner>,
     /// Where a shell reaches the daemon.
     pub url: String,
+    pub extensions_dir: Option<PathBuf>, // Where the built extensions are.
 }
 
 impl AppState {
@@ -97,6 +100,7 @@ impl AppState {
             shells,
             url: local_url(DEFAULT_PORT),
             events,
+            extensions_dir: None,
         }
     }
 }
@@ -140,6 +144,7 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
         .route("/api/inbox/answer", post(inbox::answer))
         .route("/mcp/{token}", any(mcp::serve))
         .route("/api/events", get(events::events))
+        .route("/api/extensions", get(extensions::list))
         .layer(
             CorsLayer::new()
                 .allow_origin(AllowOrigin::list(origins))
@@ -151,5 +156,8 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
                 ])
                 .allow_headers([axum::http::header::CONTENT_TYPE]),
         )
+        // After the CORS layer, which would refuse a sandboxed page: these answer one themselves.
+        .route("/extensions.js", get(extensions::sdk))
+        .route("/extensions/{*path}", get(extensions::file))
         .with_state(state)
 }

@@ -6,6 +6,7 @@ pub mod api;
 pub mod config;
 pub mod context;
 pub mod events;
+pub mod extension;
 pub mod file;
 pub mod inbox;
 pub mod project;

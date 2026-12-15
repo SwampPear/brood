@@ -15,6 +15,7 @@ fn run() -> Result<()> {
     print!("{}", screen::starting());
 
     stack::install_site_packages(&frontend, &log)?;
+    stack::build_extensions(&log)?;
     // Starting in order: if one will not start, those already started stop as they go out of scope, and all stop however this returns.
     let mut processes = stack::services(&frontend)?
         .into_iter()

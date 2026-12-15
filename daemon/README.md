@@ -8,6 +8,7 @@ The one brood backend that runs locally on the machine, written in Rust. It port
 - `src/events.rs`: the one feed every page listens to (`GET /api/events`, server-sent events), whoever publishes to it.
 - `src/file/`: a root's files as a sorted tree (`read_tree`, `read_root`).
 - `src/watch/`: one recursive watch on the open project, settled per root, that tells the events feed a root changed.
+- `src/extension/`: the extensions in `$BROOD_EXTENSIONS_DIR`, their manifests, and `sdk.js`, which their pages import. [`../extensions/README.md`](../extensions/README.md) says what one is.
 - `src/project.rs`: how a project folder is laid out.
 - `src/terminal/`: login shells in ptys that outlive the pages watching them (`shells.rs` holds them, `shell.rs` is one, `spawn.rs` starts it), and the terminal agents one can open as (`agent.rs`). `GET /api/terminals/socket` attaches a page to one.
 - `src/context/`: the brief a shell is born with, which tells an agent where it stands (`brief.rs`), and the skills and personas the project carries (`catalog.rs`). It is in the shell's `BROOD_BRIEF`, as a TOML string in `BROOD_BRIEF_TOML` and as a first message in `BROOD_BRIEF_MUSE`.

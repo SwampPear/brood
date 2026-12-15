@@ -18,7 +18,7 @@ build.rs                  Bakes in the repo root
 src/main.rs               The entry point: start everything, then watch it
 src/services/mod.rs       A service: its port, how to probe it, free ports
 src/services/process.rs   A started service in a process group of its own
-src/services/stack.rs     What brood runs: the daemon, the site, and the site's packages
+src/services/stack.rs     What brood runs: the daemon, the site, the site's packages, and the extensions, built as it starts
 src/session/mod.rs        The log the services write to, and the failure message that points at it
 src/session/watch.rs      Waits for a signal or a stopped service, and shows the link when all answer
 src/session/screen.rs     The box drawn in the terminal

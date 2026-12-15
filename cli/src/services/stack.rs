@@ -1,4 +1,4 @@
-//! What brood runs: the daemon and the site, and the site's packages.
+//! What brood runs: the daemon and the site, and what they need made first: the site's packages and the extensions.
 
 use super::{free_port, Probe, Service};
 use crate::session::Log;
@@ -47,6 +47,10 @@ pub fn services(frontend: &Path) -> Result<Vec<Service>> {
         probe: Probe::Answers("/"),
     };
     daemon.env.push(("BROOD_WEB_ORIGINS", site.url()));
+    daemon.env.push((
+        "BROOD_EXTENSIONS_DIR",
+        format!("{REPO_ROOT}/extensions/dist"),
+    ));
     site.env.push(("NEXT_PUBLIC_API_URL", daemon.url()));
     Ok(vec![daemon, site])
 }
@@ -55,15 +59,28 @@ pub fn install_site_packages(frontend: &Path, log: &Log) -> Result<()> {
     if frontend.join("node_modules").exists() {
         return Ok(());
     }
-    let status = Command::new("npm")
-        .args(["install", "--silent"])
-        .current_dir(frontend)
+    let mut install = Command::new("npm");
+    install.args(["install", "--silent"]).current_dir(frontend);
+    run(install, log, "installing the site's packages failed")
+}
+
+/// Builds the extensions brood ships with into extensions/dist, where the daemon is told to find them.
+pub fn build_extensions(log: &Log) -> Result<()> {
+    let mut build = Command::new("make");
+    build
+        .arg("build")
+        .current_dir(Path::new(REPO_ROOT).join("extensions"));
+    run(build, log, "building the extensions failed")
+}
+
+fn run(mut command: Command, log: &Log, failure: &str) -> Result<()> {
+    let status = command
         .stdout(log.file.try_clone()?)
         .stderr(log.file.try_clone()?)
         .status()?;
     if status.success() {
         Ok(())
     } else {
-        Err(log.failed("installing the site's packages failed").into())
+        Err(log.failed(failure).into())
     }
 }

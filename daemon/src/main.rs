@@ -4,7 +4,7 @@ use brood_daemon::api::{local_url, router, web_origins, AppState, DEFAULT_PORT};
 use brood_daemon::config::Store;
 use brood_daemon::utils::error::{Error, Result};
 use std::net::SocketAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 fn port() -> Result<u16> {
     match std::env::var("BROOD_PORT") {
@@ -21,6 +21,7 @@ async fn run() -> Result<()> {
     let port = port()?;
     let state = AppState {
         url: local_url(port),
+        extensions_dir: std::env::var_os("BROOD_EXTENSIONS_DIR").map(PathBuf::from),
         ..AppState::new(Store::open_default()?)
     };
     let store = &state.store;
