@@ -3,15 +3,19 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::process::CommandExt;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command};
 use std::time::Duration;
+
+pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub fn free_port() -> std::io::Result<u16> {
     Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.port())
 }
 
+/// A started process in a group of its own. Dropping it stops the whole group, so no early return leaves one running.
 pub struct Process {
     child: Child,
+    stopped: bool,
 }
 
 impl Process {
@@ -22,17 +26,20 @@ impl Process {
         output: &std::fs::File,
         command: &str,
         args: &[&str],
-    ) -> Result<Process, String> {
+    ) -> Result<Process> {
         let child = Command::new(command)
             .args(args)
             .current_dir(dir)
             .envs(env.iter().map(|(k, v)| (k, v)))
-            .stdout(Stdio::from(output.try_clone().map_err(|e| e.to_string())?))
-            .stderr(Stdio::from(output.try_clone().map_err(|e| e.to_string())?))
+            .stdout(output.try_clone()?)
+            .stderr(output.try_clone()?)
             .process_group(0)
             .spawn()
             .map_err(|e| format!("{name} would not start: {e}"))?;
-        Ok(Process { child })
+        Ok(Process {
+            child,
+            stopped: false,
+        })
     }
 
     /// Whether the process has ended, and how.
@@ -44,29 +51,45 @@ impl Process {
         }
     }
 
-    /// Ends the whole process group, then reaps the process.
+    /// Ends the whole process group, then reaps the process. Stopping twice does nothing the second time.
     pub fn stop(&mut self) {
-        // SAFETY: signalling a process group we created.
+        if self.stopped {
+            return;
+        }
+        self.stopped = true;
+        // SAFETY: signalling a process group we created, which is not reaped until the wait below.
         unsafe { libc::kill(-(self.child.id() as i32), libc::SIGTERM) };
         let _ = self.child.wait();
     }
 }
 
-/// Whether a GET of `http://address/path` gets any HTTP answer.
-pub fn answers(address: &str, path: &str) -> bool {
-    let Ok(addr) = address.parse() else {
-        return false;
-    };
-    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_secs(2)) else {
-        return false;
-    };
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-    let request = format!("GET {path} HTTP/1.0\r\nHost: {address}\r\n\r\n");
-    if stream.write_all(request.as_bytes()).is_err() {
-        return false;
+impl Drop for Process {
+    fn drop(&mut self) {
+        self.stop();
     }
-    let mut head = [0u8; 5];
-    stream.read_exact(&mut head).is_ok() && &head == b"HTTP/"
+}
+
+/// The status of a GET of `http://address/path`, or None when nothing answers with HTTP.
+fn status(address: &str, path: &str) -> Option<u16> {
+    let addr = address.parse().ok()?;
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(2)).ok()?;
+    stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
+    let request = format!("GET {path} HTTP/1.0\r\nHost: {address}\r\n\r\n");
+    stream.write_all(request.as_bytes()).ok()?;
+    let mut head = [0u8; 12];
+    stream.read_exact(&mut head).ok()?;
+    let line = std::str::from_utf8(&head).ok()?;
+    line.strip_prefix("HTTP/1.")?.get(2..)?.parse().ok()
+}
+
+/// Whether a GET gets any HTTP answer.
+pub fn answers(address: &str, path: &str) -> bool {
+    status(address, path).is_some()
+}
+
+/// Whether a GET is answered 200.
+pub fn healthy(address: &str, path: &str) -> bool {
+    status(address, path) == Some(200)
 }
 
 #[cfg(test)]
@@ -90,6 +113,7 @@ mod tests {
             }
         });
         assert!(answers(&address, "/"));
+        assert!(healthy(&address, "/"));
         assert!(!answers(
             &format!("127.0.0.1:{}", free_port().unwrap()),
             "/"

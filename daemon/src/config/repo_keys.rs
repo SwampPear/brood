@@ -12,18 +12,20 @@ pub(super) fn move_keys<T>(
     to_project_dir: &str,
 ) {
     let prefix = repo_key(from_project_dir, "");
-    let keys: Vec<String> = by_repo
+    let moves: Vec<(String, String)> = by_repo
         .keys()
-        .filter(|key| key.starts_with(&prefix))
-        .cloned()
+        .filter_map(|key| {
+            let repo = key.strip_prefix(&prefix)?;
+            let to = if to_project_dir.is_empty() {
+                String::new()
+            } else {
+                repo_key(to_project_dir, repo)
+            };
+            Some((key.clone(), to))
+        })
         .collect();
-    for key in keys {
-        let to = if to_project_dir.is_empty() {
-            String::new()
-        } else {
-            repo_key(to_project_dir, &key[prefix.len()..])
-        };
-        rename_key(by_repo, &key, &to);
+    for (from, to) in moves {
+        rename_key(by_repo, &from, &to);
     }
 }
 

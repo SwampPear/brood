@@ -34,7 +34,7 @@ fn repos_are_made_listed_found_and_deleted_with_their_worktrees() {
         primary_of(project, "site")
     );
     assert!(matches!(checkout(project, "api"), Err(Error::NotFound(_))));
-    let worktrees = project.join(WORKTREES_FOLDER).join("site");
+    let worktrees = worktrees_of(project, "site");
     std::fs::create_dir_all(&worktrees).unwrap();
     delete_repo(project, "site").unwrap();
     assert!(!worktrees.exists() && repos(project).unwrap().is_empty());

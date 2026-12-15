@@ -3,11 +3,12 @@
 mod launch;
 mod screen;
 
-use launch::Process;
+use launch::{Process, Result};
+use std::fs::File;
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const REPO_ROOT: &str = env!("BROOD_REPO_ROOT");
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(180);
@@ -22,7 +23,74 @@ fn stopped() -> bool {
     STOPPED.load(Ordering::SeqCst)
 }
 
-fn run() -> Result<(), String> {
+/// Where the daemon and the site listen, and the link shown for the site.
+struct Urls {
+    daemon_address: String,
+    site_address: String,
+    site_url: String,
+    api_port: u16,
+    web_port: u16,
+}
+
+impl Urls {
+    fn new() -> Result<Urls> {
+        let api_port = launch::free_port()?;
+        let web_port = launch::free_port()?;
+        Ok(Urls {
+            daemon_address: format!("127.0.0.1:{api_port}"),
+            site_address: format!("127.0.0.1:{web_port}"),
+            site_url: format!("http://127.0.0.1:{web_port}"),
+            api_port,
+            web_port,
+        })
+    }
+}
+
+fn install_site_packages(frontend: &Path, log: &File, log_path: &Path) -> Result<()> {
+    if frontend.join("node_modules").exists() {
+        return Ok(());
+    }
+    let status = Command::new("npm")
+        .args(["install", "--silent"])
+        .current_dir(frontend)
+        .stdout(log.try_clone()?)
+        .stderr(log.try_clone()?)
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(failed(log_path, "installing the site's packages failed").into())
+    }
+}
+
+/// Starts the daemon, then the site; if the site will not start the daemon is stopped as it goes out of scope.
+fn start_services(frontend: &Path, urls: &Urls, log: &File) -> Result<(Process, Process)> {
+    let daemon = Process::start(
+        "daemon",
+        &format!("{REPO_ROOT}/daemon"),
+        &[("BROOD_PORT".into(), urls.api_port.to_string())],
+        log,
+        "cargo",
+        &["run", "--quiet"],
+    )?;
+    let site = Process::start(
+        "site",
+        &frontend.to_string_lossy(),
+        &[
+            ("PORT".into(), urls.web_port.to_string()),
+            (
+                "NEXT_PUBLIC_API_URL".into(),
+                format!("http://{}", urls.daemon_address),
+            ),
+        ],
+        log,
+        "npm",
+        &["run", "--silent", "dev"],
+    )?;
+    Ok((daemon, site))
+}
+
+fn run() -> Result<()> {
     // SAFETY: the handler only stores to an atomic.
     unsafe {
         for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
@@ -32,99 +100,42 @@ fn run() -> Result<(), String> {
             );
         }
     }
+    let frontend = Path::new(REPO_ROOT).join("frontend");
+    if !frontend.is_dir() {
+        return Err(format!(
+            "this build of brood was made from {REPO_ROOT}, which no longer has a frontend folder; build it again from the checkout you use"
+        )
+        .into());
+    }
     let log_path = std::env::temp_dir().join(format!("brood-{}.log", std::process::id()));
-    let log = std::fs::File::create(&log_path).map_err(|e| e.to_string())?;
+    let log = File::create(&log_path)?;
     print!("{}", screen::starting());
 
-    let frontend = format!("{REPO_ROOT}/frontend");
-    if !Path::new(&frontend).join("node_modules").exists() {
-        let status = Command::new("npm")
-            .args(["install", "--silent"])
-            .current_dir(&frontend)
-            .stdout(log.try_clone().map_err(|e| e.to_string())?)
-            .stderr(log.try_clone().map_err(|e| e.to_string())?)
-            .status()
-            .map_err(|e| e.to_string())?;
-        if !status.success() {
-            return Err(failed(&log_path, "installing the site's packages failed"));
-        }
-    }
-
-    let api_port = launch::free_port().map_err(|e| e.to_string())?;
-    let web_port = launch::free_port().map_err(|e| e.to_string())?;
-    let site_url = format!("http://127.0.0.1:{web_port}");
-    let daemon_address = format!("127.0.0.1:{api_port}");
-
-    let mut daemon = Process::start(
-        "daemon",
-        &format!("{REPO_ROOT}/daemon"),
-        &[("BROOD_PORT".into(), api_port.to_string())],
-        &log,
-        "cargo",
-        &["run", "--quiet"],
-    )?;
-    let mut site = match Process::start(
-        "site",
-        &frontend,
-        &[
-            ("PORT".into(), web_port.to_string()),
-            (
-                "NEXT_PUBLIC_API_URL".into(),
-                format!("http://{daemon_address}"),
-            ),
-        ],
-        &log,
-        "npm",
-        &["run", "--silent", "dev"],
-    ) {
-        Ok(site) => site,
-        Err(err) => {
-            daemon.stop();
-            return Err(err);
-        }
-    };
-
-    let result = watch(
-        &mut daemon,
-        &mut site,
-        &daemon_address,
-        &format!("127.0.0.1:{web_port}"),
-        &site_url,
-        &log_path,
-    );
-    daemon.stop();
-    site.stop();
-    result
+    install_site_packages(&frontend, &log, &log_path)?;
+    let urls = Urls::new()?;
+    // Both stop when they go out of scope, however this returns.
+    let (mut daemon, mut site) = start_services(&frontend, &urls, &log)?;
+    watch(&mut daemon, &mut site, &urls, &log_path)
 }
 
-fn watch(
-    daemon: &mut Process,
-    site: &mut Process,
-    daemon_address: &str,
-    site_address: &str,
-    site_url: &str,
-    log_path: &Path,
-) -> Result<(), String> {
-    let started = std::time::Instant::now();
+fn watch(daemon: &mut Process, site: &mut Process, urls: &Urls, log_path: &Path) -> Result<()> {
+    let started = Instant::now();
     let mut shown = false;
     while !stopped() {
         for (name, process) in [("daemon", &mut *daemon), ("site", &mut *site)] {
             if let Some(how) = process.exited() {
-                return Err(failed(log_path, &format!("the {name} stopped: {how}")));
+                return Err(failed(log_path, &format!("the {name} stopped: {how}")).into());
             }
         }
         if !shown
-            && launch::answers(daemon_address, "/api/health")
-            && launch::answers(site_address, "/")
+            && launch::healthy(&urls.daemon_address, "/api/health")
+            && launch::answers(&urls.site_address, "/")
         {
-            print!("{}", screen::ready(site_url));
+            print!("{}", screen::ready(&urls.site_url));
             shown = true;
         }
         if !shown && started.elapsed() > STARTUP_TIMEOUT {
-            return Err(failed(
-                log_path,
-                "the daemon and site did not answer in time",
-            ));
+            return Err(failed(log_path, "the daemon and site did not answer in time").into());
         }
         std::thread::sleep(Duration::from_millis(250));
     }

@@ -155,10 +155,10 @@ fn ensure_lays_out_an_empty_settings_file() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path().join("brood");
     let user_data = ensure_user_data_dir(&dir).unwrap();
-    assert_eq!(user_data.settings_file, dir.join("User/settings.json"));
-    assert_eq!(user_data.config_file, dir.join("config.json"));
+    assert_eq!(user_data.settings_file(), dir.join("User/settings.json"));
+    assert_eq!(user_data.config_file(), dir.join("config.json"));
     assert_eq!(
-        std::fs::read_to_string(&user_data.settings_file).unwrap(),
+        std::fs::read_to_string(user_data.settings_file()).unwrap(),
         "{}\n"
     );
 }
@@ -167,10 +167,10 @@ fn ensure_lays_out_an_empty_settings_file() {
 fn ensure_leaves_existing_settings_alone() {
     let dir = tempfile::tempdir().unwrap();
     let first = ensure_user_data_dir(dir.path()).unwrap();
-    write(&first.settings_file, r#"{"theme":"dark"}"#);
+    write(&first.settings_file(), r#"{"theme":"dark"}"#);
     ensure_user_data_dir(dir.path()).unwrap();
     assert_eq!(
-        std::fs::read_to_string(&first.settings_file).unwrap(),
+        std::fs::read_to_string(first.settings_file()).unwrap(),
         r#"{"theme":"dark"}"#
     );
 }
@@ -186,7 +186,23 @@ fn default_sits_in_the_user_config_dir() {
     } else {
         xdg.path().to_path_buf()
     };
+    std::env::remove_var("BROOD_USER_DATA_DIR");
     assert_eq!(default_user_data_dir().unwrap(), expected.join("brood"));
+    std::env::set_var("BROOD_USER_DATA_DIR", home.path().join("scratch"));
+    assert_eq!(
+        default_user_data_dir().unwrap(),
+        home.path().join("scratch")
+    );
+    std::env::remove_var("BROOD_USER_DATA_DIR");
+}
+
+#[test]
+fn a_store_opens_in_a_user_data_dir() {
+    let dir = tempfile::tempdir().unwrap();
+    let user_data = ensure_user_data_dir(dir.path()).unwrap();
+    let store = Store::open_in(&user_data).unwrap();
+    store.update(noop).unwrap();
+    assert!(user_data.config_file().exists());
 }
 
 #[test]

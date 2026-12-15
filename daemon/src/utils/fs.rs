@@ -14,3 +14,12 @@ pub fn write_json<T: Serialize>(file: &Path, value: &T) -> Result<()> {
     temporary.persist(file).map_err(|e| e.error)?;
     Ok(())
 }
+
+/// Reads a missing file or folder as None, so a caller can treat "not there" as an answer and still pass every other failure on.
+pub fn if_present<T>(result: std::io::Result<T>) -> std::io::Result<Option<T>> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}

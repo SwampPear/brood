@@ -14,11 +14,11 @@ pub struct Profile {
     pub name: String,
     pub color: String,
     pub theme: String,
-    /// Holds only the lines this profile has written; an agent missing from it runs its default.
+    /// Custom command lines by agent id; a missing agent runs its default.
     pub terminal_agent_commands: BTreeMap<String, String>,
-    /// Holds only the agents this profile has switched nudges off for, each as false; brood types a nudge into every other agent's terminal when it has mail.
+    /// Agents with nudges switched off, each as false; every other agent is nudged.
     pub nudges: BTreeMap<String, bool>,
-    /// How many days a worktree goes without activity before the sweep puts it to sleep; 0 turns the sweep off.
+    /// Idle days before a worktree is put to sleep; 0 turns the sweep off.
     pub sleep_after_days: Option<i64>,
 }
 
@@ -27,7 +27,7 @@ impl Profile {
         self.nudges.get(terminal_agent_id).copied().unwrap_or(true)
     }
 
-    /// Fills in what a profile saved before a setting existed, or made without naming it, leaves out.
+    /// Fills in settings the profile leaves out.
     pub fn with_defaults(mut self) -> Profile {
         if self.theme.is_empty() {
             self.theme = DEFAULT_THEME.into();
@@ -45,7 +45,7 @@ impl Profile {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RepoSettings {
-    /// The branch new branches are cut from and whose checkout leads its repo; empty leaves it to origin.
+    /// The branch new branches are cut from; empty defers to origin.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub default_branch: String,
 }
@@ -55,17 +55,34 @@ pub struct RepoSettings {
 pub struct Config {
     pub profile: Option<String>,
     pub profiles: Vec<Profile>,
-    /// The open project's folder; projects belong to no profile, so it stays open when another profile opens.
+    /// The open project's folder; it stays open across profile switches.
     pub open_project: Option<String>,
-    /// Every project folder brood has opened, most recently opened first.
+    /// Every project folder opened, most recent first.
     pub project_folders: Vec<String>,
-    /// The branches opened in brood for each repo, in the order they were opened, keyed <project folder>#<repo>. The tree shows every checkout git has and only puts these first.
+    /// Opened branches per repo, in opening order, keyed `<project folder>#<repo>`.
     pub open_worktrees: BTreeMap<String, Vec<String>>,
-    /// What each repo's settings set, keyed as open_worktrees is.
+    /// Per-repo settings, keyed like `open_worktrees`.
     pub repos: BTreeMap<String, RepoSettings>,
 }
 
 impl Config {
+    /// Applies profile defaults and clears a chosen profile that no longer exists.
+    pub fn normalized(mut self) -> Config {
+        self.profiles = self
+            .profiles
+            .into_iter()
+            .map(Profile::with_defaults)
+            .collect();
+        if self
+            .profile
+            .as_deref()
+            .is_some_and(|name| !self.has_profile(name))
+        {
+            self.profile = None;
+        }
+        self
+    }
+
     pub fn has_profile(&self, name: &str) -> bool {
         self.profiles.iter().any(|profile| profile.name == name)
     }
@@ -91,13 +108,13 @@ impl Config {
         )
     }
 
-    /// Files what is saved for each repo under one project folder under another, or forgets it when `to_project_dir` is empty.
+    /// Moves saved repo data to another project folder, or drops it when `to_project_dir` is empty.
     pub fn move_project_repos(&mut self, from_project_dir: &str, to_project_dir: &str) {
         move_keys(&mut self.open_worktrees, from_project_dir, to_project_dir);
         move_keys(&mut self.repos, from_project_dir, to_project_dir);
     }
 
-    /// Files what is saved for one repo under another key, or forgets it when `to_key` is empty.
+    /// Moves saved repo data to another key, or drops it when `to_key` is empty.
     pub fn rename_repo(&mut self, from_key: &str, to_key: &str) {
         rename_key(&mut self.open_worktrees, from_key, to_key);
         rename_key(&mut self.repos, from_key, to_key);

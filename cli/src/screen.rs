@@ -3,11 +3,11 @@
 const CLEAR: &str = "\x1b[H\x1b[2J";
 
 pub fn starting() -> String {
-    format!("{CLEAR}{}", draw(&["brood", "starting…"]))
+    draw(&["brood", "starting…"])
 }
 
 pub fn ready(site: &str) -> String {
-    format!("{CLEAR}{}", draw(&["brood", site]))
+    draw(&["brood", site])
 }
 
 fn draw(lines: &[&str]) -> String {
@@ -16,7 +16,7 @@ fn draw(lines: &[&str]) -> String {
         .map(|line| line.chars().count())
         .max()
         .unwrap_or(0);
-    let mut drawn = format!("\n  ╭{}╮\n", "─".repeat(width + 4));
+    let mut drawn = format!("{CLEAR}\n  ╭{}╮\n", "─".repeat(width + 4));
     for line in lines {
         let pad = " ".repeat(width - line.chars().count());
         drawn.push_str(&format!("  │  {line}{pad}  │\n"));
