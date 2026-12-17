@@ -11,7 +11,7 @@ import { useProjects } from '@/hooks/explorer/useProjects'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { usePanels } from '@/hooks/terminal/usePanels'
 import type { Project } from '@/types/Project'
-import { SettingsPage } from './SettingsPage'
+import { NoSettings, SettingsPage } from './SettingsPage'
 
 function RenameForm({ project }: { project: Project }) {
   const projects = useProjects()
@@ -74,28 +74,47 @@ function DeleteDialog({ project, onClose }: { project: Project; onClose: () => v
   )
 }
 
+function DangerZone({ project }: { project: Project }) {
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  return (
+    <div className="flex flex-col items-start gap-3 rounded-sm border border-danger/40 bg-danger/5 p-4">
+      <p className="m-0 text-fg/60">Deletes the project folder and every repo in it.</p>
+      <Button danger onClick={() => setConfirmingDelete(true)}>
+        Delete Project…
+      </Button>
+      {confirmingDelete && <DeleteDialog project={project} onClose={() => setConfirmingDelete(false)} />}
+    </div>
+  )
+}
+
 // The open project's settings: what it is called, where it is, and the one thing that cannot be undone.
 export function ProjectSettings() {
   const { open, projects } = useProjects()
-  const [confirmingDelete, setConfirmingDelete] = useState(false)
   const project = projects.find((one) => one.folder === open)
-  if (!project) return <SettingsPage missing="No project is open." />
+  if (!project) return <NoSettings>No project is open.</NoSettings>
 
-  return (
-    <SettingsPage>
+  const general = (
+    <>
       {/* Keyed by the folder, so a draft made for one project is not carried to the next. */}
       <RenameForm key={project.folder} project={project} />
       <Field label="Folder">
         <span className="font-mono break-all text-fg/70">{project.folder}</span>
       </Field>
-      <fieldset className="m-0 flex flex-col items-start gap-3 rounded-sm border border-danger/40 bg-danger/5 px-4 pt-2 pb-4">
-        <legend className="px-2 font-semibold text-danger">Danger Zone</legend>
-        <p className="m-0 text-fg/60">Deletes the project folder and every repo in it.</p>
-        <Button danger onClick={() => setConfirmingDelete(true)}>
-          Delete Project…
-        </Button>
-      </fieldset>
-      {confirmingDelete && <DeleteDialog project={project} onClose={() => setConfirmingDelete(false)} />}
-    </SettingsPage>
+    </>
+  )
+
+  return (
+    <SettingsPage
+      label="Project Settings"
+      groups={[
+        {
+          label: 'Project',
+          sections: [
+            { id: 'general', label: 'General', icon: 'book', panel: general },
+            { id: 'danger-zone', label: 'Danger Zone', icon: 'trash', panel: <DangerZone project={project} /> },
+          ],
+        },
+      ]}
+    />
   )
 }

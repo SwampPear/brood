@@ -44,3 +44,15 @@ test('Escape closes the menu', async ({ app, screen, daemon, sandbox }) => {
   await screen.getByRole('menu').press('Escape')
   await expect(screen.getByRole('menu')).toHaveCount(0)
 })
+
+test('choosing a profile opens it, and it is still open after a reload', async ({ app, screen, daemon, sandbox, disk }) => {
+  await seedProfiles({ daemon, sandbox })
+  await app.open('/')
+  await screen.getByRole('button', 'Profiles').click()
+  await screen.getByRole('menuitem', 'Select Profile').click()
+  await screen.getByRole('menuitem', 'Work').click()
+  await expect(screen.getByRole('group', 'Profile')).toContainText('Work')
+  expect((await disk.readJson<{ profile: string }>('userData/config.json')).profile).toBe('Work')
+  await app.open('/')
+  await expect(screen.getByRole('group', 'Profile')).toContainText('Work')
+})

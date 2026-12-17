@@ -496,6 +496,27 @@ async fn a_taken_name_a_bad_name_a_bad_colour_and_a_missing_profile_change_nothi
 }
 
 #[tokio::test]
+async fn a_profile_opened_is_saved_and_a_missing_one_changes_nothing() {
+    let (app, dir) = app_with_profiles();
+    let open = |name| {
+        send(
+            app.clone(),
+            "PUT",
+            "/api/profile",
+            Some(serde_json::json!({"name": name})),
+        )
+    };
+    let (status, body) = open("Work").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["profile"], "Work");
+    let (status, body) = open("Nobody").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(body["error"].is_string());
+    let saved = Store::open(dir.path().join("config.json")).unwrap();
+    assert_eq!(saved.config().profile.as_deref(), Some("Work"));
+}
+
+#[tokio::test]
 async fn renaming_another_profile_keeps_the_open_one() {
     let (app, _dir) = app_with_profiles();
     let (_, body) = send(

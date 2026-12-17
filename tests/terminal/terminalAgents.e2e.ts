@@ -9,6 +9,7 @@ const seedLines = (fixtures: Pick<Fixtures, 'daemon' | 'sandbox'>, terminalAgent
 async function openSettings(screen: Fixtures['screen']) {
   await screen.getByRole('button', 'Profiles').click()
   await screen.getByRole('menuitem', 'Profile Settings').click()
+  await screen.getByRole('tab', 'Terminal Agents').click()
 }
 
 test("an agent opens in a tab of its own name, on the profile's line, with the brief in its shell", async ({
@@ -64,7 +65,7 @@ test('two agents reach each other through the tools they were given, and no page
   expect((await callTool(codex, 'a2a_agents', {}, 'http://evil.test')).status).toBe(403)
 })
 
-test('a line written in the settings is saved, opens the agent, and is cleared back to the default', async ({
+test('a line written in the settings is saved, opens the agent, and is reset to the default', async ({
   app,
   screen,
   daemon,
@@ -75,11 +76,20 @@ test('a line written in the settings is saved, opens the agent, and is cleared b
   await seedProject({ daemon, sandbox }, 'handbook')
   await app.open('/')
   await openSettings(screen)
-  await expect(screen.getByRole('textbox', 'Muse Code')).toHaveValue(/^muse --yolo /)
-  await screen.getByRole('textbox', 'Muse Code').fill('echo mine > muse.txt')
-  await screen.getByRole('checkbox', 'Nudge Codex').click()
-  await screen.getByRole('button', 'Save').click()
-  await expect(screen.getByRole('button', 'Save')).toBeDisabled()
+  const muse = screen.getByRole('listitem', 'Muse Code')
+  await expect(muse).toContainText('muse --yolo ')
+  await expect(muse).toContainText('Default')
+  await muse.getByRole('button', 'Options for Muse Code').click()
+  await expect(screen.getByRole('menuitem', 'Reset to Default')).toHaveCount(0)
+  await screen.getByRole('menuitem', 'Edit Command').click()
+  const dialog = screen.getByRole('dialog', 'Edit Muse Code')
+  await dialog.getByRole('textbox', 'Command').fill('echo mine > muse.txt')
+  await dialog.getByRole('button', 'Save').click()
+  await expect(dialog).toBeHidden()
+  await expect(muse).toContainText('echo mine > muse.txt')
+  const codexNudges = screen.getByRole('listitem', 'Codex').getByRole('switch', 'Nudges')
+  await codexNudges.click()
+  await expect(codexNudges).toHaveAttribute('aria-checked', 'false')
   const saved = async () => JSON.parse(await disk.read('userData/config.json')).profiles[0]
   expect(await saved()).toMatchObject({
     terminalAgentCommands: { muse: 'echo mine > muse.txt' },
@@ -90,11 +100,10 @@ test('a line written in the settings is saved, opens the agent, and is cleared b
   expect(await waitForFile(disk, 'projects/handbook/muse.txt')).toBe('mine\n')
 
   await openSettings(screen)
-  await screen.getByRole('textbox', 'Muse Code').fill('')
-  await screen.getByRole('button', 'Save').click()
-  await expect(screen.getByRole('button', 'Save')).toBeDisabled()
+  await muse.getByRole('button', 'Options for Muse Code').click()
+  await screen.getByRole('menuitem', 'Reset to Default').click()
+  await expect(muse).toContainText('muse --yolo ')
   expect((await saved()).terminalAgentCommands).toEqual({})
-  await expect(screen.getByRole('textbox', 'Muse Code')).toHaveValue(/^muse --yolo /)
 })
 
 test("a terminal's tab says whether its program is idle, working, or waiting for the person", async ({ app, screen, browser, daemon, sandbox }) => {

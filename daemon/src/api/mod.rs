@@ -135,6 +135,8 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
     Router::new()
         .route("/api/health", get(health::health))
         .route("/api/config", get(config::config))
+        // Not under `/api/profiles/`, where it would hide a profile of the same name.
+        .route("/api/profile", put(profiles::open))
         .route("/api/profiles/{name}", put(profiles::update))
         .route("/api/projects", get(projects::list))
         .route("/api/projects", post(projects::create))

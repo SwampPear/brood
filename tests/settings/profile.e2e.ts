@@ -79,3 +79,24 @@ test('Settings from the menu shows the tab already open rather than a second', a
   await openSettings(screen)
   await expect(screen.getByRole('tab', 'Profile Settings')).toHaveCount(1)
 })
+
+test('the profile settings show one section at a time, and an unsaved edit survives a look at another', async ({ app, screen, daemon, sandbox }) => {
+  await seedProfiles({ daemon, sandbox })
+  await seedProject({ daemon, sandbox }, 'handbook', { 'one.md': 'x' })
+  await app.open('/')
+  await openSettings(screen)
+  const sidebar = screen.getByRole('navigation', 'Profile Settings')
+  await expect(sidebar.getByRole('heading')).toHaveText(['General', 'Workflow', 'Extensions'])
+  await expect(sidebar.getByRole('tab')).toHaveText(['Profile', 'Terminal Agents', 'Models', 'Extensions'])
+  await expect(sidebar.getByRole('tab', 'Profile')).toHaveAttribute('aria-selected', 'true')
+  await screen.getByRole('textbox', 'Name').fill('Home')
+
+  await sidebar.getByRole('tab', 'Models').click()
+  await expect(sidebar.getByRole('tab', 'Models')).toHaveAttribute('aria-selected', 'true')
+  await expect(screen.getByRole('list', 'Models')).toBeVisible()
+  await expect(screen.getByRole('textbox', 'Name')).toBeHidden()
+
+  await sidebar.getByRole('tab', 'Profile').click()
+  await expect(screen.getByRole('textbox', 'Name')).toHaveValue('Home')
+  await expect(screen.getByRole('list', 'Models')).toBeHidden()
+})

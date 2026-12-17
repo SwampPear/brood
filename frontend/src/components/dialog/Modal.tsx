@@ -8,18 +8,19 @@ import { ROW_LAYOUT } from '@/components/core/Row'
 
 interface ModalProps {
   title: string
+  wide?: boolean // For a line too long to read in the usual width.
   onClose: () => void
   footer?: ReactNode
   children: ReactNode
 }
 
-export function Modal({ title, onClose, footer, children }: ModalProps) {
+export function Modal({ title, wide = false, onClose, footer, children }: ModalProps) {
   return (
     <Dialog.Root open onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40 data-[state=open]:animate-fade-in" />
         <Dialog.Content
-          className="fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] w-96 max-w-[calc(100vw-2rem)] -translate-1/2 flex-col gap-inset rounded-sm border border-fg/10 bg-surface-raised p-inset text-xs text-fg shadow-lg shadow-black/30 outline-none data-[state=open]:animate-menu-in"
+          className={`${wide ? 'w-xl' : 'w-96'} fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] max-w-[calc(100vw-2rem)] -translate-1/2 flex-col gap-inset rounded-sm border border-fg/10 bg-surface-raised p-inset text-xs text-fg shadow-lg shadow-black/30 outline-none data-[state=open]:animate-menu-in`}
           aria-describedby={undefined}
         >
           <header className={`${ROW_LAYOUT} pr-pad-icon`}>

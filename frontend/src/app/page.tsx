@@ -16,15 +16,25 @@ import { TabsProvider } from '@/components/tabs/TabsProvider'
 import { TabStrip } from '@/components/tabs/TabStrip'
 import { PanelsProvider } from '@/components/terminal/PanelsProvider'
 import { TerminalPanel } from '@/components/terminal/TerminalPanel'
+import { useAttempt } from '@/hooks/core/useAttempt'
 import { useAppliedTheme } from '@/hooks/profile/useAppliedTheme'
 import { useProfiles } from '@/hooks/profile/useProfiles'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { AGENT_FILES } from '@/utils/agents/Agents'
 
 function OpenProfileMenu() {
-  const { profile, profiles } = useProfiles()
+  const { profile, profiles, openProfile } = useProfiles()
+  const { attempt } = useAttempt()
   const tabs = useTabs()
-  return <ProfileMenu profile={profile} profiles={profiles} onSelect={() => {}} onAdd={() => {}} onSettings={tabs.openSettings} />
+  return (
+    <ProfileMenu
+      profile={profile}
+      profiles={profiles}
+      onSelect={(name) => void attempt(() => openProfile(name))}
+      onAdd={() => {}}
+      onSettings={tabs.openSettings}
+    />
+  )
 }
 
 function Themed() {

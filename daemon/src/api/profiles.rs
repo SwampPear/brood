@@ -52,6 +52,26 @@ fn known_agent(id: &str) -> Result<&'static Agent> {
     agent_by_id(id).ok_or_else(|| Error::Invalid(format!("There is no terminal agent {id}.")))
 }
 
+#[derive(Deserialize)]
+pub struct Open {
+    name: String,
+}
+
+/// Opens the named profile. The open project stays open.
+pub async fn open(State(state): State<AppState>, Json(body): Json<Open>) -> Result<Json<Config>> {
+    let config = state.store.update(|config| {
+        if !config.has_profile(&body.name) {
+            return Err(Error::NotFound(format!(
+                "There is no profile named {}.",
+                body.name
+            )));
+        }
+        config.profile = Some(body.name);
+        Ok(())
+    })?;
+    Ok(Json(config))
+}
+
 /// Changes the named profile's name, colour, theme, or what it says of the terminal agents named, and keeps it the open profile when it was. A name already taken, or a change that is refused, leaves the config as it was.
 pub async fn update(
     State(state): State<AppState>,
