@@ -328,7 +328,7 @@ async fn an_agents_line_waits_for_the_startup_files_to_finish_printing() {
     let mut shell = setup.open("tab", setup.agent("echo", "echo launched-$((40+2))"));
     let said = shell.says("launched-42").await;
     let finished = said.find("startup-2-done").expect("the startup file ran");
-    assert!(said.find("echo launched").unwrap() > finished, "{said:?}");
+    assert!(!said[..finished].contains("launched"), "{said:?}");
 }
 
 /// A shell whose agent is cat, which holds the terminal and says back each line typed to it.
