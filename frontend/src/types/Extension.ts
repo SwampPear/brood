@@ -9,3 +9,9 @@ export interface Extension {
   files: ExtensionFileHandler[]
   settings: { id: string; default: unknown }[]
 }
+
+// A kind of file an extension opens, offered when a file is made.
+export interface NewFileType {
+  extension: string
+  label: string
+}

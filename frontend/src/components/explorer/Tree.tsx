@@ -6,10 +6,12 @@ import { OptionsMenu } from '@/components/core/OptionsMenu'
 import { TextPrompt } from '@/components/dialog/TextPrompt'
 import { Failure } from '@/components/form/Failure'
 import { useAttempt } from '@/hooks/core/useAttempt'
+import { useExtensions } from '@/hooks/extensions/useExtensions'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useToggled } from '@/hooks/explorer/useToggled'
 import { useTree } from '@/hooks/explorer/useTree'
 import { usePanels } from '@/hooks/terminal/usePanels'
+import type { NewFileType } from '@/types/Extension'
 import type { MenuSection } from '@/types/Menu'
 import { PROJECT_ROOT, type TreeRoot } from '@/types/Tree'
 import { AGENT_FILES } from '@/utils/agents/Agents'
@@ -17,11 +19,13 @@ import { AUTOMATION_FILES } from '@/utils/automations/Automations'
 import { menuOf, section } from '@/utils/core/Menus'
 import { joinPath, parentOf } from '@/utils/core/Path'
 import { createDoc, createFolder } from '@/utils/doc/Docs'
+import { newFileTypesOf, withExtension } from '@/utils/extensions/FileHandlers'
 import { deleteWorktree } from '@/utils/explorer/Branches'
 import { createRepo } from '@/utils/explorer/Repos'
 import { isOwnWorktree } from '@/utils/explorer/Roots'
 import { withoutNamed } from '@/utils/explorer/NamedFiles'
 import { flatten, rowKey, type Row } from '@/utils/explorer/Rows'
+import { iconFor } from '@/utils/file/Files'
 import { NewRepoDialog } from './NewRepoDialog'
 import { TreeRow } from './TreeRow'
 
@@ -31,7 +35,7 @@ interface Place {
   folder: string // Empty at the top of the root.
 }
 
-type Making = { kind: 'file' | 'folder'; place: Place } | { kind: 'repo' }
+type Making = { kind: 'file'; place: Place; type?: NewFileType } | { kind: 'folder'; place: Place } | { kind: 'repo' }
 
 const TOP: Place = { root: PROJECT_ROOT, folder: '' }
 
@@ -43,6 +47,7 @@ export function Tree() {
   const { toggled, toggle } = useToggled()
   const tabs = useTabs()
   const panels = usePanels()
+  const fileTypes = newFileTypesOf(useExtensions().data ?? [])
   const deleting = useAttempt()
   const [making, setMaking] = useState<Making | null>(null)
 
@@ -53,13 +58,37 @@ export function Tree() {
     return { root: row.root, folder: row.path }
   }
 
+  // Everything a right click makes sits under New, so the menu stays one entry long.
   const menuOfPlace = (place: Place | null): MenuSection[] =>
     menuOf(
-      section(
-        place !== null && { id: 'new-file', label: 'New File', icon: 'file', onSelect: () => setMaking({ kind: 'file', place }) },
-        place !== null && { id: 'new-folder', label: 'New Folder', icon: 'folder-open', onSelect: () => setMaking({ kind: 'folder', place }) },
-      ),
-      section({ id: 'new-repo', label: 'New Repo', icon: 'plus', onSelect: () => setMaking({ kind: 'repo' }) }),
+      section({
+        id: 'new',
+        label: 'New',
+        icon: 'plus',
+        sections: menuOf(
+          section(
+            place !== null && { id: 'new-file', label: 'New File', icon: 'file', onSelect: () => setMaking({ kind: 'file', place }) },
+            place !== null && { id: 'new-folder', label: 'New Folder', icon: 'folder-open', onSelect: () => setMaking({ kind: 'folder', place }) },
+            place !== null &&
+              fileTypes.length > 0 && {
+                id: 'new-from-extension',
+                label: 'New From Extension',
+                icon: 'puzzle',
+                sections: [
+                  section(
+                    ...fileTypes.map((type) => ({
+                      id: `new-${type.extension}`,
+                      label: type.label,
+                      icon: iconFor(`.${type.extension}`),
+                      onSelect: () => setMaking({ kind: 'file', place, type }),
+                    })),
+                  ),
+                ],
+              },
+          ),
+          section({ id: 'new-repo', label: 'New Repo', icon: 'plus', onSelect: () => setMaking({ kind: 'repo' }) }),
+        ),
+      }),
     )
 
   // The folder or root made in is opened, so what was made shows: a folder starts closed and a root open, so each is open when toggled the other way.
@@ -68,8 +97,8 @@ export function Tree() {
     if (toggled.has(key) === (folder === '')) toggle(key)
   }
 
-  const makeFile = async (place: Place, name: string) => {
-    const path = joinPath(place.folder, name)
+  const makeFile = async (place: Place, name: string, type?: NewFileType) => {
+    const path = joinPath(place.folder, type ? withExtension(name, type.extension) : name)
     await createDoc(place.root, path, '')
     reveal(place)
     tabs.openFile(place.root, path)
@@ -130,10 +159,10 @@ export function Tree() {
       )}
       {making?.kind === 'file' && (
         <TextPrompt
-          title="New File"
-          confirmLabel="Create File"
-          placeholder="notes.md"
-          onSubmit={(name) => makeFile(making.place, name)}
+          title={making.type ? `New ${making.type.label}` : 'New File'}
+          confirmLabel={making.type ? `Create ${making.type.label}` : 'Create File'}
+          placeholder={making.type ? 'roadmap' : 'notes.md'}
+          onSubmit={(name) => makeFile(making.place, name, making.type)}
           onClose={() => setMaking(null)}
         />
       )}
