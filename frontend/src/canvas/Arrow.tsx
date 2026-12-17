@@ -17,7 +17,7 @@ export function Arrow({ path, selected, stroke = 'var(--color-fg-faint)', dashes
   return (
     <>
       <defs>
-        <marker id={head} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+        <marker id={head} viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
           <path d="M0,0 L10,5 L0,10 Z" style={{ fill: color }} />
         </marker>
       </defs>
