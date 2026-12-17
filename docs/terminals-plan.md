@@ -62,7 +62,7 @@
 4. **The New tab button** joins `TabStrip` after the tabs: Terminal, then each agent with its label and icon (`claude`, `muse` and `codex` are already in `Icon.tsx`). A new terminal opens in the project's first repo, or in the project's folder when it has none, which is the old rule until the branch menu returns to choose a checkout.
 5. **`StatusDot`** on a terminal's tab: waiting, working or idle. `useTerminals` is `useJson('/api/terminals', ['terminals', 'resync'])`.
 6. **Profile Settings** gains a Terminal Agents section.
-7. **The bottom panel** (⌘J): one per project, a plain shell and each agent on a button, its height kept, and its shells attached while it is hidden. It sits between `TabPanes` and `LogBar`.
+7. **The bottom panel** (⌘J): one per project, a plain shell and each agent on a button, its height kept, and its shells attached while it is hidden. It sits under `TabPanes`.
 8. **Splits**: ⌘D to the right, ⌘⇧D below, each divider draggable, and the last pane to go takes the tab. The panel and the splits share one ported `ResizeHandle`.
 
 ## Order of work, one commit each
