@@ -139,3 +139,13 @@ test("a right click's New offers each extension's file type, and makes one with 
   await expect(screen.getByRole('tab', 'roadmap.chart')).toHaveAttribute('aria-selected', 'true')
   expect(await disk.read('projects/handbook/plan/roadmap.chart')).toBe('')
 })
+
+test("a right click on a repository's row offers New Repo itself, with no New submenu around it", async ({ app, screen, browser, daemon, sandbox }) => {
+  await seedRepository({ daemon, sandbox })
+  await app.open('/')
+  await expect(row(screen, 'api')).toBeVisible()
+  await rightClick(browser, 'treeitem', 'api')
+  await expect(screen.getByRole('menuitem', 'New', { exact: true })).toHaveCount(0)
+  await screen.getByRole('menuitem', 'New Repo').click()
+  await expect(screen.getByRole('dialog', 'New Repo')).toBeVisible()
+})
