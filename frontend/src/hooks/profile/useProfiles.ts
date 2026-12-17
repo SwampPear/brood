@@ -3,7 +3,8 @@
 import { createContext, useContext } from 'react'
 import type { Profile, Profiles } from '@/types/Profile'
 import { useJson } from '@/hooks/core/useJson'
-import { putJson } from '@/utils/core/Api'
+import { postJson, putJson } from '@/utils/core/Api'
+import { unusedColor } from '@/utils/profile/Colors'
 
 // The profiles the daemon holds. A change is answered with the config it made, and the page reads again so every holder of it agrees.
 export function useProfilesState() {
@@ -16,6 +17,11 @@ export function useProfilesState() {
     error,
     async openProfile(name: string) {
       await putJson<Profiles>('/api/profile', { name })
+      await reload()
+    },
+    // Makes a profile in a colour no other wears, and opens it.
+    async create(name: string) {
+      await postJson<Profiles>('/api/profiles', { name, color: unusedColor(profiles) })
       await reload()
     },
     async update(name: string, changes: Partial<Profile>) {

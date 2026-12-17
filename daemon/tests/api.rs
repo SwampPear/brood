@@ -496,6 +496,24 @@ async fn a_taken_name_a_bad_name_a_bad_colour_and_a_missing_profile_change_nothi
 }
 
 #[tokio::test]
+async fn a_profile_is_made_with_its_defaults_opened_and_saved() {
+    let (app, dir) = app("");
+    let make = |name| {
+        let body = serde_json::json!({"name": name, "color": "#c084fc"});
+        send(app.clone(), "POST", "/api/profiles", Some(body))
+    };
+    let (status, body) = make(" you ").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["profile"], "you");
+    assert_eq!(body["profiles"][0]["theme"], "sand");
+    assert_eq!(make("you").await.0, StatusCode::CONFLICT);
+    assert_eq!(make("a/b").await.0, StatusCode::BAD_REQUEST);
+    let saved = Store::open(dir.path().join("config.json")).unwrap();
+    assert_eq!(saved.config().profiles.len(), 1);
+    assert_eq!(saved.config().profile.as_deref(), Some("you"));
+}
+
+#[tokio::test]
 async fn a_profile_opened_is_saved_and_a_missing_one_changes_nothing() {
     let (app, dir) = app_with_profiles();
     let open = |name| {
