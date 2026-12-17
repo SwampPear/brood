@@ -189,3 +189,42 @@ fn a_projects_worktrees_follow_it_to_a_new_folder() {
         worktrees_of(&moved, "site").join("feature")
     );
 }
+
+#[test]
+fn a_repo_starts_plain_new_or_cloned_and_one_that_fails_is_taken_away() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = std::fs::canonicalize(dir.path()).unwrap();
+    let subjects = |name: &str| git(&primary_of(&project, name), &["log", "--format=%s"]);
+    git(&project, &["--version"]); // Sets up the test's git identity before the daemon's first commit.
+
+    start_repo(&project, "notes", &RepoStart::Plain).unwrap();
+    let readme = std::fs::read_to_string(primary_of(&project, "notes").join("README.md")).unwrap();
+    assert_eq!(readme, "# notes\n");
+    assert!(!primary_of(&project, "notes").join(".git").exists());
+
+    start_repo(&project, "api", &RepoStart::Local).unwrap();
+    assert_eq!(subjects("api"), "brood: create repo api");
+
+    let remote = primary_of(&project, "api").to_string_lossy().into_owned();
+    start_repo(&project, "copy", &RepoStart::Remote(&remote)).unwrap();
+    assert_eq!(subjects("copy"), "brood: create repo api");
+
+    let empty = dir.path().join("empty.git");
+    std::fs::create_dir(&empty).unwrap();
+    git(&empty, &["init", "--quiet", "--bare"]);
+    start_repo(
+        &project,
+        "fresh",
+        &RepoStart::Remote(&empty.to_string_lossy()),
+    )
+    .unwrap();
+    assert_eq!(subjects("fresh"), "brood: create repo fresh");
+
+    assert!(start_repo(&project, "broken", &RepoStart::Remote("/nowhere")).is_err());
+    assert!(!primary_of(&project, "broken").exists());
+    assert!(matches!(
+        start_repo(&project, "api", &RepoStart::Plain),
+        Err(Error::Taken(_))
+    ));
+    assert_eq!(subjects("api"), "brood: create repo api");
+}

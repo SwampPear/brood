@@ -10,6 +10,8 @@ export const writeDoc = (root: string, path: string, text: string, keepalive = f
 
 export const createDoc = (root: string, path: string, text: string) => postJson<null>('/api/doc', { root, path, text })
 
+export const createFolder = (root: string, path: string) => postJson<null>('/api/doc/folder', { root, path })
+
 export const moveDoc = (root: string, from: string, to: string) => putJson<null>('/api/doc/move', { root, from, to })
 
 export const deleteDoc = (root: string, path: string) => deleteJson<null>(`/api/doc?${placeQuery(root, path)}`)

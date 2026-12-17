@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
+import { ContextMenu } from '@/components/core/ContextMenu'
 import { Icon, type IconName } from '@/components/icon/Icon'
 import { Row as RowLine } from '@/components/core/Row'
+import type { MenuSection } from '@/types/Menu'
 import type { Row } from '@/utils/explorer/Rows'
 import { displayName, iconFor } from '@/utils/file/Files'
 
@@ -12,16 +14,18 @@ interface TreeRowProps {
   icon?: IconName // A file's, in place of the one for its kind.
   dimmed?: boolean // Drawn as there but not in use.
   action?: ReactNode // At the row's end.
+  menu?: MenuSection[] // Opened on it by a right click.
   onActivate: () => void
 }
 
-export function TreeRow({ row, selected, icon = iconFor(row.name), dimmed = false, action, onActivate }: TreeRowProps) {
+export function TreeRow({ row, selected, icon = iconFor(row.name), dimmed = false, action, menu, onActivate }: TreeRowProps) {
   const folder = row.kind !== 'file'
-  return (
+  const label = row.kind === 'file' ? displayName(row.name) : row.name
+  const line = (
     <RowLine
       interactive
       role="treeitem"
-      aria-label={row.kind === 'file' ? displayName(row.name) : row.name}
+      aria-label={label}
       tabIndex={0}
       aria-level={row.depth + 1}
       aria-expanded={folder ? row.open : undefined}
@@ -42,8 +46,15 @@ export function TreeRow({ row, selected, icon = iconFor(row.name), dimmed = fals
       ) : (
         <Icon name={icon} size={12} className="shrink-0" />
       )}
-      <span className={`min-w-0 truncate ${dimmed ? 'opacity-50' : ''}`}>{row.kind === 'file' ? displayName(row.name) : row.name}</span>
+      <span className={`min-w-0 truncate ${dimmed ? 'opacity-50' : ''}`}>{label}</span>
       {action}
     </RowLine>
+  )
+  return menu ? (
+    <ContextMenu label={label} sections={menu}>
+      {line}
+    </ContextMenu>
+  ) : (
+    line
   )
 }

@@ -1,21 +1,39 @@
 'use client'
 
+import { useState } from 'react'
+import { ContextMenu } from '@/components/core/ContextMenu'
 import { OptionsMenu } from '@/components/core/OptionsMenu'
+import { TextPrompt } from '@/components/dialog/TextPrompt'
 import { Failure } from '@/components/form/Failure'
 import { useAttempt } from '@/hooks/core/useAttempt'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useToggled } from '@/hooks/explorer/useToggled'
 import { useTree } from '@/hooks/explorer/useTree'
 import { usePanels } from '@/hooks/terminal/usePanels'
-import type { TreeRoot } from '@/types/Tree'
+import type { MenuSection } from '@/types/Menu'
+import { PROJECT_ROOT, type TreeRoot } from '@/types/Tree'
 import { AGENT_FILES } from '@/utils/agents/Agents'
 import { AUTOMATION_FILES } from '@/utils/automations/Automations'
 import { menuOf, section } from '@/utils/core/Menus'
+import { joinPath, parentOf } from '@/utils/core/Path'
+import { createDoc, createFolder } from '@/utils/doc/Docs'
 import { deleteWorktree } from '@/utils/explorer/Branches'
+import { createRepo } from '@/utils/explorer/Repos'
 import { isOwnWorktree } from '@/utils/explorer/Roots'
 import { withoutNamed } from '@/utils/explorer/NamedFiles'
-import { flatten, type Row } from '@/utils/explorer/Rows'
+import { flatten, rowKey, type Row } from '@/utils/explorer/Rows'
+import { NewRepoDialog } from './NewRepoDialog'
 import { TreeRow } from './TreeRow'
+
+// The folder a new file or folder goes in.
+interface Place {
+  root: string
+  folder: string // Empty at the top of the root.
+}
+
+type Making = { kind: 'file' | 'folder'; place: Place } | { kind: 'repo' }
+
+const TOP: Place = { root: PROJECT_ROOT, folder: '' }
 
 // The rest of the files: the agents and the automations are listed over them.
 const filesOf = (tree: TreeRoot) => withoutNamed(AGENT_FILES, withoutNamed(AUTOMATION_FILES, tree))
@@ -26,6 +44,40 @@ export function Tree() {
   const tabs = useTabs()
   const panels = usePanels()
   const deleting = useAttempt()
+  const [making, setMaking] = useState<Making | null>(null)
+
+  // Where a right click on a row makes something: beside a file, in a folder, or at the top of a root. A repository's row holds its checkouts, not files.
+  const placeOf = (row: Row): Place | null => {
+    if (row.kind === 'file') return { root: row.root, folder: parentOf(row.path) }
+    if (row.kind === 'group' && roots.find((tree) => tree.root === row.root)?.branch !== null) return null
+    return { root: row.root, folder: row.path }
+  }
+
+  const menuOfPlace = (place: Place | null): MenuSection[] =>
+    menuOf(
+      section(
+        place !== null && { id: 'new-file', label: 'New File', icon: 'file', onSelect: () => setMaking({ kind: 'file', place }) },
+        place !== null && { id: 'new-folder', label: 'New Folder', icon: 'folder-open', onSelect: () => setMaking({ kind: 'folder', place }) },
+      ),
+      section({ id: 'new-repo', label: 'New Repo', icon: 'plus', onSelect: () => setMaking({ kind: 'repo' }) }),
+    )
+
+  // A folder made in is opened, so what was made shows.
+  const reveal = ({ root, folder }: Place) => {
+    if (folder && !toggled.has(rowKey(root, folder))) toggle(rowKey(root, folder))
+  }
+
+  const makeFile = async (place: Place, name: string) => {
+    const path = joinPath(place.folder, name)
+    await createDoc(place.root, path, '')
+    reveal(place)
+    tabs.openFile(place.root, path)
+  }
+
+  const makeFolder = async (place: Place, name: string) => {
+    await createFolder(place.root, joinPath(place.folder, name))
+    reveal(place)
+  }
 
   const remove = (root: string) =>
     void deleting.attempt(async () => {
@@ -58,11 +110,41 @@ export function Tree() {
   return (
     <>
       <Failure message={deleting.failure ?? error} className="px-pad text-xs" />
-      <div role="tree" aria-label="Files" className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto">
-        {flatten(roots.map(filesOf), toggled, tabs.checkout).map((row) => (
-          <TreeRow key={row.key} row={row} selected={row.key === tabs.activeId} action={optionsOf(row)} onActivate={() => activate(row)} />
-        ))}
-      </div>
+      <ContextMenu label="Files" sections={project === null ? [] : menuOfPlace(TOP)}>
+        <div role="tree" aria-label="Files" className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto">
+          {flatten(roots.map(filesOf), toggled, tabs.checkout).map((row) => (
+            <TreeRow
+              key={row.key}
+              row={row}
+              selected={row.key === tabs.activeId}
+              action={optionsOf(row)}
+              menu={menuOfPlace(placeOf(row))}
+              onActivate={() => activate(row)}
+            />
+          ))}
+        </div>
+      </ContextMenu>
+      {making?.kind === 'repo' && project !== null && (
+        <NewRepoDialog onSubmit={(repo) => createRepo(project, repo)} onClose={() => setMaking(null)} />
+      )}
+      {making?.kind === 'file' && (
+        <TextPrompt
+          title="New File"
+          confirmLabel="Create File"
+          placeholder="notes.md"
+          onSubmit={(name) => makeFile(making.place, name)}
+          onClose={() => setMaking(null)}
+        />
+      )}
+      {making?.kind === 'folder' && (
+        <TextPrompt
+          title="New Folder"
+          confirmLabel="Create Folder"
+          placeholder="plans"
+          onSubmit={(name) => makeFolder(making.place, name)}
+          onClose={() => setMaking(null)}
+        />
+      )}
     </>
   )
 }

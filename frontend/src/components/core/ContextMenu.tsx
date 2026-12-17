@@ -11,8 +11,9 @@ interface ContextMenuProps {
   children: ReactNode // What the menu opens on, on a right click.
 }
 
-// A menu opened on its children by a right click, in the dropdown's look. Its actions are flat: a branch has no place in it yet.
+// A menu opened on its children by a right click, in the dropdown's look. Its actions are flat: a branch has no place in it yet. With nothing in it, the right click is left to the browser.
 export function ContextMenu({ label, sections, children }: ContextMenuProps) {
+  if (sections.length === 0) return children
   return (
     <Context.Root>
       <Context.Trigger asChild>{children}</Context.Trigger>

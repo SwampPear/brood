@@ -1,5 +1,7 @@
 use super::{blocking, AppState};
-use crate::file::{create_text, delete_file, move_file, read_text, resolve, write_text};
+use crate::file::{
+    create_folder, create_text, delete_file, move_file, read_text, resolve, write_text,
+};
 use crate::project::{assert_project, root_dir};
 use crate::utils::error::{Error, Result};
 use axum::{
@@ -63,6 +65,15 @@ pub async fn write(State(state): State<AppState>, Json(body): Json<Write>) -> Re
 /// Makes a file; one already there is refused rather than written over.
 pub async fn create(State(state): State<AppState>, Json(body): Json<Write>) -> Result<StatusCode> {
     blocking(move || create_text(&dir_of(&state, &body.root)?, &body.path, &body.text)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Makes a folder; one already there is refused.
+pub async fn create_folder_at(
+    State(state): State<AppState>,
+    Json(place): Json<Place>,
+) -> Result<StatusCode> {
+    blocking(move || create_folder(&dir_of(&state, &place.root)?, &place.path)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

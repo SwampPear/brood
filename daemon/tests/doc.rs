@@ -3,7 +3,7 @@ use axum::http::{header, Request, StatusCode};
 use brood_daemon::api::{router, AppState};
 use brood_daemon::config::Store;
 use brood_daemon::file::{
-    create_text, delete_file, move_file, read_text, write_text, MAX_TEXT_BYTES,
+    create_folder, create_text, delete_file, move_file, read_text, write_text, MAX_TEXT_BYTES,
 };
 use brood_daemon::utils::error::Error;
 use http_body_util::BodyExt;
@@ -121,6 +121,19 @@ fn a_file_is_made_with_its_folder_and_never_over_another() {
         Err(Error::Taken(_))
     ));
     assert_eq!(read_text(dir.path(), "a/n.md").unwrap(), "one");
+}
+
+#[test]
+fn a_folder_is_made_once_and_only_inside_its_root() {
+    let dir = tempfile::tempdir().unwrap();
+    create_folder(dir.path(), "a/b").unwrap();
+    assert!(dir.path().join("a/b").is_dir());
+    assert!(matches!(
+        create_folder(dir.path(), "a/b"),
+        Err(Error::Taken(_))
+    ));
+    assert!(create_folder(dir.path(), "../out").is_err());
+    assert!(!dir.path().parent().unwrap().join("out").exists());
 }
 
 #[test]

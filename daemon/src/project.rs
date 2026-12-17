@@ -168,6 +168,51 @@ pub fn create_repo(project: &Path, name: &str) -> Result<PathBuf> {
     }
 }
 
+/// How a new repo starts: a plain folder, a repository of its own, or a clone of a remote.
+pub enum RepoStart<'a> {
+    Plain,
+    Local,
+    Remote(&'a str),
+}
+
+/// A new repo's first contents: a remote's as they are, or else a README, in a first commit when it is a repository. A remote with no commits yet is started as a local one is, pointing at it.
+fn fill_repo(dir: &Path, name: &str, start: &RepoStart) -> Result<()> {
+    if let RepoStart::Remote(url) = start {
+        git::run(dir, &["clone", "--quiet", "--", url, "."])?;
+        if git::has_ref(dir, "HEAD") {
+            return Ok(());
+        }
+    }
+    std::fs::write(dir.join("README.md"), format!("# {name}\n"))?;
+    if matches!(start, RepoStart::Plain) {
+        return Ok(());
+    }
+    if !git::is_repository(dir) {
+        git::run(dir, &["init", "--quiet", "--initial-branch=main"])?;
+    }
+    git::run(dir, &["add", "README.md"])?;
+    let message = format!("brood: create repo {name}");
+    git::run(dir, &["commit", "--quiet", "--message", &message])?;
+    Ok(())
+}
+
+/// Makes a repo and fills it; one that cannot be filled is taken away again.
+pub fn start_repo(project: &Path, name: &str, start: &RepoStart) -> Result<PathBuf> {
+    if let RepoStart::Remote(url) = start {
+        if url.is_empty() || url.starts_with('-') {
+            return Err(Error::Invalid(
+                "A repo cloned from a remote needs its URL, which cannot start with a dash.".into(),
+            ));
+        }
+    }
+    let dir = create_repo(project, name)?;
+    if let Err(e) = fill_repo(&dir, name, start) {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err(e);
+    }
+    Ok(dir)
+}
+
 /// Takes a repo's folder in .repos and its worktrees and sleeping worktrees in .brood with it.
 pub fn delete_repo(project: &Path, name: &str) -> Result<()> {
     let dir = checkout(project, name)?;

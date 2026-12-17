@@ -14,6 +14,7 @@ mod mcp;
 mod models;
 mod profiles;
 mod projects;
+mod repos;
 mod terminals;
 mod tree;
 
@@ -145,6 +146,7 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
         .route("/api/projects/rename", put(projects::rename))
         .route("/api/folders/choose", post(folders::choose))
         .route("/api/tree", get(tree::tree))
+        .route("/api/repos", post(repos::create))
         .route("/api/branches", get(branches::list))
         .route("/api/branches", post(branches::create))
         .route("/api/worktrees", post(branches::open))
@@ -154,6 +156,7 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
         .route("/api/doc", post(doc::create))
         .route("/api/doc", delete(doc::delete))
         .route("/api/doc/move", put(doc::relocate))
+        .route("/api/doc/folder", post(doc::create_folder_at))
         .route("/api/doc/image", get(doc::image))
         .route("/api/terminals", get(terminals::list))
         .route("/api/terminals", delete(terminals::finish))

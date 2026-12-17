@@ -102,6 +102,18 @@ pub fn create_text(dir: &Path, path: &str, text: &str) -> Result<()> {
     }
 }
 
+/// Makes a folder that is not there yet, and the folders it goes in; a name taken is refused.
+pub fn create_folder(dir: &Path, path: &str) -> Result<()> {
+    let folder = resolve_new(dir, path)?;
+    match std::fs::create_dir(&folder) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err(Error::Taken(format!("{path} is taken.")))
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
 /// Moves a file within its root; a name another file has is refused.
 pub fn move_file(dir: &Path, from: &str, to: &str) -> Result<()> {
     let file = resolve(dir, from)?;
