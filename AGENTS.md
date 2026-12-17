@@ -37,7 +37,7 @@ Research a structural or architectural decision before making it: patterns, data
 
 ## Merging
 
-Run every touched package's checks before merging or opening a PR: `make vet` and `make test` in `cli/` and `daemon/`, `npm run typecheck`, `npm test` and `npm run fmt:check` in `frontend/`, `make test` in `extensions/`, and the end-to-end suite in `tests/`, whole or only the files the change touches, as Tests says. All must pass. Review every change against `.agents/review.md` first, in a fresh session and never in the context that wrote the change. Judge blast radius by callers, not by files touched.
+Run every touched package's checks before merging or opening a PR, or all of them but the end-to-end suite with `make test` at the root: `make vet` and `make test` in `cli/` and `daemon/`, `npm run typecheck`, `npm test` and `npm run fmt:check` in `frontend/`, `make test` in `extensions/`, and the end-to-end suite in `tests/`, whole or only the files the change touches, as Tests says. All must pass. Review every change against `.agents/review.md` first, in a fresh session and never in the context that wrote the change. Judge blast radius by callers, not by files touched.
 
 ## Living context
 
