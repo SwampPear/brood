@@ -875,7 +875,7 @@ mod terminals {
     async fn a_second_socket_takes_the_shell_and_the_first_is_told() {
         let served = served().await;
         let mut first = served.open("s", "").await;
-        until_said(&mut first, "").await;
+        assert!(matches!(first.next().await, Some(Ok(_)))); // Attached, so the second comes after it.
         let _second = served.open("s", "").await;
         assert_eq!(close_of(&mut first).await.0, 4000);
     }
@@ -972,8 +972,8 @@ mod terminals {
         assert_eq!((left.len(), left[0].session.as_str()), (1, "beside"));
     }
 
-    /// A shell opened as Claude on a line that tells the test what it was born with. No test starts a real agent.
-    async fn open_as_agent(served: &Served, session: &str, line: &str) -> Socket {
+    /// Makes a profile whose claude runs `line`, and opens it.
+    fn set_agent_line(served: &Served, line: &str) {
         served
             .state
             .store
@@ -988,6 +988,11 @@ mod terminals {
                 Ok(())
             })
             .unwrap();
+    }
+
+    /// A shell opened as Claude on a line that tells the test what it was born with. No test starts a real agent.
+    async fn open_as_agent(served: &Served, session: &str, line: &str) -> Socket {
+        set_agent_line(served, line);
         served.open(session, "&agent=claude").await
     }
 
@@ -1263,18 +1268,8 @@ mod terminals {
         std::fs::write(agents.join("tidy.md"), file).unwrap();
         std::fs::write(agents.join("broken.md"), "Tidy.").unwrap();
 
-        // Opened only for the line it leaves in the profile.
         let line = "echo \"$BROOD_MODEL: $BROOD_TASK\" > told.txt; echo \"$BROOD_BRIEF\" > brief.txt; echo \"$BROOD_MCP_URL\" > url.part; mv url.part url.txt; sleep 60";
-        open_as_agent(&served, "s1", "true").await;
-        served
-            .state
-            .store
-            .update(|config| {
-                let commands = &mut config.profiles[0].terminal_agent_commands;
-                commands.insert("claude".into(), line.into());
-                Ok(())
-            })
-            .unwrap();
+        set_agent_line(&served, line);
 
         assert_eq!(
             run_agent(&served, "broken").await.0,
@@ -1345,14 +1340,8 @@ mod terminals {
         let chain = "---\nnodes:\n  go: {trigger: manual}\n  first: {after: [go], agent: review}\n  second: {after: [first], agent: fix}\n---\n";
         std::fs::write(project.join("automations/chain.md"), chain).unwrap();
         std::fs::write(project.join("automations/broken.md"), "x").unwrap();
-        open_as_agent(&served, "s1", "true").await; // Opened only for the line it leaves in the profile.
         let line = "case \"$BROOD_TASK\" in Review*) name=review;; *) name=fix;; esac; echo \"$BROOD_TASK\" > $name.txt; echo \"$BROOD_MCP_URL\" > $name.part; mv $name.part $name.url; sleep 60";
-        let set_line = |config: &mut brood_daemon::config::Config| {
-            let commands = &mut config.profiles[0].terminal_agent_commands;
-            commands.insert("claude".into(), line.into());
-            Ok(())
-        };
-        served.state.store.update(set_line).unwrap();
+        set_agent_line(&served, line);
 
         let ask = |method: &'static str, name: &str| {
             let (path, body) = match method {
@@ -1425,13 +1414,7 @@ mod terminals {
             std::fs::create_dir_all(file.parent().unwrap()).unwrap();
             std::fs::write(file, text).unwrap();
         }
-        open_as_agent(&served, "s1", "true").await; // Opened only for the line it leaves in the profile.
-        let set_line = |config: &mut brood_daemon::config::Config| {
-            let commands = &mut config.profiles[0].terminal_agent_commands;
-            commands.insert("claude".into(), "echo \"$BROOD_TASK\" > told.txt".into());
-            Ok(())
-        };
-        served.state.store.update(set_line).unwrap();
+        set_agent_line(&served, "echo \"$BROOD_TASK\" > told.txt");
         let hooks = brood_daemon::api::trigger_hooks(served.state.clone());
         let fired = brood_daemon::automation::Firing {
             trigger: "new".into(),
