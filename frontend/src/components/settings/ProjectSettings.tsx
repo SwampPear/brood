@@ -62,7 +62,7 @@ function DeleteDialog({ project, onClose }: { project: Project; onClose: () => v
   return (
     <DeleteConfirm
       name={project.name}
-      description="Deletes the project folder and every repo in it."
+      description="This permanently deletes the project folder from disk, with all its notes and every repo in it. It can’t be undone."
       confirmLabel="Delete Project"
       onDelete={async () => {
         await projects.deleteProject(project.folder)
@@ -78,7 +78,7 @@ function DangerZone({ project }: { project: Project }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   return (
     <div className="flex flex-col items-start gap-3 rounded-sm border border-danger/40 bg-danger/5 p-4">
-      <p className="m-0 text-fg/60">Deletes the project folder and every repo in it.</p>
+      <p className="m-0 text-fg/60">Permanently delete the project folder from disk, with all its notes and every repo in it.</p>
       <Button danger onClick={() => setConfirmingDelete(true)}>
         Delete Project…
       </Button>

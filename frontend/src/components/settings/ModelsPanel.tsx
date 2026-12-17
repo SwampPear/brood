@@ -34,7 +34,10 @@ export function ModelsPanel() {
 
   return (
     <>
-      <p className="m-0 text-fg/60">Brood asks these with your keys, at your cost. They are the same in every profile.</p>
+      <p className="m-0 text-fg/60">
+        Brood uses these models in automations and extensions. Requests use your own API keys and are billed to your account. These settings apply to
+        every profile.
+      </p>
       <PanelTable label="Models">
         {ROLES.map(({ role, label }) => {
           const { host, model } = saved[role]
@@ -58,7 +61,8 @@ export function ModelsPanel() {
 
       <h3 className="m-0 mt-2 text-xs font-semibold text-fg">Hosts</h3>
       <p className="m-0 text-fg/60">
-        Keys are kept in brood’s user data folder, readable by you alone, and never shown again. Each goes to its own host only.
+        Add an API key for each host you use. Keys stay on this computer, only your user account can read them, and they are hidden once saved. Each
+        key is sent only to its own host.
       </p>
       <PanelTable label="Hosts">
         {saved.hosts.map(({ id, hasKey, baseUrl }) => {
@@ -68,7 +72,7 @@ export function ModelsPanel() {
               key={id}
               icon="plug"
               label={label}
-              hint={id === 'custom' ? baseUrl || 'No base URL' : undefined}
+              hint={id === 'custom' ? baseUrl || 'No base URL set' : undefined}
               meta={hasKey ? 'Key saved' : 'No key'}
               actions={
                 <OptionsMenu
@@ -117,7 +121,7 @@ export function ModelsPanel() {
       {editing?.kind === 'base-url' && (
         <TextPrompt
           title="Other Host"
-          description="A host laid out as OpenRouter is."
+          description="Any host with an OpenRouter-compatible API. Enter the URL its API requests start with."
           label="Base URL"
           confirmLabel="Save"
           initialValue={hostOf('custom')?.baseUrl ?? ''}

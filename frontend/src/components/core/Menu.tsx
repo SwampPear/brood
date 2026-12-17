@@ -27,45 +27,48 @@ export function MenuRow({ entry }: { entry: Pick<MenuAction, 'label' | 'icon' | 
   )
 }
 
-function MenuItemRow({ action, radio }: { action: MenuAction; radio: boolean }) {
+// The parts a menu is drawn from: a dropdown's, or a right click's, which Radix gives the same shape.
+export type MenuKit = Pick<typeof Dropdown, 'Item' | 'RadioItem' | 'RadioGroup' | 'ItemIndicator' | 'Sub' | 'SubTrigger' | 'SubContent' | 'Portal'>
+
+function MenuItemRow({ kit, action, radio }: { kit: MenuKit; action: MenuAction; radio: boolean }) {
   return radio ? (
-    <Dropdown.RadioItem value={action.id} className={ITEM} onSelect={action.onSelect}>
+    <kit.RadioItem value={action.id} className={ITEM} onSelect={action.onSelect}>
       <MenuRow entry={action} />
-      <Dropdown.ItemIndicator className="ml-auto flex shrink-0 pl-2">
+      <kit.ItemIndicator className="ml-auto flex shrink-0 pl-2">
         <Icon name="check" size={14} className="text-accent" />
-      </Dropdown.ItemIndicator>
-    </Dropdown.RadioItem>
+      </kit.ItemIndicator>
+    </kit.RadioItem>
   ) : (
-    <Dropdown.Item className={ITEM} onSelect={action.onSelect}>
+    <kit.Item className={ITEM} onSelect={action.onSelect}>
       <MenuRow entry={action} />
-    </Dropdown.Item>
+    </kit.Item>
   )
 }
 
-function MenuSections({ sections }: { sections: MenuSection[] }) {
+export function MenuSections({ kit, sections }: { kit: MenuKit; sections: MenuSection[] }) {
   return sections.map((section, index) => {
     const actions = section.actions.filter((entry): entry is MenuAction => !isBranch(entry))
     const radio = actions.some((action) => action.selected !== undefined)
     const rows = section.actions.map((entry) =>
       isBranch(entry) ? (
-        <Dropdown.Sub key={entry.id}>
-          <Dropdown.SubTrigger className={`${ITEM} data-[state=open]:bg-fg/6 data-[state=open]:text-fg`}>
+        <kit.Sub key={entry.id}>
+          <kit.SubTrigger className={`${ITEM} data-[state=open]:bg-fg/6 data-[state=open]:text-fg`}>
             <MenuRow entry={entry} />
             <Icon name="chevron-right" size={12} className="ml-auto shrink-0 pl-1 text-fg/40" />
-          </Dropdown.SubTrigger>
-          <Dropdown.Portal>
-            <Dropdown.SubContent className={SURFACE} sideOffset={4} alignOffset={-2} collisionPadding={8} loop>
-              <MenuSections sections={entry.sections} />
-            </Dropdown.SubContent>
-          </Dropdown.Portal>
-        </Dropdown.Sub>
+          </kit.SubTrigger>
+          <kit.Portal>
+            <kit.SubContent className={SURFACE} sideOffset={4} alignOffset={-2} collisionPadding={8} loop>
+              <MenuSections kit={kit} sections={entry.sections} />
+            </kit.SubContent>
+          </kit.Portal>
+        </kit.Sub>
       ) : (
-        <MenuItemRow key={entry.id} action={entry} radio={radio} />
+        <MenuItemRow key={entry.id} kit={kit} action={entry} radio={radio} />
       ),
     )
     return (
       <div key={index} className="flex flex-col gap-px">
-        {radio ? <Dropdown.RadioGroup value={actions.find((action) => action.selected)?.id}>{rows}</Dropdown.RadioGroup> : rows}
+        {radio ? <kit.RadioGroup value={actions.find((action) => action.selected)?.id}>{rows}</kit.RadioGroup> : rows}
       </div>
     )
   })
@@ -90,7 +93,7 @@ export function Menu({ label, sections, align = 'start', anchorClass, onOpen, ch
       </Dropdown.Trigger>
       <Dropdown.Portal>
         <Dropdown.Content className={SURFACE} aria-labelledby={undefined} aria-label={label} align={align} sideOffset={4} collisionPadding={8} loop>
-          <MenuSections sections={sections} />
+          <MenuSections kit={Dropdown} sections={sections} />
         </Dropdown.Content>
       </Dropdown.Portal>
     </Dropdown.Root>
