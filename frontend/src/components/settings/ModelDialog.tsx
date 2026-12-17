@@ -66,7 +66,7 @@ export function ModelDialog({ title, description, choice, defaults, onSubmit, on
           label="Model"
           value={draft.model}
           onChange={(next) => edit({ ...draft, model: next })}
-          placeholder={defaults[draft.host] ?? 'Its id there'}
+          placeholder={defaults[draft.host] ?? 'Model ID, such as provider/model-name'}
           autoFocus={false}
           mono
         />

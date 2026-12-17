@@ -8,7 +8,9 @@ export function ExtensionsPanel() {
   const { data: extensions, error } = useExtensions()
   return (
     <>
-      <p className="m-0 text-fg/60">Each opens the files it lists, in place of the editor.</p>
+      <p className="m-0 text-fg/60">
+        Extensions open certain file types in their own view instead of the editor. Each one lists the file types it handles.
+      </p>
       <Failure message={error} />
       {extensions?.length === 0 && <p className="m-0 text-fg-faint">No extensions are installed.</p>}
       {extensions && extensions.length > 0 && (

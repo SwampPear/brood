@@ -61,7 +61,7 @@ export function SettingsPage({ label, groups }: { label: string; groups: Setting
             role="tabpanel"
             aria-label={section.label}
             hidden={section.id !== chosenId}
-            className="flex w-full max-w-xl min-w-0 flex-col gap-5"
+            className="flex w-full max-w-xl min-w-0 flex-col gap-1.5"
           >
             <h2 className="m-0 text-sm font-semibold text-fg">{section.label}</h2>
             {section.panel}

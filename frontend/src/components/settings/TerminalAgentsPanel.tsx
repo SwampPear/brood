@@ -25,7 +25,8 @@ export function TerminalAgentsPanel({ profile }: { profile: Profile }) {
   return (
     <>
       <p className="m-0 text-fg/60">
-        The line a terminal runs to open each agent. With nudges on, brood types into an agent’s terminal when it has mail.
+        The command that starts each agent when you open it in a terminal. With Nudges on, brood posts a notice in an agent’s terminal when another
+        agent sends it a message.
       </p>
       <Failure message={error} />
       {agents && (
@@ -73,7 +74,7 @@ export function TerminalAgentsPanel({ profile }: { profile: Profile }) {
       {editing && (
         <TextPrompt
           title={`Edit ${TERMINAL_AGENT_LOOKS[editing.id].label}`}
-          description="Clear it to go back to the default."
+          description="Leave it empty to use the default command."
           label="Command"
           confirmLabel="Save"
           initialValue={profile.terminalAgentCommands[editing.id] ?? editing.defaultCommand}
