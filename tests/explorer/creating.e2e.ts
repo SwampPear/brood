@@ -103,3 +103,17 @@ test('a new repo can be cloned from a remote, and one that cannot be is refused 
   await expect(row(screen, 'copy')).toBeVisible()
   expect(await disk.read('projects/handbook/.repos/copy/main.go')).toBe('x')
 })
+
+test('a file made at the top of a closed root opens the root to show it', async ({ app, screen, browser, daemon, sandbox }) => {
+  await seedProject({ daemon, sandbox }, 'handbook', files)
+  await app.open('/')
+  await row(screen, 'handbook').click()
+  await expect(row(screen, 'notes')).toHaveCount(0)
+  await rightClick(browser, 'treeitem', 'handbook')
+  await screen.getByRole('menuitem', 'New File').click()
+  const dialog = screen.getByRole('dialog', 'New File')
+  await dialog.getByRole('textbox', 'Name').fill('todo.md')
+  await dialog.getByRole('button', 'Create File').click()
+  await expect(row(screen, 'handbook')).toHaveAttribute('aria-expanded', 'true')
+  await expect(row(screen, 'todo')).toBeVisible()
+})

@@ -91,7 +91,7 @@ export function AutomationView({ project, name, shown }: AutomationViewProps) {
         </span>
       )}
       {watching ? (
-        <TerminalAgents project={project} run={last ?? null} shown={shown} />
+        <TerminalAgents key={last?.id} project={project} run={last ?? null} shown={shown} />
       ) : (
         doc.text !== null &&
         (asText ? (

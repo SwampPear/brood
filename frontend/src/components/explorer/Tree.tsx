@@ -62,9 +62,10 @@ export function Tree() {
       section({ id: 'new-repo', label: 'New Repo', icon: 'plus', onSelect: () => setMaking({ kind: 'repo' }) }),
     )
 
-  // A folder made in is opened, so what was made shows.
+  // The folder or root made in is opened, so what was made shows: a folder starts closed and a root open, so each is open when toggled the other way.
   const reveal = ({ root, folder }: Place) => {
-    if (folder && !toggled.has(rowKey(root, folder))) toggle(rowKey(root, folder))
+    const key = rowKey(root, folder)
+    if (toggled.has(key) === (folder === '')) toggle(key)
   }
 
   const makeFile = async (place: Place, name: string) => {
