@@ -11,8 +11,11 @@ test: frontend/node_modules
 e2e: frontend/node_modules
 	$(MAKE) -C tests test
 
-# The npm packages, built as a release builds them and tried out.
+# The npm packages, built as a release builds them and tried out. The build shares frontend/ with an end-to-end run, so it holds that run's lock.
 package: frontend/node_modules
+	@lock=$$PWD/tests/.e2e/lock; mkdir -p tests/.e2e; \
+	until mkdir $$lock 2>/dev/null; do echo "waiting for an e2e run"; sleep 5; done; \
+	trap 'rmdir $$lock' EXIT; \
 	node release/build.mjs $(or $(VERSION),0.0.0)
 	node release/smoke.mjs
 
