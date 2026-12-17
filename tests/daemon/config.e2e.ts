@@ -43,6 +43,25 @@ test('a saved config is read as it is and its profiles get their defaults', asyn
   ])
 })
 
+test('the agent command lines v0.2.0 saved are served, and kept on disk under their new name', async ({ daemon, sandbox, disk }) => {
+  await writeFile(
+    join(sandbox.userDataDir, 'config.json'),
+    JSON.stringify({ profile: 'you', profiles: [{ name: 'you', color: '#c084fc', agentCommands: { claude: 'claude --x' } }] }),
+  )
+  await daemon.restart()
+  expect((await getConfig(daemon.apiUrl)).profiles[0].terminalAgentCommands).toEqual({ claude: 'claude --x' })
+  const changed = await fetch(`${daemon.apiUrl}/api/profiles/you`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ color: '#112233' }),
+  })
+  expect(changed.status).toBe(200)
+  const [saved] = (await disk.readJson<{ profiles: Record<string, unknown>[] }>('userData/config.json')).profiles
+  expect(saved.color).toBe('#112233')
+  expect(saved.terminalAgentCommands).toEqual({ claude: 'claude --x' })
+  expect(saved).not.toHaveProperty('agentCommands')
+})
+
 test('a chosen profile that no longer exists is cleared', async ({ daemon, sandbox }) => {
   await writeFile(join(sandbox.userDataDir, 'config.json'), JSON.stringify({ profile: 'gone', profiles: [{ name: 'you', color: '#fff' }] }))
   await daemon.restart()
