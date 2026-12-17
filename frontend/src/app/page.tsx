@@ -6,7 +6,6 @@ import { BranchMenu } from '@/components/explorer/BranchMenu'
 import { NamedFilesTree } from '@/components/explorer/NamedFilesTree'
 import { Tree } from '@/components/explorer/Tree'
 import { EmptyView } from '@/components/layout/EmptyView'
-import { LogBar } from '@/components/log/LogBar'
 import { ProjectSwitcher } from '@/components/project/ProjectSwitcher'
 import { InboxButton } from '@/components/inbox/InboxButton'
 import { ProfilesProvider } from '@/components/profile/ProfilesProvider'
@@ -45,7 +44,6 @@ export default function IndexPage() {
             </Container>
             <TabPanes empty={<EmptyView />} />
             <TerminalPanel />
-            <LogBar />
           </div>
         </PanelsProvider>
       </TabsProvider>

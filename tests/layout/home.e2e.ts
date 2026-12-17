@@ -15,3 +15,12 @@ test('the page is titled brood', async ({ app, browser }) => {
   await app.open('/')
   await expect(browser).toHaveTitle('brood')
 })
+
+test('the home page has no error bar under the panes', async ({ app, screen, daemon, sandbox }) => {
+  await seedProfiles({ daemon, sandbox })
+  await seedProject({ daemon, sandbox }, 'handbook')
+  await app.open('/')
+  await expect(screen.getByRole('img', 'brood')).toBeVisible()
+  await expect(screen.getByText('All good here!')).toHaveCount(0)
+  await expect(screen.getByRole('button', 'Clear log')).toHaveCount(0)
+})

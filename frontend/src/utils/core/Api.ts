@@ -1,6 +1,3 @@
-import { messageOf } from '@/utils/core/Errors'
-import { logError } from '@/utils/core/Log'
-
 const base = process.env.NEXT_PUBLIC_API_URL
 
 // An empty base is a site the daemon serves itself, so its routes are on the page's own origin.
@@ -15,14 +12,10 @@ async function request<Answer>(method: string, path: string, body?: unknown, kee
     headers: body === undefined ? undefined : { 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
     keepalive,
-  }).catch((error) => {
-    logError(`${method} ${path}: ${messageOf(error)}`)
-    throw error
   })
   const answer = await response.json().catch(() => null)
   if (!response.ok) {
     const message = answer?.error ?? `${method} ${path} answered ${response.status}`
-    logError(message)
     throw new Error(message)
   }
   return answer as Answer
