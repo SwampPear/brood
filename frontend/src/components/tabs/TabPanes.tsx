@@ -1,42 +1,34 @@
 'use client'
 
 import { useRef, type ReactNode } from 'react'
-import { PANEL } from '@/components/core/surface/Panel'
+import { Container } from '@/components/core/Container'
 import { useTabs } from '@/hooks/tabs/useTabs'
-import { cx } from '@/utils/Cx'
 import { tabKindOf } from './TabKinds'
 
-export function TabPanes({ children }: { children: ReactNode }) {
+// What the main area is: the empty state when no tab is on show, else the pane of the tab that is.
+export function TabPanes({ empty }: { empty: ReactNode }) {
   const tabs = useTabs()
-  // A tab mounts the first time it is shown, so a terminal attaches to a pane that has been measured.
+  // A tab mounts the first time it is shown and stays, so what a pane holds survives picking another tab or checkout.
   const shown = useRef(new Set<string>())
-  const open = new Set(Object.values(tabs.tabsByScope).flatMap((scopeTabs) => scopeTabs.map((tab) => tab.id)))
-  shown.current = new Set([...shown.current, ...(tabs.activeId ? [tabs.activeId] : [])].filter((id) => open.has(id)))
+  shown.current = new Set([...shown.current, ...(tabs.activeId ? [tabs.activeId] : [])].filter((id) => tabs.allTabs.some((tab) => tab.id === id)))
 
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col" hidden={tabs.activeId !== null}>
-        {children}
-      </div>
-      {Object.entries(tabs.tabsByScope).flatMap(([scope, scopeTabs]) =>
-        scopeTabs
-          .filter((tab) => shown.current.has(tab.id))
-          .map((tab) => {
-            const { label, Pane } = tabKindOf(tab)
-            const active = tab.id === tabs.activeId
-            return (
-              <div
-                key={tab.id}
-                className={cx(PANEL, 'flex min-h-0 flex-1 flex-col overflow-hidden')}
-                hidden={!active}
-                role="tabpanel"
-                aria-label={label(tab)}
-              >
-                <Pane tab={tab} project={scope} active={active} drop={() => tabs.dropped(scope, tab.id)} />
-              </div>
-            )
-          }),
-      )}
+      <Container className="flex flex-1 p-inset" hidden={tabs.activeId !== null}>
+        {empty}
+      </Container>
+      {tabs.allTabs
+        .filter((tab) => shown.current.has(tab.id))
+        // In an order no drag changes, since moving an element in the page can reload what it holds.
+        .toSorted((one, other) => one.id.localeCompare(other.id))
+        .map((tab) => {
+          const { label, Pane } = tabKindOf(tab)
+          return (
+            <Container key={tab.id} className="flex flex-1 flex-col" hidden={tab.id !== tabs.activeId} role="tabpanel" aria-label={label(tab)}>
+              <Pane tab={tab} shown={tab.id === tabs.activeId} />
+            </Container>
+          )
+        })}
     </>
   )
 }

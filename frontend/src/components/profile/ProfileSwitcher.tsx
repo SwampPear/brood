@@ -1,33 +1,30 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { NamePrompt } from '@/components/core/dialog/NamePrompt'
-import { useWorkspace } from '@/hooks/workspace/useWorkspace'
+import { TextPrompt } from '@/components/dialog/TextPrompt'
+import { useAttempt } from '@/hooks/core/useAttempt'
+import { useProfiles } from '@/hooks/profile/useProfiles'
+import { useTabs } from '@/hooks/tabs/useTabs'
 import { ProfileMenu } from './ProfileMenu'
 
+// The open profile and its menu, which goes to another, makes one, or opens its settings.
 export function ProfileSwitcher() {
-  const workspace = useWorkspace()
-  const router = useRouter()
+  const { profile, profiles, openProfile, create } = useProfiles()
+  const { attempt } = useAttempt()
+  const tabs = useTabs()
   const [adding, setAdding] = useState(false)
 
   return (
     <>
       <ProfileMenu
-        profile={workspace.profile}
-        profiles={workspace.profiles}
-        onSelect={workspace.switchProfile}
+        profile={profile}
+        profiles={profiles}
+        onSelect={(name) => void attempt(() => openProfile(name))}
         onAdd={() => setAdding(true)}
-        onSettings={() => router.push('/settings')}
+        onSettings={tabs.openSettings}
       />
       {adding && (
-        <NamePrompt
-          title="New Profile"
-          confirmLabel="Create Profile"
-          placeholder="you"
-          onSubmit={workspace.createProfile}
-          onClose={() => setAdding(false)}
-        />
+        <TextPrompt title="New Profile" confirmLabel="Create Profile" placeholder="you" onSubmit={create} onClose={() => setAdding(false)} />
       )}
     </>
   )

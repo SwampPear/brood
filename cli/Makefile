@@ -1,20 +1,17 @@
 .PHONY: build install vet test clean
 
-repo_root := $(abspath ..)
-ldflags := -X main.repoRoot=$(repo_root)
-
 build:
-	go build -ldflags "$(ldflags)" -o bin/brood ./cmd/brood
+	cargo build --release
 
 install:
-	go install -ldflags "$(ldflags)" ./cmd/brood
+	cargo install --path . --locked
 
 vet:
-	gofmt -l . | tee /dev/stderr | (! read)
-	go vet ./...
+	cargo fmt --check
+	cargo clippy --all-targets -- -D warnings
 
 test:
-	go test ./...
+	cargo test
 
 clean:
-	rm -rf bin
+	cargo clean

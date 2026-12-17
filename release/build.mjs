@@ -12,8 +12,8 @@ if (!/^\d+\.\d+\.\d+$/.test(version ?? '')) {
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const dist = join(root, 'release', 'dist')
 const targets = [
-  { platform: 'darwin', cpu: 'arm64', goarch: 'arm64' },
-  { platform: 'darwin', cpu: 'x64', goarch: 'amd64' },
+  { platform: 'darwin', cpu: 'arm64', rust: 'aarch64-apple-darwin' },
+  { platform: 'darwin', cpu: 'x64', rust: 'x86_64-apple-darwin' },
 ]
 const common = {
   version,
@@ -37,23 +37,26 @@ run('npm', ['run', '--silent', 'build'], {
   env: { ...process.env, BROOD_STATIC_EXPORT: '1', NEXT_PUBLIC_API_URL: '' },
 })
 
+run('make', ['-C', join(root, 'extensions'), 'build'])
+
 const optionalDependencies = {}
-for (const { platform, cpu, goarch } of targets) {
+for (const { platform, cpu, rust } of targets) {
   const name = `@swamppear/brood-${platform}-${cpu}`
   const folder = join(dist, `brood-${platform}-${cpu}`)
   mkdirSync(join(folder, 'bin'), { recursive: true })
-  run('go', ['build', '-trimpath', '-ldflags=-s -w', '-o', join(folder, 'bin', 'brood-backend'), './cmd/server'], {
-    cwd: join(root, 'backend'),
-    env: { ...process.env, CGO_ENABLED: '0', GOOS: platform, GOARCH: goarch },
+  run('cargo', ['build', '--release', '--locked', '--target', rust], {
+    cwd: join(root, 'daemon'),
+    env: { ...process.env, CARGO_PROFILE_RELEASE_STRIP: 'symbols' },
   })
-  chmodSync(join(folder, 'bin', 'brood-backend'), 0o755)
+  cpSync(join(root, 'daemon', 'target', rust, 'release', 'brood-daemon'), join(folder, 'bin', 'brood-daemon'))
   cpSync(join(root, 'frontend', 'out'), join(folder, 'site'), { recursive: true })
+  cpSync(join(root, 'extensions', 'dist'), join(folder, 'extensions'), { recursive: true })
   writePackage(folder, {
     name,
     description: `The ${platform} ${cpu} build of brood.`,
     os: [platform],
     cpu: [cpu],
-    files: ['bin', 'site'],
+    files: ['bin', 'site', 'extensions'],
   })
   optionalDependencies[name] = version
 }

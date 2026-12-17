@@ -1,27 +1,36 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { useWorkspace } from '@/hooks/workspace/useWorkspace'
+import { Failure } from '@/components/form/Failure'
+import { useAttempt } from '@/hooks/core/useAttempt'
+import { useTabs } from '@/hooks/tabs/useTabs'
+import { useProjects } from '@/hooks/explorer/useProjects'
 import { NewProjectDialog } from './NewProjectDialog'
 import { ProjectMenu } from './ProjectMenu'
 
 export function ProjectSwitcher() {
-  const workspace = useWorkspace()
-  const router = useRouter()
+  const projects = useProjects()
+  const tabs = useTabs()
+  const { failure, attempt } = useAttempt()
   const [naming, setNaming] = useState(false)
 
   return (
     <>
       <ProjectMenu
-        projects={workspace.projects}
-        activeName={workspace.active?.name ?? null}
-        onSelect={workspace.switchTo}
-        onOpen={workspace.openFolder}
+        projects={projects.projects}
+        activeFolder={projects.open}
+        onSelect={(folder) => void attempt(() => projects.openProject(folder))}
+        onOpen={() =>
+          void attempt(async () => {
+            const chosen = await projects.chooseFolder()
+            if (chosen !== null) await projects.openProject(chosen)
+          })
+        }
         onNew={() => setNaming(true)}
-        onSettings={() => router.push('/settings?section=project')}
+        onSettings={tabs.openProjectSettings}
       />
-      {naming && <NewProjectDialog onSubmit={workspace.createProject} onChooseFolder={workspace.chooseFolder} onClose={() => setNaming(false)} />}
+      <Failure message={failure ?? projects.error} className="px-pad text-xs" />
+      {naming && <NewProjectDialog onSubmit={projects.createProject} onChooseFolder={projects.chooseFolder} onClose={() => setNaming(false)} />}
     </>
   )
 }

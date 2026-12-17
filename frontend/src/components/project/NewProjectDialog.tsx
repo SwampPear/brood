@@ -1,16 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { Modal } from '@/components/core/dialog/Modal'
-import { Button } from '@/components/core/form/Button'
-import { Failure } from '@/components/core/form/Failure'
-import { NameField } from '@/components/core/form/NameField'
-import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
-import type { Refusal } from '@/types/Refusal'
-import { messageOf } from '@/utils/Errors'
+import { Modal } from '@/components/dialog/Modal'
+import { Button } from '@/components/form/Button'
+import { Failure } from '@/components/form/Failure'
+import { TextField } from '@/components/form/TextField'
+import { useAttempt } from '@/hooks/core/useAttempt'
 
 interface NewProjectDialogProps {
-  onSubmit: (name: string, parent: string) => Promise<Refusal>
+  onSubmit: (name: string, parent: string) => Promise<unknown>
   onChooseFolder: () => Promise<string | null>
   onClose: () => void
 }
@@ -18,52 +16,54 @@ interface NewProjectDialogProps {
 export function NewProjectDialog({ onSubmit, onChooseFolder, onClose }: NewProjectDialogProps) {
   const [name, setName] = useState('')
   const [parent, setParent] = useState('')
-  const form = useRefusableSubmit(onClose)
-  const { changing } = form
+  const { failure, busy, attempt, clear } = useAttempt()
+
+  // Typing into a field takes back the refusal it was shown for.
+  const typing = (set: (value: string) => void) => (value: string) => {
+    set(value)
+    clear()
+  }
 
   const choose = async () => {
-    try {
+    await attempt(async () => {
       const chosen = await onChooseFolder()
-      if (chosen !== null) changing(setParent)(chosen)
-    } catch (error) {
-      form.refuse(messageOf(error))
-    }
+      if (chosen !== null) typing(setParent)(chosen)
+    })
+  }
+
+  const create = async () => {
+    if (await attempt(() => onSubmit(name.trim(), parent.trim()))) onClose()
   }
 
   return (
     <Modal
       title="New Project"
-      size="small"
       onClose={onClose}
       footer={
-        <Button form="new-project" disabled={!name.trim() || !parent.trim() || form.busy}>
+        <Button form="new-project" disabled={!name.trim() || !parent.trim() || busy}>
           Create Project
         </Button>
       }
     >
-      <form id="new-project" className="flex flex-col gap-3" onSubmit={form.onFormSubmit(() => onSubmit(name.trim(), parent.trim()))}>
-        <NameField value={name} onChange={changing(setName)} refusal={null} placeholder="handbook" />
-        <div className="flex flex-col gap-[0.3rem] text-ink-faint">
-          <span aria-hidden>Location</span>
-          <div className="flex items-center gap-2">
-            <div className="min-w-0 flex-1">
-              <NameField
-                value={parent}
-                onChange={changing(setParent)}
-                refusal={null}
-                placeholder="/Users/you/Projects"
-                label="Location"
-                labelHidden
-                mono
-                autoFocus={false}
-              />
-            </div>
-            <div className="flex">
-              <Button onClick={() => void choose()}>Choose…</Button>
-            </div>
-          </div>
-        </div>
-        <Failure message={form.refusal} />
+      <form
+        id="new-project"
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void create()
+        }}
+      >
+        <TextField value={name} onChange={typing(setName)} placeholder="handbook" />
+        <TextField
+          label="Location"
+          value={parent}
+          onChange={typing(setParent)}
+          placeholder="/Users/you/Projects"
+          mono
+          autoFocus={false}
+          action={<Button onClick={() => void choose()}>Choose…</Button>}
+        />
+        <Failure message={failure} />
       </form>
     </Modal>
   )

@@ -1,30 +1,46 @@
 import { spawn } from 'node:child_process'
-import { mkdtempSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { request } from 'node:http'
-import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const folder = join(dirname(fileURLToPath(import.meta.url)), 'dist', `brood-${process.platform}-${process.arch}`)
+const dist = join(dirname(fileURLToPath(import.meta.url)), 'dist')
+const platformPackage = `brood-${process.platform}-${process.arch}`
+const launcherFolder = join(dist, 'brood')
 
-const port = await new Promise((resolve) => {
-  const probe = createServer().listen(0, '127.0.0.1', () => {
-    const { port } = probe.address()
-    probe.close(() => resolve(port))
+// Puts the platform package where npm would install it, for the launcher to find.
+const scope = join(launcherFolder, 'node_modules', '@swamppear')
+rmSync(scope, { recursive: true, force: true })
+mkdirSync(scope, { recursive: true })
+symlinkSync(join(dist, platformPackage), join(scope, platformPackage))
+
+const { bin } = JSON.parse(readFileSync(join(launcherFolder, 'package.json'), 'utf8'))
+const launcher = spawn(join(launcherFolder, bin.brood), ['--no-open'], {
+  env: { ...process.env, BROOD_USER_DATA_DIR: mkdtempSync(join(tmpdir(), 'brood-smoke-')) },
+  stdio: ['ignore', 'pipe', 'inherit'],
+})
+
+function printedUrl() {
+  return new Promise((resolve, reject) => {
+    let printed = ''
+    launcher.stdout.on('data', (chunk) => {
+      printed += chunk
+      const [url] = printed.match(/http:\/\/127\.0\.0\.1:\d+(?=\s)/) ?? []
+      if (url) resolve(url)
+    })
+    launcher.on('error', reject)
+    launcher.on('exit', (code) => reject(new Error(`smoke test failed: the launcher exited with ${code} before it printed its address`)))
   })
-})
-const backend = spawn(join(folder, 'bin', 'brood-backend'), [], {
-  env: { ...process.env, BROOD_PORT: String(port), BROOD_SITE_DIR: join(folder, 'site'), BROOD_USER_DATA_DIR: mkdtempSync(join(tmpdir(), 'brood-smoke-')) },
-  stdio: ['ignore', 'ignore', 'inherit'],
-})
+}
 
-function opensEventsSocket(origin) {
+// Asks to resume a session there is none of, so the socket opens without starting a shell.
+function opensTerminalSocket(port, origin) {
   return new Promise((resolve) => {
     const upgrade = request({
       host: '127.0.0.1',
       port,
-      path: '/api/events',
+      path: '/api/terminals/socket?session=smoke&project=none&resume_only=true',
       headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', Origin: origin },
     })
     upgrade.on('upgrade', (_, socket) => {
@@ -43,17 +59,16 @@ async function check(description, passed) {
 }
 
 try {
-  for (let attempt = 0; attempt < 40; attempt++) {
-    if (await fetch(`http://127.0.0.1:${port}/api/health`).then((response) => response.ok, () => false)) break
-    await new Promise((resolve) => setTimeout(resolve, 250))
-  }
-  const get = (path) => fetch(`http://127.0.0.1:${port}${path}`)
+  const url = await printedUrl()
+  const { port } = new URL(url)
+  const get = (path) => fetch(`${url}${path}`)
   await check('the home page is served', get('/').then(async (response) => response.ok && (await response.text()).includes('<title>brood')))
-  await check('the settings page is served', get('/settings?section=general').then((response) => response.ok))
+  await check("brood's own charts extension is served", get('/extensions/charts/index.html').then((response) => response.ok))
   await check('the api answers beside the site', get('/api/health').then((response) => response.ok))
-  await check('the events socket opens from the site on 127.0.0.1', opensEventsSocket(`http://127.0.0.1:${port}`))
-  await check('the events socket opens from the site on localhost', opensEventsSocket(`http://localhost:${port}`))
-  await check('the events socket refuses another origin', opensEventsSocket('http://elsewhere.test').then((opened) => !opened))
+  await check('the api refuses another origin', fetch(`${url}/api/config`, { headers: { Origin: 'http://elsewhere.test' } }).then((response) => response.status === 403))
+  await check('the terminal socket opens from the site on 127.0.0.1', opensTerminalSocket(port, url))
+  await check('the terminal socket opens from the site on localhost', opensTerminalSocket(port, `http://localhost:${port}`))
+  await check('the terminal socket refuses another origin', opensTerminalSocket(port, 'http://elsewhere.test').then((opened) => !opened))
 } finally {
-  backend.kill('SIGTERM')
+  launcher.kill('SIGTERM')
 }

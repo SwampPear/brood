@@ -1,62 +1,52 @@
 'use client'
 
-import { Icon } from '@/components/core/icon/Icon'
-import { Menu, type MenuBranch, type MenuSection } from '@/components/core/menu/Menu'
-import { ICON_BUTTON_ANCHOR } from '@/components/core/surface/IconButton'
-import { ROW_LAYOUT } from '@/components/core/surface/Row'
-import type { ProjectSummary } from '@/types/Project'
-import { cx } from '@/utils/Cx'
+import { Icon } from '@/components/icon/Icon'
+import { OptionsMenu } from '@/components/core/OptionsMenu'
+import { Row } from '@/components/core/Row'
+import type { MenuBranch } from '@/types/Menu'
+import type { Project } from '@/types/Project'
+import { menuOf, section } from '@/utils/core/Menus'
 
 interface ProjectMenuProps {
-  projects: ProjectSummary[]
-  activeName: string | null
-  onSelect: (name: string) => void
+  projects: Project[]
+  activeFolder: string | null
+  onSelect: (folder: string) => void
   onOpen: () => void
   onNew: () => void
   onSettings: () => void
 }
 
 // Every project folder brood has opened; projects belong to no profile.
-export function ProjectMenu({ projects, activeName, onSelect, onOpen, onNew, onSettings }: ProjectMenuProps) {
+export function ProjectMenu({ projects, activeFolder, onSelect, onOpen, onNew, onSettings }: ProjectMenuProps) {
   const select: MenuBranch = {
     id: 'select-project',
     label: 'Select Project',
     icon: 'book',
-    sections: [
-      ...(projects.length > 0
-        ? [
-            {
-              actions: projects.map((project) => ({
-                id: project.name,
-                label: project.name,
-                selected: project.name === activeName,
-                onSelect: () => project.name !== activeName && onSelect(project.name),
-              })),
-            },
-          ]
-        : []),
-      {
-        actions: [
-          { id: 'open-project', label: 'Open Project', icon: 'folder-open', onSelect: onOpen },
-          { id: 'new-project', label: 'New Project', icon: 'plus', onSelect: onNew },
-        ],
-      },
-    ],
+    sections: menuOf(
+      section(
+        ...projects.map((project) => ({
+          id: project.folder,
+          label: project.name,
+          selected: project.folder === activeFolder,
+          onSelect: () => project.folder !== activeFolder && onSelect(project.folder),
+        })),
+      ),
+      section(
+        { id: 'open-project', label: 'Open Project', icon: 'folder-open', onSelect: onOpen },
+        { id: 'new-project', label: 'New Project', icon: 'plus', onSelect: onNew },
+      ),
+    ),
   }
 
-  const sections: MenuSection[] = [
-    {
-      actions: [select, ...(activeName === null ? [] : [{ id: 'settings', label: 'Settings', icon: 'settings' as const, onSelect: onSettings }])],
-    },
-  ]
+  const sections = menuOf(
+    section(select, activeFolder !== null && { id: 'settings', label: 'Project Settings', icon: 'settings', onSelect: onSettings }),
+  )
 
   return (
-    <div className={cx(ROW_LAYOUT, 'shrink-0 pr-[calc(0.4rem-3px)] text-sm')}>
-      <Icon name="brood" size={14} className="shrink-0 text-ink" />
-      <span className="truncate">{activeName ?? 'No project'}</span>
-      <Menu label="Projects" sections={sections} align="end" anchorLabel="Projects" anchorClass={ICON_BUTTON_ANCHOR}>
-        <Icon name="more" size={14} />
-      </Menu>
-    </div>
+    <Row className="shrink-0">
+      <Icon name="brood" size={12} className="shrink-0 text-fg" />
+      <span className="truncate">{projects.find((project) => project.folder === activeFolder)?.name ?? 'No project'}</span>
+      <OptionsMenu label="Projects" sections={sections} />
+    </Row>
   )
 }

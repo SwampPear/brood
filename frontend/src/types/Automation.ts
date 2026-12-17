@@ -1,52 +1,59 @@
-// The folder under the project's notes that holds its automations.
-export const AUTOMATIONS_FOLDER = 'automations'
+import type { RunOutcome } from './Agent'
 
-export type TriggerKind = 'every' | 'manual'
+export type Trigger =
+  | { kind: 'manual' }
+  | { kind: 'every'; every: string } // A duration as Go writes one, such as 1h30m.
+  | { kind: 'github'; on: string; repo: string }
 
-// A trigger starts an active automation: every waits a duration as Go writes one, such as 30m, after its last run, and manual fires only when it is run by hand.
-export interface Trigger {
-  kind: TriggerKind
-  // A string as the page writes it. A file written by hand can hold anything here, which the automation's problem then names.
-  config: unknown
+// A trigger, or a step that runs an agent. One with neither is written wrong, and the automation's problem says so.
+export interface AutomationNode {
+  name: string
+  after: string[] // The nodes it waits for.
+  trigger: Trigger | null
+  agent: string | null
 }
 
-// What started a run: a trigger's kind and what about it fired, and for a procedure's step the notes the steps before it handed off.
-export interface RunEvent {
-  kind: TriggerKind
-  subject?: string
-  handoffs?: { step: string; note: string }[]
-}
-
-// An automation is a markdown file under the project's automations/ folder. Any one of its triggers starts it, and with none it runs only when asked.
 export interface Automation {
   name: string
-  active: boolean
-  agent: string
-  // The model the agent starts on, as its --model takes it; without one the agent starts on its own.
-  model?: string
-  triggers: Trigger[]
-  instructions: string
-  // Why the file cannot run as it stands, empty when it can.
-  problem?: string
+  active: boolean // Whether its triggers start it.
+  problem: string | null // Why its file cannot run as it stands.
+  notice: string | null // Why nothing on GitHub starts it, though it can be run.
 }
 
-export type RunOutcome = 'running' | 'ended' | 'timed out' | 'failed' | 'interrupted'
+export type StepOutcome = RunOutcome | 'pending' | 'skipped' | 'not chosen'
+
+export interface Handoff {
+  step: string // That handed it off.
+  note: string
+}
+
+export interface Chosen {
+  step: string
+  handed: Handoff[]
+}
+
+export interface StepRun {
+  node: string
+  session: string | null // Its agent's shell, once that has started.
+  startedAt: number | null // Milliseconds since 1970, as is `endedAt`.
+  endedAt: number | null
+  outcome: StepOutcome
+  error: string | null
+  note: string | null // What it handed to the steps after it.
+  chose?: Chosen[] | null // The steps a decision went on to; null for any other step, and absent from a run logged before there were decisions.
+}
 
 export interface AutomationRun {
   automation: string
-  session: string
-  event: RunEvent
-  agent: string
-  model?: string
-  startedAt: string
-  endedAt: string | null
+  id: string
+  startedAt: number
+  endedAt: number | null
   outcome: RunOutcome
-  error?: string
-  // What the agent handed off as it ended the run.
-  note?: string
+  startedBy: string | null // What was opened on GitHub; null for a run by hand or by a schedule.
+  steps: StepRun[]
 }
 
-export interface AutomationList {
+export interface Automations {
   automations: Automation[]
-  runs: AutomationRun[]
+  runs: AutomationRun[] // Newest first.
 }

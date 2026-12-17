@@ -9,7 +9,7 @@ export function useParentSize(element: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const parent = element.current?.parentElement
     if (!parent) return
-    const observer = new ResizeObserver(([entry]) => setSize({ width: entry!.contentRect.width, height: entry!.contentRect.height }))
+    const observer = new ResizeObserver(([entry]) => setSize({ width: entry.contentRect.width, height: entry.contentRect.height }))
     observer.observe(parent)
     return () => observer.disconnect()
   }, [])

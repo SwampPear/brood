@@ -1,0 +1,52 @@
+'use client'
+
+import { AutomationsTree } from '@/components/automations/AutomationsTree'
+import { Container } from '@/components/core/Container'
+import { BranchMenu } from '@/components/explorer/BranchMenu'
+import { NamedFilesTree } from '@/components/explorer/NamedFilesTree'
+import { Tree } from '@/components/explorer/Tree'
+import { EmptyView } from '@/components/layout/EmptyView'
+import { ProjectSwitcher } from '@/components/project/ProjectSwitcher'
+import { InboxButton } from '@/components/inbox/InboxButton'
+import { ProfilesProvider } from '@/components/profile/ProfilesProvider'
+import { ProfileSwitcher } from '@/components/profile/ProfileSwitcher'
+import { TabPanes } from '@/components/tabs/TabPanes'
+import { TabsProvider } from '@/components/tabs/TabsProvider'
+import { TabStrip } from '@/components/tabs/TabStrip'
+import { PanelsProvider } from '@/components/terminal/PanelsProvider'
+import { TerminalPanel } from '@/components/terminal/TerminalPanel'
+import { useAppliedTheme } from '@/hooks/profile/useAppliedTheme'
+import { AGENT_FILES } from '@/utils/agents/Agents'
+
+function Themed() {
+  useAppliedTheme()
+  return null
+}
+
+export default function IndexPage() {
+  return (
+    <ProfilesProvider>
+      <Themed />
+      <TabsProvider>
+        <PanelsProvider>
+          <Container className="flex w-72 shrink-0 flex-col gap-inset p-inset">
+            <ProjectSwitcher />
+            <NamedFilesTree kind={AGENT_FILES} />
+            <AutomationsTree />
+            <Tree />
+          </Container>
+          <div className="flex min-w-0 flex-1 flex-col gap-gutter">
+            <Container bg={false} className="flex h-row shrink-0 items-center gap-gutter">
+              <TabStrip />
+              <BranchMenu />
+              <ProfileSwitcher />
+              <InboxButton />
+            </Container>
+            <TabPanes empty={<EmptyView />} />
+            <TerminalPanel />
+          </div>
+        </PanelsProvider>
+      </TabsProvider>
+    </ProfilesProvider>
+  )
+}

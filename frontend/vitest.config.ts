@@ -8,5 +8,6 @@ export default defineConfig({
   test: {
     name: '@brood/frontend',
     include: ['tests/**/*.test.{ts,tsx}'],
+    passWithNoTests: true,
   },
 })

@@ -1,13 +1,13 @@
 'use client'
 
-import { Avatar } from '@/components/core/icon/Avatar'
-import { Icon } from '@/components/core/icon/Icon'
-import { Menu, type MenuBranch, type MenuSection } from '@/components/core/menu/Menu'
-import { PANEL } from '@/components/core/surface/Panel'
-import { ICON_BUTTON_ANCHOR } from '@/components/core/surface/IconButton'
-import { ROW_LAYOUT } from '@/components/core/surface/Row'
-import { initialOf, type Profile } from '@/types/Profile'
-import { cx } from '@/utils/Cx'
+import { Avatar } from '@/components/profile/Avatar'
+import { Container } from '@/components/core/Container'
+import { ROW_LAYOUT } from '@/components/core/Row'
+import { Icon } from '@/components/icon/Icon'
+import { OptionsMenu } from '@/components/core/OptionsMenu'
+import type { Profile } from '@/types/Profile'
+import { menuOf, section } from '@/utils/core/Menus'
+import { initialOf } from '@/utils/core/Strings'
 
 interface ProfileMenuProps {
   profile: Profile | null
@@ -17,39 +17,35 @@ interface ProfileMenuProps {
   onSettings: () => void
 }
 
-// Who you work as, in the corner of the top bar.
 export function ProfileMenu({ profile, profiles, onSelect, onAdd, onSettings }: ProfileMenuProps) {
   const others = profiles.filter((one) => one.name !== profile?.name)
-  const select: MenuBranch = {
-    id: 'select-profile',
-    label: 'Select Profile',
-    icon: 'user',
-    sections: [
-      ...(others.length > 0
-        ? [
-            {
-              actions: others.map((one) => ({
-                id: one.name,
-                label: one.name,
-                badge: { text: initialOf(one.name), color: one.color },
-                onSelect: () => onSelect(one.name),
-              })),
-            },
-          ]
-        : []),
-      { actions: [{ id: 'new-profile', label: 'New Profile', icon: 'plus', onSelect: onAdd }] },
-    ],
-  }
-
-  const sections: MenuSection[] = [{ actions: [select, { id: 'settings', label: 'Settings', icon: 'settings', onSelect: onSettings }] }]
+  const sections = menuOf(
+    section(
+      {
+        id: 'select-profile',
+        label: 'Select Profile',
+        icon: 'user',
+        sections: menuOf(
+          section(
+            ...others.map((one) => ({
+              id: one.name,
+              label: one.name,
+              badge: { text: initialOf(one.name), color: one.color },
+              onSelect: () => onSelect(one.name),
+            })),
+          ),
+          section({ id: 'new-profile', label: 'New Profile', icon: 'plus', onSelect: onAdd }),
+        ),
+      },
+      { id: 'settings', label: 'Profile Settings', icon: 'settings', onSelect: onSettings },
+    ),
+  )
 
   return (
-    <div className={cx(ROW_LAYOUT, PANEL, 'h-row max-w-44 shrink-0 pr-[calc(0.4rem-3px)] text-sm')} role="group" aria-label="Profile">
+    <Container className={`${ROW_LAYOUT} h-row max-w-44 shrink-0`} role="group" aria-label="Profile">
       {profile ? <Avatar initials={initialOf(profile.name)} color={profile.color} size={16} /> : <Icon name="user" size={14} className="shrink-0" />}
       <span className="min-w-0 truncate">{profile?.name ?? 'No profile'}</span>
-      <Menu label="Profiles" sections={sections} align="end" anchorLabel="Profiles" anchorClass={ICON_BUTTON_ANCHOR}>
-        <Icon name="more" size={14} />
-      </Menu>
-    </div>
+      <OptionsMenu label="Profiles" sections={sections} />
+    </Container>
   )
 }

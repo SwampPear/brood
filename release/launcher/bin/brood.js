@@ -39,16 +39,16 @@ async function waitUntilAnswers(url) {
 const folder = folderOfPlatformPackage()
 const port = await freePort()
 const url = `http://127.0.0.1:${port}`
-const backend = spawn(join(folder, 'bin', 'brood-backend'), [], {
-  env: { ...process.env, BROOD_PORT: String(port), BROOD_SITE_DIR: join(folder, 'site') },
+const daemon = spawn(join(folder, 'bin', 'brood-daemon'), [], {
+  env: { ...process.env, BROOD_PORT: String(port), BROOD_SITE_DIR: join(folder, 'site'), BROOD_EXTENSIONS_DIR: join(folder, 'extensions') },
   stdio: ['ignore', 'ignore', 'inherit'],
 })
-backend.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)))
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => backend.kill('SIGTERM'))
+daemon.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)))
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => daemon.kill('SIGTERM'))
 
 if (!(await waitUntilAnswers(`${url}/api/health`))) {
-  console.error('brood: the server did not start.')
-  backend.kill('SIGTERM')
+  console.error('brood: the daemon did not start.')
+  daemon.kill('SIGTERM')
   process.exit(1)
 }
 console.log(`\n  brood  ${url}\n`)
