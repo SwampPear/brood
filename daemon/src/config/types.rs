@@ -12,6 +12,7 @@ pub struct Profile {
     pub name: String,
     pub color: String,
     pub theme: String,
+    #[serde(alias = "agentCommands")] // As v0.2.0 wrote it.
     pub terminal_agent_commands: BTreeMap<String, String>, // Custom command lines by agent id; a missing agent runs its default.
     pub nudges: BTreeMap<String, bool>, // Agents with nudges switched off, each as false; every other agent is nudged.
     pub sleep_after_days: Option<i64>, // Idle days before a worktree is put to sleep; 0 turns the sweep off.

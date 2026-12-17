@@ -1,9 +1,9 @@
 # daemon
 
-The one brood backend that runs locally on the machine, written in Rust. It ports over most of the old backend (`old/backend`), but as a single process serving every project instead of one backend per project.
+The one brood backend that runs locally on the machine, written in Rust. It is a single process serving every project.
 
 - `src/main.rs`: the entry point. Listens on `127.0.0.1:$BROOD_PORT` (default 4000) and starts the router.
-- `src/api/`: the routes, one module per concern (`health.rs`, `config.rs`), and `mod.rs` with `AppState` and the router. Only pages on the origins in `$BROOD_WEB_ORIGINS` (comma separated) may reach it, through CORS.
+- `src/api/`: the routes, one module per concern (`health.rs`, `config.rs`), and `mod.rs` with `AppState` and the router. Only pages on the origins in `$BROOD_WEB_ORIGINS` (comma separated) may reach it, through CORS and `guards.rs`, which refuses any other page, and any `Host` that is not this computer. `site.rs` serves the built site (`BROOD_STATIC_EXPORT=1 NEXT_PUBLIC_API_URL= npm run build` in `../frontend`, which writes `out/`) when `$BROOD_SITE_DIR` names its folder, so one port carries both; the daemon's own origins are then listed too.
 - `src/config/`: the app's own state in the user data directory: `types.rs` (profiles, repo settings, the `<project>#<repo>` keys), `store.rs` (loading, migrating and saving config.json), `user_data.rs` (the user data folder).
 - `src/events.rs`: the one feed every page listens to (`GET /api/events`, server-sent events), whoever publishes to it.
 - `src/file/`: a root's files as a sorted tree (`read_tree`, `read_root`), and one of them read, written, made, moved or deleted, and a folder made (`doc.rs`).
@@ -20,7 +20,7 @@ The one brood backend that runs locally on the machine, written in Rust. It port
 - `src/github.rs`: what was opened in a GitHub repo, asked of the `gh` CLI under the person's own login. Only what an owner, member or collaborator opened counts, and nothing they wrote is read.
 - `src/models/`: the two models the person sets in Profile Settings, kept in `models.json` in the user data directory (`settings.rs`), which its owner alone can read: a decision model answers typed questions (`decide.rs`), and a reasoning model writes JSON in a schema (`generate.rs`). Both are asked through `call.rs` with a key that goes to its host and nowhere else, and that no page is shown. `GET` and `PUT /api/models/settings` read and change them, and `POST /api/decide` and `POST /api/generate` ask them.
 - `src/inbox/`: the questions agents have asked the person with `ask_person`, kept in memory until they are answered, dismissed, or their shell ends. `GET /api/inbox` adds the runs whose terminal needs somebody.
-- `src/utils/`: `blocking.rs` (work that waits, off the threads that answer requests), `error.rs` (a refusal worth showing the person who asked), `fs.rs` (atomic JSON writes, and the markdown files in a folder), `frontmatter.rs` (what a markdown file opens with, between its `---` lines), `git.rs` (git, which never prompts and whose refusals are told in its words), `process.rs` (what is running on the machine) and `time.rs` (the time as the logs keep it).
+- `src/utils/`: `blocking.rs` (work that waits, off the threads that answer requests), `error.rs` (a refusal worth showing the person who asked), `fs.rs` (atomic JSON writes, and the markdown files in a folder), `frontmatter.rs` (what a markdown file opens with, between its `---` lines), `git.rs` (git, which never prompts and whose refusals are told in its words), `net.rs` (whether a host is this computer), `process.rs` (what is running on the machine) and `time.rs` (the time as the logs keep it).
 - `tests/`: one file per module under test, and `common/` with the real repositories some of them make.
 
 `make dev` runs it, `make build` writes `target/release/brood-daemon`, `make vet` and `make test` check it.

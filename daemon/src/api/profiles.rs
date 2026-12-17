@@ -1,5 +1,5 @@
 use super::AppState;
-use crate::config::Config;
+use crate::config::{Config, Profile};
 use crate::terminal::{agent_by_id, Agent};
 use crate::utils::error::{Error, Result};
 use axum::{
@@ -55,6 +55,33 @@ fn known_agent(id: &str) -> Result<&'static Agent> {
 #[derive(Deserialize)]
 pub struct Open {
     name: String,
+}
+
+#[derive(Deserialize)]
+pub struct New {
+    name: String,
+    color: String,
+}
+
+/// Makes a profile and opens it. A refusal leaves the config as it was.
+pub async fn create(State(state): State<AppState>, Json(body): Json<New>) -> Result<Json<Config>> {
+    let name = body.name.trim().to_string();
+    assert_name(&name)?;
+    assert_color(&body.color)?;
+    let config = state.store.update(|config| {
+        if config.has_profile(&name) {
+            return Err(Error::Taken(format!("{name} already exists.")));
+        }
+        let profile = Profile {
+            name: name.clone(),
+            color: body.color,
+            ..Profile::default()
+        };
+        config.profiles.push(profile.with_defaults());
+        config.profile = Some(name);
+        Ok(())
+    })?;
+    Ok(Json(config))
 }
 
 /// Opens the named profile. The open project stays open.

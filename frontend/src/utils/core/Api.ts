@@ -3,9 +3,10 @@ import { logError } from '@/utils/core/Log'
 
 const base = process.env.NEXT_PUBLIC_API_URL
 
+// An empty base is a site the daemon serves itself, so its routes are on the page's own origin.
 export function apiUrl(path: string): string {
-  if (!base) throw new Error('NEXT_PUBLIC_API_URL is not set: run brood through its cli')
-  return `${base}${path}`
+  if (base === undefined) throw new Error('NEXT_PUBLIC_API_URL is not set: run brood through its cli')
+  return `${base || window.location.origin}${path}`
 }
 
 async function request<Answer>(method: string, path: string, body?: unknown, keepalive = false): Promise<Answer> {

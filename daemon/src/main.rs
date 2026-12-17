@@ -1,6 +1,8 @@
 //! The brood daemon: the one backend that runs locally on the machine.
 
-use brood_daemon::api::{local_url, router, trigger_hooks, web_origins, AppState, DEFAULT_PORT};
+use brood_daemon::api::{
+    local_url, own_origins, router, trigger_hooks, web_origins, AppState, DEFAULT_PORT,
+};
 use brood_daemon::config::Store;
 use brood_daemon::utils::error::{Error, Result};
 use std::net::SocketAddr;
@@ -36,12 +38,22 @@ fn github_poll_every() -> Result<Duration> {
     Ok(Duration::from_secs(seconds))
 }
 
+fn site_dir() -> Result<Option<PathBuf>> {
+    match std::env::var_os("BROOD_SITE_DIR").map(PathBuf::from) {
+        Some(dir) if !dir.join("index.html").is_file() => Err(Error::Invalid(format!(
+            "BROOD_SITE_DIR {dir:?} holds no built site"
+        ))),
+        dir => Ok(dir),
+    }
+}
+
 async fn run() -> Result<()> {
     let port = port()?;
     let github_poll_every = github_poll_every()?;
     let state = AppState {
         url: local_url(port),
         extensions_dir: std::env::var_os("BROOD_EXTENSIONS_DIR").map(PathBuf::from),
+        site_dir: site_dir()?,
         ..AppState::new(Store::open_default()?)
     };
     let store = &state.store;
@@ -52,7 +64,10 @@ async fn run() -> Result<()> {
             aside.display()
         );
     }
-    let origins = web_origins(&std::env::var("BROOD_WEB_ORIGINS").unwrap_or_default());
+    let mut origins = web_origins(&std::env::var("BROOD_WEB_ORIGINS").unwrap_or_default());
+    if state.site_dir.is_some() {
+        origins.extend(own_origins(port));
+    }
     if let Some(project) = store.config().open_project {
         if let Err(err) = state.watcher.follow(Some(Path::new(&project))) {
             eprintln!("daemon: {project} is not watched: {err}");

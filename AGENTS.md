@@ -4,7 +4,7 @@ This file is the agent context for this repository, written for any coding agent
 
 ## First steps
 
-Read the `README.md` of every directory you touch before changing anything, and its `AGENTS.md` where it has one: each directory's `AGENTS.md` carries rules of its own. The packages are `cli/` (Rust), `daemon/` (Rust), `frontend/` (Next.js), `extensions/` (TypeScript pages shown in a tab) and `tests/` (end-to-end). `old/` is the code being ported and is read-only reference.
+Read the `README.md` of every directory you touch before changing anything, and its `AGENTS.md` where it has one: each directory's `AGENTS.md` carries rules of its own. The packages are `cli/` (Rust), `daemon/` (Rust), `frontend/` (Next.js), `extensions/` (TypeScript pages shown in a tab), `tests/` (end-to-end) and `release/` (the npm packages).
 
 This context is short on purpose. Simplicity and elegance win.
 
@@ -37,7 +37,7 @@ Research a structural or architectural decision before making it: patterns, data
 
 ## Merging
 
-Run every touched package's checks before merging or opening a PR: `make vet` and `make test` in `cli/` and `daemon/`, `npm run typecheck`, `npm test` and `npm run fmt:check` in `frontend/`, `make test` in `extensions/`, and the end-to-end suite in `tests/`, whole or only the files the change touches, as Tests says. All must pass. Review every change against `.agents/review.md` first, in a fresh session and never in the context that wrote the change. Judge blast radius by callers, not by files touched.
+Run every touched package's checks before merging or opening a PR, or all of them but the end-to-end suite with `make test` at the root: `make vet` and `make test` in `cli/` and `daemon/`, `npm run typecheck`, `npm test` and `npm run fmt:check` in `frontend/`, `make test` in `extensions/`, and the end-to-end suite in `tests/`, whole or only the files the change touches, as Tests says. All must pass. Review every change against `.agents/review.md` first, in a fresh session and never in the context that wrote the change. Judge blast radius by callers, not by files touched.
 
 ## Living context
 

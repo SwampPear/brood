@@ -2,7 +2,7 @@
 
 `brood`, a command that runs the daemon and the site together and, once the site answers, shows a box in the terminal holding `brood` and the site's link under it. Both halves run on ports asked of the OS, each in a process group of its own, and their output goes to a log in the temp folder. Ctrl-C stops both; if either one stops first, the last lines of the log are shown and `brood` exits with 1.
 
-The binary knows the checkout it was built from, baked in by `build.rs`, and runs that checkout's `daemon/` and `frontend/` wherever it is typed. It is a Rust port of `old/cli`.
+The binary knows the checkout it was built from, baked in by `build.rs`, and runs that checkout's `daemon/` and `frontend/` wherever it is typed.
 
 ```sh
 make install   # brood into ~/.cargo/bin

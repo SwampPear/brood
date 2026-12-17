@@ -225,3 +225,16 @@ fn moving_a_project_carries_what_each_of_its_repos_saved_and_leaves_other_projec
     held.move_project_repos("/new", "");
     assert!(held.open_worktrees.is_empty() && held.repos.len() == 1);
 }
+
+#[test]
+fn agent_lines_saved_by_v0_2_0_are_read_and_saved_under_their_new_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("config.json");
+    std::fs::write(&file, r##"{"profile":"you","profiles":[{"name":"you","color":"#c084fc","theme":"sand","agentCommands":{"claude":"claude -c"},"nudges":{},"mother":null,"sleepAfterDays":14}]}"##).unwrap();
+    let store = Store::open(&file).unwrap();
+    let commands = &store.config().profiles[0].terminal_agent_commands;
+    assert_eq!(commands["claude"], "claude -c");
+    store.update(|_| Ok(())).unwrap();
+    let saved = std::fs::read_to_string(&file).unwrap();
+    assert!(saved.contains("\"terminalAgentCommands\"") && !saved.contains("\"agentCommands\""));
+}

@@ -4,7 +4,7 @@ An extension is a folder of web files that brood shows in a doc tab in place of 
 
 - [`charts/`](charts/README.md) shows a `.chart` file as a diagram to draw on.
 
-Only these are ported from `old/extensions` so far. Extensions of a person's own or of a project, with the permissions they ask for, tabs of their own, and settings a person can change, are still in `old/`.
+Only extensions that ship with brood are supported. The app before the rewrite, which was never released with them, also had a notebook extension, extensions of a person's own or of a project, with the permissions they ask for, tabs of their own, and settings a person can change; that code is in git at `2a394e1`.
 
 ## Running it
 
