@@ -7,11 +7,9 @@ use crate::utils::error::{Error, Result};
 use axum::{
     extract::{
         ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
-        Query, Request, State,
+        Query, State,
     },
-    http::{header, HeaderValue, StatusCode},
-    middleware::Next,
-    response::{IntoResponse, Response},
+    response::Response,
     Json,
 };
 use futures_util::{stream::SplitSink, SinkExt, StreamExt};
@@ -19,7 +17,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::Arc;
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -261,24 +258,6 @@ async fn serve(state: AppState, asked: Asked, mut socket: WebSocket) {
         }
     }
     state.shells.detach(&session, watcher);
-}
-
-/// Lets in only a page on a listed origin: CORS does not cover a WebSocket, and without this any page the person visits could open a shell.
-pub async fn only_listed_origins(
-    State(origins): State<Arc<Vec<HeaderValue>>>,
-    request: Request,
-    next: Next,
-) -> Response {
-    let listed = request
-        .headers()
-        .get(header::ORIGIN)
-        .is_some_and(|origin| origins.contains(origin));
-    if listed {
-        next.run(request).await
-    } else {
-        let refusal = json!({ "error": "This origin cannot open a terminal." });
-        (StatusCode::FORBIDDEN, Json(refusal)).into_response()
-    }
 }
 
 /// Attaches a page to the shell its session names, which is opened when there is none. Closing the socket only detaches.

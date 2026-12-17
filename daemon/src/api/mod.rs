@@ -157,7 +157,7 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
     let listed = Arc::new(origins.clone());
     let terminal_socket = get(terminals::socket).layer(from_fn_with_state(
         listed.clone(),
-        terminals::only_listed_origins,
+        guards::only_listed_origins,
     ));
     Router::new()
         .route("/api/health", get(health::health))

@@ -53,3 +53,20 @@ pub async fn only_known_pages(
         refusal("This page cannot reach brood.")
     }
 }
+
+/// Also refuses a request that names no origin, which `only_known_pages` lets through: the terminal socket opens a shell, and only a page on a listed origin may.
+pub async fn only_listed_origins(
+    State(origins): State<Arc<Vec<HeaderValue>>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let listed = request
+        .headers()
+        .get(header::ORIGIN)
+        .is_some_and(|origin| origins.contains(origin));
+    if listed {
+        next.run(request).await
+    } else {
+        refusal("This origin cannot open a terminal.")
+    }
+}
