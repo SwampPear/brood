@@ -4,14 +4,13 @@ export type ModelRole = 'decision' | 'reasoning'
 
 export interface ModelChoice {
   host: ModelHost
-  model: string
+  model: string // Its id there.
 }
 
-// What the person sees of a host: never its key, only whether one is saved.
 export interface HostSettings {
   id: ModelHost
-  hasKey: boolean
-  baseUrl?: string
+  hasKey: boolean // All a page is told of a key.
+  baseUrl?: string // The Other host's, empty until one is set.
 }
 
 export interface ModelsSettings {
@@ -21,15 +20,9 @@ export interface ModelsSettings {
 }
 
 // Only what changes: a key given empty removes that host's key.
-export interface ModelsSettingsChange {
+export interface ModelsChange {
   decision?: ModelChoice
   reasoning?: ModelChoice
   keys?: Partial<Record<ModelHost, string>>
   customBaseUrl?: string
-}
-
-export interface GenerateRequest {
-  instructions: string
-  state?: unknown
-  schema: object
 }

@@ -2,156 +2,107 @@
 
 import { useEffect } from 'react'
 import { usePersistedState } from '@/hooks/core/usePersistedState'
-import { PROJECT_ROOT, type DocChange, type DocRef, type DocRoot } from '@/types/Doc'
-import { isRepoRoot, isRootRemovedBy } from '@/utils/doc/Roots'
-import type { Extension, ExtensionView } from '@/types/Extension'
-import type { ScopeChange } from '@/types/Project'
-import type { OpenTabs, SplitDirection, Tab, TabSide } from '@/types/Tab'
+import { useProjects } from '@/hooks/explorer/useProjects'
+import { useTree } from '@/hooks/explorer/useTree'
+import type { PaneLayout, Tab, TabSide } from '@/types/Tab'
+import type { TerminalAgentId } from '@/types/Terminal'
+import { PROJECT_ROOT } from '@/types/Tree'
 import {
   NO_TABS,
-  selectedRootOf,
-  tabsRemoved,
-  tabsShownIn,
+  docTab,
   parseStoredTabs,
-  withAgentOpened,
-  withInboxOpened,
-  withAgentRenamed,
-  withNamedTabOpened,
-  withNamedTabRenamed,
-  withDocOpened,
-  withDocsMoved,
-  withExtensionOpened,
-  withRepoTabsRenamed,
-  withScopeRenamed,
-  withScopesRemoved,
-  withRootSelected,
-  rootOnShow,
+  inboxTab,
+  projectSettingsTab,
+  settingsTab,
+  tabsOnShow,
+  terminalTab,
+  watchingTab,
+  withCheckoutChosen,
+  withCheckoutDeleted,
+  withFileMoved,
   withTabMoved,
   withTabOpened,
   withTabPicked,
   withTabsClosed,
-  withTerminalPaneClosed,
-  withTerminalSplit,
-  withTerminalSplitResized,
+  withProjectMoved,
+  withTabsPruned,
+  withTerminalLaidOut,
 } from '@/utils/tabs/Tabs'
-import { keysWithin } from '@/utils/core/Scopes'
+import { layoutOf, sessionsOf } from '@/utils/terminal/PaneLayout'
+import { endShell, newSession } from '@/utils/terminal/Shells'
 
 const TABS_KEY = 'brood.tabs'
 
-export function useTabsState(
-  scope: string | null,
-  scopeChange: ScopeChange | null,
-  docChange: DocChange | null,
-  onTabsClosed: (closed: Tab[]) => void,
-  // The roots the project has now, empty until they have loaded.
-  knownRoots: DocRoot[],
-) {
-  const [openTabs, setOpenTabs] = usePersistedState<OpenTabs>(TABS_KEY, NO_TABS, parseStoredTabs)
+// The open project's tabs, kept in the page. A tab whose file the tree has lost is closed by comparing, so a delete, a rename and a move are all one case.
+export function useTabsState() {
+  const { open: project } = useProjects()
+  const tree = useTree()
+  const [openTabs, setOpenTabs, hydrated] = usePersistedState(TABS_KEY, NO_TABS, parseStoredTabs)
 
+  // Only a tree read of this project, and a read that worked: after a switch the roots are still the last project's, and after a lost connection there are none.
   useEffect(() => {
-    if (scopeChange?.kind === 'renamed') setOpenTabs((current) => withScopeRenamed(current, scopeChange.from, scopeChange.to))
-    if (scopeChange?.kind === 'removed') {
-      onTabsClosed(keysWithin(openTabs.tabsByScope, scopeChange.scopes).flatMap((closing) => openTabs.tabsByScope[closing] ?? []))
-      setOpenTabs((current) => withScopesRemoved(current, scopeChange.scopes))
-    }
-  }, [scopeChange])
+    if (!hydrated || project === null || tree.project !== project || tree.error !== null) return
+    setOpenTabs((current) => withTabsPruned(current, project, tree.roots))
+  }, [hydrated, project, tree.project, tree.roots, tree.error, setOpenTabs])
 
-  useEffect(() => {
-    if (docChange === null) return
-    const changed = docChange.scope
-    if (docChange.kind === 'moved') return setOpenTabs((current) => withDocsMoved(current, changed, docChange))
-    if (docChange.kind === 'repo-renamed') return setOpenTabs((current) => withRepoTabsRenamed(current, changed, docChange))
-    const closing = tabsRemoved(openTabs.tabsByScope[changed] ?? [], docChange)
-    onTabsClosed(closing)
-    const stillKnown = changed === scope ? knownRoots.filter((root) => !isRootRemovedBy(docChange, root)) : []
-    setOpenTabs((current) =>
-      withTabsClosed(
-        current,
-        changed,
-        closing.map((tab) => tab.id),
-        stillKnown,
-      ),
-    )
-  }, [docChange])
+  const roots = tree.project === project ? tree.roots : []
+  const shown = project === null ? { checkout: null, tabs: [], activeId: null } : tabsOnShow(openTabs, project, roots)
+  const { tabs, activeId } = shown
+  const checkout = shown.checkout ?? (project !== null && tree.error !== null ? PROJECT_ROOT : null)
 
-  const tabs = scope === null ? [] : (openTabs.tabsByScope[scope] ?? [])
-  const activeId = scope === null ? null : (openTabs.activeByScope[scope] ?? null)
-  const chosen = scope === null ? PROJECT_ROOT : selectedRootOf(openTabs, scope)
-  const root = scope === null ? PROJECT_ROOT : rootOnShow(openTabs, scope, knownRoots)
+  const open = (tab: Tab) => {
+    if (project !== null) setOpenTabs((current) => withTabOpened(current, project, tab))
+  }
 
   return {
-    scope,
-    tabsByScope: openTabs.tabsByScope,
-    tabs,
-    root,
-    chosen,
-    shown: tabsShownIn(tabs, root, knownRoots),
+    project,
+    checkout, // Null until the project's roots are read.
+    branch: roots.find((one) => one.root === checkout)?.branch ?? null,
+    tabs, // The checkout's and the project's.
+    allTabs: project === null ? [] : (openTabs.tabsByProject[project] ?? []),
     activeId,
     activeTab: tabs.find((tab) => tab.id === activeId) ?? null,
-    open(tab: Tab | ((current: OpenTabs) => Tab)) {
-      if (scope === null) return
-      setOpenTabs((current) => withTabOpened(current, scope, typeof tab === 'function' ? tab(current) : tab))
+    openFile: (root: string, path: string) => open(docTab(root, path)),
+    openTerminal: (agent?: TerminalAgentId) => open(terminalTab(newSession(), checkout ?? PROJECT_ROOT, agent)),
+    // A shell that has a tab already is shown in that one.
+    watchShell: (session: string, name: string) => open(watchingTab(session, name)),
+    openSettings: () => open(settingsTab()),
+    openInbox: () => open(inboxTab()),
+    openProjectSettings: () => open(projectSettingsTab()),
+    chooseCheckout(root: string) {
+      if (project !== null) setOpenTabs((current) => withCheckoutChosen(current, project, root))
     },
-    openDoc(ref: DocRef) {
-      if (scope !== null) setOpenTabs((current) => withDocOpened(current, scope, ref))
+    checkoutDeleted(root: string) {
+      if (project !== null) setOpenTabs((current) => withCheckoutDeleted(current, project, root))
     },
-    openAgent(name: string) {
-      if (scope !== null) setOpenTabs((current) => withAgentOpened(current, scope, name))
+    // The project at `from` was renamed to `to`, or deleted when `to` is null.
+    projectMoved(from: string, to: string | null) {
+      setOpenTabs((current) => withProjectMoved(current, from, to))
     },
-    renameAgent(from: string, to: string) {
-      if (scope !== null) setOpenTabs((current) => withAgentRenamed(current, scope, from, to))
+    fileMoved(root: string, from: string, to: string) {
+      if (project !== null) setOpenTabs((current) => withFileMoved(current, project, root, from, to))
     },
-    openAutomation(name: string) {
-      if (scope !== null) setOpenTabs((current) => withNamedTabOpened(current, scope, 'automation', name))
-    },
-    renameAutomation(from: string, to: string) {
-      if (scope !== null) setOpenTabs((current) => withNamedTabRenamed(current, scope, 'automation', from, to))
-    },
-    openInbox() {
-      if (scope !== null) setOpenTabs((current) => withInboxOpened(current, scope))
-    },
-    // A view that serves a checkout takes the one on show, else the project's first repo.
-    openExtension(extension: Extension, view: ExtensionView) {
-      if (scope === null) return
-      const checkout = view.serves === 'checkout' ? (isRepoRoot(root) ? root : knownRoots.find(isRepoRoot)) : undefined
-      setOpenTabs((current) =>
-        withExtensionOpened(current, scope, {
-          kind: 'extension',
-          source: extension.source,
-          extension: extension.name,
-          view: view.id,
-          title: view.title,
-          icon: view.icon,
-          ...(checkout && { root: checkout }),
-        }),
-      )
+    layOutTerminal(id: string, change: (layout: PaneLayout) => PaneLayout | null) {
+      if (project !== null) setOpenTabs((current) => withTerminalLaidOut(current, project, id, change))
     },
     pick(id: string) {
-      if (scope !== null) setOpenTabs((current) => withTabPicked(current, scope, id))
+      if (project !== null) setOpenTabs((current) => withTabPicked(current, project, id))
     },
     move(id: string, besideId: string, side: TabSide) {
-      if (scope !== null) setOpenTabs((current) => withTabMoved(current, scope, id, besideId, side))
+      if (project !== null) setOpenTabs((current) => withTabMoved(current, project, id, besideId, side))
     },
-    selectRoot(chosenRoot: DocRoot) {
-      if (scope !== null && chosenRoot !== chosen) setOpenTabs((current) => withRootSelected(current, scope, chosenRoot))
-    },
+    // A terminal's shell ends with its tab, unless the tab was only watching it.
     close(closing: Tab[]) {
-      if (scope === null) return
-      const closingIds = closing.map((tab) => tab.id)
-      setOpenTabs((current) => withTabsClosed(current, scope, closingIds, knownRoots))
-      onTabsClosed(closing)
-    },
-    dropped(tabScope: string, id: string) {
-      setOpenTabs((current) => withTabsClosed(current, tabScope, [id], tabScope === scope ? knownRoots : []))
-    },
-    splitTerminal(tabScope: string, id: string, session: string, direction: SplitDirection) {
-      setOpenTabs((current) => withTerminalSplit(current, tabScope, id, session, direction))
-    },
-    resizeTerminalSplit(tabScope: string, id: string, path: string, ratio: number) {
-      setOpenTabs((current) => withTerminalSplitResized(current, tabScope, id, path, ratio))
-    },
-    closeTerminalPane(tabScope: string, id: string, session: string) {
-      setOpenTabs((current) => withTerminalPaneClosed(current, tabScope, id, session, tabScope === scope ? knownRoots : []))
+      for (const tab of closing)
+        if (tab.kind === 'terminal' && tab.watching === undefined) for (const session of sessionsOf(layoutOf(tab))) endShell(session)
+      if (project !== null)
+        setOpenTabs((current) =>
+          withTabsClosed(
+            current,
+            project,
+            closing.map((tab) => tab.id),
+          ),
+        )
     },
   }
 }

@@ -1,14 +1,15 @@
+import type { TerminalAgentId } from './Terminal'
+
 export interface Profile {
   name: string
-  // What the profile is known by everywhere in the app, as #rrggbb.
   color: string
   theme: string
-  // Only the lines this profile wrote; an agent missing here runs its default. Saving an empty line puts it back on the default.
-  terminalAgentCommands: Record<string, string>
-  // Only the agents this profile switched nudges off for, each as false; every other agent is nudged.
-  nudges: Record<string, boolean>
-  // Days a worktree goes without activity before it is put to sleep; 0 never puts one to sleep on its own.
-  sleepAfterDays: number
+  terminalAgentCommands: Partial<Record<TerminalAgentId, string>> // Only the lines written over a default.
+  nudges: Partial<Record<TerminalAgentId, boolean>> // Only those switched off.
 }
 
-export type ProfileChanges = Partial<Profile>
+// What the daemon holds of the profiles: which is open, and every one there is.
+export interface Profiles {
+  profile: string | null
+  profiles: Profile[]
+}

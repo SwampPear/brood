@@ -1,9 +1,8 @@
 import type { Chart, Line, LineEnd, Shape, ShapeKind, ShapeStyle } from '@/types/Chart'
+import { GRID } from '@canvas/Model'
 import { isRecord, messageOf } from '@/utils/Records'
 
-export const GRID = 16
-
-const EMPTY_CHART: Chart = { version: 1, shapes: [], lines: [] }
+export const EMPTY_CHART: Chart = { version: 1, shapes: [], lines: [] }
 
 const SIZE_OF_KIND: Record<ShapeKind, { width: number; height: number }> = {
   process: { width: 160, height: 80 },

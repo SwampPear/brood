@@ -1,14 +1,9 @@
 'use client'
 
-import { createContext, useContext } from 'react'
-import type { useTerminalsState } from './useTerminalsState'
+import { useJson } from '@/hooks/core/useJson'
+import type { RunningShell } from '@/types/Terminal'
 
-export type Terminals = ReturnType<typeof useTerminalsState>
-
-export const TerminalsContext = createContext<Terminals | null>(null)
-
-export function useTerminals(): Terminals {
-  const terminals = useContext(TerminalsContext)
-  if (!terminals) throw new Error('useTerminals needs a TerminalsProvider above it')
-  return terminals
+// Every shell the daemon is running, and what each is doing.
+export function useTerminals(): RunningShell[] {
+  return useJson<RunningShell[]>('/api/terminals', ['terminals', 'resync']).data ?? []
 }

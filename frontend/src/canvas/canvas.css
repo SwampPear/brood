@@ -1,0 +1,144 @@
+.canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* React Flow in brood's colours: its ground, dots, controls and selection box, in light and dark alike, since the slots follow the theme. */
+.react-flow {
+  --xy-background-color: var(--color-surface);
+  --xy-background-pattern-color: color-mix(in srgb, var(--color-border) 50%, var(--color-fg-faint));
+  --xy-edge-stroke: var(--color-fg-faint);
+  --xy-edge-stroke-selected: var(--color-accent);
+  --xy-connectionline-stroke: var(--color-accent);
+  --xy-handle-background-color: var(--color-surface-raised);
+  --xy-handle-border-color: var(--color-accent);
+  --xy-selection-background-color: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  --xy-selection-border: 1px dashed var(--color-accent);
+  --xy-resize-background-color: var(--color-accent);
+  --xy-controls-button-background-color: var(--color-surface-raised);
+  --xy-controls-button-background-color-hover: color-mix(in srgb, var(--color-surface-raised) 50%, var(--color-surface));
+  --xy-controls-button-color: color-mix(in srgb, var(--color-fg) 60%, transparent);
+  --xy-controls-button-color-hover: var(--color-fg);
+  --xy-controls-button-border-color: color-mix(in srgb, var(--color-fg) 15%, transparent);
+  --xy-controls-box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --xy-edge-label-color: var(--color-fg);
+}
+.react-flow__controls {
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--color-fg) 15%, transparent);
+  border-radius: 0.375rem;
+}
+.react-flow__controls-button:last-child {
+  border-bottom: 0;
+}
+
+.react-flow__node .react-flow__handle {
+  width: 8px;
+  height: 8px;
+  opacity: 0;
+  transition: opacity 150ms;
+}
+.react-flow__node:hover .react-flow__handle,
+.react-flow__node.selected .react-flow__handle {
+  opacity: 1;
+}
+.react-flow__resize-control.handle {
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--color-surface-raised);
+  border-radius: 1px;
+}
+
+.alignment-guides {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.alignment-guides line {
+  stroke: #f472b6;
+  stroke-width: 1;
+}
+
+.canvas-menu {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 10;
+}
+.canvas-menu-button {
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--color-fg) 15%, transparent);
+  border-radius: 0.25rem;
+  background: var(--color-surface-raised);
+  color: color-mix(in srgb, var(--color-fg) 60%, transparent);
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  cursor: pointer;
+  transition:
+    color 150ms,
+    border-color 150ms;
+}
+.canvas-menu-button:hover,
+.canvas-menu-button[data-state='open'] {
+  border-color: color-mix(in srgb, var(--color-fg) 25%, transparent);
+  color: var(--color-fg);
+}
+.canvas-menu-list {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  display: flex;
+  width: 9rem;
+  max-height: calc(100vh - 3rem);
+  flex-direction: column;
+  gap: 0.125rem;
+  overflow-y: auto;
+  border: 1px solid color-mix(in srgb, var(--color-fg) 15%, transparent);
+  border-radius: 0.375rem;
+  background: var(--color-surface-raised);
+  box-shadow:
+    0 4px 6px -1px rgb(0 0 0 / 0.1),
+    0 2px 4px -2px rgb(0 0 0 / 0.1);
+  padding: 0.25rem;
+}
+.canvas-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 0.25rem;
+  padding: 0.25rem 0.375rem;
+  font-size: 0.75rem;
+  text-align: left;
+  cursor: grab;
+}
+.canvas-menu-item:hover,
+.canvas-menu-item:focus-visible {
+  background: color-mix(in srgb, var(--color-fg) 6%, transparent);
+  outline: none;
+}
+.canvas-menu-item svg {
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.canvas-refusal {
+  position: absolute;
+  bottom: 0.5rem;
+  left: 50%;
+  z-index: 10;
+  max-width: calc(100% - 7rem);
+  margin: 0;
+  transform: translateX(-50%);
+  border: 1px solid color-mix(in srgb, var(--color-danger) 40%, transparent);
+  border-radius: 0.375rem;
+  background: var(--color-surface-raised);
+  padding: 0.25rem 0.5rem;
+  color: var(--color-danger);
+  font-size: 0.75rem;
+}

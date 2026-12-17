@@ -1,12 +1,11 @@
-import type { TerminalState } from '@/types/Terminal'
-import { cx } from '@/utils/core/Cx'
+import type { ShellState } from '@/types/Terminal'
 
-const DOT_COLORS: Record<TerminalState, string> = {
+const COLORS: Record<ShellState, string> = {
   waiting: 'bg-danger',
-  working: 'bg-opal-gold',
-  idle: 'bg-opal-mint',
+  working: 'bg-amber-400',
+  idle: 'bg-emerald-400',
 }
 
-export function StatusDot({ state, label }: { state: TerminalState; label: string }) {
-  return <span className={cx('size-1.5 shrink-0 rounded-full', DOT_COLORS[state])} role="img" aria-label={label} title={label} />
+export function StatusDot({ state }: { state: ShellState }) {
+  return <span className={`size-1.5 shrink-0 rounded-full ${COLORS[state]}`} role="img" aria-label={state} title={state} />
 }

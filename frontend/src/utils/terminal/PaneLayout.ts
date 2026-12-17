@@ -1,4 +1,4 @@
-import type { PaneLayout, SplitDirection, TerminalTab } from '@/types/Tab'
+import type { PaneLayout, SplitDirection, TabOf } from '@/types/Tab'
 import { isRecord } from '@/utils/core/Records'
 
 // Parts of the whole tab, from 0 to 1.
@@ -25,7 +25,7 @@ export interface PlacedSplit {
 const WHOLE: PaneRect = { left: 0, top: 0, width: 1, height: 1 }
 
 // A tab never split has one pane, whose shell has the tab's own id.
-export const layoutOf = (tab: TerminalTab): PaneLayout => tab.layout ?? tab.id
+export const layoutOf = (tab: TabOf<'terminal'>): PaneLayout => tab.layout ?? tab.id
 
 export const sessionsOf = (layout: PaneLayout): string[] =>
   typeof layout === 'string' ? [layout] : [...sessionsOf(layout.first), ...sessionsOf(layout.second)]

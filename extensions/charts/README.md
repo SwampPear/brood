@@ -1,8 +1,8 @@
 # charts
 
-The extension that shows a `.chart` file as a diagram to draw on, in place of brood's editor: shapes from a library, lines between them, and a style bar, in the manner of Lucidchart's core editor. It ships with brood as a `builtin` extension; [`../README.md`](../README.md) says what an extension is and what `brood` offers one.
+The extension that shows a `.chart` file as a diagram to draw on, in place of brood's editor: shapes from a library, lines between them, and a style bar, in the manner of Lucidchart's core editor. It ships with brood; [`../README.md`](../README.md) says what an extension is and what `brood` offers one.
 
-Like `jupyter`, it has a build: React and React Flow (`@xyflow/react`) are bundled by esbuild into `../dist/charts/`, the folder brood reads. Nothing in `../dist` is committed. It draws with the parts of brood's automation builder, React Flow's `Background` and `Controls` and the builder's node card, copied into `src/chart.css`, since the page is bundled on its own and cannot import brood's components.
+It has a build: React and React Flow (`@xyflow/react`) are bundled by esbuild into `../dist/charts/`, the folder brood reads. Nothing in `../dist` is committed. The canvas under a chart is brood's own, `frontend/src/canvas`, which automations are drawn on too: selecting, moving, joining, the add button, the keys and undo are changed there, for both. A chart adds its shapes and lines, its style bar and its format. `@canvas/` names that folder, and the build gives it this package's React and React Flow.
 
 ## Running it
 
@@ -14,11 +14,11 @@ npm test
 npm run fmt:check
 ```
 
-From the repo root, `make dev` and `make e2e` build it first, and `make test` runs its checks. Its end-to-end tests are `e2e/tests/charts/charts.e2e.ts`.
+Its end-to-end tests are `tests/extensions/charts.e2e.ts`.
 
 ## Settings
 
-Declared in `brood.json`, and set in brood under Settings, Extensions, with the gear on the Charts row. A chart takes them when its tab next opens.
+Declared in `brood.json`. A chart takes the defaults until brood's settings can change them.
 
 | Setting          | Default | Does                                                                      |
 | ---------------- | ------- | ------------------------------------------------------------------------- |
@@ -33,16 +33,16 @@ brood.json        The manifest: the file permission, and index.html as the page 
 index.html        The page, which loads the built main.js and main.css
 build.mjs         The build: the page's bundle as modules
 src/main.tsx      Reads the file and the theme from brood, and hands back each change
-src/chart.css     React Flow's styles and the builder's node card
-src/components/   The chart, its canvas, a shape and its outline, a line, the shape library, the style bar, and alignment guides
-src/utils/        The chart format, React Flow's nodes and edges, undo history, alignment guides, the clipboard, and brood's SDK typed
+src/chart.css     The page, the shapes and lines, and the style bar
+src/components/   The chart, a shape and its outline, a line, the shapes the add button offers, and the style bar
+src/utils/        The chart format, what the canvas asks of it, React Flow's nodes and edges, the clipboard, and brood's SDK typed
 src/types/        The shapes of a chart and of the theme
 tests/            Unit tests, mirroring src/
 ```
 
 ## The `.chart` format
 
-A chart is JSON, version 1, written with two-space indents, fields in a fixed order and a trailing newline, so it diffs line by line. Shapes are listed back to front. A line joins a side of one shape to a side of another. Styles name the theme's colour slots, never hex values, so a chart follows light and dark. An empty file opens as an empty chart and stays empty on disk until something is drawn.
+A chart is JSON, version 1, written with two-space indents, fields in a fixed order and a trailing newline, so it diffs line by line. Shapes are listed back to front. A line joins a side of one shape to a side of another. Styles name colour slots, never hex values, so a chart follows light and dark: the `opal-*` hues, and `ink` and `sand-*`, which `src/chart.css` takes from brood's theme. An empty file opens as an empty chart and stays empty on disk until something is drawn.
 
 ```json
 {

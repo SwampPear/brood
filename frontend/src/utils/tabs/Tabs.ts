@@ -1,330 +1,211 @@
-import { PROJECT_ROOT, type DocRef, type DocRoot, type DocTreeChange } from '@/types/Doc'
-import type { TreeRoot } from '@/types/Tree'
-import { isRepoRoot, isRoot, isRootRemovedBy, repoOf, repoRoot, sameRef, withRepoRenamed } from '@/utils/doc/Roots'
-import type { DocTab, ExtensionTab, NamedTabKind, OpenTabs, SplitDirection, Tab, TabKindName, TabSide, TerminalTab } from '@/types/Tab'
-import { isInsideFolder, rebasePath } from '@/utils/core/Path'
+import type { OpenTabs, PaneLayout, Tab, TabSide } from '@/types/Tab'
+import type { TerminalAgentId } from '@/types/Terminal'
+import { PROJECT_ROOT, type TreeEntry, type TreeRoot } from '@/types/Tree'
 import { isRecord } from '@/utils/core/Records'
-import { isProjectScope, withoutScopes, withScopeKeysRenamed } from '@/utils/core/Scopes'
 import { parseStored } from '@/utils/core/Stored'
-import { isPaneLayout, layoutOf, sessionsOf, withoutPane, withPaneSplit, withSplitRatio } from '@/utils/terminal/PaneLayout'
+import { checkoutOnShow } from '@/utils/explorer/Roots'
+import { rowKey } from '@/utils/explorer/Rows'
+import { isPaneLayout, layoutOf, sessionsOf } from '@/utils/terminal/PaneLayout'
+import { isTerminalAgentId } from '@/utils/terminal/TerminalAgents'
 
-export const NO_TABS: OpenTabs = { tabsByScope: {}, activeByScope: {}, rootByScope: {}, activeByRoot: {} }
+export const NO_TABS: OpenTabs = { tabsByProject: {}, activeByProject: {}, checkoutByProject: {}, activeByCheckout: {} }
 
-const TAB_KIND_NAMES: TabKindName[] = ['terminal', 'doc', 'agent', 'automation', 'inbox', 'extension']
+// A tab is its file, so one file never has two.
+export const docTab = (root: string, path: string): Tab => ({ kind: 'doc', id: rowKey(root, path), root, path })
 
-const numberOf = (id: string) => Number(id.split(':')[1]) || 0
+export const terminalTab = (session: string, root: string, agent?: TerminalAgentId): Tab => ({ kind: 'terminal', id: session, root, agent })
 
-function nextIdOf(tabs: OpenTabs, kind: TabKindName): string {
-  const kindIds = Object.values(tabs.tabsByScope)
-    .flat()
-    .filter((tab) => tab.kind === kind)
-    .flatMap((tab) => (tab.kind === 'terminal' ? [tab.id, ...sessionsOf(layoutOf(tab))] : [tab.id]))
-    .map(numberOf)
-  return `${kind}:${Math.max(0, ...kindIds) + 1}`
-}
+export const watchingTab = (session: string, watching: string): Tab => ({ kind: 'terminal', id: session, root: PROJECT_ROOT, watching })
 
-// One count across every scope, since a terminal's id names a shell and the backend holds them all in one place.
-export const nextTerminalId = (tabs: OpenTabs) => nextIdOf(tabs, 'terminal')
+const SINGLETON_KINDS = ['settings', 'inbox', 'project-settings'] as const
 
-export const newTerminalTab = (tabs: OpenTabs, terminalAgent?: string, root?: DocRoot): Tab => ({
-  kind: 'terminal',
-  id: nextTerminalId(tabs),
-  ...(terminalAgent && { agent: terminalAgent }),
-  ...(root && { root }),
-})
+const singletonTab = (kind: (typeof SINGLETON_KINDS)[number]) => ({ kind, id: kind }) as Tab
 
-const terminalTabOf = (tabs: OpenTabs, scope: string, id: string) =>
-  (tabs.tabsByScope[scope] ?? []).find((tab): tab is TerminalTab => tab.kind === 'terminal' && tab.id === id)
+// The settings and the inbox are the profile's and the project's rather than a file's, so there is one of each to a project's strip.
+export const settingsTab = () => singletonTab('settings')
 
-const withTabReplaced = (tabs: OpenTabs, scope: string, replacement: Tab): OpenTabs => ({
-  ...tabs,
-  tabsByScope: {
-    ...tabs.tabsByScope,
-    [scope]: (tabs.tabsByScope[scope] ?? []).map((tab) => (tab.id === replacement.id ? replacement : tab)),
-  },
-})
+export const inboxTab = () => singletonTab('inbox')
 
-export function withTerminalSplit(tabs: OpenTabs, scope: string, id: string, session: string, direction: SplitDirection): OpenTabs {
-  const tab = terminalTabOf(tabs, scope, id)
-  if (!tab) return tabs
-  return withTabReplaced(tabs, scope, { ...tab, layout: withPaneSplit(layoutOf(tab), session, direction, nextTerminalId(tabs)) })
-}
+export const projectSettingsTab = () => singletonTab('project-settings')
 
-export function withTerminalSplitResized(tabs: OpenTabs, scope: string, id: string, path: string, ratio: number): OpenTabs {
-  const tab = terminalTabOf(tabs, scope, id)
-  return tab ? withTabReplaced(tabs, scope, { ...tab, layout: withSplitRatio(layoutOf(tab), path, ratio) }) : tabs
-}
+const tabsOf = (tabs: OpenTabs, project: string) => tabs.tabsByProject[project] ?? []
 
-// The last pane takes its tab with it. The agent goes with its own pane, and leaves a tab of plain shells.
-export function withTerminalPaneClosed(tabs: OpenTabs, scope: string, id: string, session: string, knownRoots: DocRoot[] = []): OpenTabs {
-  const tab = terminalTabOf(tabs, scope, id)
-  if (!tab) return tabs
-  const layout = withoutPane(layoutOf(tab), session)
-  if (layout === null) return withTabsClosed(tabs, scope, [id], knownRoots)
-  const { agent, ...rest } = tab
-  return withTabReplaced(tabs, scope, { ...rest, ...(agent && session !== id && { agent }), layout })
-}
+// A tab of no checkout is the project's own, and is on show in every one.
+const rootOfTab = (tab: Tab) => ('root' in tab ? tab.root : PROJECT_ROOT)
 
-// The checkout whose branch the strip offers: the one chosen, else the project's first.
-export function branchRootOf(roots: TreeRoot[], chosen: DocRoot): TreeRoot | undefined {
-  const repos = roots.filter((tree) => tree.branch !== undefined)
-  return repos.find((tree) => tree.root === chosen) ?? repos[0]
-}
+const isShownIn = (tab: Tab, checkout: string | undefined) => [PROJECT_ROOT, checkout].includes(rootOfTab(tab))
 
-// A terminal belongs to a checkout: the one chosen, else the one whose branch the strip offers. Only a project with no repository has nowhere but its own folder.
-export const terminalRootOf = (roots: TreeRoot[], chosen: DocRoot): DocRoot | undefined =>
-  isRepoRoot(chosen) ? chosen : branchRootOf(roots, chosen)?.root
-
-const isDocTab = (tab: Tab): tab is DocTab => tab.kind === 'doc'
-
-// A document's tab is numbered rather than named for its path, so a rename moves the open pane instead of remounting it.
-export function withDocOpened(tabs: OpenTabs, scope: string, ref: DocRef): OpenTabs {
-  const open = (tabs.tabsByScope[scope] ?? []).filter(isDocTab).find((tab) => sameRef(tab, ref))
-  return withTabOpened(tabs, scope, open ?? { kind: 'doc', id: nextIdOf(tabs, 'doc'), root: ref.root, path: ref.path })
-}
-
-const isNamedTab = (tab: Tab, kind: NamedTabKind, name: string) => tab.kind === kind && tab.name === name
-
-// An agent or automation open already is gone back to, as a document is.
-export function withNamedTabOpened(tabs: OpenTabs, scope: string, kind: NamedTabKind, name: string): OpenTabs {
-  const open = (tabs.tabsByScope[scope] ?? []).find((tab) => isNamedTab(tab, kind, name))
-  return withTabOpened(tabs, scope, open ?? { kind, id: nextIdOf(tabs, kind), name })
-}
-
-// A renamed agent's or automation's tab follows it, keeping its place and anything drafted in it.
-export const withNamedTabRenamed = (tabs: OpenTabs, scope: string, kind: NamedTabKind, from: string, to: string): OpenTabs => ({
-  ...tabs,
-  tabsByScope: {
-    ...tabs.tabsByScope,
-    [scope]: (tabs.tabsByScope[scope] ?? []).map((tab) => (isNamedTab(tab, kind, from) ? { ...tab, name: to } : tab)),
-  },
-})
-
-// A project has one inbox, gone back to when it is open already.
-export function withInboxOpened(tabs: OpenTabs, scope: string): OpenTabs {
-  const open = (tabs.tabsByScope[scope] ?? []).find((tab) => tab.kind === 'inbox')
-  return withTabOpened(tabs, scope, open ?? { kind: 'inbox', id: nextIdOf(tabs, 'inbox') })
-}
-
-const isSameView = (tab: Tab, opening: Omit<ExtensionTab, 'id'>) =>
-  tab.kind === 'extension' &&
-  tab.source === opening.source &&
-  tab.extension === opening.extension &&
-  tab.view === opening.view &&
-  tab.root === opening.root
-
-// An extension's view open already is gone back to, in its own checkout for a view that serves one.
-export function withExtensionOpened(tabs: OpenTabs, scope: string, opening: Omit<ExtensionTab, 'id'>): OpenTabs {
-  const open = (tabs.tabsByScope[scope] ?? []).find((tab) => isSameView(tab, opening))
-  return withTabOpened(tabs, scope, open ?? { ...opening, id: nextIdOf(tabs, 'extension') })
-}
-
-export const withAgentOpened = (tabs: OpenTabs, scope: string, name: string) => withNamedTabOpened(tabs, scope, 'agent', name)
-
-export const withAgentRenamed = (tabs: OpenTabs, scope: string, from: string, to: string) => withNamedTabRenamed(tabs, scope, 'agent', from, to)
-
-// A tab of no root is the project's own, as a project note's is.
-const tabRootOf = (tab: Tab): DocRoot => tab.root ?? PROJECT_ROOT
-
-// The agents, the automations, the inbox and an extension's view of the project serve the whole project, so their tabs are on show whichever checkout is, as is a terminal of no checkout: one in a project with no repo, or one saved before terminals had a checkout.
-const servesEveryRoot = (tab: Tab) =>
-  tab.kind === 'agent' ||
-  tab.kind === 'automation' ||
-  tab.kind === 'inbox' ||
-  (tab.kind === 'extension' && tab.root === undefined) ||
-  (tab.kind === 'terminal' && tab.root === undefined)
-
-// A tab whose checkout the tree no longer shows, as one removed, renamed or detached from a terminal, is on show whichever checkout is, so it can still be reached and closed. Nothing is closed for it: a checkout can leave the tree for a moment, and closing a terminal ends its shell.
-export const tabsShownIn = (open: Tab[], root: DocRoot, knownRoots: DocRoot[] = []) =>
-  open.filter((tab) => servesEveryRoot(tab) || tabRootOf(tab) === root || !isKnown(tabRootOf(tab), knownRoots))
-
-export function selectedRootOf(tabs: OpenTabs, scope: string): DocRoot {
-  const active = (tabs.tabsByScope[scope] ?? []).find((tab) => tab.id === tabs.activeByScope[scope])
-  return tabs.rootByScope[scope] ?? (active && !servesEveryRoot(active) ? tabRootOf(active) : PROJECT_ROOT)
-}
-
-const isKnown = (root: DocRoot, knownRoots: DocRoot[]) => knownRoots.length === 0 || knownRoots.includes(root)
-
-// The checkout whose tabs are on show: the one chosen, or, once the tree no longer has it, its repo's own checkout, else the project's first.
-export function rootOnShow(tabs: OpenTabs, scope: string, knownRoots: DocRoot[]): DocRoot {
-  const chosen = selectedRootOf(tabs, scope)
-  if (isKnown(chosen, knownRoots)) return chosen
-  const primary = isRepoRoot(chosen) ? repoRoot(repoOf(chosen)) : PROJECT_ROOT
-  return knownRoots.includes(primary) ? primary : (knownRoots.find(isRepoRoot) ?? PROJECT_ROOT)
-}
-
-// Putting a tab on show chooses its checkout too, and is remembered for coming back to that checkout. A tab whose checkout has left the tree chooses it all the same, so the strip shows its repo's own checkout meanwhile and the tab's own once the checkout is back.
-function withActive(tabs: OpenTabs, scope: string, id: string | null): OpenTabs {
-  const tab = (tabs.tabsByScope[scope] ?? []).find((one) => one.id === id)
-  const activeByScope = { ...tabs.activeByScope, [scope]: id }
-  if (!tab || servesEveryRoot(tab)) return { ...tabs, activeByScope }
-  const root = tabRootOf(tab)
+// Putting a checkout's tab on show chooses the checkout, and is remembered for coming back to it.
+function withActive(tabs: OpenTabs, project: string, id: string | null): OpenTabs {
+  const activeByProject = { ...tabs.activeByProject, [project]: id }
+  const tab = tabsOf(tabs, project).find((one) => one.id === id)
+  const root = tab ? rootOfTab(tab) : PROJECT_ROOT
+  if (!tab || root === PROJECT_ROOT) return { ...tabs, activeByProject }
   return {
     ...tabs,
-    activeByScope,
-    rootByScope: { ...tabs.rootByScope, [scope]: root },
-    activeByRoot: { ...tabs.activeByRoot, [scope]: { ...tabs.activeByRoot[scope], [root]: tab.id } },
+    activeByProject,
+    checkoutByProject: { ...tabs.checkoutByProject, [project]: root },
+    activeByCheckout: { ...tabs.activeByCheckout, [project]: { ...tabs.activeByCheckout[project], [root]: tab.id } },
   }
 }
 
-// Choosing a checkout puts back the tab last on show in it, else its last tab.
-export function withRootSelected(tabs: OpenTabs, scope: string, root: DocRoot): OpenTabs {
-  const own = (tabs.tabsByScope[scope] ?? []).filter((tab) => !servesEveryRoot(tab) && tabRootOf(tab) === root)
-  const remembered = tabs.activeByRoot[scope]?.[root]
-  const active = own.find((tab) => tab.id === remembered) ?? own.at(-1)
+// The tab of a checkout's own to come back to: the one last on show there, else its last.
+function lastShownIn(tabs: OpenTabs, project: string, checkout: string): string | null {
+  const own = tabsOf(tabs, project).filter((tab) => rootOfTab(tab) === checkout)
+  const remembered = tabs.activeByCheckout[project]?.[checkout]
+  return (own.find((tab) => tab.id === remembered) ?? own.at(-1))?.id ?? null
+}
+
+// Choosing a checkout brings back its tab. One with none of its own keeps a tab of the project's that is on show.
+export function withCheckoutChosen(tabs: OpenTabs, project: string, checkout: string): OpenTabs {
+  const active = tabsOf(tabs, project).find((tab) => tab.id === tabs.activeByProject[project])
+  const kept = active && isShownIn(active, checkout) ? active.id : null
   return {
     ...tabs,
-    rootByScope: { ...tabs.rootByScope, [scope]: root },
-    activeByScope: { ...tabs.activeByScope, [scope]: active?.id ?? null },
+    checkoutByProject: { ...tabs.checkoutByProject, [project]: checkout },
+    activeByProject: { ...tabs.activeByProject, [project]: lastShownIn(tabs, project, checkout) ?? kept },
   }
 }
 
-export function withDocsMoved(tabs: OpenTabs, scope: string, change: Extract<DocTreeChange, { kind: 'moved' }>): OpenTabs {
-  const open = tabs.tabsByScope[scope] ?? []
-  const moved = open.map((tab) => (isDocTab(tab) && tab.root === change.root ? { ...tab, path: rebasePath(tab.path, change.from, change.to) } : tab))
-  return { ...tabs, tabsByScope: { ...tabs.tabsByScope, [scope]: moved } }
+// What the strip shows: the tabs of one checkout and of the project. A chosen checkout that has gone is stood in for by its repo's own, and is still the one chosen if it comes back. A terminal of a checkout that has gone shows in every one, since its shell may still be running. No roots are ones not read yet.
+export function tabsOnShow(tabs: OpenTabs, project: string, roots: TreeRoot[]) {
+  const chosen = tabs.checkoutByProject[project]
+  const checkout = roots.length === 0 ? (chosen ?? null) : checkoutOnShow(roots, chosen)
+  const isStray = (tab: Tab) => roots.length > 0 && !roots.some((tree) => tree.root === rootOfTab(tab))
+  const shown = tabsOf(tabs, project).filter((tab) => isShownIn(tab, checkout ?? undefined) || isStray(tab))
+  const active = tabs.activeByProject[project] ?? null
+  const isStoodIn = checkout !== null && chosen !== undefined && checkout !== chosen
+  return { checkout, tabs: shown, activeId: active === null && isStoodIn ? lastShownIn(tabs, project, checkout) : active }
 }
 
-export function withRepoTabsRenamed(tabs: OpenTabs, scope: string, change: Extract<DocTreeChange, { kind: 'repo-renamed' }>): OpenTabs {
-  const open = tabs.tabsByScope[scope] ?? []
-  const renamed = open.map((tab) => (tab.root === undefined ? tab : { ...tab, root: withRepoRenamed(tab.root, change.from, change.to) }))
-  const chosen = tabs.rootByScope[scope]
-  const remembered = Object.entries(tabs.activeByRoot[scope] ?? {}).map(([root, id]) => [
-    withRepoRenamed(root as DocRoot, change.from, change.to),
-    id,
-  ])
-  return {
-    ...tabs,
-    tabsByScope: { ...tabs.tabsByScope, [scope]: renamed },
-    rootByScope: chosen === undefined ? tabs.rootByScope : { ...tabs.rootByScope, [scope]: withRepoRenamed(chosen, change.from, change.to) },
-    activeByRoot: { ...tabs.activeByRoot, [scope]: Object.fromEntries(remembered) },
-  }
+// A deleted worktree takes its tabs with it; its shells have ended already.
+export const withCheckoutDeleted = (tabs: OpenTabs, project: string, checkout: string): OpenTabs =>
+  withTabsClosed(
+    tabs,
+    project,
+    tabsOf(tabs, project)
+      .filter((tab) => rootOfTab(tab) === checkout)
+      .map((tab) => tab.id),
+  )
+
+export function withTabOpened(tabs: OpenTabs, project: string, tab: Tab): OpenTabs {
+  const open = tabsOf(tabs, project)
+  const opened = open.some((one) => one.id === tab.id) ? tabs : { ...tabs, tabsByProject: { ...tabs.tabsByProject, [project]: [...open, tab] } }
+  return withActive(opened, project, tab.id)
 }
 
-// A terminal goes only with its whole root, since its shell is in the root's folder and not at any path inside it.
-export function tabsRemoved(open: Tab[], change: Extract<DocTreeChange, { kind: 'removed' | 'roots-removed' }>): Tab[] {
-  const insideRemoved = (tab: Tab) =>
-    change.kind === 'removed' &&
-    change.path !== undefined &&
-    isDocTab(tab) &&
-    tab.root === change.root &&
-    (tab.path === change.path || isInsideFolder(tab.path, change.path))
-  return open.filter((tab) => (tab.root !== undefined && isRootRemovedBy(change, tab.root)) || insideRemoved(tab))
-}
+export const withTabPicked = (tabs: OpenTabs, project: string, id: string): OpenTabs =>
+  tabsOf(tabs, project).some((tab) => tab.id === id) ? withActive(tabs, project, id) : tabs
 
-export function withTabOpened(tabs: OpenTabs, scope: string, tab: Tab): OpenTabs {
-  const open = tabs.tabsByScope[scope] ?? []
-  const tabsByScope = open.some((one) => one.id === tab.id) ? tabs.tabsByScope : { ...tabs.tabsByScope, [scope]: [...open, tab] }
-  return withActive({ ...tabs, tabsByScope }, scope, tab.id)
-}
-
-export const withTabPicked = (tabs: OpenTabs, scope: string, id: string): OpenTabs => withActive(tabs, scope, id)
-
-// Placed beside another tab rather than at an index, since the strip leaves out the tabs of other checkouts.
-export function withTabMoved(tabs: OpenTabs, scope: string, id: string, besideId: string, side: TabSide): OpenTabs {
-  const open = tabs.tabsByScope[scope] ?? []
+// Placed beside another tab rather than at an index.
+export function withTabMoved(tabs: OpenTabs, project: string, id: string, besideId: string, side: TabSide): OpenTabs {
+  const open = tabsOf(tabs, project)
   const moving = open.find((tab) => tab.id === id)
   const rest = open.filter((tab) => tab.id !== id)
   const beside = rest.findIndex((tab) => tab.id === besideId)
   if (!moving || beside < 0) return tabs
-  const at = side === 'before' ? beside : beside + 1
-  return { ...tabs, tabsByScope: { ...tabs.tabsByScope, [scope]: rest.toSpliced(at, 0, moving) } }
+  return { ...tabs, tabsByProject: { ...tabs.tabsByProject, [project]: rest.toSpliced(side === 'before' ? beside : beside + 1, 0, moving) } }
 }
 
-// The tab on show closing hands the strip to the next tab on show beside it, one of the checkout's own before a stray one. When its checkout has gone, the strip moves to the checkout on show in its place, with the tab last on show there. The checkout chosen is then the tab on show's, as picking it would make it, else the one on show.
-export function withTabsClosed(tabs: OpenTabs, scope: string, closingIds: string[], knownRoots: DocRoot[] = []): OpenTabs {
-  const open = tabs.tabsByScope[scope] ?? []
+// The tab on show closing hands the strip to the one after it, else the one before it, of those on show with it.
+export function withTabsClosed(tabs: OpenTabs, project: string, closingIds: string[]): OpenTabs {
+  const open = tabsOf(tabs, project)
   const rest = open.filter((tab) => !closingIds.includes(tab.id))
-  const remains = (id: string | undefined) => id !== undefined && rest.some((tab) => tab.id === id)
-  const root = rootOnShow(tabs, scope, knownRoots)
-  const moved = root !== selectedRootOf(tabs, scope)
-  const active = tabs.activeByScope[scope] ?? null
-  let nextActive = active
+  const active = tabs.activeByProject[project] ?? null
+  let next = active
   if (active !== null && closingIds.includes(active)) {
-    const shown = tabsShownIn(open, root, knownRoots)
-    const at = shown.findIndex((tab) => tab.id === active)
-    const after = at < 0 ? [] : shown.slice(at + 1)
-    const before = at < 0 ? shown : shown.slice(0, at)
-    const own = (tab: Tab) => remains(tab.id) && (servesEveryRoot(tab) || tabRootOf(tab) === root)
-    const stray = (tab: Tab) => remains(tab.id)
-    const beside = after.find(own) ?? before.findLast(own) ?? after.find(stray) ?? before.findLast(stray)
-    const remembered = tabs.activeByRoot[scope]?.[root]
-    nextActive = (moved && remains(remembered) ? remembered : beside?.id) ?? null
+    const at = open.findIndex((tab) => tab.id === active)
+    const remains = (tab: Tab) => !closingIds.includes(tab.id) && isShownIn(tab, tabs.checkoutByProject[project])
+    next = (open.slice(at + 1).find(remains) ?? open.slice(0, at).findLast(remains))?.id ?? null
   }
-  const remembered = Object.entries(tabs.activeByRoot[scope] ?? {}).filter(([, id]) => !closingIds.includes(id))
-  const onShow = rest.find((tab) => tab.id === nextActive)
+  return withActive({ ...tabs, tabsByProject: { ...tabs.tabsByProject, [project]: rest } }, project, next)
+}
+
+// Lays out a terminal's panes anew. The last pane takes its tab with it, and an agent's goes with the agent, leaving a tab of plain shells.
+export function withTerminalLaidOut(tabs: OpenTabs, project: string, id: string, change: (layout: PaneLayout) => PaneLayout | null): OpenTabs {
+  const open = tabsOf(tabs, project)
+  const tab = open.find((one) => one.id === id)
+  if (tab?.kind !== 'terminal') return tabs
+  const layout = change(layoutOf(tab))
+  if (layout === null) return withTabsClosed(tabs, project, [id])
+  const { agent, ...rest } = tab
+  const laidOut: Tab = { ...rest, ...(agent && sessionsOf(layout).includes(id) && { agent }), layout }
+  return { ...tabs, tabsByProject: { ...tabs.tabsByProject, [project]: open.map((one) => (one.id === id ? laidOut : one)) } }
+}
+
+// A project's tabs follow it to the folder it was renamed to, or are dropped with it when it is deleted.
+export function withProjectMoved(tabs: OpenTabs, from: string, to: string | null): OpenTabs {
+  const moved = <Value>(byProject: Record<string, Value>): Record<string, Value> => {
+    const { [from]: moving, ...rest } = byProject
+    return to === null || moving === undefined ? rest : { ...rest, [to]: moving }
+  }
   return {
-    ...tabs,
-    tabsByScope: { ...tabs.tabsByScope, [scope]: rest },
-    activeByScope: { ...tabs.activeByScope, [scope]: nextActive },
-    rootByScope: { ...tabs.rootByScope, [scope]: onShow && !servesEveryRoot(onShow) ? tabRootOf(onShow) : root },
-    activeByRoot: { ...tabs.activeByRoot, [scope]: Object.fromEntries(remembered) },
+    tabsByProject: moved(tabs.tabsByProject),
+    activeByProject: moved(tabs.activeByProject),
+    checkoutByProject: moved(tabs.checkoutByProject),
+    activeByCheckout: moved(tabs.activeByCheckout),
   }
 }
 
-export const withScopeRenamed = (tabs: OpenTabs, from: string, to: string): OpenTabs => ({
-  tabsByScope: withScopeKeysRenamed(tabs.tabsByScope, from, to),
-  activeByScope: withScopeKeysRenamed(tabs.activeByScope, from, to),
-  rootByScope: withScopeKeysRenamed(tabs.rootByScope, from, to),
-  activeByRoot: withScopeKeysRenamed(tabs.activeByRoot, from, to),
-})
-
-export const withScopesRemoved = (tabs: OpenTabs, scopes: string[]): OpenTabs => ({
-  tabsByScope: withoutScopes(tabs.tabsByScope, scopes),
-  activeByScope: withoutScopes(tabs.activeByScope, scopes),
-  rootByScope: withoutScopes(tabs.rootByScope, scopes),
-  activeByRoot: withoutScopes(tabs.activeByRoot, scopes),
-})
-
-function isTab(value: unknown): value is Tab {
-  if (!isRecord(value)) return false
-  const tab = value as unknown as Tab
-  if (!TAB_KIND_NAMES.includes(tab.kind) || typeof tab.id !== 'string') return false
-  if (tab.kind === 'doc') return isRoot(tab.root) && typeof tab.path === 'string'
-  if (tab.kind === 'agent' || tab.kind === 'automation') return typeof tab.name === 'string'
-  if (tab.kind === 'inbox') return true
-  if (tab.kind === 'extension')
-    return (
-      (tab.source === 'user' || tab.source === 'project') &&
-      typeof tab.extension === 'string' &&
-      typeof tab.view === 'string' &&
-      typeof tab.title === 'string' &&
-      typeof tab.icon === 'string' &&
-      (tab.root === undefined || isRoot(tab.root))
-    )
-  return (
-    (tab.agent === undefined || typeof tab.agent === 'string') &&
-    (tab.root === undefined || typeof tab.root === 'string') &&
-    (tab.layout === undefined || isPaneLayout(tab.layout))
-  )
+// A renamed file's tab stays where it was, on the new name.
+export function withFileMoved(tabs: OpenTabs, project: string, root: string, from: string, to: string): OpenTabs {
+  const left = rowKey(root, from)
+  const moved = docTab(root, to)
+  const tabsByProject = { ...tabs.tabsByProject, [project]: tabsOf(tabs, project).map((tab) => (tab.id === left ? moved : tab)) }
+  return tabs.activeByProject[project] === left ? withActive({ ...tabs, tabsByProject }, project, moved.id) : { ...tabs, tabsByProject }
 }
+
+function fileKeysOf(root: string, entries: TreeEntry[]): string[] {
+  return entries.flatMap((entry) => (entry.kind === 'file' ? [rowKey(root, entry.path)] : fileKeysOf(root, entry.children ?? [])))
+}
+
+// Closes the tabs whose file the tree no longer has, which covers a delete, a rename and a move alike.
+export function withTabsPruned(tabs: OpenTabs, project: string, roots: TreeRoot[]): OpenTabs {
+  const files = new Set(roots.flatMap((tree) => fileKeysOf(tree.root, tree.entries)))
+  const gone = tabsOf(tabs, project).filter((tab) => tab.kind === 'doc' && !files.has(tab.id))
+  return gone.length === 0
+    ? tabs
+    : withTabsClosed(
+        tabs,
+        project,
+        gone.map((tab) => tab.id),
+      )
+}
+
+const isTab = (value: unknown): value is Tab =>
+  isRecord(value) &&
+  ((typeof value.id === 'string' &&
+    typeof value.root === 'string' &&
+    ((value.kind === 'terminal' &&
+      (value.agent === undefined || isTerminalAgentId(value.agent)) &&
+      (value.layout === undefined || isPaneLayout(value.layout)) &&
+      ['undefined', 'string'].includes(typeof value.watching)) ||
+      (value.kind === 'doc' && typeof value.path === 'string'))) ||
+    SINGLETON_KINDS.some((kind) => value.kind === kind && value.id === kind))
+
+const onlyStrings = (record: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(record).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
 
 export function parseStoredTabs(stored: string | null): OpenTabs {
   const parsed = parseStored(stored)
-  if (!isRecord(parsed) || !isRecord(parsed.tabsByScope) || !isRecord(parsed.activeByScope)) return NO_TABS
-  const tabsByScope = Object.fromEntries(
-    Object.entries(parsed.tabsByScope)
-      .filter(([scope]) => isProjectScope(scope))
-      .map(([scope, open]) => [scope, Array.isArray(open) ? open.filter(isTab) : []]),
+  if (!isRecord(parsed) || !isRecord(parsed.tabsByProject) || !isRecord(parsed.activeByProject)) return NO_TABS
+  const tabsByProject = Object.fromEntries(
+    Object.entries(parsed.tabsByProject).map(([project, open]) => [project, Array.isArray(open) ? open.filter(isTab) : []]),
   )
-  const byProject = (record: unknown) => (isRecord(record) ? Object.entries(record).filter(([scope]) => isProjectScope(scope)) : [])
-  const activeByScope = Object.fromEntries(byProject(parsed.activeByScope))
-  const rootByScope: Record<string, DocRoot> = Object.fromEntries(
-    byProject(parsed.rootByScope).filter((entry): entry is [string, DocRoot] => isRoot(entry[1])),
+  const activeByProject = Object.fromEntries(
+    Object.entries(parsed.activeByProject).map(([project, id]) => [
+      project,
+      typeof id === 'string' && tabsByProject[project]?.some((tab) => tab.id === id) ? id : null,
+    ]),
   )
-  // Tabs saved before a checkout was chosen take the active tab's, else the last tab's that has one.
-  for (const [scope, open] of Object.entries(tabsByScope)) {
-    const own = open.filter((tab) => !servesEveryRoot(tab))
-    const chosen = own.find((tab) => tab.id === activeByScope[scope]) ?? own.at(-1)
-    if (rootByScope[scope] === undefined && chosen) rootByScope[scope] = tabRootOf(chosen)
+  const checkoutByProject = isRecord(parsed.checkoutByProject) ? onlyStrings(parsed.checkoutByProject) : {}
+  // Tabs saved before a checkout was chosen take that of the one on show.
+  for (const [project, open] of Object.entries(tabsByProject)) {
+    const root = open.filter((tab) => tab.id === activeByProject[project]).map(rootOfTab)[0]
+    if (root !== undefined && root !== PROJECT_ROOT) checkoutByProject[project] ??= root
   }
-  const activeByRoot = Object.fromEntries(
-    byProject(parsed.activeByRoot)
-      .filter(([, byRoot]) => isRecord(byRoot))
-      .map(([scope, byRoot]) => [
-        scope,
-        Object.fromEntries(Object.entries(byRoot as object).filter(([root, id]) => isRoot(root) && typeof id === 'string')),
-      ]),
-  )
-  return { tabsByScope, activeByScope: activeByScope as OpenTabs['activeByScope'], rootByScope, activeByRoot }
+  const activeByCheckout = isRecord(parsed.activeByCheckout)
+    ? Object.fromEntries(Object.entries(parsed.activeByCheckout).map(([project, byRoot]) => [project, isRecord(byRoot) ? onlyStrings(byRoot) : {}]))
+    : {}
+  return { tabsByProject, activeByProject, checkoutByProject, activeByCheckout }
 }

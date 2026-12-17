@@ -6,12 +6,11 @@ export interface FileHandling {
   handler: ExtensionFileHandler
 }
 
-// The server lists brood's own extensions, then the user's, then the project's, and the nearest one to claim a kind of file has it.
+// The extension that shows a file in place of the editor, if one does.
 export function fileHandlingOf(extensions: readonly Extension[], path: string): FileHandling | null {
   const fileExtension = extensionOf(path)
-  for (const extension of [...extensions].reverse()) {
-    if (extension.error !== undefined) continue
-    const handler = extension.files?.find((one) => one.extensions.includes(fileExtension))
+  for (const extension of extensions) {
+    const handler = extension.files.find((one) => one.extensions.includes(fileExtension))
     if (handler) return { extension, handler }
   }
   return null

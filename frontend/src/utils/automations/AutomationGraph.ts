@@ -1,23 +1,13 @@
-import type { AutomationNode, AutomationNodeKind } from '@/types/Automation'
+import type { Point } from '@/canvas/Model'
+import type { AutomationNode } from '@/types/Automation'
 
-export interface Point {
-  x: number
-  y: number
-}
-
-export interface Bounds {
-  x: number
-  y: number
-  width: number
-  height: number
-}
-
-export const NODE_WIDTH = 248
-export const NODE_HEIGHT = 72
+// Whole steps of the canvas's grid, as are the gaps, so a node laid out is on it.
+export const NODE_WIDTH = 240
+export const NODE_HEIGHT = 80
 const COLUMN_GAP = 80
-const ROW_GAP = 32
+const ROW_GAP = 48
 
-// Each node's column is the longest chain of nodes before it, so every link runs left to right. A loop in a draft not yet saved is cut where it closes.
+// Each node's column is the longest chain of nodes before it, so every link runs left to right. A loop is cut where it closes, since a file can hold one.
 function layersOf(nodes: AutomationNode[]): Map<string, number> {
   const byName = new Map(nodes.map((node) => [node.name, node]))
   const layers = new Map<string, number>()
@@ -56,71 +46,37 @@ export function layoutOf(nodes: AutomationNode[]): Record<string, Point> {
   return placed
 }
 
-export function boundsOf(placed: Point[]): Bounds {
-  if (placed.length === 0) return { x: 0, y: 0, width: NODE_WIDTH, height: NODE_HEIGHT }
-  const xs = placed.map((point) => point.x)
-  const ys = placed.map((point) => point.y)
-  const x = Math.min(...xs)
-  const y = Math.min(...ys)
-  return { x, y, width: Math.max(...xs) + NODE_WIDTH - x, height: Math.max(...ys) + NODE_HEIGHT - y }
-}
-
 // Whether one node comes after another, directly or through others.
-export function comesAfter(nodes: AutomationNode[], later: string, earlier: string): boolean {
-  const byName = new Map(nodes.map((node) => [node.name, node]))
+function comesAfter(nodes: AutomationNode[], later: string, earlier: string): boolean {
   const seen = new Set<string>()
-  const pending = [...(byName.get(later)?.after ?? [])]
-  while (pending.length > 0) {
-    const name = pending.pop() as string
-    if (name === earlier) return true
-    if (seen.has(name)) continue
-    seen.add(name)
-    pending.push(...(byName.get(name)?.after ?? []))
+  const pending = [later]
+  for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
+    const before = nodes.find((node) => node.name === name)?.after ?? []
+    if (before.includes(earlier)) return true
+    pending.push(...before.filter((one) => !seen.has(one)))
+    before.forEach((one) => seen.add(one))
   }
   return false
 }
 
-// Whether a node is a step whose agent is a decision, given the names of the project's decision agents.
-export const isDecisionStep = (node: AutomationNode, decisionAgents: string[]): boolean =>
-  node.agent !== undefined && decisionAgents.includes(node.agent)
+const followerOf = (nodes: AutomationNode[], name: string) => nodes.find((node) => node.after.includes(name))
 
-// Whether another node may come after the one named: a decision step goes on to any number, and any other node to one.
-export const takesAnotherFollower = (nodes: AutomationNode[], name: string, decisionAgents: string[]): boolean =>
-  nodes.some((node) => node.name === name && isDecisionStep(node, decisionAgents)) || !nodes.some((node) => node.after.includes(name))
-
-// Why a link from one node to another cannot be drawn, or null when it can: a trigger comes after nothing, no node may come after itself, even through others, and only a step that runs a decision agent goes on to more than one node.
-export function linkRefusalOf(nodes: AutomationNode[], from: string, to: string, decisionAgents: string[]): string | null {
+// Why one node cannot come after another, or null when it can. These are the daemon's rules, so what is drawn can run: only a step whose agent is one of the decisions goes on to more than one.
+export function linkRefusalOf(nodes: AutomationNode[], decisions: string[], from: string, to: string): string | null {
   const target = nodes.find((node) => node.name === to)
-  if (!target) return `There is no node named ${to}.`
-  if (target.trigger) return 'A trigger starts an automation, so nothing comes before it.'
+  if (target?.trigger) return 'A trigger starts an automation, so nothing comes before it.'
   if (from === to || comesAfter(nodes, from, to)) return `${to} would come after itself.`
-  if (!target.after.includes(from) && !takesAnotherFollower(nodes, from, decisionAgents))
-    return `Only a step that runs a decision agent goes on to more than one node: put one after ${from}.`
-  return null
+  if (nodes.some((node) => node.name === from && node.agent !== null && decisions.includes(node.agent))) return null
+  const follower = followerOf(nodes, from)
+  return follower && follower.name !== to
+    ? `${from} goes on to ${follower.name} already, and only a step that runs a decision goes on to more than one node.`
+    : null
 }
 
 export function nameRefusalOf(nodes: AutomationNode[], current: string, name: string): string | null {
-  if (name.trim() === '' || name.includes(',')) return 'Name it with no comma.'
-  if (name !== current && nodes.some((node) => node.name === name)) return `${name} is taken.`
-  return null
+  if (name === '' || /[,\n]/.test(name)) return "A node's name is not empty and has no comma."
+  return name !== current && nodes.some((node) => node.name === name) ? `Another node is named ${name}.` : null
 }
-
-export const withLink = (nodes: AutomationNode[], from: string, to: string): AutomationNode[] =>
-  nodes.map((node) => (node.name === to && !node.after.includes(from) ? { ...node, after: [...node.after, from] } : node))
-
-export const withoutLink = (nodes: AutomationNode[], from: string, to: string): AutomationNode[] =>
-  nodes.map((node) => (node.name === to ? { ...node, after: node.after.filter((after) => after !== from) } : node))
-
-export const withoutNode = (nodes: AutomationNode[], name: string): AutomationNode[] =>
-  nodes.filter((node) => node.name !== name).map((node) => ({ ...node, after: node.after.filter((after) => after !== name) }))
-
-// A renamed node's links follow it.
-export const withNodeRenamed = (nodes: AutomationNode[], from: string, to: string): AutomationNode[] =>
-  nodes.map((node) => ({
-    ...node,
-    name: node.name === from ? to : node.name,
-    after: node.after.map((after) => (after === from ? to : after)),
-  }))
 
 export function unusedNodeName(nodes: AutomationNode[], base: string): string {
   const taken = new Set(nodes.map((node) => node.name))
@@ -128,5 +84,3 @@ export function unusedNodeName(nodes: AutomationNode[], base: string): string {
   for (let n = 2; taken.has(name); n++) name = `${base} ${n}`
   return name
 }
-
-export const nodeKindOf = (node: AutomationNode): AutomationNodeKind | null => (node.trigger ? 'trigger' : node.agent !== undefined ? 'agent' : null)

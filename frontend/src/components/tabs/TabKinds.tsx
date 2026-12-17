@@ -1,68 +1,53 @@
-'use client'
-
 import type { ReactNode } from 'react'
-import { isIconName, type IconName } from '@/components/core/icon/Icon'
-import { AgentView } from '@/components/agents/AgentView'
+import type { IconName } from '@/components/icon/Icon'
+import type { Tab, TabOf } from '@/types/Tab'
 import { DocView } from '@/components/doc/DocView'
-import { ExtensionPane } from '@/components/extensions/ExtensionPane'
 import { InboxView } from '@/components/inbox/InboxView'
-import { AutomationView } from '@/components/automations/AutomationView'
-import { displayName, iconFor } from '@/components/explorer/Files'
-import { terminalAgentLookOf } from '@/components/terminal/TerminalAgentLooks'
-import { TerminalPanes } from '@/components/terminal/TerminalPanes'
-import { worktreeBranchOf } from '@/utils/doc/Roots'
-import type { Tab, TabKindName } from '@/types/Tab'
-import { endShell } from '@/utils/terminal/KnownShells'
-import { layoutOf, sessionsOf } from '@/utils/terminal/PaneLayout'
+import { ProjectSettings } from '@/components/settings/ProjectSettings'
+import { ProfileSettings } from '@/components/settings/ProfileSettings'
+import { TerminalTab } from '@/components/terminal/TerminalTab'
+import { AGENT_FILES } from '@/utils/agents/Agents'
+import { AUTOMATION_FILES } from '@/utils/automations/Automations'
 import { basename } from '@/utils/core/Path'
+import { namedFileOf } from '@/utils/explorer/NamedFiles'
+import { displayName, iconFor } from '@/utils/file/Files'
+import { TERMINAL_AGENT_LOOKS } from '@/utils/terminal/TerminalAgents'
 
 interface TabKind<KindTab extends Tab> {
   label: (tab: KindTab) => string
   icon: (tab: KindTab) => IconName
-  Pane: (props: { tab: KindTab; project: string; active: boolean; drop: () => void }) => ReactNode
-  closed: (tab: KindTab) => void
+  Pane: (props: { tab: KindTab; shown: boolean }) => ReactNode // `shown` is whether the tab is the one on show; a pane stays mounted when it is not.
 }
 
-type TabKinds = { [Kind in TabKindName]: TabKind<Extract<Tab, { kind: Kind }>> }
+type TabKinds = { [Kind in Tab['kind']]: TabKind<TabOf<Kind>> }
 
+// The one place that knows what a kind of tab is called, looks like and shows. The strip and the panes read it and name no kind.
 const TAB_KINDS: TabKinds = {
-  terminal: {
-    label: (tab) =>
-      [tab.agent ? terminalAgentLookOf(tab.agent).label : 'Terminal', tab.root && worktreeBranchOf(tab.root)].filter(Boolean).join(' · '),
-    icon: (tab) => (tab.agent ? terminalAgentLookOf(tab.agent).icon : 'terminal'),
-    Pane: TerminalPanes,
-    closed: (tab) => sessionsOf(layoutOf(tab)).forEach(endShell),
-  },
   doc: {
     label: (tab) => displayName(basename(tab.path)),
-    icon: (tab) => iconFor(tab.path),
-    Pane: ({ tab, project, active }) => <DocView project={project} root={tab.root} path={tab.path} shown={active} />,
-    closed: () => {},
+    icon: (tab) => [AGENT_FILES, AUTOMATION_FILES].find((kind) => namedFileOf(kind, tab.root, tab.path) !== null)?.icon ?? iconFor(tab.path),
+    Pane: ({ tab, shown }) => <DocView key={`${tab.root}:${tab.path}`} root={tab.root} path={tab.path} shown={shown} />,
   },
-  agent: {
-    label: (tab) => tab.name,
-    icon: () => 'bolt',
-    Pane: ({ tab, project, drop }) => <AgentView project={project} name={tab.name} drop={drop} />,
-    closed: () => {},
+  terminal: {
+    label: (tab) => tab.watching ?? (tab.agent ? TERMINAL_AGENT_LOOKS[tab.agent].label : 'Terminal'),
+    icon: (tab) => (tab.agent ? TERMINAL_AGENT_LOOKS[tab.agent].icon : 'terminal'),
+    Pane: TerminalTab,
   },
-  automation: {
-    label: (tab) => tab.name,
-    icon: () => 'workflow',
-    Pane: ({ tab, project, drop }) => <AutomationView project={project} name={tab.name} drop={drop} />,
-    closed: () => {},
+  settings: {
+    label: () => 'Profile Settings',
+    icon: () => 'settings',
+    Pane: ProfileSettings,
   },
   inbox: {
     label: () => 'Inbox',
     icon: () => 'inbox',
-    Pane: ({ project }) => <InboxView project={project} />,
-    closed: () => {},
+    Pane: InboxView,
   },
-  extension: {
-    label: (tab) => tab.title,
-    icon: (tab) => (isIconName(tab.icon) ? tab.icon : 'file'),
-    Pane: ({ tab, project, active }) => <ExtensionPane tab={tab} project={project} active={active} />,
-    closed: () => {},
+  'project-settings': {
+    label: () => 'Project Settings',
+    icon: () => 'settings',
+    Pane: ProjectSettings,
   },
 }
 
-export const tabKindOf = <KindTab extends Tab>(tab: KindTab) => TAB_KINDS[tab.kind] as unknown as TabKind<KindTab>
+export const tabKindOf = (tab: Tab) => TAB_KINDS[tab.kind] as TabKind<Tab>

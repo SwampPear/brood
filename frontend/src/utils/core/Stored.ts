@@ -7,8 +7,6 @@ export function parseStored(stored: string | null): unknown {
   }
 }
 
-export const readStored = (key: string) => parseStored(localStorage.getItem(key))
-
 // False when the browser would not hold it, which is usually its storage being full.
 export function writeStored(key: string, value: unknown): boolean {
   try {

@@ -1,10 +1,13 @@
-import { ReactFlowProvider } from '@xyflow/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Chart } from '@/types/Chart'
-import { parseChart, serializeChart } from '@/utils/Chart'
-import { commit, type History, historyOf, redo, replace, undo } from '@/utils/History'
-import { ChartCanvas } from './ChartCanvas'
+import { Canvas } from '@canvas/Canvas'
+import { useCanvasHistory } from '@canvas/useCanvasHistory'
 import type { ChartSettings } from '@/types/Settings'
+import { bringToFront, EMPTY_CHART, parseChart, sendToBack, serializeChart, updateLines, updateShapes } from '@/utils/Chart'
+import { CHART_MODEL } from '@/utils/ChartModel'
+import { toFlow } from '@/utils/Flow'
+import { LineEdge } from './LineEdge'
+import { SHAPE_KINDS } from './ShapeKinds'
+import { ShapeNode } from './ShapeNode'
+import { type StyleChange, StyleBar } from './StyleBar'
 
 interface ChartViewProps {
   text: string
@@ -12,94 +15,58 @@ interface ChartViewProps {
   settings: ChartSettings
 }
 
-// How the canvas changes the chart: a frame of a gesture, a finished step, or a move through the history.
-export interface ChartEdits {
-  present: () => Chart
-  frame: (next: Chart) => void
-  step: (next: Chart) => void
-  undo: () => void
-  redo: () => void
-}
+const NODE_TYPES = { shape: ShapeNode }
+const EDGE_TYPES = { line: LineEdge }
+const MENU = { label: 'Add Shape', listLabel: 'Shapes', kinds: SHAPE_KINDS }
 
-type Parsed = { chart: Chart; failure: null } | { chart: null; failure: string }
-
-function parse(text: string): Parsed {
-  try {
-    return { chart: parseChart(text), failure: null }
-  } catch (error) {
-    return { chart: null, failure: `${(error as Error).message} It is left as it is on disk.` }
-  }
-}
-
-const EMPTY_CHART: Chart = { version: 1, shapes: [], lines: [] }
-
+// A chart on brood's canvas, with what is its own: the look of its shapes and lines, and which shape is in front.
 export function ChartView({ text, onChange, settings }: ChartViewProps) {
-  const parsed = useMemo(() => parse(text), [text])
-  const [history, setHistory] = useState(() => historyOf(parsed.chart ?? EMPTY_CHART))
-  const historyNow = useRef(history)
-  const gestureBase = useRef<Chart | null>(null)
-  const lastWritten = useRef<string>(text)
-  // The chart as it stands on disk, in the form it would be written, so an unchanged chart is never written, an empty file included.
-  const onDisk = useRef(serializeChart(parsed.chart ?? EMPTY_CHART))
+  const { document: chart, failure, edits } = useCanvasHistory({ text, parse: parseChart, serialize: serializeChart, empty: EMPTY_CHART, onChange })
 
-  function show(next: History<Chart>) {
-    historyNow.current = next
-    setHistory(next)
-  }
-
-  // A write from outside starts a fresh history, since undoing past it would bring back what the other writer removed. Our own write coming back is not one.
-  useEffect(() => {
-    if (text === lastWritten.current || parsed.chart === null) return
-    lastWritten.current = text
-    gestureBase.current = null
-    onDisk.current = serializeChart(parsed.chart)
-    show(historyOf(parsed.chart))
-  }, [text, parsed])
-
-  if (parsed.chart === null) {
+  if (failure !== null) {
     return (
       <p className="failure" role="alert">
-        {parsed.failure}
+        {failure} It is left as it is on disk.
       </p>
     )
   }
 
-  function save(chart: Chart) {
-    const serialized = serializeChart(chart)
-    if (serialized === onDisk.current) return
-    onDisk.current = serialized
-    lastWritten.current = serialized
-    onChange(serialized)
+  function restyle(selected: Set<string>, change: StyleChange) {
+    const present = edits.present()
+    const lineStyle = { ...change.style }
+    delete lineStyle.fill
+    const shapes = present.shapes.filter((shape) => selected.has(shape.id)).map((shape) => ({ ...shape, style: { ...shape.style, ...change.style } }))
+    const lines = present.lines
+      .filter((line) => selected.has(line.id))
+      .map((line) => ({ ...line, kind: change.kind ?? line.kind, arrows: change.arrows ?? line.arrows, style: { ...line.style, ...lineStyle } }))
+    edits.step(updateLines(updateShapes(present, shapes), lines))
   }
 
-  const edits: ChartEdits = {
-    present: () => historyNow.current.present,
-    frame: (next) => {
-      gestureBase.current ??= historyNow.current.present
-      show(replace(historyNow.current, next))
-    },
-    step: (next) => {
-      const base = gestureBase.current ?? historyNow.current.present
-      gestureBase.current = null
-      const unchanged = serializeChart(next) === serializeChart(base)
-      show(unchanged ? replace(historyNow.current, next) : commit(replace(historyNow.current, base), next))
-      save(next)
-    },
-    undo: () => {
-      if (gestureBase.current !== null) return
-      show(undo(historyNow.current))
-      save(historyNow.current.present)
-    },
-    redo: () => {
-      if (gestureBase.current !== null) return
-      show(redo(historyNow.current))
-      save(historyNow.current.present)
-    },
+  function onShortcut(key: string, withCommand: boolean, selected: string[]) {
+    if (!withCommand || (key !== ']' && key !== '[')) return false
+    edits.step(key === ']' ? bringToFront(edits.present(), selected) : sendToBack(edits.present(), selected))
+    return true
   }
 
   return (
-    <ReactFlowProvider>
-      <ChartCanvas chart={history.present} edits={edits} settings={settings} />
-    </ReactFlowProvider>
+    <Canvas
+      document={chart}
+      edits={edits}
+      model={CHART_MODEL}
+      flowOf={toFlow}
+      nodeTypes={NODE_TYPES}
+      edgeTypes={EDGE_TYPES}
+      menu={MENU}
+      settings={settings}
+      linksHaveText
+      toolbar={(selected) => (
+        <StyleBar
+          shapes={chart.shapes.filter((shape) => selected.has(shape.id))}
+          lines={chart.lines.filter((line) => selected.has(line.id))}
+          onChange={(change) => restyle(selected, change)}
+        />
+      )}
+      onShortcut={onShortcut}
+    />
   )
 }

@@ -10,12 +10,12 @@ export function usePersistedState<Value>(key: string, initial: Value, parse: (st
 
   useEffect(() => {
     if (hydrated) writeStored(key, value)
-  }, [value, hydrated])
+  }, [key, value, hydrated])
 
   useEffect(() => {
     setValue(parse(localStorage.getItem(key)))
     setHydrated(true)
   }, [])
 
-  return [value, setValue] as const
+  return [value, setValue, hydrated] as const
 }

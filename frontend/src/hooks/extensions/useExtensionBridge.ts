@@ -1,54 +1,43 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
-import type { ExtensionPermission } from '@/types/Extension'
-import { answerOf, EXTENSION_METHODS, requestOf, type ExtensionHost } from '@/utils/extensions/ExtensionMethods'
+import { useCallback, useEffect, useRef } from 'react'
+import { answerOf, requestOf, type ExtensionHost } from '@/utils/extensions/ExtensionMethods'
 
-// The page and the host post with the target origin *, since a sandboxed page's origin is null: a message is trusted for coming from the frame's own window, never for where it says it is from.
-export function useExtensionBridge(granted: readonly ExtensionPermission[], host: ExtensionHost) {
-  const latest = useRef({ granted, host })
-  latest.current = { granted, host }
+// Answers the page in a frame. Both sides post with the target origin *, since a sandboxed page's origin is null: a message is trusted for coming from the frame's own window, never for where it says it is from.
+export function useExtensionBridge(host: ExtensionHost) {
+  const latest = useRef(host)
+  latest.current = host
   const frame = useRef<HTMLIFrameElement | null>(null)
   const loads = useRef(0)
-  // A page that goes somewhere else keeps the frame's window, so the window alone would hand the grant to whatever page came next. The count starts again with each frame mounted, since the frame may mount after the bridge, once its grant is read.
-  const frameRef = useRef((element: HTMLIFrameElement) => {
+
+  // A page that goes somewhere else keeps the frame's window, so after a second load nothing in it is answered.
+  const frameRef = useCallback((element: HTMLIFrameElement) => {
     frame.current = element
     loads.current = 0
-    const countLoad = () => loads.current++
+    const countLoad = () => void loads.current++
     element.addEventListener('load', countLoad)
     return () => {
       element.removeEventListener('load', countLoad)
       frame.current = null
     }
-  }).current
-  const post = useRef((message: object) => frame.current?.contentWindow?.postMessage({ brood: 1, ...message }, '*')).current
-
-  useEffect(() => {
-    let events: { close: () => void } | null = null
-    const subscribe = () => {
-      events ??= latest.current.host.api.events({
-        onMessage: (event) => {
-          if (event.type === 'tree' && loads.current <= 1) post({ event: 'tree', payload: { root: event.root } })
-        },
-        onLive: () => {},
-        onClosedForGood: () => {},
-      })
-    }
-    const onMessage = (event: MessageEvent) => {
-      const page = frame.current?.contentWindow
-      const request = requestOf(event.data)
-      if (!page || event.source !== page || !request || loads.current > 1) return
-      answerOf(EXTENSION_METHODS, latest.current.granted, { ...latest.current.host, subscribe }, request).then(post)
-    }
-    window.addEventListener('message', onMessage)
-    return () => {
-      window.removeEventListener('message', onMessage)
-      events?.close()
-    }
   }, [])
 
-  return {
-    frameRef,
-    postEvent: (event: 'file', payload: object) => loads.current <= 1 && post({ event, payload }),
-  }
+  const post = useCallback((message: object) => {
+    if (loads.current <= 1) frame.current?.contentWindow?.postMessage({ brood: 1, ...message }, '*')
+  }, [])
+
+  useEffect(() => {
+    const onMessage = async (event: MessageEvent) => {
+      const request = requestOf(event.data)
+      const isAsker = () => frame.current !== null && event.source === frame.current.contentWindow
+      if (!request || !isAsker() || loads.current > 1) return
+      const answer = await answerOf(latest.current, request)
+      // A model takes a while, and the frame may hold another page by then, whose own request can have the same id.
+      if (isAsker()) post(answer)
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [post])
+
+  return { frameRef, postEvent: useCallback((event: 'file' | 'theme', payload: object) => post({ event, payload }), [post]) }
 }

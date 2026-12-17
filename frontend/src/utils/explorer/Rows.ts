@@ -1,123 +1,50 @@
-import type { DocPath, DocRoot } from '@/types/Doc'
-import type { GitChange, TreeEntry, TreeRoot } from '@/types/Tree'
-import { ancestorsOf } from '@/utils/core/Path'
-import { isRepoRoot, refKey, repoOf, repoRoot, worktreeBranchOf } from '@/utils/doc/Roots'
+import type { TreeEntry, TreeRoot } from '@/types/Tree'
+import { checkoutNameOf, isWorktree, repoOf } from './Roots'
 
 export interface Row {
-  entry: TreeEntry
-  root: DocRoot
+  key: string // `<root>:<path>`; a root's own row has an empty path.
+  root: string
+  path: string
+  name: string
+  kind: 'group' | 'checkout' | 'dir' | 'file'
   depth: number
-  change?: GitChange
-  // A folder with a change somewhere inside it.
-  holdsChanges: boolean
-  ignored: boolean
-  // A repo's own row, holding a row for each of its checkouts rather than any files.
-  group: boolean
+  open: boolean
 }
 
-interface RootFacts {
-  changes: Record<DocPath, GitChange>
-  holders: Set<DocPath>
-  ignored: Set<DocPath>
-}
+export const rowKey = (root: string, path: string) => `${root}:${path}`
 
-const rootEntry = (label: string, entries: TreeEntry[]): TreeEntry => ({ kind: 'dir', path: '', name: label, children: entries })
+// A repository's row is over those of its checkouts, and its own checkout has the key of its root.
+const repositoryKey = (root: string) => `checkouts:${root}`
 
-const holdersOf = (changes: Record<DocPath, GitChange>) => new Set<DocPath>(Object.keys(changes).flatMap((path) => ['', ...ancestorsOf(path)]))
+// A root's row starts open and a folder's starts closed; `toggled` holds the rows the person has turned the other way.
+const isOpen = (kind: Row['kind'], key: string, toggled: ReadonlySet<string>) => (kind === 'group') !== toggled.has(key)
 
-// A repository's checkouts are grouped under its own row; a root of no repository stands alone.
-interface RootGroup {
-  repo?: string
-  trees: TreeRoot[]
-}
-
-const checkoutRepoOf = (tree: Pick<TreeRoot, 'root' | 'branch'>) =>
-  isRepoRoot(tree.root) && (tree.branch !== undefined || worktreeBranchOf(tree.root) !== undefined) ? repoOf(tree.root) : undefined
-
-function groupsOf(roots: TreeRoot[]): RootGroup[] {
-  const groups: RootGroup[] = []
-  for (const tree of roots) {
-    const repo = checkoutRepoOf(tree)
-    const last = groups.at(-1)
-    if (repo !== undefined && last?.repo === repo) last.trees.push(tree)
-    else groups.push({ repo, trees: [tree] })
-  }
-  return groups
-}
-
-export const groupKey = (repo: string) => `group:${repo}`
-
-export const rowKey = (row: Row) => (row.group ? groupKey(repoOf(row.root)) : refKey({ root: row.root, path: row.entry.path }))
-
-const checkoutLabel = (tree: TreeRoot) => tree.branch || worktreeBranchOf(tree.root) || 'detached'
-
-function treeRows({ root, entries, changes = {}, ignored = [] }: TreeRoot, label: string | undefined, expanded: Set<string>, depth: number): Row[] {
-  return walk(label === undefined ? entries : [rootEntry(label, entries)], root, expanded, depth, {
-    changes,
-    holders: holdersOf(changes),
-    ignored: new Set(ignored),
-  })
-}
-
-export function flatten(roots: TreeRoot[], expanded: Set<string>): Row[] {
-  return groupsOf(roots).flatMap(({ repo, trees }) => {
-    if (repo === undefined) return trees.flatMap((tree) => treeRows(tree, tree.label, expanded, 0))
-    const head: Row = {
-      entry: rootEntry(repo, []),
-      root: repoRoot(repo),
-      depth: 0,
-      holdsChanges: trees.some((tree) => Object.keys(tree.changes ?? {}).length > 0),
-      ignored: false,
-      group: true,
-    }
-    return expanded.has(groupKey(repo)) ? [head, ...trees.flatMap((tree) => treeRows(tree, checkoutLabel(tree), expanded, 1))] : [head]
-  })
-}
-
-function walk(entries: TreeEntry[], root: DocRoot, expanded: Set<string>, depth: number, facts: RootFacts): Row[] {
+function entryRows(root: string, entries: TreeEntry[], depth: number, toggled: ReadonlySet<string>): Row[] {
   return entries.flatMap((entry) => {
-    const row: Row = {
-      entry,
-      root,
-      depth,
-      change: facts.changes[entry.path],
-      holdsChanges: entry.kind === 'dir' && facts.holders.has(entry.path),
-      ignored: facts.ignored.has(entry.path),
-      group: false,
-    }
-    return entry.kind === 'dir' && expanded.has(refKey({ root, path: entry.path }))
-      ? [row, ...walk(entry.children, root, expanded, depth + 1, facts)]
-      : [row]
+    const key = rowKey(root, entry.path)
+    const kind = entry.kind
+    const open = kind === 'dir' && isOpen(kind, key, toggled)
+    const row: Row = { key, root, path: entry.path, name: entry.name, kind, depth, open }
+    return open ? [row, ...entryRows(root, entry.children ?? [], depth + 1, toggled)] : [row]
   })
 }
 
-export function folderKeys(roots: TreeRoot[]): Set<string> {
-  const keys = new Set<string>()
-  const collect = (entries: TreeEntry[], root: DocRoot) =>
-    entries.forEach((entry) => {
-      if (entry.kind !== 'dir') return
-      keys.add(refKey({ root, path: entry.path }))
-      collect(entry.children, root)
-    })
-  for (const tree of roots) {
-    const { root, entries } = tree
-    const repo = checkoutRepoOf(tree)
-    if (repo !== undefined) keys.add(groupKey(repo))
-    keys.add(refKey({ root, path: '' }))
-    collect(entries, root)
+// The rows to draw, top to bottom: each root, and under an open one its entries, and under an open folder its own. A repository's checkouts are under one row, and only the one on show is ever open.
+export function flatten(roots: TreeRoot[], toggled: ReadonlySet<string>, checkout: string | null = null): Row[] {
+  const checkoutRows = (tree: TreeRoot): Row[] => {
+    const key = rowKey(tree.root, '')
+    const open = tree.root === checkout && !toggled.has(key)
+    const row: Row = { key, root: tree.root, path: '', name: checkoutNameOf(tree), kind: 'checkout', depth: 1, open }
+    return open ? [row, ...entryRows(tree.root, tree.entries, 2, toggled)] : [row]
   }
-  return keys
-}
-
-// A repo shows one checkout open at a time: the chosen one opens under its repo's row, and the others fold away.
-export function withCheckoutOpened(expanded: Set<string>, roots: TreeRoot[], chosen: DocRoot): Set<string> {
-  const chosenTree = roots.find((tree) => tree.root === chosen)
-  const chosenRepo = chosenTree && checkoutRepoOf(chosenTree)
-  if (chosenRepo === undefined) return expanded
-  const siblings = roots.filter((tree) => tree.root !== chosen && checkoutRepoOf(tree) === chosenRepo)
-  const next = new Set(expanded)
-  siblings.forEach((tree) => next.delete(refKey({ root: tree.root, path: '' })))
-  next.add(groupKey(chosenRepo))
-  next.add(refKey({ root: chosen, path: '' }))
-  return next
+  return roots.flatMap((tree) => {
+    if (isWorktree(tree.root)) return []
+    const key = tree.branch === null ? rowKey(tree.root, '') : repositoryKey(tree.root)
+    const open = isOpen('group', key, toggled)
+    const row: Row = { key, root: tree.root, path: '', name: tree.label, kind: 'group', depth: 0, open }
+    if (!open) return [row]
+    if (tree.branch === null) return [row, ...entryRows(tree.root, tree.entries, 1, toggled)]
+    const worktrees = roots.filter((one) => isWorktree(one.root) && repoOf(one.root) === repoOf(tree.root))
+    return [row, ...[tree, ...worktrees].flatMap(checkoutRows)]
+  })
 }

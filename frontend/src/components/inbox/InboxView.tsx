@@ -1,80 +1,40 @@
 'use client'
 
-import { useState } from 'react'
-import { Button } from '@/components/core/form/Button'
-import { Failure } from '@/components/core/form/Failure'
-import { TextArea } from '@/components/core/form/TextArea'
-import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
+import { Failure } from '@/components/form/Failure'
 import { useInbox } from '@/hooks/inbox/useInbox'
 import { useTabs } from '@/hooks/tabs/useTabs'
-import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import type { Refusal } from '@/types/Refusal'
-import type { InboxItem } from '@/utils/inbox/Inbox'
+import { QuestionItem, StuckItem } from './InboxItem'
 
-// The server answers for the project open, so a tab kept for another project shows nothing until its project is open again, and then mounts afresh.
-export function InboxView({ project }: { project: string }) {
-  const workspace = useWorkspace()
-  if (workspace.active?.name !== project) return null
-  return <ProjectInbox key={project} project={project} />
+// Where the agents waiting on the person are answered.
+export function InboxView() {
+  const { project } = useTabs()
+  return project === null ? null : <ProjectInbox key={project} project={project} />
 }
 
 function ProjectInbox({ project }: { project: string }) {
-  const inbox = useInbox(project)
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 pt-6 pb-6 text-xs text-ink">
-      <Failure message={inbox.failure} />
-      {inbox.loaded && inbox.items.length === 0 && <p className="m-auto text-ink-faint">No terminal agent is waiting on you.</p>}
-      <ul className="m-0 flex list-none flex-col gap-3 p-0" aria-label="Waiting on you">
-        {inbox.items.map((item) => (
-          <WaitingTerminalAgent
-            key={item.session}
-            item={item}
-            onAnswer={(answer) => inbox.answer(item.automation, item.node, item.question ?? '', answer)}
-          />
-        ))}
-      </ul>
-    </div>
-  )
-}
-
-interface WaitingTerminalAgentProps {
-  item: InboxItem
-  onAnswer: (answer: string) => Promise<Refusal>
-}
-
-function WaitingTerminalAgent({ item, onAnswer }: WaitingTerminalAgentProps) {
+  const { inbox, error, answer, dismiss } = useInbox(project)
   const tabs = useTabs()
-  const [answer, setAnswer] = useState('')
-  const submit = useRefusableSubmit(() => setAnswer(''))
-  const name = `${item.automation} · ${item.node}`
-
+  const isEmpty = inbox !== null && inbox.questions.length + inbox.stuck.length === 0
   return (
-    <li className="flex flex-col gap-2 rounded-sm border border-ink/10 p-3" aria-label={name}>
-      <button
-        type="button"
-        className="w-fit cursor-pointer font-semibold text-ink/78 hover:text-ink"
-        aria-label={`Open ${item.automation}`}
-        onClick={() => tabs.openAutomation(item.automation)}
-      >
-        {name}
-      </button>
-      <p className="m-0 whitespace-pre-wrap">
-        {item.question ?? 'Its terminal agent stopped and is waiting on you. Open the automation to see what it said.'}
-      </p>
-      <TextArea
-        label={`Answer ${item.node}`}
-        labelHidden
-        value={answer}
-        onChange={submit.changing(setAnswer)}
-        placeholder="Your answer"
-        refusal={submit.refusal}
-        footer={
-          <Button onClick={() => void submit.run(() => onAnswer(answer))} disabled={submit.busy || answer.trim() === ''}>
-            Send
-          </Button>
-        }
-      />
-    </li>
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 pt-6 pb-6 text-xs text-fg">
+      <Failure message={error} />
+      {isEmpty && <p className="m-auto text-fg-faint">No terminal agent is waiting on you.</p>}
+      {inbox !== null && !isEmpty && (
+        <ul className="m-0 flex list-none flex-col gap-3 p-0" aria-label="Waiting on you">
+          {inbox.questions.map((question) => (
+            <QuestionItem
+              key={question.id}
+              question={question}
+              onAnswer={(text) => answer(question.id, text)}
+              onDismiss={() => dismiss(question.id)}
+              onOpen={() => tabs.watchShell(question.session, question.asker)}
+            />
+          ))}
+          {inbox.stuck.map((run) => (
+            <StuckItem key={run.session} run={run} onOpen={() => tabs.watchShell(run.session, run.agent)} />
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }

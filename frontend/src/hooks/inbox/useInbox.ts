@@ -1,17 +1,16 @@
 'use client'
 
-import { useAutomations } from '@/hooks/automations/useAutomations'
-import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import { inboxItemsOf } from '@/utils/inbox/Inbox'
+import { useJson } from '@/hooks/core/useJson'
+import type { Inbox } from '@/types/Inbox'
+import { deleteJson, postJson } from '@/utils/core/Api'
 
-// The agents of the project's automations that wait on the person, and how one is answered.
+// What waits on the person in a project. A question goes with its shell, so a shell ending reads it again.
 export function useInbox(project: string) {
-  const workspace = useWorkspace()
-  const automations = useAutomations(project, workspace.automationsHeard)
+  const { data, error } = useJson<Inbox>(`/api/inbox?project=${encodeURIComponent(project)}`, ['inbox', 'agents', 'terminals', 'resync'])
   return {
-    items: inboxItemsOf(automations.runs, workspace.terminalStates),
-    loaded: automations.loaded,
-    failure: automations.failure,
-    answer: automations.answer,
+    inbox: data,
+    error,
+    answer: (id: string, answer: string) => postJson('/api/inbox/answer', { id, answer }),
+    dismiss: (id: string) => deleteJson(`/api/inbox?id=${encodeURIComponent(id)}`),
   }
 }

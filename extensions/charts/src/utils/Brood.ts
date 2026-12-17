@@ -3,13 +3,6 @@ import { brood as served } from '/extensions.js'
 import type { ChartSettings } from '@/types/Settings'
 import type { Theme } from '@/types/Theme'
 
-export interface BroodContext extends Theme {
-  project: string
-  root?: string
-  extension: string
-  view: string
-}
-
 export interface BroodFile {
   root: string
   path: string
@@ -17,12 +10,13 @@ export interface BroodFile {
 }
 
 interface Brood {
-  context: () => Promise<BroodContext>
+  context: () => Promise<Theme>
+  onTheme: (handler: (theme: Theme) => void) => () => void
   settings: { read: () => Promise<ChartSettings> }
   file: {
     read: () => Promise<BroodFile>
     write: (text: string) => Promise<void>
-    onChange: (handler: (change: { text: string }) => void) => Promise<() => void>
+    onChange: (handler: (change: { text: string }) => void) => () => void
   }
 }
 

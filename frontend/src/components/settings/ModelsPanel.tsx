@@ -1,166 +1,132 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { broodApi } from '@/api/BroodApi'
-import { NamePrompt } from '@/components/core/dialog/NamePrompt'
-import { Caption } from '@/components/core/form/Caption'
-import { Failure } from '@/components/core/form/Failure'
-import { FormColumn } from '@/components/core/form/FormColumn'
-import { Icon } from '@/components/core/icon/Icon'
-import { OptionsMenu } from '@/components/core/menu/OptionsMenu'
-import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
-import type { HostSettings, ModelRole, ModelsSettings, ModelsSettingsChange } from '@/types/Models'
-import { messageOf } from '@/utils/core/Errors'
-import { DECISION_DEFAULTS, HOSTS, hostLabelOf, REASONING_DEFAULTS } from '@/utils/settings/ModelHosts'
+import { useState } from 'react'
+import { OptionsMenu } from '@/components/core/OptionsMenu'
+import { TextPrompt } from '@/components/dialog/TextPrompt'
+import { Failure } from '@/components/form/Failure'
+import { useAttempt } from '@/hooks/core/useAttempt'
+import { useJson } from '@/hooks/core/useJson'
+import type { ModelHost, ModelRole, ModelsChange, ModelsSettings } from '@/types/Models'
+import { putJson } from '@/utils/core/Api'
+import { menuOf, section } from '@/utils/core/Menus'
+import { HOST_LOOKS, ROLES } from '@/utils/settings/Models'
 import { ModelDialog } from './ModelDialog'
 import { PanelRow, PanelTable } from './PanelTable'
 
-const ROLES: { role: ModelRole; label: string; description: string; defaults: typeof DECISION_DEFAULTS }[] = [
-  {
-    role: 'decision',
-    label: 'Decision Model',
-    description: 'Answers the typed questions of extensions with the decide permission, choosing among what they offer.',
-    defaults: DECISION_DEFAULTS,
-  },
-  {
-    role: 'reasoning',
-    label: 'Reasoning Model',
-    description: 'Writes JSON in a schema for extensions with the generate permission, such as new or changed parts.',
-    defaults: REASONING_DEFAULTS,
-  },
-]
+const PATH = '/api/models/settings'
 
-type Editing = { kind: 'model'; role: ModelRole } | { kind: 'key'; host: HostSettings } | { kind: 'base-url' }
+type Editing = { kind: 'model'; role: ModelRole } | { kind: 'key'; host: ModelHost } | { kind: 'base-url' }
 
+// The two models brood asks for the person, where each is reached, and the keys they are asked with.
 export function ModelsPanel() {
-  const [saved, setSaved] = useState<ModelsSettings | null>(null)
-  const [failure, setFailure] = useState<string | null>(null)
+  const { data: saved, error, reload } = useJson<ModelsSettings>(PATH, ['resync'])
+  const removal = useAttempt()
   const [editing, setEditing] = useState<Editing | null>(null)
-  const acting = useRefusableSubmit()
+  if (!saved) return <Failure message={error} />
 
-  useEffect(() => {
-    broodApi.modelsSettings().then(setSaved, (error) => setFailure(messageOf(error)))
-  }, [])
-
-  if (!saved) return <Failure message={failure} />
-
-  const save = async (change: ModelsSettingsChange) => {
-    setSaved(await broodApi.writeModelsSettings(change))
-    return null
+  const save = async (change: ModelsChange) => {
+    await putJson<ModelsSettings>(PATH, change)
+    await reload()
   }
-  const hostOf = (id: string) => saved.hosts.find((host) => host.id === id)
-  const role = editing?.kind === 'model' ? ROLES.find((one) => one.role === editing.role) : undefined
+  const close = () => setEditing(null)
+  const hostOf = (id: ModelHost) => saved.hosts.find((host) => host.id === id)
+  const editedRole = editing?.kind === 'model' ? ROLES.find(({ role }) => role === editing.role) : undefined
 
   return (
-    <FormColumn>
-      <Caption name="Models" hint="Extensions ask these through brood, with your keys, at your cost. No extension sees a key.">
-        <PanelTable label="Models">
-          {ROLES.map(({ role, label }) => {
-            const choice = saved[role]
-            return (
-              <PanelRow
-                key={role}
-                icon={<Icon name="chip" size={18} />}
-                label={label}
-                hint={choice.model}
-                meta={[hostLabelOf(choice.host), !hostOf(choice.host)?.hasKey && 'No key'].filter(Boolean).join(' · ')}
-                actions={
-                  <OptionsMenu
-                    label={label}
-                    sections={[
-                      { actions: [{ id: 'edit', label: `Edit ${label}`, icon: 'pencil', onSelect: () => setEditing({ kind: 'model', role }) }] },
-                    ]}
-                  />
-                }
-              />
-            )
-          })}
-        </PanelTable>
-      </Caption>
+    <>
+      <p className="m-0 text-fg/60">Brood asks these with your keys, at your cost. They are the same in every profile.</p>
+      <PanelTable label="Models">
+        {ROLES.map(({ role, label }) => {
+          const { host, model } = saved[role]
+          return (
+            <PanelRow
+              key={role}
+              icon="chip"
+              label={label}
+              hint={model}
+              meta={hostOf(host)?.hasKey ? HOST_LOOKS[host].label : `${HOST_LOOKS[host].label} · No key`}
+              actions={
+                <OptionsMenu
+                  label={`Options for ${label}`}
+                  sections={menuOf(section({ id: 'edit', label: 'Edit Model', icon: 'pencil', onSelect: () => setEditing({ kind: 'model', role }) }))}
+                />
+              }
+            />
+          )
+        })}
+      </PanelTable>
 
-      <Caption name="Hosts" hint="A key is saved in brood's user data folder, readable by you alone, and never shown again.">
-        <PanelTable label="Hosts">
-          {saved.hosts.map((host) => {
-            const label = hostLabelOf(host.id)
-            return (
-              <PanelRow
-                key={host.id}
-                icon={<Icon name="settings" size={18} />}
-                label={label}
-                hint={host.id === 'custom' ? host.baseUrl || 'No base URL' : undefined}
-                meta={host.hasKey ? 'Key saved' : 'No key'}
-                actions={
-                  <OptionsMenu
-                    label={label}
-                    sections={[
-                      {
-                        actions: [
-                          {
-                            id: 'key',
-                            label: host.hasKey ? 'Replace Key' : 'Set Key',
-                            icon: 'pencil',
-                            onSelect: () => setEditing({ kind: 'key', host }),
-                          },
-                          ...(host.id === 'custom'
-                            ? [{ id: 'base-url', label: 'Set Base URL', icon: 'pencil' as const, onSelect: () => setEditing({ kind: 'base-url' }) }]
-                            : []),
-                          ...(host.hasKey
-                            ? [
-                                {
-                                  id: 'remove-key',
-                                  label: 'Remove Key',
-                                  icon: 'trash' as const,
-                                  onSelect: () => void acting.run(() => save({ keys: { [host.id]: '' } })),
-                                },
-                              ]
-                            : []),
-                        ],
+      <h3 className="m-0 mt-2 text-xs font-semibold text-fg">Hosts</h3>
+      <p className="m-0 text-fg/60">
+        Keys are kept in brood’s user data folder, readable by you alone, and never shown again. Each goes to its own host only.
+      </p>
+      <PanelTable label="Hosts">
+        {saved.hosts.map(({ id, hasKey, baseUrl }) => {
+          const { label } = HOST_LOOKS[id]
+          return (
+            <PanelRow
+              key={id}
+              icon="plug"
+              label={label}
+              hint={id === 'custom' ? baseUrl || 'No base URL' : undefined}
+              meta={hasKey ? 'Key saved' : 'No key'}
+              actions={
+                <OptionsMenu
+                  label={`Options for ${label}`}
+                  sections={menuOf(
+                    section(
+                      { id: 'key', label: hasKey ? 'Replace Key' : 'Set Key', icon: 'pencil', onSelect: () => setEditing({ kind: 'key', host: id }) },
+                      id === 'custom' && { id: 'base-url', label: 'Set Base URL', icon: 'pencil', onSelect: () => setEditing({ kind: 'base-url' }) },
+                      hasKey && {
+                        id: 'remove-key',
+                        label: 'Remove Key',
+                        icon: 'trash',
+                        onSelect: () => void removal.attempt(() => save({ keys: { [id]: '' } })),
                       },
-                    ]}
-                  />
-                }
-              />
-            )
-          })}
-        </PanelTable>
-      </Caption>
-      <Failure message={acting.refusal} />
+                    ),
+                  )}
+                />
+              }
+            />
+          )
+        })}
+      </PanelTable>
+      <Failure message={removal.failure ?? error} />
 
-      {editing?.kind === 'model' && role && (
+      {editedRole && (
         <ModelDialog
-          title={`Edit ${role.label}`}
-          description={role.description}
-          choice={saved[role.role]}
-          defaults={role.defaults}
-          onSubmit={(choice) => save({ [role.role]: choice })}
-          onClose={() => setEditing(null)}
+          title={`Edit ${editedRole.label}`}
+          description={editedRole.hint}
+          choice={saved[editedRole.role]}
+          defaults={editedRole.defaults}
+          onSubmit={(choice) => save({ [editedRole.role]: choice })}
+          onClose={close}
         />
       )}
       {editing?.kind === 'key' && (
-        <NamePrompt
-          title={`${hostLabelOf(editing.host.id)} Key`}
+        <TextPrompt
+          title={`${HOST_LOOKS[editing.host].label} Key`}
+          label="Key"
           confirmLabel="Save"
-          fieldLabel="API Key"
-          mono
+          placeholder={HOST_LOOKS[editing.host].keyHint}
           secret
-          placeholder={HOSTS.find((host) => host.id === editing.host.id)?.keyHint ?? ''}
-          onSubmit={(key) => save({ keys: { [editing.host.id]: key } })}
-          onClose={() => setEditing(null)}
+          onSubmit={(key) => save({ keys: { [editing.host]: key } })}
+          onClose={close}
         />
       )}
       {editing?.kind === 'base-url' && (
-        <NamePrompt
+        <TextPrompt
           title="Other Host"
-          description="Laid out as OpenRouter is: brood calls <base URL>/decisions and <base URL>/chat/completions."
+          description="A host laid out as OpenRouter is."
+          label="Base URL"
           confirmLabel="Save"
-          fieldLabel="Base URL"
-          mono
           initialValue={hostOf('custom')?.baseUrl ?? ''}
           placeholder="https://openrouter.ai/api/v1"
+          optional
           onSubmit={(customBaseUrl) => save({ customBaseUrl })}
-          onClose={() => setEditing(null)}
+          onClose={close}
         />
       )}
-    </FormColumn>
+    </>
   )
 }

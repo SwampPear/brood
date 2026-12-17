@@ -3,4 +3,4 @@
 Read [README.md](README.md) first.
 
 - `make vet` and `make test` are the checks.
-- Tests go in `tests/<package>/` as an external test package with a dot import, as in `backend/`.
+- `brood` is a binary crate with no library to import, so a test stays in a `#[cfg(test)]` module beside its code.

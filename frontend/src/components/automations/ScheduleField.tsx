@@ -1,43 +1,45 @@
 'use client'
 
 import { useState } from 'react'
-import { NumberField } from '@/components/core/form/NumberField'
-import { Select } from '@/components/core/menu/Select'
+import { Select } from '@/components/form/Select'
 import { everyOf, largestUnitOf, minutesIn, minutesOfEvery, SCHEDULE_UNITS, type ScheduleUnit } from '@/utils/automations/Schedule'
+import { CARD_INPUT } from './RepoField'
 
-interface ScheduleFieldProps {
-  label: string
-  every: unknown
-  onChange: (every: string) => void
-}
+const UNITS = SCHEDULE_UNITS.map(({ unit, label }) => ({ value: unit, label }))
 
-const UNIT_OPTIONS = SCHEDULE_UNITS.map(({ unit, label }) => ({ value: unit, label }))
-
-export function ScheduleField({ label, every, onChange }: ScheduleFieldProps) {
+// How often a schedule starts its automation, as a count of a unit. A duration written by hand that is no whole count of minutes shows as no count until one is typed.
+export function ScheduleField({ every, onChange }: { every: string; onChange: (every: string) => void }) {
   const minutes = minutesOfEvery(every) ?? 0
   const [chosenUnit, setChosenUnit] = useState<ScheduleUnit>(() => largestUnitOf(minutes))
   const unit = minutes % minutesIn(chosenUnit) === 0 ? chosenUnit : largestUnitOf(minutes)
   const count = minutes / minutesIn(unit)
 
+  function typed(value: string) {
+    const next = Math.round(Number(value))
+    if (next >= 1) onChange(everyOf(next, unit))
+  }
+
   return (
     <>
-      <NumberField
-        label={label}
-        value={count > 0 ? String(count) : ''}
-        onChange={(value) => onChange(everyOf(Math.max(0, Math.round(Number(value)) || 0), unit))}
+      <span className="text-fg-faint">Every</span>
+      <input
+        type="number"
         min={1}
-        max={999}
-        invalid={count < 1}
+        className={`${CARD_INPUT} w-12`}
+        aria-label="Every"
+        defaultValue={count > 0 ? count : ''}
+        key={count}
+        onBlur={(event) => typed(event.target.value)}
+        onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
       />
       <Select
-        label={`${label} unit`}
+        label="Unit"
         value={unit}
-        options={UNIT_OPTIONS}
+        options={UNITS}
         onChange={(next) => {
           setChosenUnit(next as ScheduleUnit)
           onChange(everyOf(Math.max(1, count), next as ScheduleUnit))
         }}
-        compact
       />
     </>
   )

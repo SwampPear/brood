@@ -9,10 +9,7 @@ import { paintPage } from '@/utils/Theme'
 function OpenChart({ openedAs, settings }: { openedAs: string; settings: ChartSettings }) {
   const [text, setText] = useState(openedAs)
 
-  useEffect(() => {
-    const listening = brood.file.onChange((change) => setText(change.text))
-    return () => void listening.then((stop) => stop())
-  }, [])
+  useEffect(() => brood.file.onChange((change) => setText(change.text)), [])
 
   function change(next: string) {
     setText(next)
@@ -22,6 +19,7 @@ function OpenChart({ openedAs, settings }: { openedAs: string; settings: ChartSe
   return <ChartView text={text} onChange={change} settings={settings} />
 }
 
+brood.onTheme(paintPage)
 paintPage(await brood.context())
 const root = createRoot(document.getElementById('chart') as HTMLElement)
 try {

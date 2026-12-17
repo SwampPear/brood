@@ -4,7 +4,7 @@ This file is the agent context for this repository, written for any coding agent
 
 ## First steps
 
-Read the repo `README.md` for overview and setup before changing anything, and read the `README.md` and `AGENTS.md` of every directory you touch: each directory's `AGENTS.md` carries rules of its own.
+Read the `README.md` of every directory you touch before changing anything, and its `AGENTS.md` where it has one: each directory's `AGENTS.md` carries rules of its own. The packages are `cli/` (Rust), `daemon/` (Rust), `frontend/` (Next.js), `extensions/` (TypeScript pages shown in a tab) and `tests/` (end-to-end). `old/` is the code being ported and is read-only reference.
 
 This context is short on purpose. Simplicity and elegance win.
 
@@ -19,13 +19,13 @@ This context is short on purpose. Simplicity and elegance win.
 7. **No comments**: write zero comments or docblocks unless the code genuinely cannot say it: a non-obvious constraint, a workaround with its reason, or a spec reference.
 8. **Read before you write**: find the closest existing example in the repo and follow its layout, naming, error handling, import order, and test style. If there is no precedent, say so before inventing one.
 9. **TypeScript**: no semicolons, and prefer interfaces.
-10. **Go**: order a file as constants, then private types and functions, then public functions last, each public one under a one-line doc comment. `backend/internal/utils/fs/select.go` is the model.
+10. **Rust**: `cargo fmt` and clippy with warnings denied are the style. Order a file as constants, then private types and functions, then public ones last.
 
 ## Tests
 
-Write an end-to-end test in `e2e/tests/<feature>/` for any change a user can see or that reaches the disk, following `e2e/AGENTS.md`. Add to the file for that subject, or start one for a new subject. Never overwrite or delete a test that is already there to make room for a change: change one of its assertions only when the behaviour it checks changed on purpose, and say so in the commit.
+Write an end-to-end test in `tests/<feature>/` for any change a user can see or that reaches the disk, following `tests/AGENTS.md`. Add to the file for that subject, or start one for a new subject. Never overwrite or delete a test that is already there to make room for a change: change one of its assertions only when the behaviour it checks changed on purpose, and say so in the commit.
 
-Do not run the full `make e2e` by default: it takes about six minutes. Run `make test` and the end-to-end files for what you changed, with `make e2e ARGS="tests/<feature>/<file>.e2e.ts"`. Run the whole suite only for a significant or important change, such as a new feature, a change to code many features share, or a rebase that brings in a lot, and then once, when the change is finished. A follow-up fix, a review fix, or a change to wording or docs does not need it again.
+Do not run the whole end-to-end suite by default: it is slow. Run each package's own checks and the end-to-end files for what you changed, with `make -C tests test ARGS="<feature>/<file>.e2e.ts"`. Run the whole suite only for a significant or important change, such as a new feature, a change to code many features share, or a rebase that brings in a lot, and then once, when the change is finished. A follow-up fix, a review fix, or a change to wording or docs does not need it again.
 
 ## Commits
 
@@ -37,7 +37,7 @@ Research a structural or architectural decision before making it: patterns, data
 
 ## Merging
 
-Run the full check suite at the root before merging or opening a PR: `make test` for every package's tests, typechecks, and lints, and `make e2e` for the end-to-end suite, whole or only the files the change touches, as Tests says. Both must pass. Review every change against `.agents/review.md` first, in a fresh session and never in the context that wrote the change. Judge blast radius by callers, not by files touched.
+Run every touched package's checks before merging or opening a PR: `make vet` and `make test` in `cli/` and `daemon/`, `npm run typecheck`, `npm test` and `npm run fmt:check` in `frontend/`, `make test` in `extensions/`, and the end-to-end suite in `tests/`, whole or only the files the change touches, as Tests says. All must pass. Review every change against `.agents/review.md` first, in a fresh session and never in the context that wrote the change. Judge blast radius by callers, not by files touched.
 
 ## Living context
 
@@ -64,7 +64,7 @@ This context is a living document. When the written rules disagree with the patt
 - Commit or push unless asked.
 - Review a change in the same session that wrote it; start a fresh session for the review.
 - Commit secrets, `.env` files, or credentials.
-- Commit build output (`node_modules/`, `.next/`, or anything else the build writes).
+- Commit build output (`node_modules/`, `.next/`, `target/`, or anything else the build writes).
 - Force-push or rewrite shared history.
 - Use environment variables from unintended sources (commented-out values, values found elsewhere on the machine).
 - Edit a file an app owns (its config or state) by hand; change it through the app's API.

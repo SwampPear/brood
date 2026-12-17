@@ -1,47 +1,34 @@
-import type { DocRoot } from './Doc'
-import type { ColorScheme } from './Theme'
+export type TerminalAgentId = 'claude' | 'muse' | 'codex'
 
-export type TerminalClientMessage = { type: 'input'; data: string } | { type: 'resize'; cols: number; rows: number }
-
-// `ready` comes first on every connection; `resumed` is false for a new shell, whether the first or one standing in for a shell that is gone.
-export type TerminalServerMessage =
-  | { type: 'ready'; session: string; resumed: boolean }
-  | { type: 'output'; data: string }
-  | { type: 'exit'; code: number }
-
-// What a new shell is opened with, asked again on every reconnect since a shell that is gone is replaced by a new one.
-export interface TerminalOpening {
-  project: string
-  root?: DocRoot
-  terminalAgent?: string
-  scheme: ColorScheme
-}
-
-export interface TerminalSize {
-  cols: number
-  rows: number
-}
-
-// What a shell is doing: working while it keeps writing, waiting from a bell or a notification until something is typed into it, else idle.
-export type TerminalState = 'idle' | 'working' | 'waiting'
-
-// A shell that ended is said to be gone, once.
-export type TerminalChange = TerminalState | 'gone'
-
-export interface TerminalStateOf {
-  session: string
-  state: TerminalState
-}
-
-// The close codes the server ends a socket with when reconnecting would not help.
-export const TERMINAL_TAKEN = 4000
-export const TERMINAL_ENDED = 4001
-export const TERMINAL_REFUSED = 4004
-
-// The agents and their default commands are the backend's; the page reads them from GET /api/terminal-agents.
-export interface TerminalAgentInfo {
-  id: string
+// A program a terminal can open as, as the daemon lists it.
+export interface TerminalAgent {
+  id: TerminalAgentId
   defaultCommand: string
-  // The models an agent is offered for this terminal agent, each as its --model takes it.
-  models: string[]
+  models: string[] // Offered for an agent run on it, each as its --model takes it.
 }
+
+export type ShellState = 'waiting' | 'working' | 'idle' // Waiting is for the person: its program rang the bell and nobody has typed since.
+
+export interface RunningShell {
+  session: string
+  state: ShellState
+}
+
+export type ToShell = { type: 'input'; data: string } | { type: 'resize'; cols: number; rows: number }
+
+// `ready` comes first on every connection; `resumed` is false for a new shell, the first or one standing in for a shell that is gone.
+export type FromShell = { type: 'ready'; resumed: boolean } | { type: 'output'; data: string } | { type: 'exit'; code: number }
+
+// What a new shell is opened with; one already running is left as it is.
+export interface ShellOpening {
+  session: string
+  project: string // The project's folder.
+  root: string
+  agent?: TerminalAgentId // Left out, the shell runs nothing of its own.
+  resumeOnly?: boolean // Refused when the session has no shell, rather than given a new one.
+  dark: boolean
+}
+
+// The close codes the daemon ends a socket with when coming back would not help. A refusal carries its reason.
+export const SHELL_TAKEN = 4000
+export const SHELL_ENDED = 4001

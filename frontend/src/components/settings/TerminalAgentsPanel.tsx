@@ -1,92 +1,89 @@
 'use client'
 
 import { useState } from 'react'
-import { NamePrompt } from '@/components/core/dialog/NamePrompt'
-import { Caption } from '@/components/core/form/Caption'
-import { Failure } from '@/components/core/form/Failure'
-import { Icon } from '@/components/core/icon/Icon'
-import { OptionsMenu } from '@/components/core/menu/OptionsMenu'
-import { FormColumn } from '@/components/core/form/FormColumn'
-import { terminalAgentLookOf } from '@/components/terminal/TerminalAgentLooks'
-import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
-import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import type { TerminalAgentInfo } from '@/types/Terminal'
+import { OptionsMenu } from '@/components/core/OptionsMenu'
+import { TextPrompt } from '@/components/dialog/TextPrompt'
+import { Failure } from '@/components/form/Failure'
+import { Switch } from '@/components/form/Switch'
+import { useAttempt } from '@/hooks/core/useAttempt'
+import { useJson } from '@/hooks/core/useJson'
+import { useProfiles } from '@/hooks/profile/useProfiles'
+import type { Profile } from '@/types/Profile'
+import type { TerminalAgent, TerminalAgentId } from '@/types/Terminal'
+import { menuOf, section } from '@/utils/core/Menus'
+import { TERMINAL_AGENT_LOOKS } from '@/utils/terminal/TerminalAgents'
 import { PanelRow, PanelTable } from './PanelTable'
 
-export function TerminalAgentsPanel() {
-  const workspace = useWorkspace()
-  const [editing, setEditing] = useState<TerminalAgentInfo | null>(null)
-  const resetting = useRefusableSubmit()
-
-  const profile = workspace.profile
-  if (!profile) return null
-  const written = (id: string) => profile.terminalAgentCommands[id] ?? ''
-  const write = (id: string, command: string) => workspace.updateProfile({ terminalAgentCommands: { [id]: command } })
-  const nudgesOn = (id: string) => profile.nudges[id] !== false
+// The line each terminal agent is opened on, and whether brood types into it when it has mail.
+export function TerminalAgentsPanel({ profile }: { profile: Profile }) {
+  const { data: agents, error } = useJson<TerminalAgent[]>('/api/terminal-agents', ['resync'])
+  const profiles = useProfiles()
+  const change = useAttempt()
+  const [editing, setEditing] = useState<TerminalAgent | null>(null)
+  const writeCommand = (id: TerminalAgentId, command: string) => profiles.update(profile.name, { terminalAgentCommands: { [id]: command } })
 
   return (
-    <FormColumn>
-      <Caption name="Terminal Agents">
-        <PanelTable>
-          {workspace.terminalAgents.map((agent) => {
-            const { label, icon } = terminalAgentLookOf(agent.id)
+    <>
+      <p className="m-0 text-fg/60">
+        The line a terminal runs to open each agent. With nudges on, brood types into an agent’s terminal when it has mail.
+      </p>
+      <Failure message={error} />
+      {agents && (
+        <PanelTable label="Terminal Agents">
+          {agents.map((agent) => {
+            const { label, icon } = TERMINAL_AGENT_LOOKS[agent.id]
+            const written = profile.terminalAgentCommands[agent.id]
             return (
               <PanelRow
                 key={agent.id}
-                icon={<Icon name={icon} size={18} />}
+                icon={icon}
                 label={label}
-                hint={written(agent.id) || agent.defaultCommand}
-                meta={[!written(agent.id) && 'Default', !nudgesOn(agent.id) && 'Nudges off'].filter(Boolean).join(' · ') || undefined}
+                hint={written ?? agent.defaultCommand}
+                meta={written ? undefined : 'Default'}
                 actions={
-                  <OptionsMenu
-                    label={label}
-                    sections={[
-                      {
-                        actions: [
-                          { id: 'edit', label: 'Edit Terminal Agent', icon: 'terminal', onSelect: () => setEditing(agent) },
-                          ...(written(agent.id)
-                            ? [
-                                {
-                                  id: 'default',
-                                  label: 'Reset to Default',
-                                  icon: 'rotate-ccw' as const,
-                                  onSelect: () => void resetting.run(() => write(agent.id, '')),
-                                },
-                              ]
-                            : []),
-                          {
-                            id: 'nudges',
-                            label: nudgesOn(agent.id) ? 'Turn Nudges Off' : 'Turn Nudges On',
-                            icon: 'bot' as const,
-                            onSelect: () => void resetting.run(() => workspace.updateProfile({ nudges: { [agent.id]: !nudgesOn(agent.id) } })),
+                  <>
+                    <Switch
+                      label="Nudges"
+                      checked={profile.nudges[agent.id] ?? true}
+                      disabled={change.busy}
+                      onChange={(on) => void change.attempt(() => profiles.update(profile.name, { nudges: { [agent.id]: on } }))}
+                    />
+                    <OptionsMenu
+                      label={`Options for ${label}`}
+                      sections={menuOf(
+                        section(
+                          { id: 'edit', label: 'Edit Command', icon: 'terminal', onSelect: () => setEditing(agent) },
+                          written !== undefined && {
+                            id: 'reset',
+                            label: 'Reset to Default',
+                            icon: 'rotate-ccw',
+                            onSelect: () => void change.attempt(() => writeCommand(agent.id, '')),
                           },
-                        ],
-                      },
-                    ]}
-                  />
+                        ),
+                      )}
+                    />
+                  </>
                 }
               />
             )
           })}
         </PanelTable>
-      </Caption>
-      <Failure message={resetting.refusal} />
-
+      )}
+      <Failure message={change.failure} />
       {editing && (
-        <NamePrompt
-          title={`Edit ${terminalAgentLookOf(editing.id).label}`}
+        <TextPrompt
+          title={`Edit ${TERMINAL_AGENT_LOOKS[editing.id].label}`}
+          description="Clear it to go back to the default."
+          label="Command"
           confirmLabel="Save"
-          size="large"
-          fieldLabel="Command"
-          fieldLabelHidden
-          mono
-          allowEmpty
-          initialValue={written(editing.id) || editing.defaultCommand}
+          initialValue={profile.terminalAgentCommands[editing.id] ?? editing.defaultCommand}
           placeholder={editing.defaultCommand}
-          onSubmit={(command) => write(editing.id, command === editing.defaultCommand ? '' : command)}
+          optional
+          wide
+          onSubmit={(command) => writeCommand(editing.id, command)}
           onClose={() => setEditing(null)}
         />
       )}
-    </FormColumn>
+    </>
   )
 }

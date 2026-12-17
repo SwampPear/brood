@@ -1,65 +1,76 @@
 'use client'
 
 import { useState } from 'react'
-import { Modal } from '@/components/core/dialog/Modal'
-import { Button } from '@/components/core/form/Button'
-import { Failure } from '@/components/core/form/Failure'
-import { NameField } from '@/components/core/form/NameField'
-import { Select } from '@/components/core/menu/Select'
-import { useRefusableSubmit } from '@/hooks/core/useRefusableSubmit'
+import { Modal } from '@/components/dialog/Modal'
+import { Button } from '@/components/form/Button'
+import { Failure } from '@/components/form/Failure'
+import { Field } from '@/components/form/Field'
+import { Select } from '@/components/form/Select'
+import { TextField } from '@/components/form/TextField'
+import { useAttempt } from '@/hooks/core/useAttempt'
 import type { ModelChoice, ModelHost } from '@/types/Models'
-import type { Refusal } from '@/types/Refusal'
-import { HOSTS } from '@/utils/settings/ModelHosts'
+import { HOST_LOOKS } from '@/utils/settings/Models'
+
+const HOST_OPTIONS = Object.entries(HOST_LOOKS).map(([value, { label }]) => ({ value, label }))
 
 interface ModelDialogProps {
   title: string
   description: string
   choice: ModelChoice
-  // The model each host offers by default for this role, filled in when the host changes.
-  defaults: Partial<Record<ModelHost, string>>
-  onSubmit: (choice: ModelChoice) => Promise<Refusal>
+  defaults: Partial<Record<ModelHost, string>> // The model filled in when the host is changed.
+  onSubmit: (choice: ModelChoice) => Promise<unknown>
   onClose: () => void
 }
 
 export function ModelDialog({ title, description, choice, defaults, onSubmit, onClose }: ModelDialogProps) {
-  const [host, setHost] = useState(choice.host)
-  const [model, setModel] = useState(choice.model)
-  const form = useRefusableSubmit(onClose)
-  const { changing } = form
+  const [draft, setDraft] = useState(choice)
+  const save = useAttempt()
+  const model = draft.model.trim()
 
-  const chooseHost = (next: string) => {
-    const chosen = next as ModelHost
-    setHost(chosen)
-    if (defaults[chosen]) setModel(defaults[chosen])
+  const edit = (next: ModelChoice) => {
+    save.clear()
+    setDraft(next)
+  }
+  const submit = async () => {
+    if (await save.attempt(() => onSubmit({ host: draft.host, model }))) onClose()
   }
 
   return (
     <Modal
       title={title}
-      description={description}
-      size="small"
       onClose={onClose}
       footer={
-        <Button form="model-choice" disabled={!model.trim() || form.busy}>
+        <Button form="model-choice" disabled={!model || save.busy}>
           Save
         </Button>
       }
     >
-      <form id="model-choice" className="flex flex-col gap-3" onSubmit={form.onFormSubmit(() => onSubmit({ host, model: model.trim() }))}>
-        <div className="flex flex-col gap-[0.3rem] text-ink-faint">
-          Host
-          <Select label="Host" value={host} options={HOSTS.map(({ id, label }) => ({ value: id, label }))} onChange={changing(chooseHost)} />
-        </div>
-        <NameField
-          value={model}
-          onChange={changing(setModel)}
-          refusal={null}
-          placeholder="anthropic/claude-sonnet-5.5"
+      <form
+        id="model-choice"
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (!save.busy) void submit()
+        }}
+      >
+        <p className="m-0 text-fg/60">{description}</p>
+        <Field label="Host">
+          <Select
+            label="Host"
+            value={draft.host}
+            options={HOST_OPTIONS}
+            onChange={(host) => edit({ host: host as ModelHost, model: defaults[host as ModelHost] ?? draft.model })}
+          />
+        </Field>
+        <TextField
           label="Model"
-          mono
+          value={draft.model}
+          onChange={(next) => edit({ ...draft, model: next })}
+          placeholder={defaults[draft.host] ?? 'Its id there'}
           autoFocus={false}
+          mono
         />
-        <Failure message={form.refusal} />
+        <Failure message={save.failure} />
       </form>
     </Modal>
   )

@@ -1,10 +1,9 @@
-export interface ProjectSummary {
+export interface Project {
   name: string
+  folder: string // Its identity: two projects can share a name.
 }
 
-export interface Project extends ProjectSummary {
-  path: string
+export interface Projects {
+  open: string | null // The open project's folder.
+  projects: Project[]
 }
-
-// Scopes as utils/core/Scopes spells them: a project's name.
-export type ScopeChange = { kind: 'renamed'; from: string; to: string } | { kind: 'removed'; scopes: string[] }

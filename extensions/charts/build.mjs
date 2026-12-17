@@ -1,27 +1,17 @@
-import { cpSync, mkdirSync, rmSync, watchFile } from 'node:fs'
+import { cpSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { build, context } from 'esbuild'
+import { build } from 'esbuild'
 
 const source = dirname(fileURLToPath(import.meta.url))
-// brood reads an extension from a folder of its own name, so the built one is extensions/dist/charts.
+// The daemon serves each extension from a folder of its own name.
 const built = join(source, '..', 'dist', 'charts')
 
-// With --watch, make dev rebuilds on every change, and brood reloads the pages showing it. The folder is kept, since brood is already serving it.
-const watching = process.argv.includes('--watch')
-const pages = ['brood.json', 'index.html']
-const copy = (file) => cpSync(join(source, file), join(built, file))
-const bundle = async (options) => (watching ? (await context(options)).watch() : build(options))
-
-if (!watching) rmSync(built, { recursive: true, force: true })
+rmSync(built, { recursive: true, force: true })
 mkdirSync(built, { recursive: true })
-for (const file of pages) {
-  copy(file)
-  // Polled rather than watched, since an editor that saves by renaming would end a watch after its first save.
-  if (watching) watchFile(join(source, file), { interval: 300 }, () => copy(file))
-}
+for (const file of ['brood.json', 'index.html']) cpSync(join(source, file), join(built, file))
 
-await bundle({
+await build({
   absWorkingDir: source,
   bundle: true,
   minify: true,
@@ -31,5 +21,7 @@ await bundle({
   format: 'esm',
   target: 'es2023',
   external: ['/extensions.js'],
+  // The canvas it shares with the site is in the site's folder, and takes these from here, so a page has one of each.
+  alias: Object.fromEntries(['react', 'react-dom', '@xyflow/react'].map((name) => [name, join(source, 'node_modules', name)])),
   define: { 'process.env.NODE_ENV': '"production"' },
 })

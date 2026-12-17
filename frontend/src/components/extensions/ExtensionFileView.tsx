@@ -1,45 +1,34 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { broodApi } from '@/api/BroodApi'
 import { useExtensionBridge } from '@/hooks/extensions/useExtensionBridge'
-import { useTabs } from '@/hooks/tabs/useTabs'
-import { useWorkspace } from '@/hooks/workspace/useWorkspace'
-import type { DocRef } from '@/types/Doc'
-import type { FileHandling } from '@/utils/extensions/FileHandlers'
+import type { Theme } from '@/types/Theme'
+import { apiUrl } from '@/utils/core/Api'
 import { basename } from '@/utils/core/Path'
-import { extensionKeyOf } from '@/utils/extensions/ExtensionLook'
+import { paintOf } from '@/utils/extensions/ExtensionMethods'
+import type { FileHandling } from '@/utils/extensions/FileHandlers'
 
-interface ExtensionFileViewProps extends DocRef, FileHandling {
-  project: string
+interface ExtensionFileViewProps extends FileHandling {
+  root: string
+  path: string
   text: string
   onChange: (text: string) => void
+  theme: Theme
 }
 
-// The file's text stays the tab's own: the page is handed it, hands back what is typed, and is told of a text it does not hold, which is one written on disk.
-export function ExtensionFileView({ extension, handler, project, root, path, text, onChange }: ExtensionFileViewProps) {
-  const workspace = useWorkspace()
-  const tabs = useTabs()
-  const latest = useRef({ text, onChange })
-  latest.current = { text, onChange }
+// The file's text stays the tab's own: the page is handed it, hands back what is changed, and is told of a text it does not hold, which is one written on disk.
+export function ExtensionFileView({ extension, handler, root, path, text, onChange, theme }: ExtensionFileViewProps) {
   const pageHolds = useRef<string | null>(null)
-
-  const { frameRef, postEvent } = useExtensionBridge(extension.permissions, {
-    project,
-    root,
-    theme: workspace.theme.scheme,
-    colors: workspace.theme.colors,
-    source: extension.source,
-    extension: extension.name,
-    view: handler.entry,
-    api: broodApi,
-    openDoc: tabs.openDoc,
+  const { frameRef, postEvent } = useExtensionBridge({
+    extension,
+    theme,
     file: {
+      root,
       path,
-      read: () => (pageHolds.current = latest.current.text),
+      read: () => (pageHolds.current = text),
       write: (next) => {
         pageHolds.current = next
-        latest.current.onChange(next)
+        onChange(next)
       },
     },
   })
@@ -48,16 +37,18 @@ export function ExtensionFileView({ extension, handler, project, root, path, tex
     if (pageHolds.current === null || pageHolds.current === text) return
     pageHolds.current = text
     postEvent('file', { text })
-  }, [text])
+  }, [text, postEvent])
+
+  // The profile can be read after the page is up, and its theme can be changed while it is.
+  useEffect(() => postEvent('theme', paintOf(theme)), [theme, postEvent])
 
   return (
     <iframe
-      key={workspace.extensionReloads[extensionKeyOf(extension)] ?? 0}
       ref={frameRef}
       sandbox="allow-scripts"
       title={basename(path)}
-      src={broodApi.extensionFileUrl(extension, handler.entry)}
-      className="min-h-0 w-full flex-1 border-0"
+      src={apiUrl(`/extensions/${extension.name}/${handler.entry}`)}
+      className="block size-full border-0"
     />
   )
 }

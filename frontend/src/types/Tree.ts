@@ -1,32 +1,20 @@
-import type { DocPath, DocRoot } from './Doc'
+export const PROJECT_ROOT = 'project' // The root that is the project's own notes.
 
-interface TreeFile {
-  kind: 'file'
-  path: DocPath
+export interface TreeEntry {
+  kind: 'file' | 'dir'
+  path: string // From its root, with slashes.
   name: string
+  children?: TreeEntry[] // A folder's, and a file has none.
 }
-
-interface TreeDir {
-  kind: 'dir'
-  path: DocPath
-  name: string
-  children: TreeEntry[]
-}
-
-export type TreeEntry = TreeFile | TreeDir
-
-export type CreateKind = 'note' | 'file' | 'folder'
-
-export type GitChange = 'added' | 'modified' | 'removed' | 'renamed' | 'conflicted'
 
 export interface TreeRoot {
-  root: DocRoot
+  root: string // `project`, `repo:<name>` for a repo's own checkout, or `repo:<name>:<folder>` for a worktree.
+  label: string
+  branch: string | null // What a repository's checkout is on, empty when that is no branch; null for the notes and a plain folder.
   entries: TreeEntry[]
-  // The name of the row heading the tree. Without one the entries stand on their own.
-  label?: string
-  // A repository's: what the working tree did to each path, and the files git ignores. Ignored folders are already left out of the entries.
-  changes?: Record<DocPath, GitChange>
-  ignored?: DocPath[]
-  // What a repository's open checkout is on, empty for a detached HEAD; absent for a folder of no repository.
-  branch?: string
+}
+
+export interface Tree {
+  project: string | null // The project folder these roots were read from.
+  roots: TreeRoot[]
 }
