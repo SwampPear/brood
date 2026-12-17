@@ -4,7 +4,7 @@ This file is the agent context for this repository, written for any coding agent
 
 ## First steps
 
-Read the `README.md` of every directory you touch before changing anything, and its `AGENTS.md` where it has one: each directory's `AGENTS.md` carries rules of its own. The packages are `cli/` (Rust), `daemon/` (Rust), `frontend/` (Next.js), `extensions/` (TypeScript pages shown in a tab) and `tests/` (end-to-end).
+Read the `README.md` of every directory you touch before changing anything, and its `AGENTS.md` where it has one: each directory's `AGENTS.md` carries rules of its own. The packages are `cli/` (Rust), `daemon/` (Rust), `frontend/` (Next.js), `extensions/` (TypeScript pages shown in a tab), `tests/` (end-to-end) and `release/` (the npm packages).
 
 This context is short on purpose. Simplicity and elegance win.
 
