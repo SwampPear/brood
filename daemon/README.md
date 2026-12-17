@@ -1,9 +1,9 @@
 # daemon
 
-The one brood backend that runs locally on the machine, written in Rust. It ports over most of the old backend (`old/backend`), but as a single process serving every project instead of one backend per project.
+The one brood backend that runs locally on the machine, written in Rust. It is a single process serving every project.
 
 - `src/main.rs`: the entry point. Listens on `127.0.0.1:$BROOD_PORT` (default 4000) and starts the router.
-- `src/api/`: the routes, one module per concern (`health.rs`, `config.rs`), and `mod.rs` with `AppState` and the router. Only pages on the origins in `$BROOD_WEB_ORIGINS` (comma separated) may reach it, through CORS.
+- `src/api/`: the routes, one module per concern (`health.rs`, `config.rs`), and `mod.rs` with `AppState` and the router. Only pages on the origins in `$BROOD_WEB_ORIGINS` (comma separated) may reach it, through CORS and `guards.rs`, which refuses any other page, and any `Host` that is not this computer. `site.rs` serves the built site (`BROOD_STATIC_EXPORT=1 NEXT_PUBLIC_API_URL= npm run build` in `../frontend`, which writes `out/`) when `$BROOD_SITE_DIR` names its folder, so one port carries both; the daemon's own origins are then listed too.
 - `src/config/`: the app's own state in the user data directory: `types.rs` (profiles, repo settings, the `<project>#<repo>` keys), `store.rs` (loading, migrating and saving config.json), `user_data.rs` (the user data folder).
 - `src/events.rs`: the one feed every page listens to (`GET /api/events`, server-sent events), whoever publishes to it.
 - `src/file/`: a root's files as a sorted tree (`read_tree`, `read_root`), and one of them read, written, made, moved or deleted, and a folder made (`doc.rs`).

@@ -8,6 +8,7 @@ mod doc;
 mod events;
 mod extensions;
 mod folders;
+mod guards;
 mod health;
 mod inbox;
 mod mcp;
@@ -15,6 +16,7 @@ mod models;
 mod profiles;
 mod projects;
 mod repos;
+mod site;
 mod terminals;
 mod tree;
 
@@ -33,7 +35,7 @@ use crate::utils::blocking::blocking;
 use crate::watch::Watcher;
 use axum::{
     http::HeaderValue,
-    middleware::from_fn_with_state,
+    middleware::{from_fn, from_fn_with_state},
     routing::{any, delete, get, post, put},
     Router,
 };
@@ -61,6 +63,22 @@ fn hooks(shells: &Arc<Shells>, store: &Arc<Store>) -> Hooks {
     }
 }
 
+fn content_type(path: &Path) -> &'static str {
+    match path.extension().and_then(|extension| extension.to_str()) {
+        Some("html") => "text/html; charset=utf-8",
+        Some("js") => "text/javascript; charset=utf-8",
+        Some("css") => "text/css; charset=utf-8",
+        Some("txt") => "text/plain; charset=utf-8",
+        Some("json") => "application/json",
+        Some("svg") => "image/svg+xml",
+        Some("png") => "image/png",
+        Some("ico") => "image/x-icon",
+        Some("woff2") => "font/woff2",
+        Some("ttf") => "font/ttf",
+        _ => "application/octet-stream",
+    }
+}
+
 pub fn local_url(port: u16) -> String {
     format!("http://127.0.0.1:{port}")
 }
@@ -81,6 +99,7 @@ pub struct AppState {
     /// Where a shell reaches the daemon.
     pub url: String,
     pub extensions_dir: Option<PathBuf>, // Where the built extensions are.
+    pub site_dir: Option<PathBuf>,       // Where the built site is, when the daemon serves it.
 }
 
 impl AppState {
@@ -115,6 +134,7 @@ impl AppState {
             url: local_url(DEFAULT_PORT),
             events,
             extensions_dir: None,
+            site_dir: None,
         }
     }
 }
@@ -127,10 +147,16 @@ pub fn web_origins(raw: &str) -> Vec<HeaderValue> {
         .collect()
 }
 
-/// Every route, answering only a page on one of `origins`: the site and the daemon listen on ports of their own, so a page can reach the daemon only through CORS.
+/// The daemon's own origins, for the site it serves itself: a person may type either name.
+pub fn own_origins(port: u16) -> Vec<HeaderValue> {
+    web_origins(&format!("{},http://localhost:{port}", local_url(port)))
+}
+
+/// Every route, answering only a page on one of `origins`: a site on a port of its own can reach the daemon only through CORS, and one the daemon serves is listed for its terminal socket.
 pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
+    let listed = Arc::new(origins.clone());
     let terminal_socket = get(terminals::socket).layer(from_fn_with_state(
-        Arc::new(origins.clone()),
+        listed.clone(),
         terminals::only_listed_origins,
     ));
     Router::new()
@@ -188,8 +214,11 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
                 ])
                 .allow_headers([axum::http::header::CONTENT_TYPE]),
         )
-        // After the CORS layer, which would refuse a sandboxed page: these answer one themselves.
+        .layer(from_fn_with_state(listed, guards::only_known_pages))
+        // After the layers above, which would refuse a sandboxed page: these answer one themselves.
         .route("/extensions.js", get(extensions::sdk))
         .route("/extensions/{*path}", get(extensions::file))
+        .fallback_service(get(site::file).with_state(state.clone()))
+        .layer(from_fn(guards::only_this_computer))
         .with_state(state)
 }

@@ -10,7 +10,7 @@ make test ARGS=daemon/config.e2e.ts     # one file
 E2E_KEEP_SANDBOX=1 make test               # keep each test's sandbox and print where it is
 ```
 
-`make test` builds the daemon (`../daemon/target/release/brood-daemon`) the extensions (`../extensions/dist`) and the frontend, and runs `next start` for the length of the run. Run output (logs, traces) lands in `.e2e/`.
+`make test` builds the daemon (`../daemon/target/release/brood-daemon`) the extensions (`../extensions/dist`) and the frontend, and runs `next start` for the length of the run. The frontend is built twice: for `next start`, and as the static site the daemon serves itself, which `daemon/site.e2e.ts` opens. Run output (logs, traces) lands in `.e2e/`.
 
 ## Sandboxes
 

@@ -1,10 +1,10 @@
 use super::Models;
 use crate::utils::error::{Error, Result};
 use crate::utils::fs::{if_present, write_json};
+use crate::utils::net::is_this_computer;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::net::IpAddr;
 
 const DEFAULT_DECISION_MODEL: &str = "typesafe/jev-1.14";
 const DEFAULT_REASONING_MODEL: &str = "anthropic/claude-sonnet-5.5";
@@ -60,19 +60,13 @@ fn check_choice(role: &str, choice: &ModelChoice) -> Result<()> {
     Ok(())
 }
 
-fn is_this_computer(url: &Url) -> bool {
-    let host = url.host_str().unwrap_or_default();
-    let address = host.trim_matches(['[', ']']); // As an IPv6 address is written in a URL.
-    host == "localhost" || address.parse().is_ok_and(|ip: IpAddr| ip.is_loopback())
-}
-
 fn check_base_url(base_url: &str) -> Result<()> {
     let url = Url::parse(base_url)
         .ok()
         .filter(|url| ["https", "http"].contains(&url.scheme()) && url.has_host());
     match url {
         None => Err(Error::Invalid(format!("The Other host's base URL must be a web address, such as https://openrouter.ai/api/v1, not {base_url:?}."))),
-        Some(url) if url.scheme() == "http" && !is_this_computer(&url) => Err(Error::Invalid("The Other host's base URL must start with https://, since its key goes with every call; plain http:// is for this computer alone.".into())),
+        Some(url) if url.scheme() == "http" && !is_this_computer(url.host_str().unwrap_or_default()) => Err(Error::Invalid("The Other host's base URL must start with https://, since its key goes with every call; plain http:// is for this computer alone.".into())),
         Some(_) => Ok(()),
     }
 }

@@ -1,4 +1,4 @@
-use super::{blocking, AppState};
+use super::{blocking, content_type, AppState};
 use crate::extension::{read_extensions, Extension, SDK};
 use crate::file::resolve;
 use crate::utils::error::{Error, Result};
@@ -34,16 +34,6 @@ fn sandboxed(content_type: &'static str, body: impl IntoResponse) -> Response {
 
 pub async fn sdk() -> Response {
     sandboxed("text/javascript; charset=utf-8", SDK)
-}
-
-fn content_type(path: &std::path::Path) -> &'static str {
-    match path.extension().and_then(|extension| extension.to_str()) {
-        Some("html") => "text/html; charset=utf-8",
-        Some("js") => "text/javascript; charset=utf-8",
-        Some("css") => "text/css; charset=utf-8",
-        Some("json") => "application/json",
-        _ => "application/octet-stream",
-    }
 }
 
 /// One file of an extension, its path starting with the extension's name.
