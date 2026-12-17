@@ -155,9 +155,9 @@ test('keys pressed away from the diagram leave its nodes alone', async ({ app, s
   const { page, card } = await openAutomation({ app, screen, daemon, sandbox }, CHAIN)
   await card('fix').click({ position: { x: 100, y: 10 } })
   await expect(card('fix')).toHaveAttribute('aria-selected', 'true')
-  await page.getByLabel('Active').focus()
+  await page.getByRole('switch', 'Active').focus()
   await browser.keyboard.press('Delete')
-  await page.getByLabel('Active').check()
+  await page.getByRole('switch', 'Active').click()
   await expectFile(disk, CHAIN.replace('active: false', 'active: true'))
 })
 

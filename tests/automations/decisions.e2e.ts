@@ -76,7 +76,9 @@ test('a run goes on only to the step its decision chose, told its part, and show
   expect(await waitForFile(disk, 'projects/handbook/Fix.task')).toContain('### What triage handed off\n\nFix a typo.')
   await expect(page.getByRole('group', 'route node, ended')).toBeVisible()
   await expect(page.getByRole('group', 'plan node, not chosen')).toBeVisible()
-  await expect(page.getByRole('listitem', 'Step route').getByRole('group', 'Chose quick')).toContainText('From triage: Fix a typo.')
+  await page.getByRole('button', 'Terminal Agents').click()
+  await page.getByRole('region', 'Terminal Agents').getByRole('tab', 'route').click()
+  await expect(page.getByRole('region', 'Terminal Agents').getByRole('group', 'Chose quick')).toContainText('From triage: Fix a typo.')
   await callTool(await waitForFile(disk, 'projects/handbook/Fix.url'), 'hand_off', { note: 'Fixed.' })
   await expect(page.getByText(/^ended, started/)).toBeVisible()
   expect(await disk.exists('projects/handbook/Plan.task')).toBe(false)
@@ -96,8 +98,10 @@ test('a decision with no key fails, saying where to set one', async ({ app, scre
   const page = await openSplit({ app, screen, daemon, sandbox }, '')
   await page.getByRole('button', 'Run').click()
   await callTool(await waitForFile(disk, 'projects/handbook/Triage.url'), 'hand_off', { note: 'Fix a typo.' })
-  await expect(page.getByRole('listitem', 'Step route').getByRole('alert')).toContainText('which is set in Profile Settings, under Models.')
   await expect(page.getByRole('group', 'quick node, skipped')).toBeVisible()
+  await page.getByRole('button', 'Terminal Agents').click()
+  await page.getByRole('region', 'Terminal Agents').getByRole('tab', 'route').click()
+  await expect(page.getByRole('region', 'Terminal Agents').getByRole('alert')).toContainText('which is set in Profile Settings, under Models.')
 })
 
 test('an agent is made a decision on its page, and a step that runs one can go on to several', async ({ app, screen, daemon, sandbox, disk }) => {

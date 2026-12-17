@@ -41,7 +41,12 @@ test('an automation runs its steps in order, each told what the one before hande
   const url = await waitForFile(disk, 'projects/handbook/Review.url')
   await callTool(url, 'hand_off', { note: 'Two bugs.' })
   expect(await waitForFile(disk, 'projects/handbook/Fix.task')).toContain('### What review handed off\n\nTwo bugs.')
-  await expect(page.getByRole('listitem', 'Step review')).toContainText('Two bugs.')
+  await page.getByRole('button', 'Terminal Agents').click()
+  const agents = page.getByRole('region', 'Terminal Agents')
+  await expect(agents.getByRole('tab', 'fix')).toHaveAttribute('aria-selected', 'true')
+  await agents.getByRole('tab', 'review').click()
+  await expect(agents.getByLabel('review handed off')).toContainText('Two bugs.')
+  await page.getByRole('button', 'Terminal Agents').click()
 
   await callTool(await waitForFile(disk, 'projects/handbook/Fix.url'), 'hand_off', { note: 'Fixed.' })
   await expect(page.getByText(/^ended, started/)).toBeVisible()
@@ -49,13 +54,13 @@ test('an automation runs its steps in order, each told what the one before hande
   await expect(page.getByRole('button', 'Run')).toBeEnabled()
 })
 
-test("a step's terminal opens from the run, and Stop ends it and skips the rest", async ({ app, screen, daemon, sandbox }) => {
+test("a step's terminal is watched on the automation's page, and Stop ends it and skips the rest", async ({ app, screen, daemon, sandbox }) => {
   const { page } = await openAutomation({ app, screen, daemon, sandbox })
   await page.getByRole('button', 'Run').click()
-  await page.getByRole('button', 'Open terminal of review').click()
-  await expect(screen.getByRole('tab', 'review')).toHaveAttribute('aria-selected', 'true')
-  await row(screen, 'chain').click()
+  await page.getByRole('button', 'Terminal Agents').click()
+  await expect(page.getByRole('tabpanel', 'review terminal agent')).toBeVisible()
   await page.getByRole('button', 'Stop').click()
+  await page.getByRole('button', 'Terminal Agents').click()
   await expect(page.getByRole('group', 'fix node, skipped')).toBeVisible()
   await expect(page.getByText(/^ended, started/)).toBeVisible()
 })
@@ -63,8 +68,9 @@ test("a step's terminal opens from the run, and Stop ends it and skips the rest"
 test('a step that fails says why and skips those after it', async ({ app, screen, daemon, sandbox }) => {
   const { page } = await openAutomation({ app, screen, daemon, sandbox }, 'sh -c "exit 3"')
   await page.getByRole('button', 'Run').click()
-  await expect(page.getByRole('listitem', 'Step review').getByRole('alert')).toContainText('The agent exited with status 3.')
   await expect(page.getByRole('group', 'fix node, skipped')).toBeVisible()
+  await page.getByRole('button', 'Terminal Agents').click()
+  await expect(page.getByRole('region', 'Terminal Agents').getByRole('alert')).toContainText('The agent exited with status 3.')
 })
 
 test('an automation that cannot run says why until its agent is back', async ({ app, screen, daemon, sandbox }) => {
@@ -78,8 +84,9 @@ test('an automation that cannot run says why until its agent is back', async ({ 
 
 test('Active is written to the file and changes nothing else in it', async ({ app, screen, daemon, sandbox, disk }) => {
   const { page } = await openAutomation({ app, screen, daemon, sandbox })
-  await expect(page.getByLabel('Active')).not.toBeChecked()
-  await page.getByLabel('Active').check()
+  await expect(page.getByRole('switch', 'Active')).toHaveAttribute('aria-checked', 'false')
+  await page.getByRole('switch', 'Active').click()
+  await expect(page.getByRole('switch', 'Active')).toHaveAttribute('aria-checked', 'true')
   await expect.poll(() => disk.read('projects/handbook/automations/chain.md')).toBe(CHAIN.replace('active: false', 'active: true'))
 })
 

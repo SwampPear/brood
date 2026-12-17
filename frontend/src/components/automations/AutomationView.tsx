@@ -5,6 +5,7 @@ import { ToolButton } from '@/components/core/ToolButton'
 import { DeleteConfirm } from '@/components/dialog/DeleteConfirm'
 import { EditableTitle } from '@/components/form/EditableTitle'
 import { Failure } from '@/components/form/Failure'
+import { Switch } from '@/components/form/Switch'
 import { TextArea } from '@/components/form/TextArea'
 import { useAgents } from '@/hooks/agents/useAgents'
 import { useAutomations } from '@/hooks/automations/useAutomations'
@@ -12,8 +13,9 @@ import { useAttempt } from '@/hooks/core/useAttempt'
 import { useNamedFile } from '@/hooks/doc/useNamedFile'
 import { isActive, readNodes, withActive } from '@/utils/automations/AutomationFile'
 import { AUTOMATION_FILES } from '@/utils/automations/Automations'
+import { runSummary } from '@/utils/agents/Agents'
 import { AutomationDiagram } from './AutomationDiagram'
-import { LastRun } from './LastRun'
+import { TerminalAgents } from './TerminalAgents'
 
 interface AutomationViewProps {
   project: string
@@ -30,6 +32,7 @@ export function AutomationView({ project, name, shown }: AutomationViewProps) {
   const work = useAttempt()
   const [askedForText, setAskedForText] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [watching, setWatching] = useState(false)
   const automation = automations.find((one) => one.name === name)
   const last = runs.find((one) => one.automation === name)
   const going = last?.outcome === 'running'
@@ -53,16 +56,14 @@ export function AutomationView({ project, name, shown }: AutomationViewProps) {
         <EditableTitle value={name} label="Automation name" onRename={rename} />
         <div className="ml-auto flex items-center gap-2">
           {doc.text !== null && (
-            <label className="flex items-center gap-2 text-fg/70" title="Its triggers start it while it is active">
-              <input
-                type="checkbox"
-                className="m-0 accent-accent"
-                checked={isActive(doc.text)}
-                onChange={(event) => doc.text !== null && doc.change(withActive(doc.text, event.target.checked))}
-              />
-              Active
-            </label>
+            <Switch
+              label="Active"
+              title="Its triggers start it while it is active"
+              checked={isActive(doc.text)}
+              onChange={(active) => doc.text !== null && doc.change(withActive(doc.text, active))}
+            />
           )}
+          <ToolButton icon="terminal" label="Terminal Agents" pressed={watching} onClick={() => setWatching(!watching)} />
           {going ? (
             <ToolButton icon="stop" label="Stop" disabled={work.busy} onClick={() => void work.attempt(() => stop(name))} />
           ) : (
@@ -83,16 +84,21 @@ export function AutomationView({ project, name, shown }: AutomationViewProps) {
         </div>
       </div>
       <Failure message={doc.failure ?? work.failure ?? error ?? automation?.problem ?? automation?.notice ?? null} />
-      {doc.text !== null &&
+      {last && (
+        <span className="px-3 text-fg-faint">
+          {runSummary(last)}
+          {last.startedBy && `, by ${last.startedBy}`}
+        </span>
+      )}
+      {watching ? (
+        <TerminalAgents project={project} run={last ?? null} shown={shown} />
+      ) : (
+        doc.text !== null &&
         (asText ? (
           <TextArea tall mono label="File" value={doc.text} onChange={doc.change} placeholder="" />
         ) : (
           <AutomationDiagram text={doc.text} onChange={doc.change} steps={last?.steps ?? []} agents={agents} />
-        ))}
-      {last && (
-        <div className="max-h-2/5 shrink-0 overflow-auto px-3 pb-3">
-          <LastRun run={last} />
-        </div>
+        ))
       )}
       {confirmingDelete && (
         <DeleteConfirm

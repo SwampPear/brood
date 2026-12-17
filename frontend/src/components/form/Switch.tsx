@@ -3,14 +3,16 @@ interface SwitchProps {
   checked: boolean
   onChange: (checked: boolean) => void
   disabled?: boolean
+  title?: string // Shown on hover, to say what it switches.
 }
 
-export function Switch({ label, checked, onChange, disabled = false }: SwitchProps) {
+export function Switch({ label, checked, onChange, disabled = false, title }: SwitchProps) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
+      title={title}
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className="group flex w-fit cursor-pointer items-center gap-2 leading-none text-fg-faint disabled:cursor-default disabled:opacity-50"
