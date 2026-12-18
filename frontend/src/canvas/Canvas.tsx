@@ -21,7 +21,7 @@ import {
 import { type DragEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { AlignmentGuides } from './AlignmentGuides'
 import { type CanvasActions, CanvasActionsContext, type Editing } from './CanvasActions'
-import { type CanvasKind, CanvasMenu, KIND_MIME_TYPE } from './CanvasMenu'
+import { CanvasMenu, type CanvasMenuEntry, KIND_MIME_TYPE } from './CanvasMenu'
 import { movesOf, nearestSide } from './Flow'
 import { type Guide, guidesFor } from './Guides'
 import { type CanvasModel, type Edited, GRID, type LinkEnd, type Point, type Side } from './Model'
@@ -41,7 +41,7 @@ interface CanvasProps<Document, Copied> {
   flowOf: (document: Document, selected: Set<string>) => { nodes: Node[]; edges: Edge[] }
   nodeTypes: NodeTypes // The same object on each render, as React Flow asks, and `edgeTypes` with it.
   edgeTypes: EdgeTypes
-  menu: { label: string; listLabel: string; kinds: CanvasKind[] }
+  menu: { label: string; listLabel: string; kinds: CanvasMenuEntry[] }
   settings?: CanvasSettings
   linksHaveText?: boolean // Whether a link is written on by a double click.
   mostFittedZoom?: number // How near the view comes to fit what is drawn.

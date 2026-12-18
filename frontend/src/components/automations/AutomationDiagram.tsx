@@ -1,7 +1,7 @@
 'use client'
 
 import { Canvas } from '@/canvas/Canvas'
-import type { CanvasKind } from '@/canvas/CanvasMenu'
+import type { CanvasGroup, CanvasKind } from '@/canvas/CanvasMenu'
 import { useCanvasHistory } from '@/canvas/useCanvasHistory'
 import { Icon, type IconName } from '@/components/icon/Icon'
 import type { Agent } from '@/types/Agent'
@@ -25,12 +25,19 @@ const EDGE_TYPES = { link: LinkEdge }
 
 const kindOf = (kind: string, name: string, icon: IconName): CanvasKind => ({ kind, name, preview: <Icon name={icon} size={12} /> })
 
-const TRIGGER_KINDS = [
-  kindOf('every', 'Schedule', 'clock'),
-  kindOf('manual', 'Manual', 'play'),
-  kindOf('pull_request', 'Pull Request', 'plug'),
-  kindOf('issue', 'Issue', 'plug'),
-]
+const TRIGGERS: CanvasGroup = {
+  name: 'Trigger',
+  preview: <Icon name="play" size={12} />,
+  entries: [
+    kindOf('manual', 'Manual', 'play'),
+    kindOf('every', 'Schedule', 'clock'),
+    {
+      name: 'GitHub',
+      preview: <Icon name="plug" size={12} />,
+      entries: [kindOf('pull_request', 'Pull Request', 'plug'), kindOf('issue', 'Issue', 'plug')],
+    },
+  ],
+}
 
 const asIs = (text: string) => text
 
@@ -83,7 +90,7 @@ export function AutomationDiagram({ text, onChange, steps, agents }: AutomationD
         menu={{
           label: 'Add Node',
           listLabel: 'Nodes',
-          kinds: agents.length > 0 ? [kindOf('agent', 'Agent', AGENT_FILES.icon), ...TRIGGER_KINDS] : TRIGGER_KINDS,
+          kinds: agents.length > 0 ? [kindOf('agent', 'Agent', AGENT_FILES.icon), TRIGGERS] : [TRIGGERS],
         }}
         mostFittedZoom={1}
       />
