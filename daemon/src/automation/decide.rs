@@ -72,13 +72,12 @@ impl Decision {
         ]
         .map(|(choice, meaning)| (choice.to_owned(), meaning.to_owned()))
         .into();
-        for (index, option) in self.options.iter().enumerate() {
-            let StepOption {
-                step,
-                agent,
-                instructions,
-            } = option;
-            choices.insert(self.choice_of(index), format!("The step {step:?}, which runs the agent {agent:?}. That agent's instructions: {instructions}"));
+        for (index, StepOption { step, runs }) in self.options.iter().enumerate() {
+            let meaning = match runs {
+                Runs::Agent { agent, instructions } => format!("The step {step:?}, which runs the agent {agent:?}. That agent's instructions: {instructions}"),
+                Runs::Output => format!("The output {step:?}, where the run ends and hands what it is given back to the automation that runs this one."),
+            };
+            choices.insert(self.choice_of(index), meaning);
         }
         choices
     }
@@ -187,15 +186,21 @@ impl Decision {
     }
 }
 
-/// A step a decision can go on to, and what it runs.
+/// What a node a decision can go on to does.
+#[derive(Debug, Clone)]
+pub enum Runs {
+    Agent { agent: String, instructions: String }, // Its agent's.
+    Output,
+}
+
+/// A node a decision can go on to, and what it does.
 #[derive(Debug, Clone)]
 pub struct StepOption {
     pub step: String,
-    pub agent: String,
-    pub instructions: String, // Its agent's.
+    pub runs: Runs,
 }
 
-/// A step whose agent is a decision: the decision model chooses which of the steps after it the run goes on to.
+/// A step whose agent is a decision: the decision model chooses which of the steps after it, or the output after it, the run goes on to.
 #[derive(Debug, Clone)]
 pub struct Decision {
     pub automation: String,
@@ -211,11 +216,19 @@ pub fn decisions_of(automation: &str, nodes: &[Node], agents: &[Agent]) -> Vec<D
         Kind::Trigger(_) | Kind::Automation(_) | Kind::Output => None,
     };
     let option_of = |node: &Node| {
-        let agent = agent_of(node)?;
+        let runs = match node.kind {
+            Kind::Output => Runs::Output,
+            _ => {
+                let agent = agent_of(node)?;
+                Runs::Agent {
+                    agent: agent.name.clone(),
+                    instructions: agent.instructions.clone(),
+                }
+            }
+        };
         Some(StepOption {
             step: node.name.clone(),
-            agent: agent.name.clone(),
-            instructions: agent.instructions.clone(),
+            runs,
         })
     };
     let deciding = |node: &Node| {

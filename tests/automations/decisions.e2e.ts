@@ -28,7 +28,7 @@ const decisionModel = createServer((request, response) => {
   request.on('data', (chunk) => (body += chunk))
   request.on('end', () => {
     const { state, questions } = JSON.parse(body)
-    const wanted = state.part.includes('plan') ? 'plan' : 'quick'
+    const wanted = state.part.includes('plan') ? 'plan' : state.part.includes('hand back') ? 'back' : 'quick'
     const choice = Object.keys(questions.for.criteria).find((one) => one.endsWith(`. ${wanted}`))!
     response.end(JSON.stringify({ answers: { for: { type: 'choice', choice, probabilities: { [choice]: 0.9 } } } }))
   })
@@ -41,6 +41,26 @@ test.beforeAll(async () => {
 test.afterAll(() => {
   decisionModel.close()
 })
+
+// A decision whose run goes on to the automation's output, run as a step of another.
+const ROUTED = `---
+nodes:
+  in: {trigger: input}
+  route: {after: [in], agent: router}
+  quick: {after: [route], agent: fixer}
+  back: {after: [route], output: true}
+---
+`
+
+const NESTED = `---
+active: false
+nodes:
+  go: {trigger: manual}
+  triage: {after: [go], agent: triager}
+  nest: {after: [triage], automation: routed}
+  plan: {after: [nest], agent: planner}
+---
+`
 
 async function openSplit({ app, screen, daemon, sandbox }: Pick<Fixtures, 'app' | 'screen' | 'daemon' | 'sandbox'>, key = 'sk-e2e') {
   const custom = { host: 'custom', model: 'jev' }
@@ -57,6 +77,8 @@ async function openSplit({ app, screen, daemon, sandbox }: Pick<Fixtures, 'app' 
     'agents/planner.md': agent('Plan it.'),
     'agents/router.md': ROUTER,
     'automations/split.md': SPLIT,
+    'automations/routed.md': ROUTED,
+    'automations/nested.md': NESTED,
   })
   await app.open('/')
   await row(screen, 'split').click()
@@ -123,4 +145,17 @@ test('an agent is made a decision on its page, and a step that runs one can go o
   await row(screen, 'split').click()
   await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(page.getByRole('button', 'Run')).toBeEnabled()
+})
+
+test('a decision can go on to the output, which hands its part back to the automation that ran it', async ({ app, screen, daemon, sandbox, disk }) => {
+  await openSplit({ app, screen, daemon, sandbox })
+  await row(screen, 'routed').click()
+  const routed = screen.getByRole('region', 'Automation routed')
+  await expect(routed.getByRole('alert')).toHaveCount(0)
+  await row(screen, 'nested').click()
+  const page = screen.getByRole('region', 'Automation nested')
+  await page.getByRole('button', 'Run').click()
+  await callTool(await waitForFile(disk, 'projects/handbook/Triage.url'), 'hand_off', { note: 'Nothing to fix, hand back.' })
+  expect(await waitForFile(disk, 'projects/handbook/Plan.task')).toContain('Nothing to fix, hand back.')
+  expect(await disk.exists('projects/handbook/Fix.task')).toBe(false)
 })
