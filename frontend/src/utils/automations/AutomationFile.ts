@@ -107,7 +107,7 @@ const nodeOf = (name: string, value: unknown): AutomationNode => {
   return { name, after: Array.isArray(after) ? after.map(String) : [], trigger: triggerOf(trigger), agent: typeof agent === 'string' ? agent : null }
 }
 
-// An automation's nodes in its file's order, or null when the file does not read as nodes and can only be shown as text.
+// An automation's nodes in its file's order, or null when the file does not read as nodes.
 export function readNodes(text: string): AutomationNode[] | null {
   const read = parseDocument(splitFrontmatter(text).keys)
   if (read.errors.length > 0) return null
