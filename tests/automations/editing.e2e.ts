@@ -403,3 +403,36 @@ test("the node menu holds triggers in a menu of their own, and GitHub ones in an
     '---\nactive: false\nnodes:\n  trigger: {trigger: {github: {"on": issue, repo: ""}}}\n---\n',
   );
 });
+
+test("the GitHub trigger, its pull request and its issue each show an icon of their own, and the card shows its event's", async ({
+  app,
+  screen,
+  browser,
+  daemon,
+  sandbox,
+}) => {
+  const { page, card } = await openAutomation(
+    { app, screen, daemon, sandbox },
+    EMPTY,
+  );
+  await add(page, "Trigger", "GitHub");
+  await expect(page.getByRole("menuitem", "Issue")).toBeVisible();
+  const [trigger, github, pullRequest, issue] = await browser.evaluate(() =>
+    ["Trigger", "GitHub", "Pull Request", "Issue"].map((name) =>
+      [...document.querySelectorAll('[role="menuitem"]')]
+        .find((item) => item.textContent === name)
+        ?.querySelector("svg path")
+        ?.getAttribute("d"),
+    ),
+  );
+  expect(new Set([trigger, github, pullRequest, issue]).size).toBe(4);
+
+  await page.getByRole("menuitem", "Pull Request").click();
+  await expect(card("trigger")).toBeVisible();
+  const cardIcon = await browser.evaluate(() =>
+    document
+      .querySelector('[role="group"][aria-label="trigger node"] svg path')
+      ?.getAttribute("d"),
+  );
+  expect(cardIcon).toBe(pullRequest);
+});

@@ -41,7 +41,8 @@ function iconOf({ trigger, agent, automation, output }: AutomationNode, agents: 
   if (automation !== null) return AUTOMATION_FILES.icon
   if (trigger === null) return agents.some((one) => one.isDecision && one.name === agent) ? 'branch' : AGENT_FILES.icon
   if (trigger.kind === 'input') return 'chevron-right'
-  return trigger.kind === 'every' ? 'clock' : trigger.kind === 'github' ? 'plug' : 'play'
+  if (trigger.kind === 'github') return trigger.on === 'issue' ? 'issue' : trigger.on === 'pull_request' ? 'pull-request' : 'github'
+  return trigger.kind === 'every' ? 'clock' : 'play'
 }
 
 // One of some names, picked through the folders they are kept in. One no longer among them is still shown.

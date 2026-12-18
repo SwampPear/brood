@@ -36,8 +36,8 @@ const TRIGGERS: CanvasGroup = {
     kindOf('every', 'Schedule', 'clock'),
     {
       name: 'GitHub',
-      preview: <Icon name="plug" size={12} />,
-      entries: [kindOf('pull_request', 'Pull Request', 'plug'), kindOf('issue', 'Issue', 'plug')],
+      preview: <Icon name="github" size={12} />,
+      entries: [kindOf('pull_request', 'Pull Request', 'pull-request'), kindOf('issue', 'Issue', 'issue')],
     },
   ],
 }
