@@ -126,6 +126,16 @@
   flex-shrink: 0;
   overflow: visible;
 }
+.canvas-menu-group {
+  cursor: default;
+}
+.canvas-menu-group[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--color-fg) 6%, transparent);
+}
+.canvas-menu-chevron {
+  margin-left: auto;
+  opacity: 0.4;
+}
 
 .canvas-refusal {
   position: absolute;
