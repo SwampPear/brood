@@ -17,14 +17,16 @@ export const terminalTab = (session: string, root: string, agent?: TerminalAgent
 
 export const watchingTab = (session: string, watching: string): Tab => ({ kind: 'terminal', id: session, root: PROJECT_ROOT, watching })
 
-const SINGLETON_KINDS = ['settings', 'inbox', 'project-settings'] as const
+const SINGLETON_KINDS = ['settings', 'inbox', 'automations', 'project-settings'] as const
 
 const singletonTab = (kind: (typeof SINGLETON_KINDS)[number]) => ({ kind, id: kind }) as Tab
 
-// The settings and the inbox are the profile's and the project's rather than a file's, so there is one of each to a project's strip.
+// The settings, the inbox and the automations going are the profile's and the project's rather than a file's, so there is one of each to a project's strip.
 export const settingsTab = () => singletonTab('settings')
 
 export const inboxTab = () => singletonTab('inbox')
+
+export const automationsTab = () => singletonTab('automations')
 
 export const projectSettingsTab = () => singletonTab('project-settings')
 

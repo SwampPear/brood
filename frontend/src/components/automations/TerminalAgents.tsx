@@ -10,6 +10,7 @@ import { PROJECT_ROOT } from '@/types/Tree'
 interface TerminalAgentsProps {
   project: string
   run: AutomationRun | null // The latest.
+  firstStep?: string | null // On show until another tab is chosen.
   shown: boolean // Whether the page is on show, so the terminal on show can have the keyboard.
 }
 
@@ -55,8 +56,8 @@ function StepAccount({ step }: { step: StepRun }) {
 }
 
 // The agents of an automation's latest run, a tab for each step that has started, each terminal shown as it works. The step going is on show until a tab is chosen.
-export function TerminalAgents({ project, run, shown }: TerminalAgentsProps) {
-  const [chosen, setChosen] = useState<string | null>(null)
+export function TerminalAgents({ project, run, firstStep = null, shown }: TerminalAgentsProps) {
+  const [chosen, setChosen] = useState<string | null>(firstStep)
   const steps = (run?.steps ?? []).filter((step) => step.startedAt !== null).sort((one, other) => startOf(one) - startOf(other))
   const onShow = steps.find((step) => step.node === chosen) ?? steps.findLast((step) => step.outcome === 'running') ?? steps.at(-1)
 
