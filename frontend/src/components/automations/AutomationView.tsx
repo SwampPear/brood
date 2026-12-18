@@ -6,7 +6,6 @@ import { DeleteConfirm } from '@/components/dialog/DeleteConfirm'
 import { EditableTitle } from '@/components/form/EditableTitle'
 import { Failure } from '@/components/form/Failure'
 import { Switch } from '@/components/form/Switch'
-import { TextArea } from '@/components/form/TextArea'
 import { useAgents } from '@/hooks/agents/useAgents'
 import { useAutomations } from '@/hooks/automations/useAutomations'
 import { useAttempt } from '@/hooks/core/useAttempt'
@@ -30,15 +29,14 @@ export function AutomationView({ project, name, shown }: AutomationViewProps) {
   const { automations, runs, error, run, stop } = useAutomations(project)
   const { agents } = useAgents(project)
   const work = useAttempt()
-  const [askedForText, setAskedForText] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [watching, setWatching] = useState(false)
   const automation = automations.find((one) => one.name === name)
   const last = runs.find((one) => one.automation === name)
   const going = last?.outcome === 'running'
   const nodes = doc.text === null ? null : readNodes(doc.text)
-  const asText = askedForText || nodes === null
-  const runnable = automation?.problem === null && nodes?.some((node) => node.agent !== null)
+  const unreadable = nodes === null && doc.text !== null ? 'Its file does not read as an automation: mend it on disk.' : null
+  const runnable = automation?.problem === null && nodes?.some((node) => node.agent !== null || node.automation !== null)
 
   async function rename(to: string) {
     if (going) throw new Error('Stop it before renaming it: its run is kept under its name.')
@@ -52,8 +50,8 @@ export function AutomationView({ project, name, shown }: AutomationViewProps) {
 
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-3 p-3 text-xs text-fg" aria-label={`Automation ${name}`}>
-      <div className="flex items-start gap-4 px-3 pt-3">
-        <EditableTitle value={name} label="Automation name" onRename={rename} />
+      <div className="flex items-start gap-4">
+        <EditableTitle value={file.title} label="Automation name" onRename={rename} />
         <div className="ml-auto flex items-center gap-2">
           {doc.text !== null && (
             <Switch
@@ -79,13 +77,12 @@ export function AutomationView({ project, name, shown }: AutomationViewProps) {
               }
             />
           )}
-          <ToolButton icon="file-text" label="Show as text" pressed={asText} onClick={() => setAskedForText(!asText)} />
           <ToolButton icon="trash" label="Delete Automation" onClick={() => setConfirmingDelete(true)} />
         </div>
       </div>
-      <Failure message={doc.failure ?? work.failure ?? error ?? automation?.problem ?? automation?.notice ?? null} />
+      <Failure message={doc.failure ?? work.failure ?? error ?? automation?.problem ?? unreadable ?? automation?.notice ?? null} />
       {last && (
-        <span className="px-3 text-fg-faint">
+        <span className="text-fg-faint">
           {runSummary(last)}
           {last.startedBy && `, by ${last.startedBy}`}
         </span>
@@ -94,11 +91,15 @@ export function AutomationView({ project, name, shown }: AutomationViewProps) {
         <TerminalAgents key={last?.id} project={project} run={last ?? null} shown={shown} />
       ) : (
         doc.text !== null &&
-        (asText ? (
-          <TextArea tall mono label="File" value={doc.text} onChange={doc.change} placeholder="" />
-        ) : (
-          <AutomationDiagram text={doc.text} onChange={doc.change} steps={last?.steps ?? []} agents={agents} />
-        ))
+        nodes !== null && (
+          <AutomationDiagram
+            text={doc.text}
+            onChange={doc.change}
+            steps={last?.steps ?? []}
+            agents={agents}
+            automations={automations.filter((one) => one.runsAsStep && one.name !== name).map((one) => one.name)}
+          />
+        )
       )}
       {confirmingDelete && (
         <DeleteConfirm

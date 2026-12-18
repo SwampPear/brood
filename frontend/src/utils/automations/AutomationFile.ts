@@ -15,6 +15,7 @@ const textOf = (value: unknown) => (typeof value === 'string' ? value : '')
 
 function triggerOf(written: unknown): Trigger | null {
   if (written === 'manual') return { kind: 'manual' }
+  if (written === 'input') return { kind: 'input' }
   const { every, github } = (written ?? {}) as { every?: unknown; github?: { on?: unknown; repo?: unknown } }
   if (every !== undefined) return { kind: 'every', every: textOf(every) }
   return github ? { kind: 'github', on: textOf(github.on), repo: textOf(github.repo) } : null
@@ -45,16 +46,18 @@ function written(word: string): string {
 const listOf = (words: string[]) => `[${words.map(written).join(', ')}]`
 
 function writtenTrigger(trigger: Trigger): string {
-  if (trigger.kind === 'manual') return 'manual'
+  if (trigger.kind === 'manual' || trigger.kind === 'input') return trigger.kind
   if (trigger.kind === 'every') return `{every: ${written(trigger.every)}}`
   return `{github: {"on": ${written(trigger.on)}, repo: ${written(trigger.repo)}}}`
 }
 
-function writtenNode({ after, trigger, agent }: AutomationNode): string {
+function writtenNode({ after, trigger, agent, automation, output }: AutomationNode): string {
   const fields = [
     after.length > 0 && `after: ${listOf(after)}`,
     trigger !== null && `trigger: ${writtenTrigger(trigger)}`,
     agent !== null && `agent: ${written(agent)}`,
+    automation !== null && `automation: ${written(automation)}`,
+    output && 'output: true',
   ]
   return `{${fields.filter(Boolean).join(', ')}}`
 }
@@ -103,17 +106,26 @@ const editedNodes = (text: string, edit: (keys: string, nodes: Pair[]) => Splice
   })
 
 const nodeOf = (name: string, value: unknown): AutomationNode => {
-  const { after, trigger, agent } = (value ?? {}) as { after?: unknown; trigger?: unknown; agent?: unknown }
-  return { name, after: Array.isArray(after) ? after.map(String) : [], trigger: triggerOf(trigger), agent: typeof agent === 'string' ? agent : null }
+  const { after, trigger, agent, automation, output } = (value ?? {}) as Record<string, unknown>
+  return {
+    name,
+    after: Array.isArray(after) ? after.map(String) : [],
+    trigger: triggerOf(trigger),
+    agent: typeof agent === 'string' ? agent : null,
+    automation: typeof automation === 'string' ? automation : null,
+    output: output === true,
+  }
 }
 
-// An automation's nodes in its file's order, or null when the file does not read as nodes and can only be shown as text.
+// An automation's nodes in its file's order, or null when the file does not read as nodes. A key written twice reads as the last, as the daemon reads it, but two nodes of one name do not read.
 export function readNodes(text: string): AutomationNode[] | null {
-  const read = parseDocument(splitFrontmatter(text).keys)
+  const read = parseDocument(splitFrontmatter(text).keys, { uniqueKeys: false })
   if (read.errors.length > 0) return null
   const nodes = read.get('nodes')
   if (nodes === undefined || nodes === null) return []
   if (!isMap(nodes)) return null
+  const names = nodes.items.map(keyOf)
+  if (new Set(names).size < names.length) return null
   return nodes.items.map((pair) => nodeOf(keyOf(pair), isMap(pair.value) ? pair.value.toJS(read) : null))
 }
 
@@ -152,6 +164,11 @@ export const withLink = (text: string, from: string, to: string) =>
 
 export const withAgent = (text: string, name: string, agent: string) =>
   editedNodes(text, (keys, nodes) => nodes.filter((node) => keyOf(node) === name).map((node) => withField(keys, node, 'agent', written(agent))))
+
+export const withAutomation = (text: string, name: string, automation: string) =>
+  editedNodes(text, (keys, nodes) =>
+    nodes.filter((node) => keyOf(node) === name).map((node) => withField(keys, node, 'automation', written(automation))),
+  )
 
 export const withTrigger = (text: string, name: string, trigger: Trigger) =>
   editedNodes(text, (keys, nodes) =>

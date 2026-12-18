@@ -2,15 +2,18 @@ import type { RunOutcome } from './Agent'
 
 export type Trigger =
   | { kind: 'manual' }
+  | { kind: 'input' } // Started as a step of another automation, with what that step was handed.
   | { kind: 'every'; every: string } // A duration as Go writes one, such as 1h30m.
   | { kind: 'github'; on: string; repo: string }
 
-// A trigger, or a step that runs an agent. One with neither is written wrong, and the automation's problem says so.
+// A trigger, a step that runs an agent or another automation, or the output. One that is none of these is written wrong, and the automation's problem says so.
 export interface AutomationNode {
   name: string
   after: string[] // The nodes it waits for.
   trigger: Trigger | null
   agent: string | null
+  automation: string | null // Run from its input, as a step.
+  output: boolean // Where what is handed back to an automation that runs this one comes out.
 }
 
 export interface Automation {
@@ -18,6 +21,7 @@ export interface Automation {
   active: boolean // Whether its triggers start it.
   problem: string | null // Why its file cannot run as it stands.
   notice: string | null // Why nothing on GitHub starts it, though it can be run.
+  runsAsStep: boolean // Whether it has an input and an output, so another automation can run it as a step.
 }
 
 export type StepOutcome = RunOutcome | 'pending' | 'skipped' | 'not chosen'

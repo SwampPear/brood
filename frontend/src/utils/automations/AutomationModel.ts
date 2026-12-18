@@ -12,6 +12,7 @@ interface PlacedNode {
 export const TRIGGER_OF_KIND: Record<string, Trigger> = {
   every: { kind: 'every', every: '1h' },
   manual: { kind: 'manual' },
+  input: { kind: 'input' },
   pull_request: { kind: 'github', on: 'pull_request', repo: '' },
   issue: { kind: 'github', on: 'issue', repo: '' },
 }
@@ -38,8 +39,18 @@ export function placedNodesOf(text: string): PlacedNode[] {
 // A link drawn from a node's left side leads into that node.
 const inOrder = (from: LinkEnd, to: LinkEnd) => (from.side === 'left' ? [to.id, from.id] : [from.id, to.id])
 
-// An automation's file as the canvas changes it: its nodes are the boxes, known by their names, and what each comes after the links. A step added runs the first agent that is no decision, when there is one.
-export function automationModel(agents: Pick<Agent, 'name' | 'isDecision'>[]): CanvasModel<string, PlacedNode[]> {
+// What a node added from the menu is, by the kind picked there.
+function newNodeOf(kind: string, newAgent: string, newAutomation: string): Omit<AutomationNode, 'name' | 'after'> {
+  const none = { trigger: null, agent: null, automation: null, output: false }
+  const trigger = TRIGGER_OF_KIND[kind]
+  if (trigger) return { ...none, trigger }
+  if (kind === 'output') return { ...none, output: true }
+  if (kind === 'automation') return { ...none, automation: newAutomation }
+  return { ...none, agent: newAgent }
+}
+
+// An automation's file as the canvas changes it: its nodes are the boxes, known by their names, and what each comes after the links. A step added runs the first agent that is no decision, when there is one, or the first automation that runs as a step.
+export function automationModel(agents: Pick<Agent, 'name' | 'isDecision'>[], automations: string[] = []): CanvasModel<string, PlacedNode[]> {
   const newAgent = (agents.find((agent) => !agent.isDecision) ?? agents[0])?.name ?? ''
   const decisions = agents.filter((agent) => agent.isDecision).map((agent) => agent.name)
   return {
@@ -52,10 +63,10 @@ export function automationModel(agents: Pick<Agent, 'name' | 'isDecision'>[]): C
     // A step picked from the menu comes after the node selected when it can, so a chain is built by adding one after another.
     withInserted: (text, { kind, at, dropped, selected }) => {
       const nodes = nodesOf(text)
-      const trigger = TRIGGER_OF_KIND[kind] ?? null
-      const name = unusedNodeName(nodes, trigger ? 'trigger' : 'step')
-      const node = { name, after: [], trigger, agent: trigger ? null : newAgent }
-      const follows = trigger === null && !dropped && selected !== null && linkRefusalOf([...nodes, node], decisions, selected, name) === null
+      const made = newNodeOf(kind, newAgent, automations[0] ?? '')
+      const name = unusedNodeName(nodes, made.trigger ? 'trigger' : made.output ? 'output' : 'step')
+      const node = { name, after: [], ...made }
+      const follows = made.trigger === null && !dropped && selected !== null && linkRefusalOf([...nodes, node], decisions, selected, name) === null
       const added = withNodes(text, [{ ...node, after: follows ? [selected] : [] }])
       const place = { x: snapped(at.x - NODE_WIDTH / 2), y: snapped(at.y - NODE_HEIGHT / 2) }
       return { document: dropped ? withPlaces(added, { ...readPlaces(added), [name]: place }) : added, selected: [name] }

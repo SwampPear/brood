@@ -14,11 +14,12 @@ pub const AUTOMATIONS_FOLDER: &str = "automations";
 
 const SHORTEST_INTERVAL: Duration = Duration::from_secs(60);
 
-/// What starts an automation, as its file writes it: `manual`, `{every: 1h}` or `{github: {on: issue, repo: owner/name}}`.
+/// What starts an automation, as its file writes it: `manual`, `input`, `{every: 1h}` or `{github: {on: issue, repo: owner/name}}`. An input starts it as a step of another automation, with what that step was handed.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Trigger {
     Manual,
+    Input,
     Every(#[serde(deserialize_with = "interval")] Duration),
     GitHub { repo: String, on: Opened },
 }
@@ -26,7 +27,9 @@ pub enum Trigger {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
     Trigger(Trigger),
-    Agent(String), // The agent the step runs, by name.
+    Agent(String),      // The agent the step runs, by name.
+    Automation(String), // The automation the step runs from its input, by name.
+    Output,             // Where what is handed back to an automation that runs this one comes out.
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,6 +46,8 @@ pub struct Automation {
     #[serde(skip)]
     pub nodes: Vec<Node>, // In the file's order.
     pub problem: Option<String>, // Why the file cannot run as it stands.
+    #[serde(rename = "runsAsStep")]
+    pub runs_as_step: bool, // Whether it has an input and an output, so another automation can run it as a step.
 }
 
 #[derive(Default, Deserialize)]
@@ -52,6 +57,9 @@ struct WrittenNode {
     after: Vec<String>,
     trigger: Option<Trigger>,
     agent: Option<String>,
+    automation: Option<String>,
+    #[serde(default)]
+    output: bool,
 }
 
 /// The nodes as they are written, in order, with a name written twice in it twice.
@@ -126,12 +134,21 @@ fn interval<'de, D: Deserializer<'de>>(from: D) -> std::result::Result<Duration,
 }
 
 fn node_of(name: String, written: WrittenNode) -> std::result::Result<Node, String> {
-    let kind = match (written.trigger, written.agent) {
-        (Some(trigger), None) => Kind::Trigger(trigger),
-        (None, Some(agent)) if !agent.is_empty() => Kind::Agent(agent),
+    let kind = match (
+        written.trigger,
+        written.agent,
+        written.automation,
+        written.output,
+    ) {
+        (Some(trigger), None, None, false) => Kind::Trigger(trigger),
+        (None, Some(agent), None, false) if !agent.is_empty() => Kind::Agent(agent),
+        (None, None, Some(automation), false) if !automation.is_empty() => {
+            Kind::Automation(automation)
+        }
+        (None, None, None, true) => Kind::Output,
         _ => {
             return Err(format!(
-                "The node {name:?} is not one thing: give it a trigger or an agent."
+                "The node {name:?} is not one thing: give it a trigger, an agent, an automation or output: true."
             ))
         }
     };
@@ -223,8 +240,18 @@ fn problem_among(agents: &[Agent], nodes: &[Node]) -> Option<String> {
         Kind::Agent(name) => agents
             .iter()
             .any(|agent| agent.name == *name && agent.is_decision),
-        Kind::Trigger(_) => false,
+        Kind::Trigger(_) | Kind::Automation(_) | Kind::Output => false,
     };
+    for node in nodes.iter().filter(|node| is_decision(node)) {
+        if let Some(nested) = nodes.iter().find(|one| {
+            one.after.contains(&node.name) && matches!(one.kind, Kind::Automation(_) | Kind::Output)
+        }) {
+            return Some(format!(
+                "{:?} comes right after the decision {:?}: a decision goes on only to steps that run agents.",
+                nested.name, node.name
+            ));
+        }
+    }
     for node in nodes.iter().filter(|node| !is_decision(node)) {
         let followers: Vec<String> = nodes
             .iter()
@@ -256,6 +283,61 @@ fn problem_among(agents: &[Agent], nodes: &[Node]) -> Option<String> {
     })
 }
 
+/// The nodes that come after a node, and those after them.
+fn reached_from<'a>(nodes: &'a [Node], start: &'a str) -> HashSet<&'a str> {
+    let mut reached = HashSet::from([start]);
+    let mut is_growing = true;
+    while is_growing {
+        is_growing = false;
+        for node in nodes {
+            if !reached.contains(node.name.as_str())
+                && node
+                    .after
+                    .iter()
+                    .any(|after| reached.contains(after.as_str()))
+            {
+                reached.insert(&node.name);
+                is_growing = true;
+            }
+        }
+    }
+    reached
+}
+
+/// Why an automation's input and output do not make one way through it: one of each, the output reached from the input, and nothing after the output.
+fn ends_problem(nodes: &[Node]) -> Option<String> {
+    let input = nodes
+        .iter()
+        .filter(|node| node.kind == Kind::Trigger(Trigger::Input));
+    let output = nodes.iter().filter(|node| node.kind == Kind::Output);
+    let (inputs, outputs): (Vec<&Node>, Vec<&Node>) = (input.collect(), output.collect());
+    match (inputs.as_slice(), outputs.as_slice()) {
+        ([], []) => None,
+        ([_, _, ..], _) => {
+            Some("It has more than one input: what it is handed comes in at one.".into())
+        }
+        (_, [_, _, ..]) => {
+            Some("It has more than one output: what it hands back goes out at one.".into())
+        }
+        ([_], []) => Some("It has an input and no output: add one for what it hands back.".into()),
+        ([], [_]) => Some("It has an output and no input: add one for what it is handed.".into()),
+        ([input], [output]) => {
+            if let Some(after) = nodes.iter().find(|node| node.after.contains(&output.name)) {
+                return Some(format!(
+                    "{:?} comes after the output {:?}: the output is where a run ends.",
+                    after.name, output.name
+                ));
+            }
+            (!reached_from(nodes, &input.name).contains(output.name.as_str())).then(|| {
+                format!(
+                    "Its output {:?} is not reached from its input {:?}: join them with steps.",
+                    output.name, input.name
+                )
+            })
+        }
+    }
+}
+
 /// An automation as its file has it and the project's agents stand.
 pub fn parse(name: &str, text: &str, agents: &[Agent]) -> Automation {
     let mut automation = Automation {
@@ -284,21 +366,99 @@ pub fn parse(name: &str, text: &str, agents: &[Agent]) -> Automation {
     match nodes {
         Err(problem) => automation.problem = Some(problem),
         Ok(nodes) => {
-            automation.problem = problem_among(agents, &nodes);
+            automation.problem = problem_among(agents, &nodes).or_else(|| ends_problem(&nodes));
+            automation.runs_as_step =
+                automation.problem.is_none() && nodes.iter().any(|node| node.kind == Kind::Output);
             automation.nodes = nodes;
         }
     }
     automation
 }
 
-/// The project's automations by name: each markdown file directly in its automations folder.
+/// The automations an automation runs as steps, by name.
+fn nested(automation: &Automation) -> impl Iterator<Item = &String> {
+    automation.nodes.iter().filter_map(|node| match &node.kind {
+        Kind::Automation(name) => Some(name),
+        _ => None,
+    })
+}
+
+/// A way back to `start` through the automations `from` runs as steps, the first one met.
+fn way_back<'a>(
+    automations: &'a [Automation],
+    start: &str,
+    from: &'a str,
+    path: &mut Vec<&'a str>,
+) -> Option<Vec<&'a str>> {
+    if path.contains(&from) {
+        return None;
+    }
+    path.push(from);
+    let automation = automations.iter().find(|one| one.name == from)?;
+    for name in nested(automation) {
+        if name == start {
+            return Some([path.as_slice(), &[name.as_str()]].concat());
+        }
+        if let Some(found) = way_back(automations, start, name, path) {
+            return Some(found);
+        }
+    }
+    path.pop();
+    None
+}
+
+/// Why an automation cannot run the automations it has as steps, among the project's.
+fn nested_problem(automations: &[Automation], automation: &Automation) -> Option<String> {
+    for node in &automation.nodes {
+        let Kind::Automation(name) = &node.kind else {
+            continue;
+        };
+        let step = &node.name;
+        let Some(nested) = automations.iter().find(|one| &one.name == name) else {
+            return Some(format!(
+                "Its step {step:?} runs {name:?}, and the project has no automation of that name."
+            ));
+        };
+        if !nested.runs_as_step {
+            return Some(format!(
+                "Its step {step:?} runs {name:?}, which has no input and output to run as a step by."
+            ));
+        }
+    }
+    let way = way_back(automations, &automation.name, &automation.name, &mut vec![])?;
+    Some(format!("It runs itself: {}.", way.join(" → ")))
+}
+
+/// The project's automations by name: each markdown file in its automations folder or a folder in it.
 pub fn list(project: &Path) -> Result<Vec<Automation>> {
     let agents = agent::list(project)?;
     let files = read_markdown_files(&project.join(AUTOMATIONS_FOLDER))?;
-    Ok(files
+    let mut automations: Vec<Automation> = files
         .iter()
         .map(|(name, text)| parse(name, text, &agents))
-        .collect())
+        .collect();
+    // Until none is left, since one that cannot run makes those that run it unable to as well.
+    loop {
+        let problems: Vec<Option<String>> = automations
+            .iter()
+            .map(|automation| {
+                automation
+                    .problem
+                    .is_none()
+                    .then(|| nested_problem(&automations, automation))
+                    .flatten()
+            })
+            .collect();
+        if problems.iter().all(Option::is_none) {
+            return Ok(automations);
+        }
+        for (automation, problem) in automations.iter_mut().zip(problems) {
+            if problem.is_some() {
+                automation.problem = problem;
+                automation.runs_as_step = false;
+            }
+        }
+    }
 }
 
 pub fn read(project: &Path, name: &str) -> Result<Automation> {

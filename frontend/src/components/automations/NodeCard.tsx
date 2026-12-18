@@ -2,11 +2,14 @@ import type { Node, NodeProps } from '@xyflow/react'
 import { useCanvasActions } from '@/canvas/CanvasActions'
 import { CanvasText } from '@/canvas/CanvasText'
 import { Handles } from '@/canvas/Handles'
-import { Select } from '@/components/form/Select'
+import { Menu } from '@/components/core/Menu'
+import { SELECT_ANCHOR } from '@/components/form/Select'
 import { Icon, type IconName } from '@/components/icon/Icon'
 import type { Agent } from '@/types/Agent'
 import type { AutomationNode, StepOutcome, Trigger } from '@/types/Automation'
 import { AGENT_FILES } from '@/utils/agents/Agents'
+import { AUTOMATION_FILES } from '@/utils/automations/Automations'
+import { namedMenuOf } from '@/utils/core/Menus'
 import { RepoField } from './RepoField'
 import { ScheduleField } from './ScheduleField'
 
@@ -14,7 +17,9 @@ interface CardData extends Record<string, unknown> {
   node: AutomationNode
   outcome: StepOutcome | null
   agents: Agent[]
+  automations: string[] // Those it can run as a step.
   onAgent: (agent: string) => void
+  onAutomation: (automation: string) => void
   onTrigger: (trigger: Trigger) => void
 }
 
@@ -31,20 +36,35 @@ const OUTCOME_LOOKS: Record<StepOutcome, string> = {
   'not chosen': 'border-dashed border-fg/20 opacity-60',
 }
 
-function iconOf({ trigger, agent }: AutomationNode, agents: Agent[]): IconName {
+function iconOf({ trigger, agent, automation, output }: AutomationNode, agents: Agent[]): IconName {
+  if (output) return 'check'
+  if (automation !== null) return AUTOMATION_FILES.icon
   if (trigger === null) return agents.some((one) => one.isDecision && one.name === agent) ? 'branch' : AGENT_FILES.icon
+  if (trigger.kind === 'input') return 'chevron-right'
   return trigger.kind === 'every' ? 'clock' : trigger.kind === 'github' ? 'plug' : 'play'
 }
 
+// One of some names, picked through the folders they are kept in. One no longer among them is still shown.
+function NamedField({ label, names, chosen, onChoose }: { label: string; names: string[]; chosen: string | null; onChoose: (name: string) => void }) {
+  const named = chosen === null || names.includes(chosen) ? names : [chosen, ...names]
+  return (
+    <Menu label={label} sections={namedMenuOf(named, chosen, onChoose)} anchorClass={SELECT_ANCHOR}>
+      <span className="truncate">{chosen ?? label}</span>
+      <Icon name="chevrons-up-down" size={12} className="shrink-0 opacity-75" />
+    </Menu>
+  )
+}
+
 // What the node is, as the field that changes it.
-function NodeField({ node, agents, onAgent, onTrigger }: CardData) {
-  const { trigger, agent } = node
+function NodeField({ node, agents, automations, onAgent, onAutomation, onTrigger }: CardData) {
+  const { trigger, agent, automation, output } = node
+  if (output) return <span className="text-fg-faint">Handed back to the automation that runs it</span>
   if (trigger?.kind === 'manual') return <span className="text-fg-faint">Run by hand</span>
+  if (trigger?.kind === 'input') return <span className="text-fg-faint">Handed in by the automation that runs it</span>
   if (trigger?.kind === 'every') return <ScheduleField every={trigger.every} onChange={(every) => onTrigger({ kind: 'every', every })} />
   if (trigger?.kind === 'github') return <RepoField on={trigger.on} repo={trigger.repo} onChange={(repo) => onTrigger({ ...trigger, repo })} />
-  const names = agents.map((one) => one.name)
-  const named = agent === null || names.includes(agent) ? names : [agent, ...names]
-  return <Select label="Agent" value={agent ?? ''} options={named.map((name) => ({ value: name, label: name }))} onChange={onAgent} />
+  if (automation !== null) return <NamedField label="Automation" names={automations} chosen={automation} onChoose={onAutomation} />
+  return <NamedField label="Agent" names={agents.map((one) => one.name)} chosen={agent} onChoose={onAgent} />
 }
 
 // A trigger or a step on the canvas. Its name is edited as a shape's text is, and what it is with the field under it.
@@ -76,7 +96,7 @@ export function NodeCard({ id, data, selected }: NodeProps<CardNode>) {
       <div className="nodrag flex h-row min-w-0 cursor-default items-center gap-1.5 self-start">
         <NodeField {...data} />
       </div>
-      <Handles sides={node.trigger ? ['right'] : ['left', 'right']} />
+      <Handles sides={node.trigger ? ['right'] : node.output ? ['left'] : ['left', 'right']} />
     </div>
   )
 }

@@ -119,6 +119,21 @@ test("an agent's title renames its file and its tab, with what was just typed, a
   expect(await disk.exists('projects/handbook/agents/tidy.md')).toBe(false)
 })
 
+test('an agent in a folder is titled by its own name, and a rename keeps it in its folder', async ({ app, screen, daemon, sandbox, disk }) => {
+  await seedProject({ daemon, sandbox }, 'handbook', { 'agents/ops/sweep.md': TIDY })
+  await app.open('/')
+  const agents = screen.getByRole('tree', 'Agents')
+  await agents.getByRole('treeitem', 'ops').click()
+  await agents.getByRole('treeitem', 'sweep').click()
+  const title = screen.getByRole('region', 'Agent ops/sweep').getByRole('textbox', 'Agent name')
+  await expect(title).toHaveValue('sweep')
+  await title.fill('tidy')
+  await title.press('Enter')
+  await expect(screen.getByRole('region', 'Agent ops/tidy').getByRole('textbox', 'Agent name')).toHaveValue('tidy')
+  expect(await disk.exists('projects/handbook/agents/ops/tidy.md')).toBe(true)
+  expect(await disk.exists('projects/handbook/agents/ops/sweep.md')).toBe(false)
+})
+
 test('the terminal agent and the model are chosen under the instructions, and the model goes with its terminal agent', async ({
   app,
   screen,
@@ -158,4 +173,41 @@ test('deleting an agent takes its name typed, and takes its file and its tab', a
   await expect(screen.getByRole('tab', 'tidy')).toHaveCount(0)
   expect(await disk.exists('projects/handbook/agents/tidy.md')).toBe(false)
   await expect(row(screen, 'tidy')).toHaveCount(0)
+})
+
+test('an agent is deleted from its right click, its name typed, and its tab goes with it', async ({ app, screen, browser, daemon, sandbox, disk }) => {
+  await openAgent({ app, screen, daemon, sandbox })
+  await rightClick(browser, 'treeitem', 'tidy')
+  await screen.getByRole('menuitem', 'Delete Agent').click()
+  const confirm = screen.getByRole('dialog', 'Delete tidy?')
+  await confirm.getByLabel('Type tidy to confirm').fill('tidy')
+  await confirm.getByRole('button', 'Delete Agent').click()
+  await expect(screen.getByRole('tab', 'tidy')).toHaveCount(0)
+  expect(await disk.exists('projects/handbook/agents/tidy.md')).toBe(false)
+  await expect(row(screen, 'tidy')).toHaveCount(0)
+})
+
+test('a right click on the agents heading offers no delete', async ({ app, screen, browser, daemon, sandbox }) => {
+  await openAgent({ app, screen, daemon, sandbox })
+  await rightClick(browser, 'tree', 'Agents')
+  await expect(screen.getByRole('menuitem', 'New Agent')).toBeVisible()
+  await expect(screen.getByRole('menuitem', 'Delete Agent')).toHaveCount(0)
+})
+
+test('a folder is made among the agents, and a new agent made in it is named for its path there', async ({ app, screen, browser, daemon, sandbox, disk }) => {
+  await openAgent({ app, screen, daemon, sandbox })
+  await rightClick(browser, 'tree', 'Agents')
+  await screen.getByRole('menuitem', 'New Folder').click()
+  const dialog = screen.getByRole('dialog', 'New Folder')
+  await dialog.getByRole('textbox', 'Name').fill('ops')
+  await dialog.getByRole('button', 'Create Folder').click()
+  await expect(dialog).toBeHidden()
+  await expect(screen.getByRole('tree', 'Agents').getByRole('treeitem', 'ops')).toBeVisible()
+  await expect(screen.getByRole('tree', 'Files').getByRole('treeitem', 'ops')).toHaveCount(0)
+
+  await rightClick(browser, 'treeitem', 'ops')
+  await screen.getByRole('menuitem', 'New Agent').click()
+  await expect(screen.getByRole('region', 'Agent ops/Untitled')).toBeVisible()
+  await expect(row(screen, 'ops')).toHaveAttribute('aria-expanded', 'true')
+  expect(await disk.read('projects/handbook/agents/ops/Untitled.md')).toBe('---\nterminalAgent: claude\n---\n')
 })

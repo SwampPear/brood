@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AutomationNode } from '@/types/Automation'
 import { layoutOf, linkRefusalOf, nameRefusalOf, unusedNodeName } from '@/utils/automations/AutomationGraph'
 
-const node = (name: string, ...after: string[]): AutomationNode => ({ name, after, trigger: null, agent: name })
+const node = (name: string, ...after: string[]): AutomationNode => ({ name, after, trigger: null, agent: name, automation: null, output: false })
 const graph = [node('nightly'), node('triage', 'nightly'), node('fix', 'triage'), node('report', 'triage', 'fix')]
 
 describe('layoutOf', () => {

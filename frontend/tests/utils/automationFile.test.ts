@@ -11,6 +11,7 @@ import {
   withoutLink,
   withoutNodes,
   withPlaces,
+  withAutomation,
   withTrigger,
 } from '@/utils/automations/AutomationFile'
 
@@ -29,9 +30,9 @@ Notes.
 
 describe('readNodes', () => {
   it('reads the nodes in the order of the file', () => {
-    const trigger = (name: string, one: object) => ({ name, after: [], trigger: one, agent: null })
+    const trigger = (name: string, one: object) => ({ name, after: [], trigger: one, agent: null, automation: null, output: false })
     expect(readNodes(REVIEW)).toEqual([
-      { name: 'review', after: ['trigger'], trigger: null, agent: 'PR Review' },
+      { name: 'review', after: ['trigger'], trigger: null, agent: 'PR Review', automation: null, output: false },
       trigger('by hand', { kind: 'manual' }),
       trigger('nightly', { kind: 'every', every: '24h' }),
       trigger('trigger', { kind: 'github', on: 'pull_request', repo: 'swamppear/brood' }),
@@ -45,12 +46,44 @@ describe('readNodes', () => {
 
   it('reads a node written wrong as neither a trigger nor a step', () => {
     for (const node of ['', '{}', 'x', '{trigger: {hourly: true}}', '{agent: [x]}'])
-      expect(readNodes(`---\nnodes:\n  a: ${node}\n---\n`)).toEqual([{ name: 'a', after: [], trigger: null, agent: null }])
+      expect(readNodes(`---\nnodes:\n  a: ${node}\n---\n`)).toEqual([
+        { name: 'a', after: [], trigger: null, agent: null, automation: null, output: false },
+      ])
+  })
+
+  it('reads a key written twice as the last, as the daemon does', () => {
+    expect(readNodes('---\nactive: false\nactive: true\nnodes:\n  a: {agent: x, agent: y}\n---\n')).toEqual([
+      { name: 'a', after: [], trigger: null, agent: 'y', automation: null, output: false },
+    ])
   })
 
   it('does not read what is not a map of nodes, or not YAML', () => {
     for (const nodes of ['[a]', '{a: {', 'x']) expect(readNodes(`---\nnodes: ${nodes}\n---\n`)).toBeNull()
     expect(readNodes('---\nnodes:\n  a: {agent: x}\n  a: {agent: y}\n---\n')).toBeNull()
+  })
+})
+
+describe('nested automations', () => {
+  const NESTED = '---\nnodes:\n  in: {trigger: input}\n  run: {after: [in], automation: ops/inner}\n  out: {after: [run], output: true}\n---\n'
+  const none = { trigger: null, agent: null, automation: null, output: false }
+
+  it('reads an input, a step that runs an automation, and an output', () => {
+    expect(readNodes(NESTED)).toEqual([
+      { ...none, name: 'in', after: [], trigger: { kind: 'input' } },
+      { ...none, name: 'run', after: ['in'], automation: 'ops/inner' },
+      { ...none, name: 'out', after: ['run'], output: true },
+    ])
+  })
+
+  it('writes them back as they read', () => {
+    const added = withNodes('---\nnodes: {}\n---\n', readNodes(NESTED) ?? [])
+    expect(readNodes(added)).toEqual(readNodes(NESTED))
+    expect(added).toContain('in: {trigger: input}')
+    expect(added).toContain('out: {after: [run], output: true}')
+  })
+
+  it('changes the automation a step runs on its line alone', () => {
+    expect(withAutomation(NESTED, 'run', 'other')).toBe(NESTED.replace('ops/inner', 'other'))
   })
 })
 
@@ -84,7 +117,7 @@ active: true # on
 Notes.
 `
 
-const step = (name: string, agent: string, ...after: string[]) => ({ name, after, trigger: null, agent })
+const step = (name: string, agent: string, ...after: string[]) => ({ name, after, trigger: null, agent, automation: null, output: false })
 
 describe('edits', () => {
   it('change one field and keep every other line', () => {

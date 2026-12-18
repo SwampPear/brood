@@ -87,6 +87,7 @@ fn a_file_reads_as_its_graph_in_its_order() {
                 node("trigger", &[], Kind::Trigger(on_pull_request)),
             ],
             problem: None,
+            runs_as_step: false,
         }
     );
     let refactor = parse("Refactor", REFACTOR, &agents(&["Refactor Suggestion"]));
@@ -516,6 +517,7 @@ async fn only_the_branch_of_the_trigger_that_fired_runs_and_its_first_step_is_to
     let fired = Firing {
         trigger: "issues".into(),
         subject: Some("o/r#7".into()),
+        started_by: Some("o/r#7".into()),
     };
     setup.run(Some(fired)).unwrap();
     let run = setup.ended().await;
@@ -636,6 +638,7 @@ async fn what_was_opened_waits_for_the_agent_of_its_first_step_and_a_run_by_hand
         Some(Firing {
             trigger: "go".into(),
             subject: subject.map(str::to_owned),
+            started_by: subject.map(str::to_owned),
         })
     };
     let refused = setup.run(fired(Some("o/r#1"))).unwrap_err();
@@ -738,4 +741,195 @@ async fn a_decision_is_not_run_by_hand() {
         .run(setup.project(), "router", None, |_, _| unreachable!())
         .unwrap_err();
     assert!(refusal.to_string().contains("only as a step"), "{refusal}");
+}
+
+fn write_automation(setup: &Setup, name: &str, nodes: &str) {
+    let file = setup.dir.path().join(format!("automations/{name}.md"));
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, format!("---\nnodes:\n{nodes}---\n")).unwrap();
+}
+
+fn problem_of(setup: &Setup, name: &str) -> Option<String> {
+    let automations = list(setup.dir.path()).unwrap();
+    let automation = automations.into_iter().find(|one| one.name == name);
+    automation.unwrap().problem
+}
+
+fn logged_of(setup: &Setup, name: &str) -> Option<Run> {
+    let runs = setup.runner.runs(setup.project()).unwrap();
+    runs.into_iter().find(|run| run.automation == name)
+}
+
+async fn ended_of(setup: &Setup, name: &str) -> Run {
+    let is_over = || logged_of(setup, name).is_some_and(|run| run.outcome != Outcome::Running);
+    setup.until("the run never ended", is_over).await;
+    logged_of(setup, name).unwrap()
+}
+
+const NESTING: &str = "  go: {trigger: manual}
+  first: {after: [go], agent: one}
+  nest: {after: [first], automation: ops/inner}
+  last: {after: [nest], agent: three}
+";
+
+const INNER: &str = "  daily: {trigger: {every: 24h}}
+  in: {trigger: input}
+  work: {after: [in], agent: two}
+  out: {after: [work], output: true}
+";
+
+#[tokio::test]
+async fn an_automation_runs_as_a_step_only_through_one_input_and_one_output_and_never_itself() {
+    let setup = Setup::new(NESTING);
+    write_automation(&setup, "ops/inner", INNER);
+    assert_eq!(problem_of(&setup, "p"), None);
+    let listed = list(setup.dir.path()).unwrap();
+    assert!(listed
+        .iter()
+        .any(|one| one.name == "ops/inner" && one.runs_as_step));
+    assert!(listed
+        .iter()
+        .any(|one| one.name == "p" && !one.runs_as_step));
+
+    let refused = [
+        ("  in: {trigger: input}\n  work: {after: [in], agent: two}\n", "an input and no output"),
+        ("  work: {agent: two}\n  out: {after: [work], output: true}\n", "an output and no input"),
+        ("  in: {trigger: input}\n  in 2: {trigger: input}\n  out: {after: [in], output: true}\n", "more than one input"),
+        ("  in: {trigger: input}\n  out: {after: [in], output: true}\n  out 2: {output: true}\n", "more than one output"),
+        ("  in: {trigger: input}\n  go: {trigger: manual}\n  work: {after: [go], agent: two}\n  out: {after: [work], output: true}\n", "not reached from its input"),
+        ("  in: {trigger: input}\n  out: {after: [in], output: true}\n  more: {after: [out], agent: two}\n", "comes after the output"),
+    ];
+    for (nodes, why) in refused {
+        write_automation(&setup, "ops/inner", nodes);
+        assert!(
+            problem_of(&setup, "ops/inner").unwrap().contains(why),
+            "{why}"
+        );
+        assert!(
+            problem_of(&setup, "p")
+                .unwrap()
+                .contains("no input and output"),
+            "{why}"
+        );
+    }
+
+    std::fs::remove_file(setup.dir.path().join("automations/ops/inner.md")).unwrap();
+    assert!(problem_of(&setup, "p")
+        .unwrap()
+        .contains("no automation of that name"));
+
+    write_automation(&setup, "ops/inner", "  in: {trigger: input}\n  gone: {after: [in], automation: missing}\n  out: {after: [gone], output: true}\n");
+    let listed = list(setup.dir.path()).unwrap();
+    let inner = listed.iter().find(|one| one.name == "ops/inner").unwrap();
+    assert!(inner
+        .problem
+        .as_ref()
+        .unwrap()
+        .contains("no automation of that name"));
+    assert!(!inner.runs_as_step);
+    assert!(problem_of(&setup, "p")
+        .unwrap()
+        .contains("no input and output"));
+
+    write_automation(&setup, "ops/inner", "  in: {trigger: input}\n  back: {after: [in], automation: p}\n  out: {after: [back], output: true}\n");
+    write_automation(&setup, "p", "  in: {trigger: input}\n  nest: {after: [in], automation: ops/inner}\n  out: {after: [nest], output: true}\n");
+    assert_eq!(
+        problem_of(&setup, "p").unwrap(),
+        "It runs itself: p → ops/inner → p."
+    );
+
+    write_automation(&setup, "ops/inner", INNER);
+    write_automation(&setup, "routed", "  go: {trigger: manual}\n  route: {after: [go], agent: router}\n  nest: {after: [route], automation: ops/inner}\n");
+    assert!(problem_of(&setup, "routed")
+        .unwrap()
+        .contains("a decision goes on only to steps that run agents"));
+    write_automation(&setup, "routed", "  in: {trigger: input}\n  route: {after: [in], agent: router}\n  out: {after: [route], output: true}\n");
+    assert!(problem_of(&setup, "routed")
+        .unwrap()
+        .contains("a decision goes on only to steps that run agents"));
+}
+
+#[tokio::test]
+async fn a_step_that_runs_an_automation_going_straight_to_its_output_ends_as_it_did() {
+    let setup = Setup::new(NESTING);
+    write_automation(
+        &setup,
+        "ops/inner",
+        "  in: {trigger: input}\n  out: {after: [in], output: true}\n",
+    );
+    for agent in ["one", "three"] {
+        setup.script(agent, "true");
+    }
+    setup.run(None).unwrap();
+    let run = ended_of(&setup, "p").await;
+    assert_eq!(outcomes_of(&run.steps), [Ran(Outcome::Ended); 4]);
+}
+
+#[tokio::test]
+async fn a_step_runs_an_automation_from_its_input_and_is_handed_back_what_reaches_its_output() {
+    let setup = Setup::new(NESTING);
+    write_automation(&setup, "ops/inner", INNER);
+    for agent in ["one", "two"] {
+        setup.script(agent, "sleep 30");
+    }
+    setup.script("three", "true");
+    setup.run(None).unwrap();
+    let first = setup.session_of(1).await;
+    let handed = |note: &str| HandOff {
+        note: note.into(),
+        failed: false,
+    };
+    setup.agents.hand_off(&first, handed("two bugs")).unwrap();
+    let is_working =
+        || logged_of(&setup, "ops/inner").is_some_and(|run| run.steps[2].session.is_some());
+    setup
+        .until("the inner automation never started its step", is_working)
+        .await;
+    let inner = logged_of(&setup, "ops/inner").unwrap();
+    assert_eq!(
+        inner.started_by.as_deref(),
+        Some("p, step nest, after first")
+    );
+    assert_eq!(
+        outcomes_of(&inner.steps)[..2],
+        [Skipped, Ran(Outcome::Ended)]
+    );
+    setup
+        .agents
+        .hand_off(inner.steps[2].session.as_ref().unwrap(), handed("fixed"))
+        .unwrap();
+
+    let run = ended_of(&setup, "p").await;
+    assert_eq!(outcomes_of(&run.steps), [Ran(Outcome::Ended); 4]);
+    assert_eq!(run.steps[2].note.as_deref(), Some("fixed"));
+    let told = setup.told();
+    let told_to = |agent: &str| told.iter().find(|one| one.0 == agent).unwrap().1.clone();
+    assert_eq!(told_to("two").handoffs[0].note, "two bugs");
+    assert_eq!(told_to("three").handoffs[0].step, "nest");
+    assert_eq!(told_to("three").handoffs[0].note, "fixed");
+}
+
+#[tokio::test]
+async fn stopping_a_run_stops_the_automation_its_step_runs() {
+    let setup =
+        Setup::new("  go: {trigger: manual}\n  nest: {after: [go], automation: ops/inner}\n");
+    write_automation(&setup, "ops/inner", INNER);
+    setup.script("two", "sleep 30");
+    setup.run(None).unwrap();
+    let is_working =
+        || logged_of(&setup, "ops/inner").is_some_and(|run| run.steps[2].session.is_some());
+    setup
+        .until("the inner automation never started its step", is_working)
+        .await;
+    let session = logged_of(&setup, "ops/inner").unwrap().steps[2]
+        .session
+        .clone()
+        .unwrap();
+    setup.runner.stop(setup.project(), "p").unwrap();
+    ended_of(&setup, "p").await;
+    assert_ne!(
+        logged_of(&setup, "ops/inner").unwrap().outcome,
+        Outcome::Running
+    );
+    assert!(!setup.shells.holds(&session));
 }
