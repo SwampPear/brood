@@ -10,8 +10,15 @@ export function AutomationsTree() {
   return project !== null && <ProjectAutomationsTree project={project} />
 }
 
-// Those whose triggers do not start them are dimmed.
+// Those whose triggers do not start them are dimmed, one deleted while it runs is stopped first, and one running is not moved.
 function ProjectAutomationsTree({ project }: { project: string }) {
-  const { automations } = useAutomations(project)
-  return <NamedFilesTree kind={AUTOMATION_FILES} dimmed={automations.filter((one) => !one.active).map((one) => one.name)} />
+  const { automations, runs, stop } = useAutomations(project)
+  return (
+    <NamedFilesTree
+      kind={AUTOMATION_FILES}
+      dimmed={automations.filter((one) => !one.active).map((one) => one.name)}
+      running={runs.filter((run) => run.outcome === 'running').map((run) => run.automation)}
+      stop={stop}
+    />
+  )
 }

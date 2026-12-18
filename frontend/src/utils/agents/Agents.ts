@@ -5,6 +5,7 @@ export const AGENT_FILES: NamedFiles = {
   folder: 'agents',
   label: 'Agents',
   newLabel: 'New Agent',
+  deleteLabel: 'Delete Agent',
   noun: 'an agent',
   icon: 'bolt',
   newText: '---\nterminalAgent: claude\n---\n',

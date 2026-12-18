@@ -1,9 +1,9 @@
 'use client'
 
+import { AgentsTree } from '@/components/agents/AgentsTree'
 import { AutomationsTree } from '@/components/automations/AutomationsTree'
 import { Container } from '@/components/core/Container'
 import { BranchMenu } from '@/components/explorer/BranchMenu'
-import { NamedFilesTree } from '@/components/explorer/NamedFilesTree'
 import { Tree } from '@/components/explorer/Tree'
 import { EmptyView } from '@/components/layout/EmptyView'
 import { ProjectSwitcher } from '@/components/project/ProjectSwitcher'
@@ -16,7 +16,6 @@ import { TabStrip } from '@/components/tabs/TabStrip'
 import { PanelsProvider } from '@/components/terminal/PanelsProvider'
 import { TerminalPanel } from '@/components/terminal/TerminalPanel'
 import { useAppliedTheme } from '@/hooks/profile/useAppliedTheme'
-import { AGENT_FILES } from '@/utils/agents/Agents'
 
 function Themed() {
   useAppliedTheme()
@@ -31,7 +30,7 @@ export default function IndexPage() {
         <PanelsProvider>
           <Container className="flex w-72 shrink-0 flex-col gap-inset p-inset">
             <ProjectSwitcher />
-            <NamedFilesTree kind={AGENT_FILES} />
+            <AgentsTree />
             <AutomationsTree />
             <Tree />
           </Container>

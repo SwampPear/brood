@@ -95,7 +95,7 @@ pub fn parse(name: &str, text: &str) -> Agent {
     agent
 }
 
-/// The project's agents by name: each markdown file directly in its agents folder.
+/// The project's agents by name: each markdown file in its agents folder or a folder in it.
 pub fn list(project: &Path) -> Result<Vec<Agent>> {
     let files = read_markdown_files(&project.join(AGENTS_FOLDER))?;
     Ok(files.iter().map(|(name, text)| parse(name, text)).collect())

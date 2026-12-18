@@ -91,6 +91,7 @@ fn due_in(automations: &[Automation], runs: &[Run], at: u64) -> Vec<(String, Fir
             let firing = Firing {
                 trigger: node.to_owned(),
                 subject: None,
+                started_by: None,
             };
             is_due.then(|| (automation.name.clone(), firing))
         })
@@ -214,9 +215,11 @@ impl Triggers {
         for (trigger, number) in first {
             let (hooks, starting) = (hooks.clone(), trigger.clone());
             let started = blocking(move || {
+                let opened = subject(&starting, number);
                 let firing = Firing {
                     trigger: starting.node.clone(),
-                    subject: Some(subject(&starting, number)),
+                    subject: Some(opened.clone()),
+                    started_by: Some(opened),
                 };
                 (hooks.start)(&starting.project, &starting.automation, firing)
             })

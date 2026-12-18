@@ -208,7 +208,7 @@ pub struct Decision {
 pub fn decisions_of(automation: &str, nodes: &[Node], agents: &[Agent]) -> Vec<Decision> {
     let agent_of = |node: &Node| match &node.kind {
         Kind::Agent(name) => agents.iter().find(|agent| agent.name == *name),
-        Kind::Trigger(_) => None,
+        Kind::Trigger(_) | Kind::Automation(_) | Kind::Output => None,
     };
     let option_of = |node: &Node| {
         let agent = agent_of(node)?;

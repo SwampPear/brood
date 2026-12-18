@@ -1,5 +1,5 @@
 use super::decide::{decisions_of, Decision};
-use super::file::{read, Kind, Node};
+use super::file::{read, Kind, Node, Trigger};
 use super::graph::{outcome_of, settle, Chosen, Start, StepOutcome, StepRun};
 use super::log::{self, Run};
 use crate::agent::{self, Cause, Outcome};
@@ -25,13 +25,15 @@ pub type StartAgent = Arc<
 #[derive(Debug, Clone)]
 pub struct Firing {
     pub trigger: String,
-    pub subject: Option<String>, // What was opened on GitHub.
+    pub subject: Option<String>, // What the steps after the trigger are told: what was opened on GitHub, or what an automation that runs this one handed its step.
+    pub started_by: Option<String>, // What was opened on GitHub, or the step of the automation that runs this one.
 }
 
 /// How a step that was started came out.
 enum Done {
     Agent(Option<agent::Run>), // None for one nobody will say the end of.
     Decision(Result<Vec<Chosen>>),
+    Automation { output: String, ended: Option<Run> }, // As with an agent's; `output` names the node what it hands back comes out of.
 }
 
 /// A run's nodes, and what its agents were as it started.
@@ -44,6 +46,7 @@ struct Going {
     project: String,
     run: Run,
     stop: Arc<Notify>,
+    ended: Option<oneshot::Sender<Run>>, // Told how it ended, for the step of another automation that runs it.
 }
 
 /// Runs automations, each on a task of its own that starts its steps and waits for them, and logs how each run went.
@@ -57,7 +60,7 @@ pub struct Runner {
 
 /// Where a node stands as a run starts: a trigger has fired or is skipped, and a step waits.
 fn first_step(node: &Node, fired: Option<&Firing>, at: u64) -> StepRun {
-    if let Kind::Agent(_) = node.kind {
+    if !matches!(node.kind, Kind::Trigger(_)) {
         return StepRun::new(&node.name, StepOutcome::Pending);
     }
     if fired.is_some_and(|fired| fired.trigger != node.name) {
@@ -98,7 +101,32 @@ fn finish(step: &mut StepRun, done: Done) {
             step.outcome = StepOutcome::Ran(Outcome::Ended);
             step.chose = Some(chose);
         }
+        Done::Automation { ended: None, .. } => fail(step, Outcome::Interrupted, None),
+        Done::Automation {
+            output,
+            ended: Some(ended),
+        } => {
+            let out = ended.steps.iter().find(|one| one.node == output);
+            let is_out = out.is_some_and(|out| out.outcome == StepOutcome::Ran(Outcome::Ended));
+            step.ended_at = ended.ended_at;
+            step.outcome = StepOutcome::Ran(ended.outcome);
+            step.error = ended.steps.iter().find_map(|one| one.error.clone());
+            if ended.outcome == Outcome::Ended && !is_out {
+                step.outcome = StepOutcome::Ran(Outcome::Failed);
+                step.error = Some(format!(
+                    "{} ended without reaching its output.",
+                    ended.automation
+                ));
+            }
+            step.note = out.and_then(|out| out.note.clone());
+        }
     }
+}
+
+/// What a step that runs an automation hands it: the notes handed to the step.
+fn handed_on(cause: &Cause) -> Option<String> {
+    let notes: Vec<&str> = cause.handoffs.iter().map(|one| one.note.as_str()).collect();
+    (!notes.is_empty()).then(|| notes.join("\n\n"))
 }
 
 impl Runner {
@@ -141,6 +169,18 @@ impl Runner {
         fired: Option<Firing>,
         start_agent: StartAgent,
     ) -> Result<Run> {
+        self.begin(project, name, fired, None, start_agent)
+    }
+
+    /// Starts a run; `ended` is told how it ended, and is held before the run can end, so a run that ends at once still tells it.
+    fn begin(
+        self: &Arc<Self>,
+        project: &str,
+        name: &str,
+        fired: Option<Firing>,
+        ended: Option<oneshot::Sender<Run>>,
+        start_agent: StartAgent,
+    ) -> Result<Run> {
         let automation = read(Path::new(project), name)?;
         if let Some(problem) = automation.problem {
             return Err(Error::Invalid(problem));
@@ -149,6 +189,7 @@ impl Runner {
         if let Some(Firing {
             trigger,
             subject: Some(_),
+            ..
         }) = &fired
         {
             for node in &automation.nodes {
@@ -171,7 +212,7 @@ impl Runner {
             steps: steps
                 .map(|node| first_step(node, fired.as_ref(), started_at))
                 .collect(),
-            started_by: fired.and_then(|fired| fired.subject),
+            started_by: fired.and_then(|fired| fired.started_by),
         };
         let stop = Arc::new(Notify::new());
         {
@@ -189,6 +230,7 @@ impl Runner {
                     project: project.to_owned(),
                     run: run.clone(),
                     stop: stop.clone(),
+                    ended,
                 },
             );
         }
@@ -200,6 +242,34 @@ impl Runner {
         };
         tokio::spawn(self.clone().follow(id, plan, stop, start_agent));
         Ok(run)
+    }
+
+    /// Runs an automation as a step of another, from its input, and answers its output's name and what will say how its run ended.
+    fn run_nested(
+        self: &Arc<Self>,
+        project: &str,
+        name: &str,
+        cause: &Cause,
+        start_agent: StartAgent,
+    ) -> Result<(String, oneshot::Receiver<Run>)> {
+        let automation = read(Path::new(project), name)?;
+        let named = |kind: Kind| {
+            let node = automation.nodes.iter().find(|node| node.kind == kind);
+            node.map(|node| node.name.clone()).ok_or_else(|| {
+                Error::Invalid(format!(
+                    "{name} has no input and output to run as a step by."
+                ))
+            })
+        };
+        let (input, output) = (named(Kind::Trigger(Trigger::Input))?, named(Kind::Output)?);
+        let fired = Firing {
+            trigger: input,
+            subject: handed_on(cause),
+            started_by: cause.started_by.clone(),
+        };
+        let (tell, ended) = oneshot::channel();
+        self.begin(project, name, Some(fired), Some(tell), start_agent)?;
+        Ok((output, ended))
     }
 
     /// Ends a run: its steps not started are skipped, and the shells of those going are ended.
@@ -254,6 +324,18 @@ impl Runner {
                     }));
                     continue;
                 }
+                if let Kind::Automation(nested) = &start.runs {
+                    let Some(ended) = self.start_nested(&id, &start, nested, &start_agent).await
+                    else {
+                        continue;
+                    };
+                    let (output, ended) = ended;
+                    going.spawn(async move {
+                        let ended = ended.await.ok();
+                        (start.step, Done::Automation { output, ended })
+                    });
+                    continue;
+                }
                 let Some(ended) = self.start(&id, &start, &start_agent).await else {
                     continue;
                 };
@@ -266,7 +348,7 @@ impl Runner {
                 biased;
                 _ = stop.notified() => {
                     asking.iter().for_each(AbortHandle::abort);
-                    self.end_steps(&id, &plan.decisions);
+                    self.end_steps(&id, &plan);
                 }
                 Some(joined) = going.join_next() => {
                     let Ok((step, done)) = joined else {
@@ -299,6 +381,33 @@ impl Runner {
         ready
     }
 
+    /// Starts the automation a step runs. One that cannot start fails its step.
+    async fn start_nested(
+        self: &Arc<Self>,
+        id: &str,
+        start: &Start,
+        nested: &str,
+        start_agent: &StartAgent,
+    ) -> Option<(String, oneshot::Receiver<Run>)> {
+        let project = self.going.lock().unwrap().get(id)?.project.clone();
+        let (this, nested, cause, start_agent) = (
+            self.clone(),
+            nested.to_owned(),
+            start.cause.clone(),
+            start_agent.clone(),
+        );
+        let started =
+            blocking(move || this.run_nested(&project, &nested, &cause, start_agent)).await;
+        let mut going = None;
+        self.change(id, |run| {
+            change_step(run, &start.step, |step| match started {
+                Ok(ended) => going = Some(ended),
+                Err(refusal) => fail(step, Outcome::Failed, Some(refusal.to_string())),
+            });
+        });
+        going
+    }
+
     /// Starts a step's agent. One that cannot start fails its step.
     async fn start(
         &self,
@@ -307,11 +416,10 @@ impl Runner {
         start_agent: &StartAgent,
     ) -> Option<oneshot::Receiver<agent::Run>> {
         let project = self.going.lock().unwrap().get(id)?.project.clone();
-        let (agent, cause, start_agent) = (
-            start.agent.clone(),
-            start.cause.clone(),
-            start_agent.clone(),
-        );
+        let Kind::Agent(agent) = &start.runs else {
+            return None;
+        };
+        let (agent, cause, start_agent) = (agent.clone(), start.cause.clone(), start_agent.clone());
         let started = blocking(move || start_agent(&project, &agent, &cause)).await;
         let mut going = None;
         self.change(id, |run| {
@@ -326,23 +434,43 @@ impl Runner {
         going
     }
 
-    fn end_steps(&self, id: &str, decisions: &[Decision]) {
+    fn end_steps(&self, id: &str, plan: &Plan) {
         let mut sessions = vec![];
+        let mut nested = vec![];
+        let nested_of = |step: &StepRun| {
+            plan.nodes.iter().find_map(|node| match &node.kind {
+                Kind::Automation(name) if node.name == step.node => Some(name.clone()),
+                _ => None,
+            })
+        };
         self.change(id, |run| {
             for step in &mut run.steps {
                 match step.outcome {
                     StepOutcome::Pending => step.outcome = StepOutcome::Skipped,
                     StepOutcome::Ran(Outcome::Running)
-                        if decisions.iter().any(|one| one.step == step.node) =>
+                        if plan.decisions.iter().any(|one| one.step == step.node) =>
                     {
                         let why = "It was stopped before the decision model answered.";
                         fail(step, Outcome::Interrupted, Some(why.into()));
                     }
-                    StepOutcome::Ran(Outcome::Running) => sessions.extend(step.session.clone()),
+                    StepOutcome::Ran(Outcome::Running) => {
+                        sessions.extend(step.session.clone());
+                        nested.extend(nested_of(step));
+                    }
                     _ => {}
                 }
             }
         });
+        let project = self
+            .going
+            .lock()
+            .unwrap()
+            .get(id)
+            .map(|one| one.project.clone());
+        for name in nested {
+            // One that ended as it was stopped has nothing left to stop.
+            let _ = project.as_ref().map(|project| self.stop(project, &name));
+        }
         for session in sessions {
             let shells = self.shells.clone();
             // Off this thread, since a shell that ignores the hang-up is given a moment before it is killed.
@@ -365,6 +493,9 @@ impl Runner {
             eprintln!("daemon: the run {id} was not logged: {failure}");
         }
         if one.run.outcome != Outcome::Running {
+            if let Some(tell) = one.ended.take() {
+                let _ = tell.send(one.run.clone()); // A run that ran it and was dropped is not waiting.
+            }
             going.remove(id);
         }
         self.events.publish(Event::Automations);

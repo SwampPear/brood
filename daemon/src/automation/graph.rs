@@ -38,10 +38,10 @@ pub struct StepRun {
     pub chose: Option<Vec<Chosen>>, // Those a decision went on to; None for any other step.
 }
 
-/// A step made ready to start: the agent it runs, and what that is told.
+/// A step made ready to start: the agent or the automation it runs, and what that is told.
 pub struct Start {
     pub step: String,
-    pub agent: String,
+    pub runs: Kind,
     pub cause: Cause,
 }
 
@@ -154,11 +154,19 @@ pub fn settle(automation: &str, nodes: &[Node], steps: &mut [StepRun]) -> Vec<St
             steps[index].outcome = outcome;
             match (&node.kind, outcome) {
                 (_, StepOutcome::Skipped | StepOutcome::NotChosen) => is_settling = true,
-                (Kind::Agent(agent), StepOutcome::Ran(_)) => {
+                (Kind::Output, StepOutcome::Ran(_)) => {
+                    let handed = cause_of(automation, steps, node).handoffs;
+                    let notes: Vec<String> = handed.into_iter().map(|one| one.note).collect();
+                    let step = &mut steps[index];
+                    (step.started_at, step.ended_at) = (Some(now()), Some(now()));
+                    step.outcome = StepOutcome::Ran(Outcome::Ended);
+                    step.note = (!notes.is_empty()).then(|| notes.join("\n\n"));
+                }
+                (Kind::Agent(_) | Kind::Automation(_), StepOutcome::Ran(_)) => {
                     steps[index].started_at = Some(now());
                     ready.push(Start {
                         step: node.name.clone(),
-                        agent: agent.clone(),
+                        runs: node.kind.clone(),
                         cause: cause_of(automation, steps, node),
                     });
                 }
