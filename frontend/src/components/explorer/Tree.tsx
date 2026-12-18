@@ -8,6 +8,7 @@ import { Failure } from '@/components/form/Failure'
 import { useAttempt } from '@/hooks/core/useAttempt'
 import { useExtensions } from '@/hooks/extensions/useExtensions'
 import { useTabs } from '@/hooks/tabs/useTabs'
+import { useFileMove } from '@/hooks/explorer/useFileMove'
 import { useToggled } from '@/hooks/explorer/useToggled'
 import { useTree } from '@/hooks/explorer/useTree'
 import { usePanels } from '@/hooks/terminal/usePanels'
@@ -99,6 +100,11 @@ export function Tree() {
     if (toggled.has(key) === (folder === '')) toggle(key)
   }
 
+  const { dragPropsOf, failure: moveFailure } = useFileMove(
+    (row) => placeOf(row)?.folder ?? null,
+    (root, folder) => reveal({ root, folder }),
+  )
+
   const makeFile = async (place: Place, name: string, type?: NewFileType) => {
     const path = joinPath(place.folder, type ? withExtension(name, type.extension) : name)
     await createDoc(place.root, path, '')
@@ -141,7 +147,7 @@ export function Tree() {
 
   return (
     <>
-      <Failure message={deleting.failure ?? error} className="px-pad text-xs" />
+      <Failure message={deleting.failure ?? moveFailure ?? error} className="px-pad text-xs" />
       <ContextMenu label="Files" sections={project === null ? [] : menuOfPlace(TOP)}>
         <div role="tree" aria-label="Files" className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto">
           {flatten(roots.map(filesOf), toggled, tabs.checkout).map((row) => (
@@ -151,6 +157,7 @@ export function Tree() {
               selected={row.key === tabs.activeId}
               action={optionsOf(row)}
               menu={menuOfPlace(placeOf(row))}
+              drag={dragPropsOf(row)}
               onActivate={() => activate(row)}
             />
           ))}

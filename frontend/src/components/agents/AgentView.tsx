@@ -41,7 +41,7 @@ export function AgentView({ project, name, shown }: AgentViewProps) {
   }
 
   async function remove() {
-    if (going) stop(going)
+    if (going) await stop(going)
     await file.remove()
   }
 
@@ -49,7 +49,7 @@ export function AgentView({ project, name, shown }: AgentViewProps) {
     <section className="min-h-0 flex-1 overflow-auto px-6 pt-12 pb-24 text-xs text-fg" aria-label={`Agent ${name}`}>
       <div className="mx-auto flex w-full max-w-xl flex-col gap-5">
         <div className="flex items-start gap-4">
-          <EditableTitle value={name} label="Agent name" onRename={rename} />
+          <EditableTitle value={file.title} label="Agent name" onRename={rename} />
           <div className="ml-auto flex items-center gap-2">
             {going ? (
               <>

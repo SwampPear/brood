@@ -3,10 +3,13 @@
 import { useState } from 'react'
 import { ContextMenu } from '@/components/core/ContextMenu'
 import { ICON_BUTTON } from '@/components/core/IconButton'
+import { DeleteConfirm } from '@/components/dialog/DeleteConfirm'
 import { TextPrompt } from '@/components/dialog/TextPrompt'
 import { Failure } from '@/components/form/Failure'
 import { Icon } from '@/components/icon/Icon'
 import { useAttempt } from '@/hooks/core/useAttempt'
+import { useDocFiles } from '@/hooks/doc/useDocFiles'
+import { useFileMove } from '@/hooks/explorer/useFileMove'
 import { useToggled } from '@/hooks/explorer/useToggled'
 import { useTree } from '@/hooks/explorer/useTree'
 import { useTabs } from '@/hooks/tabs/useTabs'
@@ -23,19 +26,21 @@ import { TreeRow } from './TreeRow'
 interface NamedFilesTreeProps {
   kind: NamedFiles
   dimmed?: string[] // The names of those shown as not in use.
+  running: string[] // The names of those with a run going, which is kept under the name: one is stopped before it is deleted, and not moved.
+  stop: (name: string) => Promise<unknown>
 }
 
 // The project's agents or its automations, over its files, in folders of their own. A new one is a file from the start, so it is saved and listed as every other is.
-export function NamedFilesTree({ kind, dimmed = [] }: NamedFilesTreeProps) {
+export function NamedFilesTree({ kind, dimmed = [], running, stop }: NamedFilesTreeProps) {
   const { project, roots } = useTree()
   const tabs = useTabs()
+  const files = useDocFiles()
   const { toggled, toggle } = useToggled()
   const making = useAttempt()
   const [folderMadeIn, setFolderMadeIn] = useState<string | null>(null)
-  if (project === null) return null
-  const tree = namedTreeOf(kind, roots)
+  const [deleting, setDeleting] = useState<{ name: string; path: string } | null>(null)
 
-  // The folder a right click on a row makes in: the one it is, or the one a file is in; the heading's is the kind's own.
+  // The folder a right click on a row makes in, and a drop on it moves to: the one it is, or the one a file is in; the heading's is the kind's own.
   const folderOf = (row: Row) => (row.kind === 'group' ? kind.folder : row.kind === 'dir' ? row.path : parentOf(row.path))
 
   // A folder made in is opened, so what was made shows; the kind's own is the heading's row, which starts open.
@@ -43,6 +48,13 @@ export function NamedFilesTree({ kind, dimmed = [] }: NamedFilesTreeProps) {
     const key = rowKey(PROJECT_ROOT, folder)
     if (folder !== kind.folder && !toggled.has(key)) toggle(key)
   }
+
+  const moveRefusalOf = (root: string, path: string) =>
+    running.includes(namedFileOf(kind, root, path) ?? '') ? 'Stop it before moving it: its run is kept under its name.' : null
+  const { dragPropsOf, failure: moveFailure } = useFileMove(folderOf, (_root, folder) => reveal(folder), moveRefusalOf)
+
+  if (project === null) return null
+  const tree = namedTreeOf(kind, roots)
 
   const make = (folder: string) =>
     void making.attempt(async () => {
@@ -59,12 +71,24 @@ export function NamedFilesTree({ kind, dimmed = [] }: NamedFilesTreeProps) {
     reveal(folder)
   }
 
-  const menuIn = (folder: string) =>
+  const remove = async ({ name, path }: { name: string; path: string }) => {
+    if (running.includes(name)) await stop(name)
+    await files.remove(PROJECT_ROOT, path)
+  }
+
+  // One of the kind a row is, to delete from its menu.
+  const fileOf = (row: Row) => {
+    const name = row.kind === 'file' ? namedFileOf(kind, PROJECT_ROOT, row.path) : null
+    return name === null ? null : { name, path: row.path }
+  }
+
+  const menuIn = (folder: string, file: { name: string; path: string } | null = null) =>
     menuOf(
       section(
         { id: 'new', label: kind.newLabel, icon: 'plus', onSelect: () => make(folder) },
         { id: 'new-folder', label: 'New Folder', icon: 'folder-open', onSelect: () => setFolderMadeIn(folder) },
       ),
+      section(file !== null && { id: 'delete', label: kind.deleteLabel, icon: 'trash', onSelect: () => setDeleting(file) }),
     )
 
   const add = (
@@ -96,13 +120,14 @@ export function NamedFilesTree({ kind, dimmed = [] }: NamedFilesTreeProps) {
               dimmed={row.kind === 'file' && dimmed.includes(namedFileOf(kind, PROJECT_ROOT, row.path) ?? '')}
               selected={row.key === tabs.activeId}
               action={row.kind === 'group' && add}
-              menu={menuIn(folderOf(row))}
+              menu={menuIn(folderOf(row), fileOf(row))}
+              drag={dragPropsOf(row)}
               onActivate={() => (row.kind === 'file' ? tabs.openFile(row.root, row.path) : toggle(row.key))}
             />
           ))}
         </div>
       </ContextMenu>
-      <Failure message={making.failure} className="px-pad text-xs" />
+      <Failure message={making.failure ?? moveFailure} className="px-pad text-xs" />
       {folderMadeIn !== null && (
         <TextPrompt
           title="New Folder"
@@ -110,6 +135,15 @@ export function NamedFilesTree({ kind, dimmed = [] }: NamedFilesTreeProps) {
           placeholder="nightly"
           onSubmit={(name) => makeFolder(folderMadeIn, name)}
           onClose={() => setFolderMadeIn(null)}
+        />
+      )}
+      {deleting !== null && (
+        <DeleteConfirm
+          name={deleting.name}
+          description={running.includes(deleting.name) ? `Stops its run and deletes ${deleting.path}.` : `Deletes ${deleting.path}.`}
+          confirmLabel={kind.deleteLabel}
+          onDelete={() => remove(deleting)}
+          onClose={() => setDeleting(null)}
         />
       )}
     </>

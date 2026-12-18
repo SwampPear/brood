@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { ContextMenu } from '@/components/core/ContextMenu'
 import { Icon, type IconName } from '@/components/icon/Icon'
 import { Row as RowLine } from '@/components/core/Row'
@@ -15,15 +15,18 @@ interface TreeRowProps {
   dimmed?: boolean // Drawn as there but not in use.
   action?: ReactNode // At the row's end.
   menu?: MenuSection[] // Opened on it by a right click.
+  drag?: ComponentProps<'div'> // How it is dragged and dropped on.
   onActivate: () => void
 }
 
-export function TreeRow({ row, selected, icon = iconFor(row.name), dimmed = false, action, menu, onActivate }: TreeRowProps) {
+export function TreeRow({ row, selected, icon = iconFor(row.name), dimmed = false, action, menu, drag, onActivate }: TreeRowProps) {
   const folder = row.kind !== 'file'
   const label = row.kind === 'file' ? displayName(row.name) : row.name
   const line = (
     <RowLine
+      {...drag}
       interactive
+      className="data-drop-target:bg-accent/15 data-drop-target:text-fg"
       role="treeitem"
       aria-label={label}
       tabIndex={0}

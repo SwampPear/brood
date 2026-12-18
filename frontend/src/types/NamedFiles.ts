@@ -5,6 +5,7 @@ export interface NamedFiles {
   folder: string
   label: string // What they are called together, as the sidebar heads them.
   newLabel: string
+  deleteLabel: string
   noun: string // One of them, with its article.
   icon: IconName
   newText: string // What a new one's file holds.

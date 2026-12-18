@@ -1419,6 +1419,7 @@ mod terminals {
         let fired = brood_daemon::automation::Firing {
             trigger: "new".into(),
             subject: Some("o/r#1".into()),
+            started_by: Some("o/r#1".into()),
         };
         (hooks.start)(&served.project, "triage", fired).unwrap();
         let started = std::time::Instant::now();

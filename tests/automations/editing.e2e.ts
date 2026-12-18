@@ -112,6 +112,85 @@ test("an automation is built on its page: a trigger, then steps, each joined by 
   await expect(page.getByRole("button", "Run")).toBeEnabled();
 });
 
+test("a step's agent is picked through the folders it is kept in", async ({
+  app,
+  screen,
+  daemon,
+  sandbox,
+  disk,
+}) => {
+  await seedProject({ daemon, sandbox }, "handbook", {
+    "agents/reviewer.md": AGENT,
+    "agents/ops/sweep.md": AGENT,
+    "agents/ops/nightly/backup.md": AGENT,
+    "automations/chain.md": CHAIN,
+  });
+  await app.open("/");
+  await row(screen, "chain").click();
+  const card = screen
+    .getByRole("region", "Automation chain")
+    .getByRole("group", "review node");
+  await card.getByRole("button", "Agent").click();
+  await expect(screen.getByRole("menuitemradio", "sweep")).toHaveCount(0);
+  await screen.getByRole("menuitem", "ops").click();
+  await screen.getByRole("menuitem", "nightly").click();
+  await screen.getByRole("menuitemradio", "backup").click();
+  await expectFile(
+    disk,
+    CHAIN.replace("agent: reviewer", "agent: ops/nightly/backup"),
+  );
+  await expect(card.getByRole("button", "Agent")).toHaveText(
+    "ops/nightly/backup",
+  );
+});
+
+test("an automation with an input and an output is added as a step, and picked through its folders", async ({
+  app,
+  screen,
+  daemon,
+  sandbox,
+  disk,
+}) => {
+  const NESTED = "---\nnodes:\n  in: {trigger: input}\n  out: {after: [in], output: true}\n---\n";
+  await seedProject({ daemon, sandbox }, "handbook", {
+    "agents/fixer.md": AGENT,
+    "automations/chain.md": EMPTY,
+    "automations/ops/fixing.md": NESTED,
+    "automations/ops/other.md": NESTED,
+    "automations/plain.md": "---\nnodes:\n  go: {trigger: manual}\n---\n",
+  });
+  await app.open("/");
+  await row(screen, "chain").click();
+  const page = screen.getByRole("region", "Automation chain");
+  await add(page, "Automation");
+  await expectFile(
+    disk,
+    "---\nactive: false\nnodes:\n  step: {automation: ops/fixing}\n---\n",
+  );
+  const card = page.getByRole("group", "step node");
+  await card.getByRole("button", "Automation").click();
+  await expect(screen.getByRole("menuitemradio", "plain")).toHaveCount(0);
+  await screen.getByRole("menuitem", "ops").click();
+  await screen.getByRole("menuitemradio", "other").click();
+  await expectFile(
+    disk,
+    "---\nactive: false\nnodes:\n  step: {automation: ops/other}\n---\n",
+  );
+
+  await add(page, "Trigger", "Input");
+  await add(page, "Output");
+  await expect(page.getByRole("group", "trigger node")).toContainText(
+    "Handed in by the automation that runs it",
+  );
+  await expect(page.getByRole("group", "output node")).toContainText(
+    "Handed back to the automation that runs it",
+  );
+  await expectFile(
+    disk,
+    "---\nactive: false\nnodes:\n  step: {automation: ops/other}\n  trigger: {trigger: input}\n  output: {after: [trigger], output: true}\n---\n",
+  );
+});
+
 test("a node renamed keeps its links, a name taken is refused with why, and undo brings the old one back", async ({
   app,
   screen,

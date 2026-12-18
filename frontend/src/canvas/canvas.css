@@ -107,6 +107,11 @@
     0 2px 4px -2px rgb(0 0 0 / 0.1);
   padding: 0.25rem;
 }
+.canvas-menu-list .canvas-menu-list {
+  width: max-content;
+  min-width: 9rem;
+  white-space: nowrap;
+}
 .canvas-menu-item {
   display: flex;
   align-items: center;

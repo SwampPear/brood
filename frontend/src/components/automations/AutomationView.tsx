@@ -38,7 +38,7 @@ export function AutomationView({ project, name, shown }: AutomationViewProps) {
   const going = last?.outcome === 'running'
   const nodes = doc.text === null ? null : readNodes(doc.text)
   const asText = askedForText || nodes === null
-  const runnable = automation?.problem === null && nodes?.some((node) => node.agent !== null)
+  const runnable = automation?.problem === null && nodes?.some((node) => node.agent !== null || node.automation !== null)
 
   async function rename(to: string) {
     if (going) throw new Error('Stop it before renaming it: its run is kept under its name.')
@@ -53,7 +53,7 @@ export function AutomationView({ project, name, shown }: AutomationViewProps) {
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-3 p-3 text-xs text-fg" aria-label={`Automation ${name}`}>
       <div className="flex items-start gap-4 px-3 pt-3">
-        <EditableTitle value={name} label="Automation name" onRename={rename} />
+        <EditableTitle value={file.title} label="Automation name" onRename={rename} />
         <div className="ml-auto flex items-center gap-2">
           {doc.text !== null && (
             <Switch
@@ -97,7 +97,13 @@ export function AutomationView({ project, name, shown }: AutomationViewProps) {
         (asText ? (
           <TextArea tall mono label="File" value={doc.text} onChange={doc.change} placeholder="" />
         ) : (
-          <AutomationDiagram text={doc.text} onChange={doc.change} steps={last?.steps ?? []} agents={agents} />
+          <AutomationDiagram
+            text={doc.text}
+            onChange={doc.change}
+            steps={last?.steps ?? []}
+            agents={agents}
+            automations={automations.filter((one) => one.runsAsStep && one.name !== name).map((one) => one.name)}
+          />
         ))
       )}
       {confirmingDelete && (
