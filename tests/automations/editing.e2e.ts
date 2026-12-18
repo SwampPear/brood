@@ -403,3 +403,27 @@ test("the node menu holds triggers in a menu of their own, and GitHub ones in an
     '---\nactive: false\nnodes:\n  trigger: {trigger: {github: {"on": issue, repo: ""}}}\n---\n',
   );
 });
+
+test("GitHub triggers show the GitHub mark in the node menu and on their card", async ({
+  app,
+  screen,
+  daemon,
+  sandbox,
+}) => {
+  const { page, card } = await openAutomation(
+    { app, screen, daemon, sandbox },
+    EMPTY,
+  );
+  await page.getByRole("button", "Add Node").click();
+  await page.getByRole("menu", "Nodes").getByRole("menuitem", "Trigger").hover();
+  const github = page.getByRole("menu", "Trigger").getByRole("menuitem", "GitHub");
+  await expect(github.getByTestId("github icon")).toHaveCount(1);
+  await github.hover();
+  const pullRequest = page.getByRole("menu", "GitHub").getByRole("menuitem", "Pull Request");
+  await expect(pullRequest.getByTestId("github icon")).toHaveCount(1);
+  await expect(page.getByRole("menu", "GitHub").getByRole("menuitem", "Issue").getByTestId("github icon")).toHaveCount(1);
+  await pullRequest.click();
+
+  await expect(card("trigger").getByTestId("github icon")).toHaveCount(1);
+  await expect(card("trigger").getByTestId("plug icon")).toHaveCount(0);
+});
