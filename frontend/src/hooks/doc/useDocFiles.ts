@@ -1,11 +1,11 @@
 'use client'
 
-import { flushOpenDoc } from '@/hooks/doc/useDocText'
+import { flushOpenDoc, flushOpenDocsIn } from '@/hooks/doc/useDocText'
 import { useTabs } from '@/hooks/tabs/useTabs'
-import { deleteDoc, moveDoc } from '@/utils/doc/Docs'
+import { deleteDoc, deleteFolder, moveDoc } from '@/utils/doc/Docs'
 import { docTab } from '@/utils/tabs/Tabs'
 
-// Moving and deleting a file: what was just typed in its tab is saved first, and the tab goes with it.
+// Moving and deleting a file, and deleting a folder: what was just typed in a tab is saved first, and the tab goes with its file.
 export function useDocFiles() {
   const tabs = useTabs()
   return {
@@ -18,6 +18,11 @@ export function useDocFiles() {
       await flushOpenDoc(root, path)
       await deleteDoc(root, path)
       tabs.close([docTab(root, path)])
+    },
+    async removeFolder(root: string, path: string) {
+      await flushOpenDocsIn(root, path)
+      await deleteFolder(root, path)
+      tabs.folderDeleted(root, path)
     },
   }
 }
