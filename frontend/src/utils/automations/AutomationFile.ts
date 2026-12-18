@@ -117,13 +117,15 @@ const nodeOf = (name: string, value: unknown): AutomationNode => {
   }
 }
 
-// An automation's nodes in its file's order, or null when the file does not read as nodes and can only be shown as text.
+// An automation's nodes in its file's order, or null when the file does not read as nodes. A key written twice reads as the last, as the daemon reads it, but two nodes of one name do not read.
 export function readNodes(text: string): AutomationNode[] | null {
-  const read = parseDocument(splitFrontmatter(text).keys)
+  const read = parseDocument(splitFrontmatter(text).keys, { uniqueKeys: false })
   if (read.errors.length > 0) return null
   const nodes = read.get('nodes')
   if (nodes === undefined || nodes === null) return []
   if (!isMap(nodes)) return null
+  const names = nodes.items.map(keyOf)
+  if (new Set(names).size < names.length) return null
   return nodes.items.map((pair) => nodeOf(keyOf(pair), isMap(pair.value) ? pair.value.toJS(read) : null))
 }
 
