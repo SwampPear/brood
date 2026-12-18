@@ -1,7 +1,7 @@
 mod common;
 
 use brood_daemon::agent::Handoff;
-use brood_daemon::automation::{Chosen, Decision, StepOption};
+use brood_daemon::automation::{Chosen, Decision, Runs, StepOption};
 use brood_daemon::models::{Models, MOST_STATE_BYTES};
 use brood_daemon::utils::error::Result;
 use common::{decision_host, Route};
@@ -32,8 +32,10 @@ impl Stage {
     async fn decide(&self, handoffs: &[Handoff]) -> Result<Vec<Chosen>> {
         let option = |step: &str, agent: &str| StepOption {
             step: step.into(),
-            agent: agent.into(),
-            instructions: format!("Do what {agent} does."),
+            runs: Runs::Agent {
+                agent: agent.into(),
+                instructions: format!("Do what {agent} does."),
+            },
         };
         let decision = Decision {
             automation: "nightly".into(),
