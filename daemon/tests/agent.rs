@@ -158,12 +158,23 @@ fn a_decision_reads_with_no_terminal_agent() {
 }
 
 #[test]
-fn only_markdown_directly_in_the_agents_folder_is_an_agent() {
+fn markdown_in_the_agents_folder_or_a_folder_in_it_is_an_agent_named_for_its_path() {
     let project = tempfile::tempdir().unwrap();
     assert_eq!(list(project.path()).unwrap(), vec![]);
     let agents = project.path().join("agents");
-    std::fs::create_dir_all(agents.join("deeper.md")).unwrap();
-    for name in ["b.md", "a.md", ".hidden.md", "notes.txt", "deeper.md/c.md"] {
+    for folder in ["deeper.md", "ops/nightly", ".hidden"] {
+        std::fs::create_dir_all(agents.join(folder)).unwrap();
+    }
+    for name in [
+        "b.md",
+        "a.md",
+        ".hidden.md",
+        "notes.txt",
+        "deeper.md/c.md",
+        "ops/sweep.md",
+        "ops/nightly/backup.md",
+        ".hidden/secret.md",
+    ] {
         std::fs::write(agents.join(name), RUNNABLE).unwrap();
     }
     let names: Vec<String> = list(project.path())
@@ -171,7 +182,10 @@ fn only_markdown_directly_in_the_agents_folder_is_an_agent() {
         .into_iter()
         .map(|agent| agent.name)
         .collect();
-    assert_eq!(names, ["a", "b"]);
+    assert_eq!(
+        names,
+        ["a", "b", "deeper.md/c", "ops/nightly/backup", "ops/sweep"]
+    );
 }
 
 #[test]

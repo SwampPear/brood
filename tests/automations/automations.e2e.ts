@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'e2e'
 import { test } from '../fixtures/brood.ts'
-import { callTool, type Fixtures, row, seedProfiles, seedProject, waitForFile } from '../fixtures/helpers.ts'
+import { callTool, type Fixtures, rightClick, row, seedProfiles, seedProject, waitForFile } from '../fixtures/helpers.ts'
 
 const agent = (task: string) => `---\nterminalAgent: claude\n---\n\n${task}\n`
 
@@ -110,4 +110,22 @@ test('a file that does not read as nodes is shown as text, with why, until it is
   await page.getByLabel('File').fill(CHAIN)
   await expect(page.getByRole('figure', 'Diagram')).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('an automation in a folder of the automations is listed in it, and a folder is made among them', async ({ app, screen, browser, daemon, sandbox, disk }) => {
+  const { folder } = await openAutomation({ app, screen, daemon, sandbox })
+  await rightClick(browser, 'tree', 'Automations')
+  await screen.getByRole('menuitem', 'New Folder').click()
+  const dialog = screen.getByRole('dialog', 'New Folder')
+  await dialog.getByRole('textbox', 'Name').fill('nightly')
+  await dialog.getByRole('button', 'Create Folder').click()
+  await expect(dialog).toBeHidden()
+  expect(await disk.list('projects/handbook/automations')).toContain('nightly')
+
+  await writeFile(join(folder, 'automations/nightly/sweep.md'), CHAIN)
+  const list = screen.getByRole('tree', 'Automations')
+  await list.getByRole('treeitem', 'nightly').click()
+  await list.getByRole('treeitem', 'sweep').click()
+  await expect(screen.getByRole('region', 'Automation nightly/sweep').getByRole('figure', 'Diagram')).toBeVisible()
+  await expect(screen.getByRole('tree', 'Files').getByRole('treeitem', 'nightly')).toHaveCount(0)
 })

@@ -24,26 +24,45 @@ pub fn if_present<T>(result: std::io::Result<T>) -> std::io::Result<Option<T>> {
     }
 }
 
-/// The name and the text of each markdown file directly in a folder, by name; none when there is no folder.
-pub fn read_markdown_files(dir: &Path) -> Result<Vec<(String, String)>> {
+fn read_markdown_files_under(
+    dir: &Path,
+    prefix: &str,
+    files: &mut Vec<(String, String)>,
+) -> Result<()> {
     let Some(found) = if_present(std::fs::read_dir(dir))? else {
-        return Ok(vec![]);
+        return Ok(());
     };
-    let mut files = vec![];
     for item in found {
         let path = item?.path();
-        let (Some(name), Some("md")) = (
+        let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        if file_name.starts_with('.') {
+            continue;
+        }
+        if path.is_dir() {
+            read_markdown_files_under(&path, &format!("{prefix}{file_name}/"), files)?;
+            continue;
+        }
+        let (Some(stem), Some("md")) = (
             path.file_stem().and_then(|stem| stem.to_str()),
             path.extension().and_then(|extension| extension.to_str()),
         ) else {
             continue;
         };
-        if name.starts_with('.') || !path.is_file() {
+        if !path.is_file() {
             continue;
         }
         let text = String::from_utf8_lossy(&std::fs::read(&path)?).into_owned();
-        files.push((name.to_owned(), text));
+        files.push((format!("{prefix}{stem}"), text));
     }
+    Ok(())
+}
+
+/// The name and the text of each markdown file in a folder or the folders in it, by name: its path from the folder without `.md`, such as `ops/tidy`. None when there is no folder; a hidden file or folder is left out.
+pub fn read_markdown_files(dir: &Path) -> Result<Vec<(String, String)>> {
+    let mut files = vec![];
+    read_markdown_files_under(dir, "", &mut files)?;
     files.sort();
     Ok(files)
 }

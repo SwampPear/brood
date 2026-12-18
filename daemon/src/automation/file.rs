@@ -291,7 +291,7 @@ pub fn parse(name: &str, text: &str, agents: &[Agent]) -> Automation {
     automation
 }
 
-/// The project's automations by name: each markdown file directly in its automations folder.
+/// The project's automations by name: each markdown file in its automations folder or a folder in it.
 pub fn list(project: &Path) -> Result<Vec<Automation>> {
     let agents = agent::list(project)?;
     let files = read_markdown_files(&project.join(AUTOMATIONS_FOLDER))?;
