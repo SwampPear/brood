@@ -844,9 +844,68 @@ async fn an_automation_runs_as_a_step_only_through_one_input_and_one_output_and_
         .unwrap()
         .contains("a decision goes on only to steps that run agents"));
     write_automation(&setup, "routed", "  in: {trigger: input}\n  route: {after: [in], agent: router}\n  out: {after: [route], output: true}\n");
-    assert!(problem_of(&setup, "routed")
-        .unwrap()
-        .contains("a decision goes on only to steps that run agents"));
+    assert_eq!(problem_of(&setup, "routed"), None);
+}
+
+const ROUTED_INNER: &str = "  in: {trigger: input}
+  route: {after: [in], agent: router}
+  work: {after: [route], agent: two}
+  out: {after: [route], output: true}
+";
+
+#[tokio::test]
+async fn a_decision_that_goes_on_to_a_branch_that_never_reaches_the_output_fails_the_step_that_ran_it(
+) {
+    let setup = Setup::new(NESTING);
+    write_automation(&setup, "ops/inner", ROUTED_INNER);
+    decision_host(&setup.models, &[("two bugs", Route::To("1. work", 0.9))]).await;
+    setup.script("one", "sleep 30");
+    setup.script("two", "true");
+    setup.run(None).unwrap();
+    let first = setup.session_of(1).await;
+    let handed = HandOff {
+        note: "two bugs".into(),
+        failed: false,
+    };
+    setup.agents.hand_off(&first, handed).unwrap();
+    let inner = ended_of(&setup, "ops/inner").await;
+    assert_eq!(outcomes_of(&inner.steps)[3], NotChosen);
+    let run = ended_of(&setup, "p").await;
+    assert_eq!(run.steps[2].outcome, Ran(Outcome::Failed));
+    let error = run.steps[2].error.as_deref().unwrap();
+    assert_eq!(error, "ops/inner ended without reaching its output.");
+}
+
+#[tokio::test]
+async fn a_decision_can_go_on_to_the_output_and_hand_back_its_part() {
+    let setup = Setup::new(NESTING);
+    write_automation(&setup, "ops/inner", ROUTED_INNER);
+    let heard = decision_host(&setup.models, &[("two bugs", Route::To("2. out", 0.9))]).await;
+    setup.script("one", "sleep 30");
+    setup.script("three", "true");
+    setup.run(None).unwrap();
+    let first = setup.session_of(1).await;
+    let handed = HandOff {
+        note: "two bugs".into(),
+        failed: false,
+    };
+    setup.agents.hand_off(&first, handed).unwrap();
+    let inner = ended_of(&setup, "ops/inner").await;
+    let ended = Ran(Outcome::Ended);
+    assert_eq!(outcomes_of(&inner.steps), [ended, ended, NotChosen, ended]);
+    assert_eq!(inner.steps[3].note.as_deref(), Some("two bugs"));
+    let run = ended_of(&setup, "p").await;
+    assert_eq!(outcomes_of(&run.steps), [ended; 4]);
+    let (last, cause) = setup.told().pop().unwrap();
+    assert_eq!(
+        (last.as_str(), cause.handoffs[0].note.as_str()),
+        ("three", "two bugs")
+    );
+    let criteria = &heard.lock().unwrap()[0]["questions"]["for"]["criteria"];
+    assert_eq!(
+        criteria["2. out"],
+        "The output \"out\", where the run ends and hands what it is given back to the automation that runs this one."
+    );
 }
 
 #[tokio::test]

@@ -243,11 +243,12 @@ fn problem_among(agents: &[Agent], nodes: &[Node]) -> Option<String> {
         Kind::Trigger(_) | Kind::Automation(_) | Kind::Output => false,
     };
     for node in nodes.iter().filter(|node| is_decision(node)) {
-        if let Some(nested) = nodes.iter().find(|one| {
-            one.after.contains(&node.name) && matches!(one.kind, Kind::Automation(_) | Kind::Output)
-        }) {
+        if let Some(nested) = nodes
+            .iter()
+            .find(|one| one.after.contains(&node.name) && matches!(one.kind, Kind::Automation(_)))
+        {
             return Some(format!(
-                "{:?} comes right after the decision {:?}: a decision goes on only to steps that run agents.",
+                "{:?} comes right after the decision {:?}: a decision goes on only to steps that run agents and to the output.",
                 nested.name, node.name
             ));
         }

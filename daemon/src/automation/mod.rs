@@ -7,7 +7,7 @@ mod log;
 mod runner;
 mod triggers;
 
-pub use decide::{Decision, StepOption};
+pub use decide::{Decision, Runs, StepOption};
 pub use file::{list, parse, read, Automation, Kind, Node, Trigger, AUTOMATIONS_FOLDER};
 pub use graph::{settle, Chosen, StepOutcome, StepRun};
 pub use log::Run;
