@@ -102,12 +102,21 @@ test('the automations are listed apart from the files, and a new one is a file a
   expect(await disk.read('projects/handbook/automations/Untitled.md')).toBe('---\nactive: false\nnodes: {}\n---\n')
 })
 
-test('a file that does not read as nodes is shown as text, with why, until it is mended', async ({ app, screen, daemon, sandbox }) => {
+test('an automation offers its diagram and its terminal agents, never its file as text', async ({ app, screen, daemon, sandbox }) => {
+  const { page } = await openAutomation({ app, screen, daemon, sandbox })
+  await expect(page.getByRole('figure', 'Diagram')).toBeVisible()
+  await expect(page.getByRole('button', 'Terminal Agents')).toBeVisible()
+  await expect(page.getByRole('button', 'Show as text')).toHaveCount(0)
+  await expect(page.getByLabel('File')).toHaveCount(0)
+})
+
+test('a file that does not read as nodes shows why instead of a diagram, until it is mended on disk', async ({ app, screen, daemon, sandbox }) => {
   const { folder, page } = await openAutomation({ app, screen, daemon, sandbox })
   await writeFile(join(folder, 'automations/chain.md'), '---\nnodes: [a]\n---\n')
-  await expect(page.getByLabel('File')).toHaveValue('---\nnodes: [a]\n---\n')
-  await expect(page.getByRole('alert')).toContainText('does not read')
-  await page.getByLabel('File').fill(CHAIN)
+  await expect(page.getByRole('alert')).toContainText('Its frontmatter does not read')
+  await expect(page.getByRole('figure', 'Diagram')).toHaveCount(0)
+  await expect(page.getByLabel('File')).toHaveCount(0)
+  await writeFile(join(folder, 'automations/chain.md'), CHAIN)
   await expect(page.getByRole('figure', 'Diagram')).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
