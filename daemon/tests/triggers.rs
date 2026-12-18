@@ -1,5 +1,5 @@
 use brood_daemon::agent::Outcome;
-use brood_daemon::automation::{Run, TriggerHooks, Triggers};
+use brood_daemon::automation::{parse, schedule_of, Run, Schedule, TriggerHooks, Triggers};
 use brood_daemon::events::{Event, Events};
 use brood_daemon::github::GitHub;
 use brood_daemon::utils::error::{Error, Result};
@@ -392,4 +392,56 @@ async fn a_schedule_goes_before_what_waits_from_github() {
         started.lock().unwrap()[..2],
         ["tidy: go".to_owned(), pull(1)]
     );
+}
+
+fn run_of(automation: &str, started_at: u64, outcome: Outcome, started_by: Option<&str>) -> Run {
+    Run {
+        automation: automation.into(),
+        id: "a run".into(),
+        started_at,
+        ended_at: None,
+        outcome,
+        started_by: started_by.map(str::to_owned),
+        steps: vec![],
+    }
+}
+
+#[test]
+fn a_schedule_is_next_due_as_it_will_start_and_not_while_its_automation_runs() {
+    let every = |interval: &str| {
+        let text = format!("---\nactive: true\nnodes:\n  go: {{trigger: {{every: {interval}}}}}\n  more: {{trigger: {{every: 2h}}}}\n---\n");
+        parse("tidy", &text, &[])
+    };
+    let at = 10 * HOUR.as_millis() as u64;
+    let wait = (HOUR - Duration::from_secs(30)).as_millis() as u64;
+    let hourly = every("1h");
+    let schedule = |runs: &[Run]| schedule_of(&hourly, runs, at);
+    assert_eq!(
+        schedule(&[]),
+        Some(Schedule {
+            next_due_at: at,
+            every_ms: wait
+        })
+    );
+    let last = at - HOUR.as_millis() as u64 / 2;
+    let ran = [
+        run_of("tidy", last, Outcome::Ended, None),
+        run_of("tidy", at - 1, Outcome::Ended, Some("o/r#1")),
+    ];
+    assert_eq!(
+        schedule(&[ran[1].clone(), ran[0].clone()])
+            .unwrap()
+            .next_due_at,
+        last + wait
+    );
+    assert_eq!(
+        schedule(&[run_of("tidy", last, Outcome::Running, None)]),
+        None
+    );
+    let resting = parse(
+        "tidy",
+        "---\nnodes:\n  go: {trigger: {every: 1h}}\n---\n",
+        &[],
+    );
+    assert_eq!(schedule_of(&resting, &[], at), None);
 }

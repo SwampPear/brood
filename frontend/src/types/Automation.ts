@@ -22,6 +22,20 @@ export interface Automation {
   problem: string | null // Why its file cannot run as it stands.
   notice: string | null // Why nothing on GitHub starts it, though it can be run.
   runsAsStep: boolean // Whether it has an input and an output, so another automation can run it as a step.
+  steps: AutomationStep[] // In the file's order.
+  schedule: Schedule | null // None while it runs, or when no schedule starts it.
+}
+
+// A node that runs an agent or an automation.
+export interface AutomationStep {
+  name: string
+  runs: string // The agent or the automation, by name.
+}
+
+// When its schedules start it next, as the daemon will, and how long after each start the next one comes.
+export interface Schedule {
+  nextDueAt: number // Milliseconds since 1970.
+  everyMs: number
 }
 
 export type StepOutcome = RunOutcome | 'pending' | 'skipped' | 'not chosen'

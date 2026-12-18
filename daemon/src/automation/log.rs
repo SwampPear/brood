@@ -26,14 +26,22 @@ pub struct Run {
 }
 
 impl Run {
-    /// The run as a daemon that has stopped left it.
+    /// The run as a daemon that has stopped left it. When that daemon stopped is not known, so the run and the step it was in end at the last moment the log holds.
     pub fn interrupted(mut self) -> Run {
+        let last_known = self
+            .steps
+            .iter()
+            .flat_map(|step| [step.started_at, step.ended_at])
+            .flatten()
+            .fold(self.started_at, u64::max);
         self.outcome = Outcome::Interrupted;
+        self.ended_at = self.ended_at.or(Some(last_known));
         for step in &mut self.steps {
             match step.outcome {
                 StepOutcome::Pending => step.outcome = StepOutcome::Skipped,
                 StepOutcome::Ran(Outcome::Running) => {
                     step.outcome = StepOutcome::Ran(Outcome::Interrupted);
+                    step.ended_at = step.ended_at.or(Some(last_known));
                 }
                 _ => {}
             }

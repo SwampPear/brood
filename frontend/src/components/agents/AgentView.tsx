@@ -11,7 +11,7 @@ import { useAttempt } from '@/hooks/core/useAttempt'
 import { useNamedFile } from '@/hooks/doc/useNamedFile'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { readAgentText } from '@/utils/agents/AgentFile'
-import { AGENT_FILES, runSummary } from '@/utils/agents/Agents'
+import { AGENT_FILES } from '@/utils/agents/Agents'
 import { InstructionsField } from './InstructionsField'
 
 interface AgentViewProps {
@@ -20,7 +20,7 @@ interface AgentViewProps {
   shown: boolean
 }
 
-// An agent's page: its file drawn as a form and saved as any file is, with running it and how its last run went.
+// An agent's page: its file drawn as a form and saved as any file is, with running it. Its runs are an automation's to show, so none is kept here.
 export function AgentView({ project, name, shown }: AgentViewProps) {
   const file = useNamedFile(AGENT_FILES, name, shown)
   const { path, doc } = file
@@ -30,8 +30,7 @@ export function AgentView({ project, name, shown }: AgentViewProps) {
   const [asText, setAsText] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const agent = agents.find((one) => one.name === name)
-  const last = runs.find((one) => one.agent === name)
-  const going = last?.outcome === 'running' ? last : null
+  const going = runs.find((one) => one.agent === name && one.outcome === 'running') ?? null
   const read = doc.text === null ? null : readAgentText(doc.text)
   const runnable = agent?.problem === null && read !== null && read.instructions.trim() !== ''
 
@@ -82,13 +81,6 @@ export function AgentView({ project, name, shown }: AgentViewProps) {
           ) : (
             <InstructionsField text={doc.text} onChange={doc.change} />
           ))}
-        {last && (
-          <section className="flex flex-col gap-label" aria-label="Last run">
-            <span className="text-fg-faint">{runSummary(last)}</span>
-            <Failure message={last.error} />
-            {last.note && <p className="m-0 whitespace-pre-wrap">{last.note}</p>}
-          </section>
-        )}
       </div>
       {confirmingDelete && (
         <DeleteConfirm

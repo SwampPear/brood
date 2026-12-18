@@ -7,9 +7,9 @@ import { DeleteConfirm } from '@/components/dialog/DeleteConfirm'
 import { TextPrompt } from '@/components/dialog/TextPrompt'
 import { Failure } from '@/components/form/Failure'
 import { Icon } from '@/components/icon/Icon'
-import { useAttempt } from '@/hooks/core/useAttempt'
 import { useDocFiles } from '@/hooks/doc/useDocFiles'
 import { useFileMove } from '@/hooks/explorer/useFileMove'
+import { useNewNamedFile } from '@/hooks/explorer/useNewNamedFile'
 import { useToggled } from '@/hooks/explorer/useToggled'
 import { useTree } from '@/hooks/explorer/useTree'
 import { useTabs } from '@/hooks/tabs/useTabs'
@@ -17,10 +17,9 @@ import type { NamedFiles } from '@/types/NamedFiles'
 import { PROJECT_ROOT } from '@/types/Tree'
 import { menuOf, section } from '@/utils/core/Menus'
 import { joinPath, parentOf } from '@/utils/core/Path'
-import { createDoc, createFolder } from '@/utils/doc/Docs'
-import { entriesAt, namedFileOf, namedTreeOf, untitledName } from '@/utils/explorer/NamedFiles'
+import { createFolder } from '@/utils/doc/Docs'
+import { namedFileOf, namedTreeOf } from '@/utils/explorer/NamedFiles'
 import { flatten, rowKey, type Row } from '@/utils/explorer/Rows'
-import { displayName } from '@/utils/file/Files'
 import { TreeRow } from './TreeRow'
 
 interface NamedFilesTreeProps {
@@ -28,15 +27,16 @@ interface NamedFilesTreeProps {
   dimmed?: string[] // The names of those shown as not in use.
   running: string[] // The names of those with a run going, which is kept under the name: one is stopped before it is deleted, and not moved.
   stop: (name: string) => Promise<unknown>
+  heading?: { selected: boolean; open: () => void } // A page the heading opens, its chevron then opening and closing the list.
 }
 
 // The project's agents or its automations, over its files, in folders of their own. A new one is a file from the start, so it is saved and listed as every other is.
-export function NamedFilesTree({ kind, dimmed = [], running, stop }: NamedFilesTreeProps) {
+export function NamedFilesTree({ kind, dimmed = [], running, stop, heading }: NamedFilesTreeProps) {
   const { project, roots } = useTree()
   const tabs = useTabs()
   const files = useDocFiles()
   const { toggled, toggle } = useToggled()
-  const making = useAttempt()
+  const making = useNewNamedFile(kind, (folder) => reveal(folder))
   const [folderMadeIn, setFolderMadeIn] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<{ name: string; path: string } | null>(null)
 
@@ -55,15 +55,6 @@ export function NamedFilesTree({ kind, dimmed = [], running, stop }: NamedFilesT
 
   if (project === null) return null
   const tree = namedTreeOf(kind, roots)
-
-  const make = (folder: string) =>
-    void making.attempt(async () => {
-      const name = untitledName(entriesAt(tree, folder).map((entry) => displayName(entry.name)))
-      const path = joinPath(folder, `${name}.md`)
-      await createDoc(PROJECT_ROOT, path, kind.newText)
-      reveal(folder)
-      tabs.openFile(PROJECT_ROOT, path)
-    })
 
   const makeFolder = async (folder: string, name: string) => {
     if (/[/\\:]/.test(name) || name.startsWith('.')) throw new Error(`${name} cannot name a folder: use no slash, colon or leading dot.`)
@@ -85,7 +76,7 @@ export function NamedFilesTree({ kind, dimmed = [], running, stop }: NamedFilesT
   const menuIn = (folder: string, file: { name: string; path: string } | null = null) =>
     menuOf(
       section(
-        { id: 'new', label: kind.newLabel, icon: 'plus', onSelect: () => make(folder) },
+        { id: 'new', label: kind.newLabel, icon: 'plus', onSelect: () => making.make(folder) },
         { id: 'new-folder', label: 'New Folder', icon: 'folder-open', onSelect: () => setFolderMadeIn(folder) },
       ),
       section(file !== null && { id: 'delete', label: kind.deleteLabel, icon: 'trash', onSelect: () => setDeleting(file) }),
@@ -100,7 +91,7 @@ export function NamedFilesTree({ kind, dimmed = [], running, stop }: NamedFilesT
       disabled={making.busy}
       onClick={(event) => {
         event.stopPropagation()
-        make(kind.folder)
+        making.make()
       }}
       onKeyDown={(event) => event.stopPropagation()}
     >
@@ -118,11 +109,14 @@ export function NamedFilesTree({ kind, dimmed = [], running, stop }: NamedFilesT
               row={row}
               icon={kind.icon}
               dimmed={row.kind === 'file' && dimmed.includes(namedFileOf(kind, PROJECT_ROOT, row.path) ?? '')}
-              selected={row.key === tabs.activeId}
+              selected={row.kind === 'group' && heading ? heading.selected : row.key === tabs.activeId}
               action={row.kind === 'group' && add}
               menu={menuIn(folderOf(row), fileOf(row))}
               drag={dragPropsOf(row)}
-              onActivate={() => (row.kind === 'file' ? tabs.openFile(row.root, row.path) : toggle(row.key))}
+              onActivate={() =>
+                row.kind === 'file' ? tabs.openFile(row.root, row.path) : row.kind === 'group' && heading ? heading.open() : toggle(row.key)
+              }
+              onToggle={row.kind === 'group' && heading ? () => toggle(row.key) : undefined}
             />
           ))}
         </div>

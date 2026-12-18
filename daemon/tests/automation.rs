@@ -561,6 +561,10 @@ async fn a_run_left_by_a_daemon_that_stopped_is_interrupted() {
         outcomes_of(&left.steps)[1..],
         [Ran(Outcome::Interrupted), Skipped]
     );
+    let last_known = left.steps[1].started_at;
+    assert!(last_known.is_some());
+    assert_eq!(left.ended_at, last_known);
+    assert_eq!(left.steps[1].ended_at, last_known);
     setup.shells.close();
     assert_eq!(
         setup.ended().await,
