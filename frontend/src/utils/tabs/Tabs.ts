@@ -155,6 +155,16 @@ export function withFileMoved(tabs: OpenTabs, project: string, root: string, fro
   return tabs.activeByProject[project] === left ? withActive({ ...tabs, tabsByProject }, project, moved.id) : { ...tabs, tabsByProject }
 }
 
+// A deleted folder takes the tabs of the files in it.
+export const withFolderDeleted = (tabs: OpenTabs, project: string, root: string, folder: string): OpenTabs =>
+  withTabsClosed(
+    tabs,
+    project,
+    tabsOf(tabs, project)
+      .filter((tab) => tab.kind === 'doc' && tab.root === root && tab.path.startsWith(`${folder}/`))
+      .map((tab) => tab.id),
+  )
+
 function fileKeysOf(root: string, entries: TreeEntry[]): string[] {
   return entries.flatMap((entry) => (entry.kind === 'file' ? [rowKey(root, entry.path)] : fileKeysOf(root, entry.children ?? [])))
 }

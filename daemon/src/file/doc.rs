@@ -43,20 +43,26 @@ fn assert_fits(path: &str, text: &str) -> Result<()> {
     Ok(())
 }
 
-/// The file `path` names inside `dir`, with every link followed; a path that is absolute, climbs with `..`, or ends outside `dir` by a link is refused.
-pub fn resolve(dir: &Path, path: &str) -> Result<PathBuf> {
+/// The root and what `path` names inside it, with every link followed; refused as `resolve` refuses, whatever it is.
+fn resolve_any(dir: &Path, path: &str) -> Result<(PathBuf, PathBuf)> {
     assert_plain(path)?;
     let root = dir.canonicalize()?;
-    let file = match root.join(path).canonicalize() {
-        Ok(file) => file,
+    let there = match root.join(path).canonicalize() {
+        Ok(there) => there,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             return Err(Error::NotFound(format!("{path} is not there.")))
         }
         Err(e) => return Err(e.into()),
     };
-    if !file.starts_with(&root) {
+    if !there.starts_with(&root) {
         return Err(Error::Invalid(format!("{path} is outside this folder.")));
     }
+    Ok((root, there))
+}
+
+/// The file `path` names inside `dir`, with every link followed; a path that is absolute, climbs with `..`, or ends outside `dir` by a link is refused.
+pub fn resolve(dir: &Path, path: &str) -> Result<PathBuf> {
+    let (_, file) = resolve_any(dir, path)?;
     if !file.is_file() {
         return Err(Error::Invalid(format!("{path} is not a file.")));
     }
@@ -126,8 +132,37 @@ pub fn move_file(dir: &Path, from: &str, to: &str) -> Result<()> {
     Ok(std::fs::rename(dir.join(from), target)?)
 }
 
-/// Deletes a file. A link is deleted rather than what it leads to.
+fn is_link(named: &Path) -> Result<bool> {
+    Ok(named.symlink_metadata()?.is_symlink())
+}
+
+/// Deletes a file. A link is deleted rather than what it leads to, a link to a folder too, since the tree shows one as a file.
 pub fn delete_file(dir: &Path, path: &str) -> Result<()> {
-    resolve(dir, path)?;
-    Ok(std::fs::remove_file(dir.join(path))?)
+    let named = dir.join(path);
+    let (_, there) = resolve_any(dir, path)?;
+    if !there.is_file() && !is_link(&named)? {
+        return Err(Error::Invalid(format!("{path} is not a file.")));
+    }
+    Ok(std::fs::remove_file(named)?)
+}
+
+/// Deletes a folder and everything in it; a folder `kept` names, or one inside it, is refused. A link is deleted rather than what it leads to.
+pub fn delete_folder(dir: &Path, path: &str, kept: &[&str]) -> Result<()> {
+    let (root, folder) = resolve_any(dir, path)?;
+    if !folder.is_dir() {
+        return Err(Error::Invalid(format!("{path} is not a folder.")));
+    }
+    // Compared once canonical, so `.Repos` on a disk that ignores case is kept too.
+    let is_kept = kept
+        .iter()
+        .filter_map(|one| root.join(one).canonicalize().ok())
+        .any(|one| folder.starts_with(one));
+    if is_kept {
+        return Err(Error::Invalid(format!("{path} cannot be deleted here.")));
+    }
+    let named = dir.join(path);
+    if is_link(&named)? {
+        return Ok(std::fs::remove_file(named)?);
+    }
+    Ok(std::fs::remove_dir_all(named)?)
 }

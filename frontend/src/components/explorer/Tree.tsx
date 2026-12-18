@@ -3,9 +3,11 @@
 import { useState } from 'react'
 import { ContextMenu } from '@/components/core/ContextMenu'
 import { OptionsMenu } from '@/components/core/OptionsMenu'
+import { DeleteConfirm } from '@/components/dialog/DeleteConfirm'
 import { TextPrompt } from '@/components/dialog/TextPrompt'
 import { Failure } from '@/components/form/Failure'
 import { useAttempt } from '@/hooks/core/useAttempt'
+import { useDocFiles } from '@/hooks/doc/useDocFiles'
 import { useExtensions } from '@/hooks/extensions/useExtensions'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useFileMove } from '@/hooks/explorer/useFileMove'
@@ -26,7 +28,7 @@ import { createRepo } from '@/utils/explorer/Repos'
 import { isOwnWorktree } from '@/utils/explorer/Roots'
 import { withoutNamed } from '@/utils/explorer/NamedFiles'
 import { flatten, rowKey, type Row } from '@/utils/explorer/Rows'
-import { iconFor } from '@/utils/file/Files'
+import { displayName, iconFor } from '@/utils/file/Files'
 import { NewRepoDialog } from './NewRepoDialog'
 import { TreeRow } from './TreeRow'
 
@@ -49,8 +51,10 @@ export function Tree() {
   const tabs = useTabs()
   const panels = usePanels()
   const fileTypes = newFileTypesOf(useExtensions().data ?? [])
+  const files = useDocFiles()
   const deleting = useAttempt()
   const [making, setMaking] = useState<Making | null>(null)
+  const [deletingRow, setDeletingRow] = useState<Row | null>(null)
 
   // Where a right click on a row makes something: beside a file, in a folder, or at the top of a root. A repository's row holds its checkouts, not files.
   const placeOf = (row: Row): Place | null => {
@@ -94,6 +98,17 @@ export function Tree() {
     )
   }
 
+  // A file or a folder can be deleted, and a worktree's checkout; no other root can.
+  const menuOfRow = (row: Row): MenuSection[] => [
+    ...menuOfPlace(placeOf(row)),
+    ...menuOf(
+      section(
+        (row.kind === 'file' || row.kind === 'dir') && { id: 'delete', label: 'Delete', icon: 'trash', onSelect: () => setDeletingRow(row) },
+        deleteWorktreeOf(row),
+      ),
+    ),
+  ]
+
   // The folder or root made in is opened, so what was made shows: a folder starts closed and a root open, so each is open when toggled the other way.
   const reveal = ({ root, folder }: Place) => {
     const key = rowKey(root, folder)
@@ -126,16 +141,20 @@ export function Tree() {
     })
 
   // Not confirmed: git refuses a worktree with changes in it, and the branch is kept.
-  const optionsOf = (row: Row) =>
+  const deleteWorktreeOf = (row: Row): MenuAction | false =>
     row.kind === 'checkout' &&
-    isOwnWorktree(row.root) && (
-      <span className="ml-auto flex" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
-        <OptionsMenu
-          label={`Options for ${row.name}`}
-          sections={menuOf(section({ id: 'delete-worktree', label: 'Delete Worktree', icon: 'trash', onSelect: () => remove(row.root) }))}
-        />
-      </span>
+    isOwnWorktree(row.root) && { id: 'delete-worktree', label: 'Delete Worktree', icon: 'trash', onSelect: () => remove(row.root) }
+
+  const optionsOf = (row: Row) => {
+    const worktreeDeletion = deleteWorktreeOf(row)
+    return (
+      worktreeDeletion && (
+        <span className="ml-auto flex" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+          <OptionsMenu label={`Options for ${row.name}`} sections={menuOf(section(worktreeDeletion))} />
+        </span>
+      )
     )
+  }
 
   function activate(row: Row) {
     if (row.kind === 'file') tabs.openFile(row.root, row.path)
@@ -156,13 +175,24 @@ export function Tree() {
               row={row}
               selected={row.key === tabs.activeId}
               action={optionsOf(row)}
-              menu={menuOfPlace(placeOf(row))}
+              menu={menuOfRow(row)}
               drag={dragPropsOf(row)}
               onActivate={() => activate(row)}
             />
           ))}
         </div>
       </ContextMenu>
+      {deletingRow !== null && (
+        <DeleteConfirm
+          name={deletingRow.kind === 'file' ? displayName(deletingRow.name) : deletingRow.name}
+          description={deletingRow.kind === 'file' ? `Deletes ${deletingRow.path}.` : `Deletes ${deletingRow.path} and everything in it.`}
+          confirmLabel={deletingRow.kind === 'file' ? 'Delete File' : 'Delete Folder'}
+          onDelete={() =>
+            deletingRow.kind === 'file' ? files.remove(deletingRow.root, deletingRow.path) : files.removeFolder(deletingRow.root, deletingRow.path)
+          }
+          onClose={() => setDeletingRow(null)}
+        />
+      )}
       {making?.kind === 'repo' && project !== null && (
         <NewRepoDialog onSubmit={(repo) => createRepo(project, repo)} onClose={() => setMaking(null)} />
       )}

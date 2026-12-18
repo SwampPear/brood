@@ -20,6 +20,7 @@ import {
   withCheckoutChosen,
   withCheckoutDeleted,
   withFileMoved,
+  withFolderDeleted,
   withTabMoved,
   withTabOpened,
   withTabPicked,
@@ -81,6 +82,9 @@ export function useTabsState() {
     },
     fileMoved(root: string, from: string, to: string) {
       if (project !== null) setOpenTabs((current) => withFileMoved(current, project, root, from, to))
+    },
+    folderDeleted(root: string, folder: string) {
+      if (project !== null) setOpenTabs((current) => withFolderDeleted(current, project, root, folder))
     },
     layOutTerminal(id: string, change: (layout: PaneLayout) => PaneLayout | null) {
       if (project !== null) setOpenTabs((current) => withTerminalLaidOut(current, project, id, change))

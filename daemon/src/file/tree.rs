@@ -1,4 +1,4 @@
-use crate::project::{Root, CONTEXT_FOLDER, PROJECT_ROOT, REPOS_FOLDER};
+use crate::project::{left_out_of, Root, PROJECT_ROOT};
 use crate::utils::error::{Error, Result};
 use ignore::WalkBuilder;
 use serde::Serialize;
@@ -94,11 +94,7 @@ pub fn read_root(root: &Root) -> Result<Vec<Entry>> {
         &root.dir,
         &ReadOptions {
             gitignore: !is_project,
-            leave_out: if is_project {
-                &[REPOS_FOLDER, CONTEXT_FOLDER]
-            } else {
-                &[]
-            },
+            leave_out: left_out_of(&root.name),
         },
     )
 }

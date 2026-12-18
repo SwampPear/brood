@@ -1,8 +1,9 @@
 use super::{blocking, AppState};
 use crate::file::{
-    create_folder, create_text, delete_file, move_file, read_text, resolve, write_text,
+    create_folder, create_text, delete_file, delete_folder, move_file, read_text, resolve,
+    write_text,
 };
-use crate::project::{assert_project, root_dir};
+use crate::project::{assert_project, left_out_of, root_dir};
 use crate::utils::error::{Error, Result};
 use axum::{
     extract::{Query, State},
@@ -88,6 +89,22 @@ pub async fn delete(
     Query(place): Query<Place>,
 ) -> Result<StatusCode> {
     blocking(move || delete_file(&dir_of(&state, &place.root)?, &place.path)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Deletes a folder and everything in it; in the project's notes, the folders holding its repos and worktrees are refused.
+pub async fn delete_folder_at(
+    State(state): State<AppState>,
+    Query(place): Query<Place>,
+) -> Result<StatusCode> {
+    blocking(move || {
+        delete_folder(
+            &dir_of(&state, &place.root)?,
+            &place.path,
+            left_out_of(&place.root),
+        )
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
