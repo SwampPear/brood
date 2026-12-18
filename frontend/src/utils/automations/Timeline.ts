@@ -1,4 +1,4 @@
-import type { AutomationRun, StepOutcome } from '@/types/Automation'
+import type { AutomationRun, Schedule, StepOutcome } from '@/types/Automation'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -74,10 +74,9 @@ export function segmentsOf(run: AutomationRun, now: number): Segment[] {
     .sort((one, other) => one.from - other.from)
 }
 
-// When a schedule of `everyMs` starts its automation next, and after, up to `until`. The daemon counts from the last run a schedule or a person started, and one that never ran is due at once.
-export function nextRunsOf(everyMs: number, lastStartedAt: number | null, now: number, until: number): number[] {
+// When a schedule starts its automation, from when it is next due and every `everyMs` after, up to `until`.
+export function dueRunsOf({ nextDueAt, everyMs }: Schedule, until: number): number[] {
   const runs: number[] = []
-  for (let at = lastStartedAt === null ? now : Math.max(now, lastStartedAt + everyMs); at <= until && runs.length < MOST_FUTURE_RUNS; at += everyMs)
-    runs.push(at)
+  for (let at = nextDueAt; at <= until && runs.length < MOST_FUTURE_RUNS; at += Math.max(everyMs, MINUTE)) runs.push(at)
   return runs
 }

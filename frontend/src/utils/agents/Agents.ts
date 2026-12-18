@@ -21,6 +21,7 @@ function lasted(milliseconds: number): string {
 // How a run of an agent or of an automation went, in a line.
 export function runSummary(run: Pick<AgentRun, 'outcome' | 'startedAt' | 'endedAt'>): string {
   const started = new Date(run.startedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })
-  if (run.endedAt === null) return `${run.outcome}, started ${started}`
+  // An interrupted run's end is only the last moment its log held, so how long it lasted is not known.
+  if (run.endedAt === null || run.outcome === 'interrupted') return `${run.outcome}, started ${started}`
   return `${run.outcome}, started ${started}, after ${lasted(run.endedAt - run.startedAt)}`
 }

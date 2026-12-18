@@ -8,19 +8,18 @@ import { useAutomations } from '@/hooks/automations/useAutomations'
 import { useAttempt } from '@/hooks/core/useAttempt'
 import { useNow } from '@/hooks/core/useNow'
 import { useParentSize } from '@/hooks/core/useParentSize'
-import { useNamedFile } from '@/hooks/doc/useNamedFile'
+import { flushOpenDoc } from '@/hooks/doc/useDocText'
 import { useNewNamedFile } from '@/hooks/explorer/useNewNamedFile'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import type { Automation, AutomationRun, StepOutcome } from '@/types/Automation'
 import { PROJECT_ROOT } from '@/types/Tree'
 import { runSummary } from '@/utils/agents/Agents'
-import { isActive, readNodes, withActive } from '@/utils/automations/AutomationFile'
+import { withActive } from '@/utils/automations/AutomationFile'
 import { AUTOMATION_FILES } from '@/utils/automations/Automations'
-import { minutesOfEvery } from '@/utils/automations/Schedule'
 import {
   atOf,
+  dueRunsOf,
   followingView,
-  nextRunsOf,
   runEndOf,
   segmentsOf,
   ticksOf,
@@ -31,10 +30,10 @@ import {
   type TimeView,
 } from '@/utils/automations/Timeline'
 import { basename } from '@/utils/core/Path'
+import { readDoc, writeDoc } from '@/utils/doc/Docs'
 import { namedPathOf } from '@/utils/explorer/NamedFiles'
 import { TerminalAgents } from './TerminalAgents'
 
-const MINUTE = 60_000
 const START_MS_PER_PX = 6_000 // An hour across 600 pixels.
 const MIN_REGION_PX = 4
 const MIN_LABEL_PX = 36
@@ -64,7 +63,8 @@ function ProjectTimeline({ project, shown }: { project: string; shown: boolean }
   const width = useParentSize(probe)?.width ?? 0
   const [msPerPx, setMsPerPx] = useState(START_MS_PER_PX)
   const [pinnedStart, setPinnedStart] = useState<number | null>(null) // The left edge once scrolled away from now; null while it follows now.
-  const [choice, setChoice] = useState<{ runId: string; step: string | null } | null>(null)
+  const [choice, setChoice] = useState<{ runId: string; step: string | null; at: number } | null>(null)
+  const followed = useRef<string | null>(null) // The run going that was last on show, kept on show once it ends.
   const newAutomation = useNewNamedFile(AUTOMATION_FILES)
   const view: TimeView = pinnedStart === null ? followingView(now, width, msPerPx) : { start: pinnedStart, msPerPx }
   const latestView = useRef(view)
@@ -94,8 +94,10 @@ function ProjectTimeline({ project, shown }: { project: string; shown: boolean }
   }, [])
 
   const ticks = width > 0 ? ticksOf(view, width) : []
-  const chosen = runs.find((run) => run.id === choice?.runId) ?? runs.find((run) => run.outcome === 'running') ?? null
-  const chosenStep = chosen !== null && chosen.id === choice?.runId ? choice.step : null
+  const runGoing = runs.find((run) => run.outcome === 'running')
+  if (runGoing) followed.current = runGoing.id
+  const chosen = runs.find((run) => run.id === choice?.runId) ?? runGoing ?? runs.find((run) => run.id === followed.current) ?? null
+  const askedStep = chosen !== null && chosen.id === choice?.runId && choice.step !== null ? { step: choice.step, at: choice.at } : null
   const nowX = xOf(view, now)
 
   return (
@@ -142,9 +144,8 @@ function ProjectTimeline({ project, shown }: { project: string; shown: boolean }
               width={width}
               ticks={ticks}
               now={now}
-              shown={shown}
               chosenId={chosen?.id ?? null}
-              onChoose={(runId, step) => setChoice({ runId, step })}
+              onChoose={(runId, step) => setChoice({ runId, step, at: Date.now() })}
             />
           ))}
           {nowX >= 0 && nowX <= width && (
@@ -156,7 +157,7 @@ function ProjectTimeline({ project, shown }: { project: string; shown: boolean }
           )}
         </div>
       </div>
-      <Editor project={project} run={chosen} step={chosenStep} shown={shown} onStop={stop} />
+      <Editor project={project} run={chosen} askedStep={askedStep} shown={shown} onStop={stop} />
     </div>
   )
 }
@@ -168,38 +169,35 @@ interface TrackProps {
   width: number
   ticks: Tick[]
   now: number
-  shown: boolean
   chosenId: string | null
   onChoose: (runId: string, step: string | null) => void
 }
 
 // One automation's track: its head, with its name and Active, and its lane of runs past, going and to come; under it a lane for each of its steps that runs an agent or an automation, so steps that run side by side are seen apart.
-function Track({ automation, runs, view, width, ticks, now, shown, chosenId, onChoose }: TrackProps) {
+function Track({ automation, runs, view, width, ticks, now, chosenId, onChoose }: TrackProps) {
   const tabs = useTabs()
   const { name } = automation
-  const { doc } = useNamedFile(AUTOMATION_FILES, name, shown)
+  const toggling = useAttempt()
   const going = runs.some((run) => run.outcome === 'running')
   const end = atOf(view, width)
   const seen = runs.filter((run) => run.startedAt <= end && runEndOf(run, now) >= view.start)
-  const lastScheduled = runs.find((run) => run.startedBy === null)?.startedAt ?? null
-  const lastLasted = runs.find((run) => run.endedAt !== null)
+  const lastLasted = runs.find((run) => run.endedAt !== null && run.outcome !== 'interrupted') // An interrupted run's end is a guess.
   const futureWidth = lastLasted ? (lastLasted.endedAt! - lastLasted.startedAt) / view.msPerPx : 0
-  const nodes = doc.text === null ? [] : (readNodes(doc.text) ?? [])
   const stepsOf = (run: AutomationRun) => segmentsOf(run, now)
   const ranNodes = seen.flatMap((run) => stepsOf(run).map((segment) => segment.node))
   const lanes = [
-    ...nodes
-      .filter((node) => node.agent !== null || node.automation !== null)
-      .map((node) => ({ node: node.name, runs: basename(node.agent ?? node.automation ?? '') })),
-    ...[...new Set(ranNodes)].filter((node) => !nodes.some((one) => one.name === node)).map((node) => ({ node, runs: null })),
+    ...automation.steps.map((step) => ({ node: step.name, runs: basename(step.runs) })),
+    ...[...new Set(ranNodes)].filter((node) => !automation.steps.some((step) => step.name === node)).map((node) => ({ node, runs: null })),
   ]
-  const schedules = nodes
-    .map((node) => (node.trigger?.kind === 'every' ? minutesOfEvery(node.trigger.every) : null))
-    .filter((minutes): minutes is number => minutes !== null && minutes > 0)
-  const future =
-    automation.active && automation.problem === null && !going
-      ? schedules.flatMap((minutes) => nextRunsOf(minutes * MINUTE, lastScheduled, now, end))
-      : []
+  const future = automation.schedule === null ? [] : dueRunsOf(automation.schedule, end)
+
+  // Read and written at the switch, after what was typed in its tab is saved, so the switch never writes over newer text.
+  const setActive = (active: boolean) =>
+    void toggling.attempt(async () => {
+      const path = namedPathOf(AUTOMATION_FILES, name)
+      await flushOpenDoc(PROJECT_ROOT, path)
+      await writeDoc(PROJECT_ROOT, path, withActive(await readDoc(PROJECT_ROOT, path), active))
+    })
 
   return (
     <div className="flex flex-col border-b border-border" role="group" aria-label={`${name} track`}>
@@ -213,16 +211,9 @@ function Track({ automation, runs, view, width, ticks, now, shown, chosenId, onC
           >
             {name}
           </button>
-          {doc.text !== null && (
-            <div className="ml-auto">
-              <Switch
-                label=""
-                title={`${name} is active`}
-                checked={isActive(doc.text)}
-                onChange={(active) => doc.text !== null && doc.change(withActive(doc.text, active))}
-              />
-            </div>
-          )}
+          <div className="ml-auto">
+            <Switch label="" title={`${name} is active`} checked={automation.active} disabled={toggling.busy} onChange={setActive} />
+          </div>
         </div>
         <Lane view={view} ticks={ticks}>
           {future.map((at) => (
@@ -239,6 +230,7 @@ function Track({ automation, runs, view, width, ticks, now, shown, chosenId, onC
           ))}
         </Lane>
       </div>
+      <Failure message={toggling.failure} className="px-2 py-1" />
       {lanes.map((lane) => (
         <div key={lane.node} className="flex h-6 border-t border-border/40" role="group" aria-label={`${lane.node} step`}>
           <div className="flex w-56 shrink-0 items-center gap-1.5 border-r border-border bg-surface pr-2 pl-6 text-fg/80">
@@ -330,13 +322,13 @@ function Region({ run, view, now, chosen, onChoose }: RegionProps) {
 interface EditorProps {
   project: string
   run: AutomationRun | null
-  step: string | null // The step chosen on the timeline, shown first.
+  askedStep: { step: string; at: number } | null // The step last clicked on the timeline, put on show each time it is clicked.
   shown: boolean
   onStop: (name: string) => Promise<unknown>
 }
 
 // Under the timeline, as a DAW's editor: the chosen run's steps, each terminal shown as it works.
-function Editor({ project, run, step, shown, onStop }: EditorProps) {
+function Editor({ project, run, askedStep, shown, onStop }: EditorProps) {
   const stopping = useAttempt()
   return (
     <div className="flex h-[45%] min-h-48 shrink-0 flex-col gap-2 p-3" role="region" aria-label="Run">
@@ -362,7 +354,7 @@ function Editor({ project, run, step, shown, onStop }: EditorProps) {
             )}
           </div>
           <Failure message={stopping.failure} />
-          <TerminalAgents key={`${run.id}:${step}`} project={project} run={run} firstStep={step} shown={shown} />
+          <TerminalAgents key={run.id} project={project} run={run} askedStep={askedStep} shown={shown} />
         </>
       )}
     </div>

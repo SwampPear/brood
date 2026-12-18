@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AutomationRun, StepRun } from '@/types/Automation'
-import { atOf, followingView, MAX_MS_PER_PX, nextRunsOf, segmentsOf, ticksOf, xOf, zoomedView } from '@/utils/automations/Timeline'
+import { atOf, dueRunsOf, followingView, MAX_MS_PER_PX, segmentsOf, ticksOf, xOf, zoomedView } from '@/utils/automations/Timeline'
 
 const MINUTE = 60_000
 
@@ -61,9 +61,9 @@ describe('the timeline', () => {
     ])
   })
 
-  it('lays out the runs a schedule will start, from its last run, and at once when it never ran', () => {
-    expect(nextRunsOf(10, 95, 100, 130)).toEqual([105, 115, 125])
-    expect(nextRunsOf(10, 50, 100, 120)).toEqual([100, 110, 120])
-    expect(nextRunsOf(10, null, 100, 115)).toEqual([100, 110])
+  it('lays out the runs a schedule will start, from when it is next due, no closer than a minute apart', () => {
+    expect(dueRunsOf({ nextDueAt: 0, everyMs: 30 * MINUTE }, 70 * MINUTE)).toEqual([0, 30 * MINUTE, 60 * MINUTE])
+    expect(dueRunsOf({ nextDueAt: 0, everyMs: 0 }, 2 * MINUTE)).toEqual([0, MINUTE, 2 * MINUTE])
+    expect(dueRunsOf({ nextDueAt: 10, everyMs: MINUTE }, 5)).toEqual([])
   })
 })
