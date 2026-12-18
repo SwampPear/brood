@@ -8,11 +8,9 @@
 npx @swamppear/brood
 ```
 
-This needs a Mac and Node 18 or later. It starts brood on a port the system picks, prints its link and opens it.
-
 ## What it is
 
-A brood project is a folder. Its notes are markdown files, and the code repositories they are about are checked out inside it. The files on disk are the source of truth: brood reads and writes them and holds no database of its own, so anything else that edits the folder, from your editor to an agent, shows up in brood as it happens.
+brood is a command center for agents. brood allows all agents to collaborate and knows when to have a human intervene. Files are first-class objects that can be extended into new interfaces. Set up agents to tackle common problems, or automations with decision models routing a task graph. Open source under MIT.
 
 ## What you can do with it
 
