@@ -17,14 +17,16 @@ export const terminalTab = (session: string, root: string, agent?: TerminalAgent
 
 export const watchingTab = (session: string, watching: string): Tab => ({ kind: 'terminal', id: session, root: PROJECT_ROOT, watching })
 
-const SINGLETON_KINDS = ['settings', 'inbox', 'project-settings'] as const
+const SINGLETON_KINDS = ['settings', 'inbox', 'automations', 'project-settings'] as const
 
 const singletonTab = (kind: (typeof SINGLETON_KINDS)[number]) => ({ kind, id: kind }) as Tab
 
-// The settings and the inbox are the profile's and the project's rather than a file's, so there is one of each to a project's strip.
+// The settings, the inbox and the automations going are the profile's and the project's rather than a file's, so there is one of each to a project's strip.
 export const settingsTab = () => singletonTab('settings')
 
 export const inboxTab = () => singletonTab('inbox')
+
+export const automationsTab = () => singletonTab('automations')
 
 export const projectSettingsTab = () => singletonTab('project-settings')
 
@@ -154,6 +156,16 @@ export function withFileMoved(tabs: OpenTabs, project: string, root: string, fro
   const tabsByProject = { ...tabs.tabsByProject, [project]: tabsOf(tabs, project).map((tab) => (tab.id === left ? moved : tab)) }
   return tabs.activeByProject[project] === left ? withActive({ ...tabs, tabsByProject }, project, moved.id) : { ...tabs, tabsByProject }
 }
+
+// A deleted folder takes the tabs of the files in it.
+export const withFolderDeleted = (tabs: OpenTabs, project: string, root: string, folder: string): OpenTabs =>
+  withTabsClosed(
+    tabs,
+    project,
+    tabsOf(tabs, project)
+      .filter((tab) => tab.kind === 'doc' && tab.root === root && tab.path.startsWith(`${folder}/`))
+      .map((tab) => tab.id),
+  )
 
 function fileKeysOf(root: string, entries: TreeEntry[]): string[] {
   return entries.flatMap((entry) => (entry.kind === 'file' ? [rowKey(root, entry.path)] : fileKeysOf(root, entry.children ?? [])))

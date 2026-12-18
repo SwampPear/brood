@@ -41,6 +41,15 @@ pub fn worktree_root(repo: &str, folder: &str) -> String {
 }
 
 /// The repo a root is a checkout of, and the folder of a worktree's; None for the notes.
+/// The folders a root leaves out of its files, and that cannot be deleted from it.
+pub fn left_out_of(root: &str) -> &'static [&'static str] {
+    if root == PROJECT_ROOT {
+        &PROJECT_LEFT_OUT
+    } else {
+        &[]
+    }
+}
+
 pub fn parse_repo_root(root: &str) -> Option<(&str, Option<&str>)> {
     let rest = root.strip_prefix(REPO_PREFIX)?;
     Some(match rest.split_once(':') {
@@ -51,6 +60,8 @@ pub fn parse_repo_root(root: &str) -> Option<(&str, Option<&str>)> {
 
 pub const REPOS_FOLDER: &str = ".repos";
 pub const CONTEXT_FOLDER: &str = ".brood";
+/// Left out of the project's own notes, since each holds roots of its own.
+const PROJECT_LEFT_OUT: [&str; 2] = [REPOS_FOLDER, CONTEXT_FOLDER];
 /// Inside the context folder, and each holds a folder for each repo.
 pub const WORKTREES_FOLDER: &str = "worktrees";
 pub const ASLEEP_FOLDER: &str = "asleep";

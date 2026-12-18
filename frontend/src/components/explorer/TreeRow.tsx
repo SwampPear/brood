@@ -17,9 +17,10 @@ interface TreeRowProps {
   menu?: MenuSection[] // Opened on it by a right click.
   drag?: ComponentProps<'div'> // How it is dragged and dropped on.
   onActivate: () => void
+  onToggle?: () => void // A folder's, when a click on the row does something else: its chevron opens and closes it.
 }
 
-export function TreeRow({ row, selected, icon = iconFor(row.name), dimmed = false, action, menu, drag, onActivate }: TreeRowProps) {
+export function TreeRow({ row, selected, icon = iconFor(row.name), dimmed = false, action, menu, drag, onActivate, onToggle }: TreeRowProps) {
   const folder = row.kind !== 'file'
   const label = row.kind === 'file' ? displayName(row.name) : row.name
   const line = (
@@ -44,6 +45,19 @@ export function TreeRow({ row, selected, icon = iconFor(row.name), dimmed = fals
     >
       {row.kind === 'checkout' ? (
         <Icon name="branch" size={12} className="shrink-0 text-fg/40" />
+      ) : folder && onToggle ? (
+        <button
+          type="button"
+          className="flex shrink-0 text-fg/40 hover:text-fg"
+          aria-label={row.open ? `Close ${label}` : `Open ${label}`}
+          onClick={(event) => {
+            event.stopPropagation()
+            onToggle()
+          }}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          <Icon name={row.open ? 'chevron-down' : 'chevron-right'} size={12} />
+        </button>
       ) : folder ? (
         <Icon name={row.open ? 'chevron-down' : 'chevron-right'} size={12} className="shrink-0 text-fg/40" />
       ) : (

@@ -184,6 +184,7 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
         .route("/api/doc", delete(doc::delete))
         .route("/api/doc/move", put(doc::relocate))
         .route("/api/doc/folder", post(doc::create_folder_at))
+        .route("/api/doc/folder", delete(doc::delete_folder_at))
         .route("/api/doc/image", get(doc::image))
         .route("/api/terminals", get(terminals::list))
         .route("/api/terminals", delete(terminals::finish))

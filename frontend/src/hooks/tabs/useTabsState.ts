@@ -11,6 +11,7 @@ import {
   NO_TABS,
   docTab,
   parseStoredTabs,
+  automationsTab,
   inboxTab,
   projectSettingsTab,
   settingsTab,
@@ -20,6 +21,7 @@ import {
   withCheckoutChosen,
   withCheckoutDeleted,
   withFileMoved,
+  withFolderDeleted,
   withTabMoved,
   withTabOpened,
   withTabPicked,
@@ -68,6 +70,7 @@ export function useTabsState() {
     watchShell: (session: string, name: string) => open(watchingTab(session, name)),
     openSettings: () => open(settingsTab()),
     openInbox: () => open(inboxTab()),
+    openAutomations: () => open(automationsTab()),
     openProjectSettings: () => open(projectSettingsTab()),
     chooseCheckout(root: string) {
       if (project !== null) setOpenTabs((current) => withCheckoutChosen(current, project, root))
@@ -81,6 +84,9 @@ export function useTabsState() {
     },
     fileMoved(root: string, from: string, to: string) {
       if (project !== null) setOpenTabs((current) => withFileMoved(current, project, root, from, to))
+    },
+    folderDeleted(root: string, folder: string) {
+      if (project !== null) setOpenTabs((current) => withFolderDeleted(current, project, root, folder))
     },
     layOutTerminal(id: string, change: (layout: PaneLayout) => PaneLayout | null) {
       if (project !== null) setOpenTabs((current) => withTerminalLaidOut(current, project, id, change))

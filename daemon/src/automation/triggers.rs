@@ -1,11 +1,13 @@
 use super::file::{list, Automation, Kind, Trigger};
 use super::log::Run;
 use super::runner::Firing;
+use crate::agent::Outcome;
 use crate::events::{Event, Events};
 use crate::github::{GitHub, Opened};
 use crate::utils::blocking::blocking;
 use crate::utils::error::{Error, Result};
 use crate::utils::time::now;
+use serde::Serialize;
 use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -76,18 +78,26 @@ fn watched_in(project: &str, automations: &[Automation]) -> Vec<Watched> {
         .collect()
 }
 
-/// The schedules whose time has come, counted from the last run GitHub did not start, so steady news does not put one off for good. One that has never run is due, and any number of times missed is one.
+/// How long after its last run a schedule of `every` starts its automation again.
+fn wait_of(every: Duration) -> u64 {
+    every.saturating_sub(SLACK).as_millis() as u64
+}
+
+/// When a schedule of `every` is due, counted from the last run GitHub did not start, so steady news does not put one off for good. One that has never run is due at `at`.
+fn due_at(automation: &str, every: Duration, runs: &[Run], at: u64) -> u64 {
+    runs.iter()
+        .find(|run| run.automation == automation && run.started_by.is_none())
+        .map_or(at, |run| run.started_at + wait_of(every))
+}
+
+/// The schedules whose time has come; any number of times missed is one.
 fn due_in(automations: &[Automation], runs: &[Run], at: u64) -> Vec<(String, Firing)> {
     triggers_in(automations)
         .filter_map(|(automation, node, trigger)| {
             let Trigger::Every(every) = trigger else {
                 return None;
             };
-            let last = runs
-                .iter()
-                .find(|run| run.automation == automation.name && run.started_by.is_none());
-            let wait = every.saturating_sub(SLACK).as_millis() as u64;
-            let is_due = last.is_none_or(|run| at.saturating_sub(run.started_at) >= wait);
+            let is_due = due_at(&automation.name, *every, runs, at) <= at;
             let firing = Firing {
                 trigger: node.to_owned(),
                 subject: None,
@@ -301,4 +311,32 @@ impl Triggers {
             self.events.publish(Event::Automations);
         }
     }
+}
+
+/// When an automation's schedules start it next, and how long after each start the one after comes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Schedule {
+    pub next_due_at: u64, // Milliseconds since 1970; `at` for one overdue, which starts within moments.
+    pub every_ms: u64,
+}
+
+/// The shortest of an automation's schedules, since each counts from the same last run; None for one no schedule starts, that is not active or cannot run, or that is running, which a schedule waits for.
+pub fn schedule_of(automation: &Automation, runs: &[Run], at: u64) -> Option<Schedule> {
+    let is_running = runs
+        .iter()
+        .any(|run| run.automation == automation.name && run.outcome == Outcome::Running);
+    if is_running {
+        return None;
+    }
+    let every = triggers_in(std::slice::from_ref(automation))
+        .filter_map(|(_, _, trigger)| match trigger {
+            Trigger::Every(every) => Some(*every),
+            _ => None,
+        })
+        .min()?;
+    Some(Schedule {
+        next_due_at: due_at(&automation.name, every, runs, at).max(at),
+        every_ms: wait_of(every),
+    })
 }

@@ -12,4 +12,4 @@ pub use file::{list, parse, read, Automation, Kind, Node, Trigger, AUTOMATIONS_F
 pub use graph::{settle, Chosen, StepOutcome, StepRun};
 pub use log::Run;
 pub use runner::{Firing, Runner, StartAgent};
-pub use triggers::{TriggerHooks, Triggers};
+pub use triggers::{schedule_of, Schedule, TriggerHooks, Triggers};

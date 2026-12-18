@@ -14,6 +14,7 @@ import {
   withCheckoutChosen,
   withCheckoutDeleted,
   withFileMoved,
+  withFolderDeleted,
   withProjectMoved,
   withTabMoved,
   withTabOpened,
@@ -160,6 +161,13 @@ describe('a renamed file', () => {
     expect(moved.tabsByProject[P].map((tab) => tab.id)).toEqual(['project:a.md', 'project:d.md', 'project:c.md'])
     expect(moved.activeByProject[P]).toBe('project:d.md')
     expect(withFileMoved(open, P, 'project', 'b.md', 'd.md').activeByProject[P]).toBe('project:c.md')
+  })
+
+  it('goes with a deleted folder it is in, and a file beside the folder or of the same name in another root stays', () => {
+    const inside = docTab('project', 'plan/ideas.md')
+    const beside = docTab('project', 'planning.md')
+    const elsewhere = docTab('repo:site', 'plan/ideas.md')
+    expect(ids(withFolderDeleted(opened(inside, beside, elsewhere), P, 'project', 'plan'))).toEqual([beside.id, elsewhere.id])
   })
 })
 

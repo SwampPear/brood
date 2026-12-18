@@ -1,9 +1,11 @@
 use super::terminals::known_project;
 use super::{agents, blocking, AppState};
 use crate::automation::{
-    list as automations_in, Automation, Firing, Run, StartAgent, TriggerHooks,
+    list as automations_in, schedule_of, Automation, Firing, Kind, Run, Schedule, StartAgent,
+    TriggerHooks,
 };
 use crate::utils::error::Result;
+use crate::utils::time::now;
 use axum::{
     extract::{Query, State},
     Json,
@@ -16,11 +18,34 @@ pub struct Of {
     project: String, // Its folder.
 }
 
+/// A node that runs an agent or an automation, which a page draws a lane for.
+#[derive(Serialize)]
+struct Step {
+    name: String,
+    runs: String, // The agent or the automation, by name.
+}
+
 #[derive(Serialize)]
 struct Listed {
     #[serde(flatten)]
     automation: Automation,
     notice: Option<String>, // Why nothing on GitHub starts it, though it can be run by hand.
+    steps: Vec<Step>,       // In the file's order.
+    schedule: Option<Schedule>,
+}
+
+fn steps_of(automation: &Automation) -> Vec<Step> {
+    automation
+        .nodes
+        .iter()
+        .filter_map(|node| match &node.kind {
+            Kind::Agent(runs) | Kind::Automation(runs) => Some(Step {
+                name: node.name.clone(),
+                runs: runs.clone(),
+            }),
+            _ => None,
+        })
+        .collect()
 }
 
 #[derive(Serialize)]
@@ -35,15 +60,19 @@ pub async fn list(
 ) -> Result<Json<Automations>> {
     blocking(move || {
         let project = known_project(&state.store.config(), &of.project)?;
+        let runs = state.automations.runs(&of.project)?;
+        let at = now();
         Ok(Json(Automations {
             automations: automations_in(project)?
                 .into_iter()
                 .map(|automation| Listed {
                     notice: state.triggers.notice(&of.project, &automation.name),
+                    steps: steps_of(&automation),
+                    schedule: schedule_of(&automation, &runs, at),
                     automation,
                 })
                 .collect(),
-            runs: state.automations.runs(&of.project)?,
+            runs,
         }))
     })
     .await

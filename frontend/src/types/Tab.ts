@@ -6,6 +6,7 @@ export type Tab =
   | { kind: 'terminal'; id: string; root: string; agent?: TerminalAgentId; layout?: PaneLayout; watching?: string } // Its id is its shell's session; its root and agent are what a new shell opens as. One that is watching a shell opened elsewhere, by the name it gives, neither opens nor ends it.
   | { kind: 'settings'; id: 'settings' }
   | { kind: 'inbox'; id: 'inbox' }
+  | { kind: 'automations'; id: 'automations' }
   | { kind: 'project-settings'; id: 'project-settings' }
 
 export type SplitDirection = 'right' | 'down'

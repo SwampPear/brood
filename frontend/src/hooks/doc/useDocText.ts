@@ -15,6 +15,13 @@ export async function flushOpenDoc(root: string, path: string) {
   await Promise.all([...(openSyncs.get(openKeyOf(root, path)) ?? [])].map((sync) => sync.flush()))
 }
 
+// Writes what was typed in any tab open on a file inside a folder, before the folder is deleted.
+export async function flushOpenDocsIn(root: string, folder: string) {
+  const inside = openKeyOf(root, `${folder}/`)
+  const syncs = [...openSyncs].filter(([key]) => key.startsWith(inside)).flatMap(([, open]) => [...open])
+  await Promise.all(syncs.map((sync) => sync.flush()))
+}
+
 // A file's text, written back a moment after typing stops and re-read while the tab is shown. `text` is null until the first read lands.
 export function useDocText(root: string, path: string, shown: boolean) {
   const [text, setText] = useState<string | null>(null)

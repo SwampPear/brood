@@ -23,6 +23,10 @@ describe('runSummary', () => {
     expect(runSummary({ ...run, outcome: 'ended', endedAt: 42_000 })).toMatch(/, after 42s$/)
     expect(runSummary({ ...run, outcome: 'failed', endedAt: 180_000 })).toMatch(/^failed, .*, after 3m$/)
   })
+
+  it('says no length for an interrupted run, whose end is only a guess', () => {
+    expect(runSummary({ ...run, outcome: 'interrupted', endedAt: 42_000 })).not.toContain('after')
+  })
 })
 
 describe('namedMenuOf', () => {

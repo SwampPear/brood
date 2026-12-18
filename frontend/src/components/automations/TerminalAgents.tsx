@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Failure } from '@/components/form/Failure'
 import { Icon } from '@/components/icon/Icon'
 import { TerminalView } from '@/components/terminal/TerminalView'
@@ -9,7 +9,8 @@ import { PROJECT_ROOT } from '@/types/Tree'
 
 interface TerminalAgentsProps {
   project: string
-  run: AutomationRun | null // The latest.
+  run: AutomationRun | null // The one watched.
+  askedStep?: { step: string; at: number } | null // A step chosen outside, put on show each time it is asked for, at a new `at`.
   shown: boolean // Whether the page is on show, so the terminal on show can have the keyboard.
 }
 
@@ -54,9 +55,12 @@ function StepAccount({ step }: { step: StepRun }) {
   )
 }
 
-// The agents of an automation's latest run, a tab for each step that has started, each terminal shown as it works. The step going is on show until a tab is chosen.
-export function TerminalAgents({ project, run, shown }: TerminalAgentsProps) {
-  const [chosen, setChosen] = useState<string | null>(null)
+// The agents of an automation's run, a tab for each step that has started, each terminal shown as it works. The step going is on show until a tab is chosen.
+export function TerminalAgents({ project, run, askedStep = null, shown }: TerminalAgentsProps) {
+  const [chosen, setChosen] = useState<string | null>(askedStep?.step ?? null)
+  useEffect(() => {
+    if (askedStep) setChosen(askedStep.step)
+  }, [askedStep?.step, askedStep?.at])
   const steps = (run?.steps ?? []).filter((step) => step.startedAt !== null).sort((one, other) => startOf(one) - startOf(other))
   const onShow = steps.find((step) => step.node === chosen) ?? steps.findLast((step) => step.outcome === 'running') ?? steps.at(-1)
 
