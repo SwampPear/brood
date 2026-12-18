@@ -52,7 +52,7 @@ export function AutomationView({ project, name, shown }: AutomationViewProps) {
 
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-3 p-3 text-xs text-fg" aria-label={`Automation ${name}`}>
-      <div className="flex items-start gap-4 px-3 pt-3">
+      <div className="flex items-start gap-4">
         <EditableTitle value={name} label="Automation name" onRename={rename} />
         <div className="ml-auto flex items-center gap-2">
           {doc.text !== null && (
@@ -85,7 +85,7 @@ export function AutomationView({ project, name, shown }: AutomationViewProps) {
       </div>
       <Failure message={doc.failure ?? work.failure ?? error ?? automation?.problem ?? automation?.notice ?? null} />
       {last && (
-        <span className="px-3 text-fg-faint">
+        <span className="text-fg-faint">
           {runSummary(last)}
           {last.startedBy && `, by ${last.startedBy}`}
         </span>
