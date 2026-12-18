@@ -48,6 +48,12 @@ describe('readNodes', () => {
       expect(readNodes(`---\nnodes:\n  a: ${node}\n---\n`)).toEqual([{ name: 'a', after: [], trigger: null, agent: null }])
   })
 
+  it('reads a key written twice as the last, as the daemon does', () => {
+    expect(readNodes('---\nactive: false\nactive: true\nnodes:\n  a: {agent: x, agent: y}\n---\n')).toEqual([
+      { name: 'a', after: [], trigger: null, agent: 'y' },
+    ])
+  })
+
   it('does not read what is not a map of nodes, or not YAML', () => {
     for (const nodes of ['[a]', '{a: {', 'x']) expect(readNodes(`---\nnodes: ${nodes}\n---\n`)).toBeNull()
     expect(readNodes('---\nnodes:\n  a: {agent: x}\n  a: {agent: y}\n---\n')).toBeNull()
