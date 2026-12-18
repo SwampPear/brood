@@ -111,3 +111,13 @@ test('a file that does not read as nodes is shown as text, with why, until it is
   await expect(page.getByRole('figure', 'Diagram')).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
+
+test("the automation's top bar lines up with the Terminal Agents panel under it", async ({ app, screen, daemon, sandbox }) => {
+  const { page } = await openAutomation({ app, screen, daemon, sandbox })
+  await page.getByRole('button', 'Terminal Agents').click()
+  const panel = (await page.getByRole('region', 'Terminal Agents').boundingBox())!
+  const name = (await page.getByLabel('Automation name').boundingBox())!
+  const remove = (await page.getByRole('button', 'Delete Automation').boundingBox())!
+  expect(Math.abs(name.x - panel.x)).toBeLessThanOrEqual(4)
+  expect(remove.x + remove.width).toBe(panel.x + panel.width)
+})
