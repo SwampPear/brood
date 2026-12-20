@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "shapes": [
+    {
+      "id": "577ff57f",
+      "kind": "process",
+      "x": 640,
+      "y": 608,
+      "width": 640,
+      "height": 48,
+      "text": "Auth",
+      "style": {}
+    },
+    {
+      "id": "47d20435",
+      "kind": "process",
+      "x": 640,
+      "y": 528,
+      "width": 192,
+      "height": 48,
+      "text": "CLI",
+      "style": {}
+    },
+    {
+      "id": "a453176a",
+      "kind": "process",
+      "x": 864,
+      "y": 528,
+      "width": 192,
+      "height": 48,
+      "text": "HTTP",
+      "style": {}
+    },
+    {
+      "id": "8ee4e2bf",
+      "kind": "process",
+      "x": 640,
+      "y": 688,
+      "width": 640,
+      "height": 48,
+      "text": "App",
+      "style": {}
+    }
+  ],
+  "lines": []
+}
