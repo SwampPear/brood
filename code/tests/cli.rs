@@ -69,5 +69,5 @@ fn status_says_how_to_start_brood_when_it_is_not_running() {
 fn an_unknown_command_prints_usage() {
     let output = brood(&["fly"]);
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("usage: brood"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Usage: brood"));
 }
