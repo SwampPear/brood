@@ -4,7 +4,7 @@ import type { NamedFiles } from '@/types/NamedFiles'
 export const AGENT_FILES: NamedFiles = {
   folder: 'agents',
   label: 'Agents',
-  newLabel: 'New Agent',
+  newLabel: 'Agent',
   deleteLabel: 'Delete Agent',
   noun: 'an agent',
   icon: 'bolt',

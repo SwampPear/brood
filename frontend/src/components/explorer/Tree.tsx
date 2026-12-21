@@ -85,7 +85,7 @@ export function Tree() {
 
   // Everything a right click makes sits under New; only the general sidebar menu offers a repo.
   const menuOfPlace = (place: Place | null, general = false, row?: Row): MenuSection[] => {
-    const newRepo: MenuAction = { id: 'new-repo', label: 'New Repo', icon: 'plus', onSelect: () => setMakingRepo(true) }
+    const newRepo: MenuAction = { id: 'new-repo', label: 'Repo', icon: 'plus', onSelect: () => setMakingRepo(true) }
     if (place === null) return menuOf(deleteRepoIn(row))
     if (general) return menuOf(section({ id: 'new', label: 'New', icon: 'plus', sections: [section(newRepo)] }))
     return menuOf(
@@ -95,11 +95,11 @@ export function Tree() {
         icon: 'plus',
         sections: menuOf(
           section(
-            { id: 'new-file', label: 'New File', icon: 'file', onSelect: () => makeFile(place) },
-            { id: 'new-folder', label: 'New Folder', icon: 'folder-open', onSelect: () => makeFolder(place) },
+            { id: 'new-file', label: 'File', icon: 'file', onSelect: () => makeFile(place) },
+            { id: 'new-folder', label: 'Folder', icon: 'folder-open', onSelect: () => makeFolder(place) },
             fileTypes.length > 0 && {
               id: 'new-from-extension',
-              label: 'New From Extension',
+              label: 'From Extension',
               icon: 'puzzle',
               sections: [
                 section(

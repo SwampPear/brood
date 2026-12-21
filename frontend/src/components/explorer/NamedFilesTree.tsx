@@ -129,7 +129,7 @@ export function NamedFilesTree({ kind, dimmed = [], running, stop, page }: Named
         sections: [
           section(
             { id: 'new-named-file', label: kind.newLabel, icon: kind.icon, onSelect: () => newFile.make(folder) },
-            { id: 'new-folder', label: 'New Folder', icon: 'folder-open', onSelect: () => makeFolder(folder) },
+            { id: 'new-folder', label: 'Folder', icon: 'folder-open', onSelect: () => makeFolder(folder) },
           ),
         ],
       }),

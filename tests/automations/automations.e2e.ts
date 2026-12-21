@@ -189,7 +189,7 @@ test('a file that does not read as nodes shows why instead of a diagram, until i
 test('an automation in a folder of the automations is listed in it, and a folder is made among them', async ({ app, screen, browser, daemon, sandbox, disk }) => {
   const { folder } = await openAutomation({ app, screen, daemon, sandbox })
   await rightClick(browser, 'tree', 'Automations')
-  await screen.getByRole('menuitem', 'New Folder').click()
+  await screen.getByRole('menuitem', 'Folder', { exact: true }).click()
   const dialog = screen.getByRole('dialog', 'New Folder')
   await dialog.getByRole('textbox', 'Name').fill('nightly')
   await dialog.getByRole('button', 'Create Folder').click()
