@@ -47,12 +47,18 @@ func (a *App) RunAgent(user users.User, asked AgentAsked) (agents.Run, error) {
 	if _, err := a.knownProject(asked.Project); err != nil {
 		return agents.Run{}, err
 	}
+	run, _, err := a.startAgent(user, asked.Project, asked.Name, agents.Cause{})
 
+	return run, err
+}
+
+// Runs an agent of a project brood knows for this cause, as the user's open profile runs its terminal agent, and returns its run and what says how it ended.
+func (a *App) startAgent(user users.User, projectFolder, name string, cause agents.Cause) (agents.Run, <-chan agents.Run, error) {
 	// run it in a shell born with a token of its own for brood's tools
 	token := rand.Text()
 	var opened terminal.Opening
-	run, err := a.runner.Run(asked.Project, asked.Name, func(agent agents.Agent, _ string) (terminal.Opening, error) {
-		opening, err := a.unattendedShell(user, asked.Project, agent, token)
+	run, ended, err := a.runner.Run(projectFolder, name, cause, func(agent agents.Agent, _ string) (terminal.Opening, error) {
+		opening, err := a.unattendedShell(user, projectFolder, agent, cause, token)
 		opened = opening
 
 		return opening, err
@@ -63,11 +69,11 @@ func (a *App) RunAgent(user users.User, asked AgentAsked) (agents.Run, error) {
 		a.fileCard(token, run.Session, user, opened)
 	}
 
-	return run, err
+	return run, ended, err
 }
 
-// Returns the shell an agent's run opens: in the project's folder, born with the brief of a run nobody watches and with the agent's model and task, and running its terminal agent's line with both.
-func (a *App) unattendedShell(user users.User, projectFolder string, agent agents.Agent, token string) (terminal.Opening, error) {
+// Returns the shell an agent's run opens: in the project's folder, born with the brief of a run nobody watches and with the agent's model and its task, which ends with the cause, and running its terminal agent's line with both.
+func (a *App) unattendedShell(user users.User, projectFolder string, agent agents.Agent, cause agents.Cause, token string) (terminal.Opening, error) {
 	opening, err := a.newShell(user, TerminalAsked{Project: projectFolder, Agent: agent.TerminalAgent})
 	if err != nil {
 		return terminal.Opening{}, err
@@ -77,7 +83,7 @@ func (a *App) unattendedShell(user users.User, projectFolder string, agent agent
 		return terminal.Opening{}, err
 	}
 	environment = append(environment, toolsEnvironment(a.url, token)...)
-	opening.Command, opening.Env = agents.CommandFor(opening.Command, agent, environment)
+	opening.Command, opening.Env = agents.CommandFor(opening.Command, agent, cause, environment)
 
 	return opening, nil
 }

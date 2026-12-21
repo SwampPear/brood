@@ -27,6 +27,7 @@ var DefaultLimits = Limits{Time: time.Hour, Idle: 5 * time.Minute, Start: time.M
 type going struct {
 	project   string // the project's folder
 	run       Run
+	ended     chan Run // told how the run ended, once, then closed; closed untold when the run is let go unlogged
 	handedOff *HandOff // what its agent said as it ended the run, once it has
 	timedOut  bool
 	stuck     bool // somebody has to look at its terminal
@@ -47,58 +48,74 @@ func NewRunner(shells *terminal.Shells, asked *inbox.Inbox, feed *events.Feed) *
 	return &Runner{shells: shells, inbox: asked, events: feed, limits: DefaultLimits, going: map[string]*going{}}
 }
 
-// Runs a project's agent now, in the shell openingFor describes for it and its session, and returns the run as it was logged. One whose shell cannot start is logged as failed as well as refused, and one whose file cannot run is only refused.
-func (r *Runner) Run(projectFolder, name string, openingFor func(Agent, string) (terminal.Opening, error)) (Run, error) {
+// Runs a project's agent now, for this cause, in the shell openingFor describes for it and its session, and returns the run as it was logged and what says how it ended: the run once, or nothing when it was let go unlogged. One whose shell cannot start is logged as failed as well as refused, and one whose file cannot run is only refused.
+func (r *Runner) Run(projectFolder, name string, cause Cause, openingFor func(Agent, string) (terminal.Opening, error)) (Run, <-chan Run, error) {
 	// find an agent that can run
 	agent, err := Read(projectFolder, name)
 	if err != nil {
-		return Run{}, err
+		return Run{}, nil, err
 	}
 	if refusal := agent.Refusal(); refusal != "" {
-		return Run{}, fmt.Errorf("%s", refusal)
+		return Run{}, nil, fmt.Errorf("%s", refusal)
 	}
 	if agent.IsDecision {
-		return Run{}, fmt.Errorf("%s is a decision, which runs only as a step of an automation, where it chooses among the steps after it", name)
+		return Run{}, nil, fmt.Errorf("%s is a decision, which runs only as a step of an automation, where it chooses among the steps after it", name)
 	}
 
 	// log the run
-	run := Run{Agent: agent.Name, Session: "agent-" + rand.Text(), TerminalAgent: agent.TerminalAgent, Model: agent.Model, StartedAt: now(), Outcome: OutcomeRunning}
-	if err := r.begin(projectFolder, run); err != nil {
-		return Run{}, err
+	run := Run{Agent: agent.Name, Session: "agent-" + rand.Text(), TerminalAgent: agent.TerminalAgent, Model: agent.Model, StartedAt: now(), Outcome: OutcomeRunning, StartedBy: cause.StartedBy}
+	ended, err := r.begin(projectFolder, run)
+	if err != nil {
+		return Run{}, nil, err
 	}
 	r.tellPages()
 
 	// start its shell
 	opening, err := openingFor(agent, run.Session)
-	var ended <-chan terminal.Departure
+	var gone <-chan terminal.Departure
 	if err == nil {
-		ended, err = r.shells.Start(run.Session, opening)
+		gone, err = r.shells.Start(run.Session, opening)
 	}
 	if err != nil {
 		r.end(run.Session, func(one *going) Run { return failed(one.run, err.Error()) })
-		return Run{}, err
+		return Run{}, nil, err
 	}
-	go r.follow(run.Session, ended)
+	go r.follow(run.Session, gone)
 
-	return run, nil
+	return run, ended, nil
 }
 
-// Logs a run as it starts and keeps it among those going. An agent runs once at a time in a project.
-func (r *Runner) begin(projectFolder string, run Run) error {
+// Logs a run as it starts and keeps it among those going, and returns what says how it ended. An agent runs once at a time in a project.
+func (r *Runner) begin(projectFolder string, run Run) (<-chan Run, error) {
 	r.lock.Lock()
 	defer r.lock.Unlock()
 
 	for _, one := range r.going {
 		if one.project == projectFolder && one.run.Agent == run.Agent {
-			return failure.Taken("%s is already running", run.Agent)
+			return nil, failure.Taken("%s is already running", run.Agent)
 		}
 	}
 	if err := writeRun(projectFolder, run); err != nil {
-		return err
+		return nil, err
 	}
-	r.going[run.Session] = &going{project: projectFolder, run: run}
+	ended := make(chan Run, 1)
+	r.going[run.Session] = &going{project: projectFolder, run: run, ended: ended}
 
-	return nil
+	return ended, nil
+}
+
+// Reports whether a project's agent is running.
+func (r *Runner) IsRunning(projectFolder, agent string) bool {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+
+	for _, one := range r.going {
+		if one.project == projectFolder && one.run.Agent == agent {
+			return true
+		}
+	}
+
+	return false
 }
 
 // Returns a project's runs, newest first. One logged as running that is not going went with a brood that stopped.
@@ -164,6 +181,7 @@ func (r *Runner) ForgetProject(projectFolder string) {
 
 	for session, one := range r.going {
 		if one.project == projectFolder {
+			close(one.ended)
 			delete(r.going, session)
 		}
 	}

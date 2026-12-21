@@ -104,6 +104,7 @@ func (a *App) RenameProject(_ users.User, renamed ProjectRename) (Projects, erro
 		moveProjectFolder(config, from, to)
 		a.shells.ProjectMoved(from, to)
 		a.runner.ProjectMoved(from, to)
+		a.automations.ProjectMoved(from, to)
 
 		return nil
 	})
@@ -119,6 +120,7 @@ func (a *App) DeleteProject(_ users.User, deleted ProjectFolder) (Projects, erro
 		if !slices.Contains(config.ProjectFolders, folder) {
 			return failure.NotFound("there is no project at %s", folder)
 		}
+		a.automations.ForgetProject(folder)
 		a.runner.ForgetProject(folder)
 		a.shells.FinishProject(folder)
 		if err := project.Delete(folder); err != nil {

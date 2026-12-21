@@ -86,7 +86,7 @@ func (c *clocks) tick(now time.Time, state terminal.State, asking bool) {
 	}
 }
 
-// Takes a run from those going and logs it as finish says it ended. One already taken, as with its project, is left alone.
+// Takes a run from those going, logs it as finish says it ended, and tells whoever waits for its end. One already taken, as with its project, is left alone.
 func (r *Runner) end(session string, finish func(*going) Run) {
 	r.lock.Lock()
 	defer r.lock.Unlock()
@@ -96,9 +96,12 @@ func (r *Runner) end(session string, finish func(*going) Run) {
 		return
 	}
 	delete(r.going, session)
-	if err := writeRun(one.project, finish(one)); err != nil {
+	run := finish(one)
+	if err := writeRun(one.project, run); err != nil {
 		fmt.Fprintf(os.Stderr, "brood: the run %s was not logged: %v\n", session, err)
 	}
+	one.ended <- run
+	close(one.ended)
 	r.tellPages()
 }
 
