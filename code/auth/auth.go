@@ -2,85 +2,60 @@ package auth
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io"
-	"strings"
+	"os/user"
+	"regexp"
 )
 
-const (
-	introductionPrefix = "caller: "
-	longestName        = 64
-	owner              = "owner"
-)
-
-type callerKey struct{}
-
-func isValidName(name string) bool {
-	if name == "" || len(name) > longestName {
-		return false
-	}
-	for _, character := range name {
-		isLetterOrDigit := character < 128 && (character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z' || character >= '0' && character <= '9')
-		if !isLetterOrDigit && !strings.ContainsRune("-_.", character) {
-			return false
-		}
-	}
-	return true
-}
-
+// Caller is who is calling brood: the owner, or a person named by their SSH key.
 type Caller struct {
-	name string
+	name    string
+	isOwner bool
 }
 
+// Owner returns the caller who runs brood, as everyone on the local port is, named by their login.
 func Owner() Caller {
-	return Caller{name: owner}
+	return Caller{name: loginName(), isOwner: true}
 }
 
+// Named returns the caller with this name, refusing a name that is invalid. A named caller is never the owner.
 func Named(name string) (Caller, error) {
-	if !isValidName(name) {
-		return Caller{}, fmt.Errorf("%q is not a caller name: use 1 to %d letters, digits, '-', '_' or '.'", name, longestName)
+	if !callerNamePattern.MatchString(name) {
+		return Caller{}, fmt.Errorf("%q is not a caller name: use 1 to 64 letters, digits, '-', '_' or '.'", name)
 	}
 	return Caller{name: name}, nil
 }
 
+// Name returns the caller's name.
 func (c Caller) Name() string {
 	return c.name
 }
 
-func WithCaller(ctx context.Context, caller Caller) context.Context {
-	return context.WithValue(ctx, callerKey{}, caller)
+// IsOwner reports whether the caller is whoever runs brood.
+func (c Caller) IsOwner() bool {
+	return c.isOwner
 }
 
-func CallerFrom(ctx context.Context) (Caller, bool) {
-	caller, ok := ctx.Value(callerKey{}).(Caller)
+// ContextWithCaller returns a copy of ctx that carries the caller.
+func ContextWithCaller(ctx context.Context, caller Caller) context.Context {
+	return context.WithValue(ctx, callerContextKey{}, caller)
+}
+
+// CallerFromContext returns the caller ctx carries, and whether it carries one.
+func CallerFromContext(ctx context.Context) (Caller, bool) {
+	caller, ok := ctx.Value(callerContextKey{}).(Caller)
 	return caller, ok
 }
 
-func Introduce(connection io.Writer, caller Caller) error {
-	_, err := io.WriteString(connection, introductionPrefix+caller.name+"\n")
-	return err
+var callerNamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
+// loginName returns the name of the account brood runs as, or "owner" when the system cannot say.
+func loginName() string {
+	if account, err := user.Current(); err == nil {
+		return account.Username
+	}
+	return "owner"
 }
 
-func ReadIntroduction(connection io.Reader) (Caller, error) {
-	longestLine := len(introductionPrefix) + longestName
-	line := make([]byte, 0, longestLine)
-	next := make([]byte, 1)
-	for {
-		if _, err := io.ReadFull(connection, next); err != nil {
-			return Caller{}, err
-		}
-		if next[0] == '\n' {
-			break
-		}
-		if len(line) == longestLine {
-			return Caller{}, errors.New("the introduction is too long")
-		}
-		line = append(line, next[0])
-	}
-	name, found := strings.CutPrefix(string(line), introductionPrefix)
-	if !found {
-		return Caller{}, errors.New("the connection did not say who is calling")
-	}
-	return Named(name)
-}
+// callerContextKey is the key a request context keeps its caller under.
+type callerContextKey struct{}

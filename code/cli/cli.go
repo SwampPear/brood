@@ -16,7 +16,7 @@ import (
 
 	"github.com/SwampPear/brood/code/app"
 	"github.com/SwampPear/brood/code/auth"
-	"github.com/SwampPear/brood/code/interfaces/httpapi"
+	"github.com/SwampPear/brood/code/interfaces/api"
 	"github.com/SwampPear/brood/code/interfaces/socket"
 )
 
@@ -36,19 +36,22 @@ Commands:
 	statusTimeout = 5 * time.Second
 )
 
+// untilInterrupted returns a context cancelled on Ctrl-C or SIGTERM.
 func untilInterrupted() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 }
 
+// newFlags creates a command's flag set that reports errors without printing Go's default usage.
 func newFlags(command string) *flag.FlagSet {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	return flags
 }
 
+// serve runs brood on the local port, or on a Unix socket with --socket.
 func serve(arguments []string, stdout io.Writer) error {
 	flags := newFlags("serve")
-	port := flags.Int("port", httpapi.DefaultPort, "")
+	port := flags.Int("port", api.DefaultPort, "")
 	socketPath := flags.String("socket", "", "")
 	if err := flags.Parse(arguments); err != nil {
 		return err
@@ -68,23 +71,26 @@ func serve(arguments []string, stdout io.Writer) error {
 	ctx, stop := untilInterrupted()
 	defer stop()
 	fmt.Fprintf(stdout, "brood is listening on %s\n", address)
-	return httpapi.Serve(ctx, listener, server)
+	return api.Serve(ctx, listener, server)
 }
 
+// listenOnPort listens on 127.0.0.1, where every caller is the owner.
 func listenOnPort(brood *app.App, port int) (net.Listener, *http.Server, string, error) {
 	address := fmt.Sprintf("127.0.0.1:%d", port)
 	listener, err := net.Listen("tcp", address)
-	return listener, httpapi.Server(brood, httpapi.OwnerOfEveryConnection), "http://" + address, err
+	return listener, api.Server(brood, api.OwnerOfEveryConnection), "http://" + address, err
 }
 
+// listenOnSocket listens on a Unix socket, where each caller is named by their introduction.
 func listenOnSocket(brood *app.App, path string) (net.Listener, *http.Server, string, error) {
 	listener, err := socket.Listen(path)
 	return listener, socket.Server(brood), path, err
 }
 
+// status prints the running brood's version and who brood sees as the caller.
 func status(arguments []string, stdout io.Writer) error {
 	flags := newFlags("status")
-	port := flags.Int("port", httpapi.DefaultPort, "")
+	port := flags.Int("port", api.DefaultPort, "")
 	if err := flags.Parse(arguments); err != nil {
 		return err
 	}
@@ -104,10 +110,15 @@ func status(arguments []string, stdout io.Writer) error {
 	if err := json.NewDecoder(response.Body).Decode(&answer); err != nil {
 		return fmt.Errorf("brood on port %d answered in a form status cannot read: %w", *port, err)
 	}
-	fmt.Fprintf(stdout, "%s up %ds as %s\n", answer.Version, answer.UptimeSeconds, answer.Caller)
+	owner := ""
+	if answer.CallerIsOwner {
+		owner = " (owner)"
+	}
+	fmt.Fprintf(stdout, "%s as %s%s\n", answer.Version, answer.Caller, owner)
 	return nil
 }
 
+// bridge connects stdin and stdout to brood's socket as the caller --as names.
 func bridge(arguments []string, stdout io.Writer) error {
 	flags := newFlags("bridge")
 	name := flags.String("as", "", "")
@@ -128,6 +139,7 @@ func bridge(arguments []string, stdout io.Writer) error {
 	return nil
 }
 
+// Run runs the command the arguments name and returns the exit code.
 func Run(arguments []string, stdout, stderr io.Writer) int {
 	if len(arguments) == 0 {
 		fmt.Fprintln(stderr, usage)

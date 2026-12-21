@@ -4,16 +4,18 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os/user"
 	"testing"
 
 	"github.com/SwampPear/brood/code/app"
-	"github.com/SwampPear/brood/code/interfaces/httpapi"
+	"github.com/SwampPear/brood/code/interfaces/api"
 )
 
+// getStatus asks a fresh API on the local port for its status.
 func getStatus(t *testing.T) app.Status {
 	t.Helper()
 	server := httptest.NewUnstartedServer(nil)
-	server.Config = httpapi.Server(app.New(), httpapi.OwnerOfEveryConnection)
+	server.Config = api.Server(app.New(), api.OwnerOfEveryConnection)
 	server.Start()
 	defer server.Close()
 	response, err := http.Get(server.URL + "/api/status")
@@ -31,14 +33,21 @@ func getStatus(t *testing.T) app.Status {
 	return status
 }
 
+// TestStatusGivesTheVersion checks status reports brood's version.
 func TestStatusGivesTheVersion(t *testing.T) {
 	if version := getStatus(t).Version; version != app.Version {
 		t.Fatalf("version is %q, want %q", version, app.Version)
 	}
 }
 
+// TestStatusOnThePortIsTheOwner checks a caller on the local port is the owner, named by their login.
 func TestStatusOnThePortIsTheOwner(t *testing.T) {
-	if caller := getStatus(t).Caller; caller != "owner" {
-		t.Fatalf("caller is %q, want owner", caller)
+	account, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := getStatus(t)
+	if !status.CallerIsOwner || status.Caller != account.Username {
+		t.Fatalf("caller is %q (owner: %v), want %q as the owner", status.Caller, status.CallerIsOwner, account.Username)
 	}
 }

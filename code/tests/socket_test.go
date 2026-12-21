@@ -11,6 +11,7 @@ import (
 
 const statusRequest = "GET /api/status HTTP/1.1\r\nHost: brood\r\nConnection: close\r\n\r\n"
 
+// serveOnSocket starts brood on a socket in a fresh folder and returns its path.
 func serveOnSocket(t *testing.T) string {
 	t.Helper()
 	directory, err := os.MkdirTemp("", "brood")
@@ -29,6 +30,7 @@ func serveOnSocket(t *testing.T) string {
 	return socket
 }
 
+// TestTheBridgeReachesBroodAsTheNamedCaller checks a bridged request is answered as the --as caller.
 func TestTheBridgeReachesBroodAsTheNamedCaller(t *testing.T) {
 	socket := serveOnSocket(t)
 	output := brood(t, statusRequest, "bridge", "--as", "alice", "--socket", socket)
@@ -40,6 +42,7 @@ func TestTheBridgeReachesBroodAsTheNamedCaller(t *testing.T) {
 	}
 }
 
+// TestTheBridgeRefusesANameThatIsNotACallerName checks the bridge refuses an invalid name.
 func TestTheBridgeRefusesANameThatIsNotACallerName(t *testing.T) {
 	socket := serveOnSocket(t)
 	output := brood(t, statusRequest, "bridge", "--as", "alice bob", "--socket", socket)
@@ -48,6 +51,7 @@ func TestTheBridgeRefusesANameThatIsNotACallerName(t *testing.T) {
 	}
 }
 
+// TestBroodDropsAConnectionThatDoesNotSayWhoIsCalling checks brood answers nothing without an introduction.
 func TestBroodDropsAConnectionThatDoesNotSayWhoIsCalling(t *testing.T) {
 	socket := serveOnSocket(t)
 	connection, err := net.Dial("unix", socket)
@@ -64,6 +68,7 @@ func TestBroodDropsAConnectionThatDoesNotSayWhoIsCalling(t *testing.T) {
 	}
 }
 
+// TestOnlyTheAccountRunningBroodCanUseTheSocket checks the socket's mode is 600.
 func TestOnlyTheAccountRunningBroodCanUseTheSocket(t *testing.T) {
 	info, err := os.Stat(serveOnSocket(t))
 	if err != nil {
@@ -74,10 +79,23 @@ func TestOnlyTheAccountRunningBroodCanUseTheSocket(t *testing.T) {
 	}
 }
 
+// TestASecondBroodWillNotTakeASocketInUse checks serve refuses a socket another brood serves on.
 func TestASecondBroodWillNotTakeASocketInUse(t *testing.T) {
 	socket := serveOnSocket(t)
 	output := brood(t, "", "serve", "--socket", socket)
 	if output.succeeded || !strings.Contains(output.stderr, "already serving") {
 		t.Fatalf("a second serve printed %q", output.stderr)
+	}
+}
+
+// TestABridgedCallerNamedOwnerIsNotTheOwner checks a bridge cannot become the owner by its name.
+func TestABridgedCallerNamedOwnerIsNotTheOwner(t *testing.T) {
+	socket := serveOnSocket(t)
+	output := brood(t, statusRequest, "bridge", "--as", "owner", "--socket", socket)
+	if !output.succeeded {
+		t.Fatalf("bridge failed: %s", output.stderr)
+	}
+	if !strings.Contains(output.stdout, `"caller":"owner","caller_is_owner":false`) {
+		t.Fatalf("bridge answered %q", output.stdout)
 	}
 }

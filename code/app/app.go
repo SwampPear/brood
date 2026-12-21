@@ -1,31 +1,29 @@
 package app
 
-import (
-	"time"
-
-	"github.com/SwampPear/brood/code/auth"
-)
+import "github.com/SwampPear/brood/code/auth"
 
 var Version = "0.1.0"
 
+// Status is brood's version and the caller it sees.
 type Status struct {
 	Version       string `json:"version"`
-	UptimeSeconds uint64 `json:"uptime_seconds"`
 	Caller        string `json:"caller"`
+	CallerIsOwner bool   `json:"caller_is_owner"`
 }
 
-type App struct {
-	startedAt time.Time
-}
+// App is brood itself: what every interface calls on behalf of a caller.
+type App struct{}
 
+// New creates the app.
 func New() *App {
-	return &App{startedAt: time.Now()}
+	return &App{}
 }
 
+// Status reports brood's version and who is asking.
 func (a *App) Status(caller auth.Caller) Status {
 	return Status{
 		Version:       Version,
-		UptimeSeconds: uint64(time.Since(a.startedAt).Seconds()),
 		Caller:        caller.Name(),
+		CallerIsOwner: caller.IsOwner(),
 	}
 }
