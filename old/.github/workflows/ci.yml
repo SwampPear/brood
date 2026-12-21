@@ -40,13 +40,3 @@ jobs:
           path: tests/.e2e
           include-hidden-files: true
 
-  package:
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: rustup toolchain install stable --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin
-      - run: make package
