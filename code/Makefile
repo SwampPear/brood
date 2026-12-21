@@ -1,19 +1,17 @@
-.PHONY: dev build start vet test clean
+.PHONY: dev build vet test clean
 
 dev:
-	cargo run
+	go run . serve
 
 build:
-	cargo build --release
-
-start: dev
+	go build -o bin/brood .
 
 vet:
-	cargo fmt --check
-	cargo clippy --all-targets -- -D warnings
+	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
+	go vet ./...
 
 test:
-	cargo test
+	go test ./...
 
 clean:
-	cargo clean
+	rm -rf bin
