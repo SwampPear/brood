@@ -1,8 +1,6 @@
-// The status report: brood's version and who it sees as the user.
-
 package app
 
-import "github.com/SwampPear/brood/brood/src/users"
+import "github.com/SwampPear/brood/brood/src/lib/users"
 
 // Status report with general info.
 type Status struct {
@@ -11,6 +9,6 @@ type Status struct {
 }
 
 // Returns brood status.
-func (a *App) Status(user users.User) Status {
-	return Status{Version: Version, User: user.Name}
+func (a *App) Status(user users.User, _ struct{}) (Status, error) {
+	return Status{Version: Version, User: user.Name}, nil
 }

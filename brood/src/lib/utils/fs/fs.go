@@ -1,5 +1,3 @@
-// Reads and writes a file as a list of lines.
-
 package fs
 
 import (

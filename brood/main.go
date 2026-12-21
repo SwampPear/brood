@@ -1,5 +1,3 @@
-// The brood binary: hands the command line to the cli package and exits with its code.
-
 package main
 
 import (

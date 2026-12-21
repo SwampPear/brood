@@ -1,5 +1,3 @@
-// The serve command: runs brood on the local port, and over SSH when asked, until interrupted.
-
 package cli
 
 import (
@@ -14,9 +12,9 @@ import (
 
 	"github.com/SwampPear/brood/brood/src/api"
 	"github.com/SwampPear/brood/brood/src/app"
-	"github.com/SwampPear/brood/brood/src/auth"
+	"github.com/SwampPear/brood/brood/src/lib/auth"
+	"github.com/SwampPear/brood/brood/src/lib/utils/httpserver"
 	"github.com/SwampPear/brood/brood/src/listeners"
-	"github.com/SwampPear/brood/brood/src/utils/httpserver"
 )
 
 // The names of the files brood keeps in its data folder.

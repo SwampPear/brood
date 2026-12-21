@@ -1,5 +1,3 @@
-// Helpers for an http server whose every request carries the user behind its connection: building it, answering in JSON, taking JSON, and serving until told to stop.
-
 package httpserver
 
 import (
@@ -7,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 )
@@ -24,36 +23,34 @@ func Server[U any](routes http.Handler, userOf func(net.Conn) U) *http.Server {
 	}
 }
 
-// Runs the method.
-func JSON[U, T any](method func(U) T) http.HandlerFunc {
+// Runs the method as the request's user with the request's JSON body, and answers with what it returns as JSON, or with its error. A method that takes or returns nothing uses struct{} there.
+func JSON[U, In, Out any](method func(U, In) (Out, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := r.Context().Value(userKey{}).(U)
 
-		// return JSON
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(method(user))
-	}
-}
-
-// Runs the method as the request's user with the request's JSON body, and answers with nothing, or with the method's error.
-func Action[U, In any](method func(U, In) error) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		user := r.Context().Value(userKey{}).(U)
-
-		// read the JSON body
+		// read the JSON body, when there is one
 		var input In
-		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+		if err := json.NewDecoder(r.Body).Decode(&input); err != nil && !errors.Is(err, io.EOF) {
 			refuse(w, fmt.Errorf("the request body is not the JSON this route takes: %w", err))
 			return
 		}
 
 		// run the method
-		if err := method(user, input); err != nil {
+		output, err := method(user, input)
+		if err != nil {
 			refuse(w, err)
 			return
 		}
 
-		w.WriteHeader(http.StatusNoContent)
+		// answer with nothing
+		if _, nothing := any(output).(struct{}); nothing {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+
+		// answer with JSON
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(output)
 	}
 }
 

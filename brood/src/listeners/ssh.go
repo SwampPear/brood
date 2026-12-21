@@ -1,5 +1,3 @@
-// Brood's SSH server, the way in for everyone else: it checks each user's key and hands the channels they forward to the api.
-
 package listeners
 
 import (
@@ -10,8 +8,8 @@ import (
 	"net"
 	"time"
 
-	"github.com/SwampPear/brood/brood/src/auth"
-	"github.com/SwampPear/brood/brood/src/users"
+	"github.com/SwampPear/brood/brood/src/lib/auth"
+	"github.com/SwampPear/brood/brood/src/lib/users"
 	"golang.org/x/crypto/ssh"
 )
 

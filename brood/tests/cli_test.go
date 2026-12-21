@@ -1,5 +1,3 @@
-// Tests of the command line through the built binary: serve answering on its port, and usage errors.
-
 package tests
 
 import (

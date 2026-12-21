@@ -1,5 +1,3 @@
-// The SSH key brood proves itself to users with: read from disk, or made the first time.
-
 package auth
 
 import (

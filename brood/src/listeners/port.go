@@ -1,12 +1,10 @@
-// The local port, the way into brood for the user logged in on its own machine.
-
 package listeners
 
 import (
 	"fmt"
 	"net"
 
-	"github.com/SwampPear/brood/brood/src/users"
+	"github.com/SwampPear/brood/brood/src/lib/users"
 )
 
 // The local port brood listens on when no other is given.

@@ -9,7 +9,7 @@
 - Delete code freely. Less code, fewer bugs.
 - Name things so a stranger understands them: `wait_until_saved=true`, not `wait=true`.
 - Name a file or package for what it holds, so its name alone tells a stranger what is inside: `cli/serve.go` holds the serve command. A bare verb or a catch-all such as `run`, `handle`, `data` or `common` says nothing, and a helper with one caller lives beside that caller, not in a package of its own.
-- Start every file with a comment that says in plain words what the file holds, then a blank line before `package`, so it stays a note on the file and not the package's doc: `// The serve command: runs brood on the local port, and over SSH when asked, until interrupted.`
+- Write no comment at the top of a file. Its name and its package say what it holds.
 - Give every function, type and enum a short doc comment that says what it does or holds, without repeating its name: `// Returns the user …`, not `// Named returns the user …`.
 - Break a function's body into steps: a blank line between them, and above each a short lowercase comment that says what the step does, such as `// read file`. A body of one step needs neither.
 - Write no other comments unless the code cannot say it: a hidden constraint, a workaround's reason, a spec reference.

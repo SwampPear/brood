@@ -1,5 +1,3 @@
-// Tests of reaching brood over SSH: linked, unknown and removed keys, the refusal of a shell, and the keys adding a user rejects.
-
 package tests
 
 import (
@@ -68,7 +66,7 @@ func changeUsers(t *testing.T, method, api, body string) (int, string) {
 // Links the public key to the user through the api.
 func addUser(t *testing.T, api, name, publicKey string) (int, string) {
 	t.Helper()
-	body, err := json.Marshal(app.UserToAdd{Name: name, Key: publicKey})
+	body, err := json.Marshal(app.NewUser{Name: name, Key: publicKey})
 	if err != nil {
 		t.Fatal(err)
 	}

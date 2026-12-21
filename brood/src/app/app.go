@@ -1,8 +1,6 @@
-// A brood instance and its version, the thing every route acts on.
-
 package app
 
-import "github.com/SwampPear/brood/brood/src/auth"
+import "github.com/SwampPear/brood/brood/src/lib/auth"
 
 var Version = "0.3.3"
 

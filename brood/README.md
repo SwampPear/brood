@@ -4,15 +4,16 @@ The brood binary. `make dev` runs it, `make vet` checks it, `make test` tests it
 
 ## Layout
 
-Each package in `src/` has one job, and imports only the packages below it in this list.
+Each package in `src/` has one job, and imports only the packages below it in this list. The deeper a package sits, the less it knows about brood.
 
 - `cli`: the command line. It serves the api and nothing else: what brood does is a route, never a command.
 - `api`: the http routes, all declared in `api.go`. Each route calls one method of the app.
 - `listeners`: the ways into brood. Each gives a `Listener`: where brood listens, and who each connection is from.
 - `app`: what brood does. One file a feature, each a method on `App`.
-- `auth`: the keys that prove who a user is.
-- `users`: what a user is.
-- `utils`: helpers that know nothing about brood.
+- `lib`: what brood is built from.
+  - `auth`: the keys that prove who a user is.
+  - `users`: what a user is.
+  - `utils`: helpers that know nothing about brood.
 
 Every test lives in `tests/` and runs the built binary or the api.
 

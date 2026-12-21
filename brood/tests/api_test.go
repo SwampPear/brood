@@ -1,5 +1,3 @@
-// Tests of the api served in-process: the status route and the user it reports on the local port.
-
 package tests
 
 import (
@@ -12,7 +10,7 @@ import (
 
 	"github.com/SwampPear/brood/brood/src/api"
 	"github.com/SwampPear/brood/brood/src/app"
-	"github.com/SwampPear/brood/brood/src/auth"
+	"github.com/SwampPear/brood/brood/src/lib/auth"
 	"github.com/SwampPear/brood/brood/src/listeners"
 )
 

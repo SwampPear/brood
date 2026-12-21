@@ -1,5 +1,3 @@
-// The users file, which links each user's name to their public SSH keys: adding and removing users, and finding the user a key belongs to.
-
 package auth
 
 import (
@@ -9,8 +7,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/SwampPear/brood/brood/src/users"
-	"github.com/SwampPear/brood/brood/src/utils/fs"
+	"github.com/SwampPear/brood/brood/src/lib/users"
+	"github.com/SwampPear/brood/brood/src/lib/utils/fs"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -27,7 +25,7 @@ type linkedKey struct {
 // Links the public key to the user, refusing a key that is invalid or already linked.
 func (f UsersFile) Add(name, publicKey string) error {
 	// check the name and the key
-	if _, err := users.Named(name); err != nil {
+	if err := users.ValidateName(name); err != nil {
 		return err
 	}
 	key, _, _, rest, err := ssh.ParseAuthorizedKey([]byte(publicKey))
@@ -110,7 +108,7 @@ func (f UsersFile) read() ([]linkedKey, error) {
 		}
 		name, publicKey, _ := strings.Cut(line, " ")
 		key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(publicKey))
-		if _, nameErr := users.Named(name); nameErr != nil || err != nil {
+		if err != nil {
 			return nil, fmt.Errorf("line %d of %s is not \"<name> <public key>\"", number+1, string(f))
 		}
 		entries = append(entries, linkedKey{name: name, key: key, line: line})

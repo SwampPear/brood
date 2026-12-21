@@ -1,5 +1,3 @@
-// The brood command line: the usage text and the choice of command. It serves the api, and everything else brood does is a route there.
-
 package cli
 
 import (
