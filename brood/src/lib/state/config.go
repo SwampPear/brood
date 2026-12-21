@@ -5,46 +5,46 @@ import (
 	"fmt"
 )
 
-// What a profile and a worktree sweep start as.
+// A profile's defaults.
 const (
 	DefaultTheme          = "sand"
 	DefaultSleepAfterDays = 14
 )
 
-// Everything brood remembers between runs, as config.json keeps it.
+// What config.json holds.
 type Config struct {
-	Profile         *string                 `json:"profile"`         // the open profile's name, nil when none is open
-	Profiles        []Profile                `json:"profiles"`        // every profile there is
-	OpenProject    *string                 `json:"openProject"`    // the open project's folder, kept across profile switches
-	ProjectFolders []string                `json:"projectFolders"` // every project folder opened, most recent first
-	OpenWorktrees  map[string][]string     `json:"openWorktrees"`  // opened branches by repo key, in opening order
-	Repos          map[string]RepoSettings `json:"repos"`          // settings by repo key
+	Profile        *string                 `json:"profile"` // the open profile's name
+	Profiles       []Profile               `json:"profiles"`
+	OpenProject    *string                 `json:"openProject"`    // the open project's folder
+	ProjectFolders []string                `json:"projectFolders"` // most recent first
+	OpenWorktrees  map[string][]string     `json:"openWorktrees"`  // open branches by repo key
+	Repos          map[string]RepoSettings `json:"repos"`          // by repo key
 }
 
-// One way of using brood on this machine: a name, a look, and how its terminal agents behave.
+// A profile: a name, a look, and its terminal agents' settings.
 type Profile struct {
 	Name                  string            `json:"name"`
 	Color                 string            `json:"color"`
 	Theme                 string            `json:"theme"`
-	TerminalAgentCommands map[string]string `json:"terminalAgentCommands"`   // custom command lines by agent id
-	Nudges                map[string]bool   `json:"nudges"`                  // agents with nudges off, each as false
-	SleepAfterDays        *int              `json:"sleepAfterDays"`          // idle days before a worktree sleeps, 0 for never
-	LegacyAgentCommands   map[string]string `json:"agentCommands,omitempty"` // as v0.2.0 wrote them: read, never written
+	TerminalAgentCommands map[string]string `json:"terminalAgentCommands"`   // by agent id
+	Nudges                map[string]bool   `json:"nudges"`                  // agents with nudges off, each false
+	SleepAfterDays        *int              `json:"sleepAfterDays"`          // 0 for never
+	LegacyAgentCommands   map[string]string `json:"agentCommands,omitempty"` // v0.2.0's name, read only
 }
 
-// The settings of one repo.
+// A repo's settings.
 type RepoSettings struct {
-	DefaultBranch string `json:"defaultBranch,omitempty"` // the branch new branches are cut from, empty for origin's
+	DefaultBranch string `json:"defaultBranch,omitempty"` // empty for origin's
 }
 
-// Returns the key a repo's saved data is kept under: "<project folder>#<repo>".
+// Returns a repo's key: "<project folder>#<repo>".
 func RepoKey(projectFolder, repo string) string {
 	return projectFolder + "#" + repo
 }
 
-// Returns the config with defaults filled in, empty lists in place of missing ones, and an open profile that no longer exists closed.
+// Returns the config with its defaults filled in.
 func (c Config) normalized() Config {
-	// fill in each profile
+	// fill in profiles
 	if c.Profiles == nil {
 		c.Profiles = []Profile{}
 	}
@@ -52,12 +52,12 @@ func (c Config) normalized() Config {
 		c.Profiles[i] = profile.withDefaults()
 	}
 
-	// close an open profile that is gone
+	// close a missing profile
 	if c.Profile != nil && !c.hasProfile(*c.Profile) {
 		c.Profile = nil
 	}
 
-	// keep missing lists as empty ones, so the file and the api never say null for them
+	// write empty lists, never null
 	if c.ProjectFolders == nil {
 		c.ProjectFolders = []string{}
 	}
@@ -71,7 +71,7 @@ func (c Config) normalized() Config {
 	return c
 }
 
-// Reports whether there is a profile of that name.
+// Reports whether the profile exists.
 func (c Config) hasProfile(name string) bool {
 	for _, profile := range c.Profiles {
 		if profile.Name == name {
@@ -82,9 +82,8 @@ func (c Config) hasProfile(name string) bool {
 	return false
 }
 
-// Returns a copy that shares nothing with the config.
+// Returns a deep copy.
 func (c Config) clone() Config {
-	// copy through JSON, which every field of a config goes through anyway
 	content, err := json.Marshal(c)
 	if err == nil {
 		var copied Config
@@ -96,9 +95,9 @@ func (c Config) clone() Config {
 	panic(fmt.Sprintf("brood could not copy its config: %v", err))
 }
 
-// Returns the profile with the settings it leaves out filled in.
+// Returns the profile with its defaults filled in.
 func (p Profile) withDefaults() Profile {
-	// default the theme and the sweep
+	// default theme and sleep
 	if p.Theme == "" {
 		p.Theme = DefaultTheme
 	}
@@ -107,7 +106,7 @@ func (p Profile) withDefaults() Profile {
 		p.SleepAfterDays = &days
 	}
 
-	// take the command lines v0.2.0 wrote
+	// read v0.2.0's commands
 	if p.TerminalAgentCommands == nil {
 		p.TerminalAgentCommands = p.LegacyAgentCommands
 	}
@@ -116,7 +115,7 @@ func (p Profile) withDefaults() Profile {
 	}
 	p.LegacyAgentCommands = nil
 
-	// keep only the nudges switched off
+	// keep nudges that are off
 	off := map[string]bool{}
 	for agent, on := range p.Nudges {
 		if !on {

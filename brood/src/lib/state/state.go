@@ -8,20 +8,20 @@ import (
 	"sync"
 )
 
-// The name of the config file in brood's data folder.
+// The config file's name in the data folder.
 const ConfigFileName = "config.json"
 
-// Brood's own state: the config, held in memory and saved to its file on every change.
+// The config in memory, saved on every change.
 type State struct {
-	SetAside string // where a config file that could not be read was moved, empty when none was
+	SetAside string // where an unreadable config file was moved
 	file     string
 	mutex    sync.Mutex
 	config   Config
 }
 
-// Opens the state kept in the config file, on the defaults when there is no file yet. A file that is not a config is moved aside, so the next save does not destroy it.
+// Opens the config file. A missing file gives the defaults, and an unreadable one is moved aside so a save does not destroy it.
 func Open(file string) (*State, error) {
-	// start on the defaults when there is no file
+	// default a missing file
 	content, err := os.ReadFile(file)
 	if errors.Is(err, os.ErrNotExist) {
 		return &State{file: file, config: Config{}.normalized()}, nil
@@ -30,7 +30,7 @@ func Open(file string) (*State, error) {
 		return nil, err
 	}
 
-	// move aside a file that is not a config
+	// move aside an unreadable file
 	var config Config
 	if err := json.Unmarshal(content, &config); err != nil {
 		aside := file + ".malformed"
@@ -51,9 +51,9 @@ func (s *State) Config() Config {
 	return s.config.clone()
 }
 
-// Applies the change to the config and saves it, and returns the config it leads to. A change that fails, or that cannot be saved, leaves the config as it was.
+// Applies the change and saves it. A failure leaves the config as it was.
 func (s *State) Update(change func(*Config) error) (Config, error) {
-	// hold the lock throughout, so two changes cannot interleave
+	// lock
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 
@@ -64,7 +64,7 @@ func (s *State) Update(change func(*Config) error) (Config, error) {
 	}
 	next = next.normalized()
 
-	// save it
+	// save
 	if err := save(s.file, next); err != nil {
 		return Config{}, err
 	}
@@ -73,15 +73,15 @@ func (s *State) Update(change func(*Config) error) (Config, error) {
 	return next.clone(), nil
 }
 
-// Writes the config to a temporary file and renames it over the config file, so a reader never finds it half written.
+// Writes the config through a temporary file, so a reader never finds it half written.
 func save(file string, config Config) error {
-	// write the config as JSON
+	// encode
 	content, err := json.MarshalIndent(config, "", "  ")
 	if err != nil {
 		return err
 	}
 
-	// write a temporary file beside the config file
+	// write temporary file
 	temporary, err := os.CreateTemp(filepath.Dir(file), filepath.Base(file)+".*")
 	if err != nil {
 		return err
@@ -91,7 +91,7 @@ func save(file string, config Config) error {
 		err = closeErr
 	}
 
-	// rename it over the config file
+	// rename over the config file
 	if err == nil {
 		err = os.Rename(temporary.Name(), file)
 	}
