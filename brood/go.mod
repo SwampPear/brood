@@ -3,6 +3,7 @@ module github.com/SwampPear/brood/brood
 go 1.26.4
 
 require (
+	github.com/creack/pty v1.1.24
 	github.com/fsnotify/fsnotify v1.10.1
 	golang.org/x/crypto v0.62.0
 )
