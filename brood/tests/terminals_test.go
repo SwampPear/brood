@@ -439,10 +439,11 @@ func TestAFloodOfOutputArrivesWhole(t *testing.T) {
 // Checks a shell is told the ground its page shows it on, and not the session brood was started in.
 func TestAShellIsToldItsGroundAndNotTheSessionBroodStartedIn(t *testing.T) {
 	t.Setenv("CLAUDECODE", "1")
+	t.Setenv("NO_COLOR", "1")
 	api, handbook, _ := startAPIForShells(t)
 	dark := openTerminal(t, api, handbook, "dark", "dark=true")
-	dark.typeIn(`echo "[$COLORFGBG][$TERM][${CLAUDECODE:-none}]"`)
-	dark.says("[15;0][xterm-256color][none]")
+	dark.typeIn(`echo "[$COLORFGBG][$TERM][${CLAUDECODE:-none}][${NO_COLOR:-none}]"`)
+	dark.says("[15;0][xterm-256color][none][none]")
 	light := openTerminal(t, api, handbook, "light")
 	light.typeIn(`echo "[$COLORFGBG]"`)
 	light.says("[0;15]")

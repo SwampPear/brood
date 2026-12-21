@@ -28,6 +28,7 @@ const goesWithin = 250 * time.Millisecond
 
 // A brood started from inside a Claude Code session hands these down, and a claude run in the shell would then think it is a nested child.
 var inheritedSession = []string{
+	"NO_COLOR",
 	"CLAUDECODE",
 	"CLAUDE_CODE_CHILD_SESSION",
 	"CLAUDE_CODE_ENTRYPOINT",
