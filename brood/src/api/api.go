@@ -30,6 +30,7 @@ func Server(a *app.App, userOf func(net.Conn) users.User, origins []string) *htt
 	routes.Handle("GET /api/files/image", httpserver.JSON(a.FileImage))
 	routes.Handle("PUT /api/files/move", httpserver.JSON(a.MoveFile))
 	routes.Handle("POST /api/folders", httpserver.JSON(a.CreateFolder))
+	routes.Handle("POST /api/folders/choose", httpserver.JSON(a.ChooseFolder))
 	routes.Handle("GET /api/inbox", httpserver.JSON(a.Inbox))
 	routes.Handle("DELETE /api/inbox", httpserver.JSON(a.DismissQuestion))
 	routes.Handle("POST /api/inbox/answer", httpserver.JSON(a.AnswerQuestion))
