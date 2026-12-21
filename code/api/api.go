@@ -11,8 +11,6 @@ import (
 	"github.com/SwampPear/brood/code/auth"
 )
 
-const DefaultPort = 4100
-
 // Routes brood's HTTP API to the app.
 func handler(a *app.App) http.Handler {
 	mux := http.NewServeMux()
@@ -36,11 +34,6 @@ func Server(a *app.App, callerOf func(net.Conn) auth.Caller) *http.Server {
 			return auth.ContextWithCaller(ctx, callerOf(connection))
 		},
 	}
-}
-
-// OwnerOfEveryConnection treats whoever connects as the owner, for the local port.
-func OwnerOfEveryConnection(net.Conn) auth.Caller {
-	return auth.Owner()
 }
 
 // Serve serves HTTP on the listener until ctx is cancelled, then shuts the server down.

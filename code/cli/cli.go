@@ -14,10 +14,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/SwampPear/brood/code/api"
 	"github.com/SwampPear/brood/code/app"
 	"github.com/SwampPear/brood/code/auth"
-	"github.com/SwampPear/brood/code/interfaces/api"
-	"github.com/SwampPear/brood/code/interfaces/socket"
+	"github.com/SwampPear/brood/code/transport"
 )
 
 const (
@@ -51,51 +51,40 @@ func newFlags(command string) *flag.FlagSet {
 // serve runs brood on the local port, or on a Unix socket with --socket.
 func serve(arguments []string, stdout io.Writer) error {
 	flags := newFlags("serve")
-	port := flags.Int("port", api.DefaultPort, "")
+	port := flags.Int("port", transport.DefaultPort, "")
 	socketPath := flags.String("socket", "", "")
 	if err := flags.Parse(arguments); err != nil {
 		return err
 	}
-	var listener net.Listener
-	var server *http.Server
-	var address string
-	var err error
-	if *socketPath != "" {
-		listener, server, address, err = listenOnSocket(app.New(), *socketPath)
-	} else {
-		listener, server, address, err = listenOnPort(app.New(), *port)
-	}
+	listener, callerOf, address, err := listen(*port, *socketPath)
 	if err != nil {
 		return fmt.Errorf("brood could not serve on %s: %w", address, err)
 	}
 	ctx, stop := untilInterrupted()
 	defer stop()
 	fmt.Fprintf(stdout, "brood is listening on %s\n", address)
-	return api.Serve(ctx, listener, server)
+	return api.Serve(ctx, listener, api.Server(app.New(), callerOf))
 }
 
-// listenOnPort listens on 127.0.0.1, where every caller is the owner.
-func listenOnPort(brood *app.App, port int) (net.Listener, *http.Server, string, error) {
-	address := fmt.Sprintf("127.0.0.1:%d", port)
-	listener, err := net.Listen("tcp", address)
-	return listener, api.Server(brood, api.OwnerOfEveryConnection), "http://" + address, err
-}
-
-// listenOnSocket listens on a Unix socket, where each caller is named by their introduction.
-func listenOnSocket(brood *app.App, path string) (net.Listener, *http.Server, string, error) {
-	listener, err := socket.Listen(path)
-	return listener, socket.Server(brood), path, err
+// listen listens on the socket when a path is given, where each caller is named by their introduction, and otherwise on the local port, where every caller is the owner.
+func listen(port int, socketPath string) (net.Listener, func(net.Conn) auth.Caller, string, error) {
+	if socketPath != "" {
+		listener, err := transport.ListenOnSocket(socketPath)
+		return listener, transport.IntroducedCaller, socketPath, err
+	}
+	listener, err := transport.ListenOnPort(port)
+	return listener, transport.OwnerOfEveryConnection, "http://" + transport.PortAddress(port), err
 }
 
 // status prints the running brood's version and who brood sees as the caller.
 func status(arguments []string, stdout io.Writer) error {
 	flags := newFlags("status")
-	port := flags.Int("port", api.DefaultPort, "")
+	port := flags.Int("port", transport.DefaultPort, "")
 	if err := flags.Parse(arguments); err != nil {
 		return err
 	}
 	client := http.Client{Timeout: statusTimeout}
-	response, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/api/status", *port))
+	response, err := client.Get("http://" + transport.PortAddress(*port) + "/api/status")
 	if errors.Is(err, syscall.ECONNREFUSED) {
 		return fmt.Errorf("brood is not running on port %d: start it with `brood serve`", *port)
 	}
@@ -133,7 +122,7 @@ func bridge(arguments []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := socket.Bridge(caller, *socketPath, os.Stdin, stdout); err != nil {
+	if err := transport.Bridge(caller, *socketPath, os.Stdin, stdout); err != nil {
 		return fmt.Errorf("brood could not bridge to %s: %w", *socketPath, err)
 	}
 	return nil

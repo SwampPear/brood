@@ -1,4 +1,4 @@
-package socket
+package transport
 
 import (
 	"errors"
@@ -6,14 +6,11 @@ import (
 	"io"
 	"log"
 	"net"
-	"net/http"
 	"os"
 	"sync"
 	"time"
 
-	"github.com/SwampPear/brood/code/app"
 	"github.com/SwampPear/brood/code/auth"
-	"github.com/SwampPear/brood/code/interfaces/api"
 )
 
 const (
@@ -83,8 +80,8 @@ func (l *introducedListener) Close() error {
 	return l.Listener.Close()
 }
 
-// callerOf returns the caller a connection introduced itself as.
-func callerOf(connection net.Conn) auth.Caller {
+// IntroducedCaller returns the caller a socket connection introduced itself as.
+func IntroducedCaller(connection net.Conn) auth.Caller {
 	return connection.(introducedConnection).caller
 }
 
@@ -108,8 +105,8 @@ func claim(path string) (net.Listener, error) {
 	return listener, nil
 }
 
-// Listen listens on the socket for connections that say who is calling before speaking HTTP.
-func Listen(path string) (net.Listener, error) {
+// ListenOnSocket listens on the socket for connections that say who is calling before speaking HTTP.
+func ListenOnSocket(path string) (net.Listener, error) {
 	listener, err := claim(path)
 	if err != nil {
 		return nil, err
@@ -122,11 +119,6 @@ func Listen(path string) (net.Listener, error) {
 	}
 	go introduced.acceptEach()
 	return introduced, nil
-}
-
-// Server builds the HTTP server for the socket, with each request attributed to its caller.
-func Server(a *app.App) *http.Server {
-	return api.Server(a, callerOf)
 }
 
 // Bridge connects input and output to brood's socket as the caller, until brood closes the connection.

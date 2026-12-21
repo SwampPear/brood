@@ -7,15 +7,16 @@ import (
 	"os/user"
 	"testing"
 
+	"github.com/SwampPear/brood/code/api"
 	"github.com/SwampPear/brood/code/app"
-	"github.com/SwampPear/brood/code/interfaces/api"
+	"github.com/SwampPear/brood/code/transport"
 )
 
 // getStatus asks a fresh API on the local port for its status.
 func getStatus(t *testing.T) app.Status {
 	t.Helper()
 	server := httptest.NewUnstartedServer(nil)
-	server.Config = api.Server(app.New(), api.OwnerOfEveryConnection)
+	server.Config = api.Server(app.New(), transport.OwnerOfEveryConnection)
 	server.Start()
 	defer server.Close()
 	response, err := http.Get(server.URL + "/api/status")

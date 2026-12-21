@@ -1,4 +1,4 @@
-package socket
+package transport
 
 import (
 	"errors"
