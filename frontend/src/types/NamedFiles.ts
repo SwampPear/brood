@@ -4,7 +4,7 @@ import type { IconName } from '@/components/icon/Icon'
 export interface NamedFiles {
   folder: string
   label: string // What they are called together, as the sidebar heads them.
-  newLabel: string
+  newLabel: string // What the New menu calls one, so it does not say New again.
   deleteLabel: string
   noun: string // One of them, with its article.
   icon: IconName

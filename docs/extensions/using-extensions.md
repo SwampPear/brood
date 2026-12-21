@@ -8,7 +8,7 @@ Charts is the extension brood ships with. It shows a `.chart` file as a diagram 
 
 ## Create a File
 
-Right-click in the sidebar and select ***New → New From Extension***, then the kind of file, such as ***Chart***. Give it a name, and brood adds the extension if you leave it out, makes the file and opens it.
+Right-click in the sidebar and select ***New → From Extension***, then the kind of file, such as ***Chart***. Give it a name, and brood adds the extension if you leave it out, makes the file and opens it.
 
 ## See Your Extensions
 

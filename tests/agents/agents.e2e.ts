@@ -91,7 +91,7 @@ test('a new agent is a file at once, named past the ones there, and what is type
   expect(await waitForFile(disk, 'projects/handbook/task.txt')).toBe('Close the stale ones.')
 
   await rightClick(browser, 'tree', 'Agents')
-  await screen.getByRole('menuitem', 'New Agent').click()
+  await screen.getByRole('menuitem', 'Agent', { exact: true }).click()
   await expect(screen.getByRole('tab', 'Untitled 2')).toHaveAttribute('aria-selected', 'true')
 })
 
@@ -190,14 +190,14 @@ test('an agent is deleted from its right click, its name typed, and its tab goes
 test('a right click on the agents heading offers no delete', async ({ app, screen, browser, daemon, sandbox }) => {
   await openAgent({ app, screen, daemon, sandbox })
   await rightClick(browser, 'tree', 'Agents')
-  await expect(screen.getByRole('menuitem', 'New Agent')).toBeVisible()
+  await expect(screen.getByRole('menuitem', 'Agent', { exact: true })).toBeVisible()
   await expect(screen.getByRole('menuitem', 'Delete Agent')).toHaveCount(0)
 })
 
 test('a folder is made among the agents, and a new agent made in it is named for its path there', async ({ app, screen, browser, daemon, sandbox, disk }) => {
   await openAgent({ app, screen, daemon, sandbox })
   await rightClick(browser, 'tree', 'Agents')
-  await screen.getByRole('menuitem', 'New Folder').click()
+  await screen.getByRole('menuitem', 'Folder', { exact: true }).click()
   const dialog = screen.getByRole('dialog', 'New Folder')
   await dialog.getByRole('textbox', 'Name').fill('ops')
   await dialog.getByRole('button', 'Create Folder').click()
@@ -206,7 +206,7 @@ test('a folder is made among the agents, and a new agent made in it is named for
   await expect(screen.getByRole('tree', 'Files').getByRole('treeitem', 'ops')).toHaveCount(0)
 
   await rightClick(browser, 'treeitem', 'ops')
-  await screen.getByRole('menuitem', 'New Agent').click()
+  await screen.getByRole('menuitem', 'Agent', { exact: true }).click()
   await expect(screen.getByRole('region', 'Agent ops/Untitled')).toBeVisible()
   await expect(row(screen, 'ops')).toHaveAttribute('aria-expanded', 'true')
   expect(await disk.read('projects/handbook/agents/ops/Untitled.md')).toBe('---\nterminalAgent: claude\n---\n')

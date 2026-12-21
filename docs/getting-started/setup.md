@@ -14,7 +14,7 @@ Open the project menu and select ***Select Project → New Project***. Give it a
 
 ### Add a Repo
 
-Right-click in the sidebar and select ***New → New Repo***. Start it as a new repository, a clone of a remote, or a plain folder. It appears in the sidebar under your notes.
+Right-click in the sidebar and select ***New → Repo***. Start it as a new repository, a clone of a remote, or a plain folder. It appears in the sidebar under your notes.
 
 ![The sidebar's right-click menu with New and New Repo open](../images/setup-repo.png)
 
