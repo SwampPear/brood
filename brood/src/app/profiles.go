@@ -33,8 +33,8 @@ type ProfileChanges struct {
 	Nudges                map[string]*bool   `json:"nudges"`                // by agent id
 }
 
-// Makes a profile and opens it.
-func (a *App) CreateProfile(_ users.User, profile NewProfile) (state.Config, error) {
+// Makes a profile and opens it for the user.
+func (a *App) CreateProfile(user users.User, profile NewProfile) (state.Config, error) {
 	// check the name and colour
 	name := strings.TrimSpace(profile.Name)
 	if err := checkProfile(name, profile.Color); err != nil {
@@ -42,32 +42,36 @@ func (a *App) CreateProfile(_ users.User, profile NewProfile) (state.Config, err
 	}
 
 	// add it and open it
-	return a.state.Update(func(config *state.Config) error {
+	config, err := a.state.Update(func(config *state.Config) error {
 		if config.HasProfile(name) {
 			return failure.Taken("%s already exists", name)
 		}
 		config.Profiles = append(config.Profiles, state.Profile{Name: name, Color: profile.Color})
-		config.Profile = &name
+		config.OpenProfiles[user.Name] = name
 
 		return nil
 	})
+
+	return configFor(user, config), err
 }
 
-// Opens the profile. The open project stays open.
-func (a *App) OpenProfile(_ users.User, profile ProfileToOpen) (state.Config, error) {
-	return a.state.Update(func(config *state.Config) error {
+// Opens the profile for the user, and for nobody else. The open project stays open.
+func (a *App) OpenProfile(user users.User, profile ProfileToOpen) (state.Config, error) {
+	config, err := a.state.Update(func(config *state.Config) error {
 		if !config.HasProfile(profile.Name) {
 			return failure.NotFound("there is no profile named %s", profile.Name)
 		}
-		config.Profile = &profile.Name
+		config.OpenProfiles[user.Name] = profile.Name
 
 		return nil
 	})
+
+	return configFor(user, config), err
 }
 
-// Changes the named profile, and keeps it the open one when it was.
-func (a *App) ChangeProfile(_ users.User, name string, changes ProfileChanges) (state.Config, error) {
-	return a.state.Update(func(config *state.Config) error {
+// Changes the named profile, and keeps it open for every user who had it open.
+func (a *App) ChangeProfile(user users.User, name string, changes ProfileChanges) (state.Config, error) {
+	config, err := a.state.Update(func(config *state.Config) error {
 		// find the profile
 		index := slices.IndexFunc(config.Profiles, func(profile state.Profile) bool { return profile.Name == name })
 		if index < 0 {
@@ -84,13 +88,25 @@ func (a *App) ChangeProfile(_ users.User, name string, changes ProfileChanges) (
 		}
 		config.Profiles[index] = profile
 
-		// keep it open when it was
-		if config.Profile != nil && *config.Profile == name {
-			config.Profile = &profile.Name
-		}
+		// keep it open where it was
+		keepProfileOpen(config, name, profile.Name)
 
 		return nil
 	})
+
+	return configFor(user, config), err
+}
+
+// Writes a profile's new name over its old one for every user who has it open.
+func keepProfileOpen(config *state.Config, from, to string) {
+	if config.Profile != nil && *config.Profile == from {
+		config.Profile = &to
+	}
+	for user, opened := range config.OpenProfiles {
+		if opened == from {
+			config.OpenProfiles[user] = to
+		}
+	}
 }
 
 // Returns the profile with the changes made, or why one is refused.

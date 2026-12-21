@@ -2,6 +2,7 @@ package tests
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os/user"
@@ -12,6 +13,7 @@ import (
 	"github.com/SwampPear/brood/brood/src/app"
 	"github.com/SwampPear/brood/brood/src/lib/auth"
 	"github.com/SwampPear/brood/brood/src/lib/state"
+	"github.com/SwampPear/brood/brood/src/lib/users"
 	"github.com/SwampPear/brood/brood/src/listeners"
 )
 
@@ -21,12 +23,24 @@ const site = "http://127.0.0.1:3000"
 // Starts a fresh API on the local port, with its data in the folder, and returns its address.
 func startAPI(t *testing.T, folder string) string {
 	t.Helper()
+	return startAPIFor(t, folder, listeners.LocalUser)
+}
+
+// Starts a fresh API whose every request is from the user named so, with its data in the folder, and returns its address.
+func startAPIAs(t *testing.T, folder, name string) string {
+	t.Helper()
+	return startAPIFor(t, folder, func(net.Conn) users.User { return users.User{Name: name} })
+}
+
+// Starts a fresh API that takes each connection's user from userOf, with its data in the folder, and returns its address.
+func startAPIFor(t *testing.T, folder string, userOf func(net.Conn) users.User) string {
+	t.Helper()
 	opened, err := state.Open(filepath.Join(folder, state.ConfigFileName))
 	if err != nil {
 		t.Fatal(err)
 	}
 	server := httptest.NewUnstartedServer(nil)
-	server.Config = api.Server(app.New(auth.UsersFile(filepath.Join(folder, "users")), opened), listeners.LocalUser, []string{site})
+	server.Config = api.Server(app.New(auth.UsersFile(filepath.Join(folder, "users")), opened), userOf, []string{site})
 	server.Start()
 	t.Cleanup(server.Close)
 	return server.URL

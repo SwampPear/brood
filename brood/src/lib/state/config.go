@@ -16,7 +16,8 @@ const (
 
 // What config.json holds.
 type Config struct {
-	Profile        *string                 `json:"profile"` // the open profile's name
+	Profile        *string                 `json:"profile"`      // the profile a user who has opened none starts on: v0.3's one open profile
+	OpenProfiles   map[string]string       `json:"openProfiles"` // the open profile's name by user
 	Profiles       []Profile               `json:"profiles"`
 	OpenProject    *string                 `json:"openProject"`    // the open project's folder
 	ProjectFolders []string                `json:"projectFolders"` // most recent first
@@ -98,6 +99,13 @@ func (c Config) normalized() Config {
 	if c.Profile != nil && !c.HasProfile(*c.Profile) {
 		c.Profile = nil
 	}
+	open := map[string]string{}
+	for user, profile := range c.OpenProfiles {
+		if c.HasProfile(profile) {
+			open[user] = profile
+		}
+	}
+	c.OpenProfiles = open
 
 	// write empty lists, never null
 	if c.ProjectFolders == nil {
@@ -122,6 +130,15 @@ func (c Config) HasProfile(name string) bool {
 	}
 
 	return false
+}
+
+// Returns the name of the profile the user has open, or none.
+func (c Config) OpenProfileOf(user string) *string {
+	if profile, opened := c.OpenProfiles[user]; opened {
+		return &profile
+	}
+
+	return c.Profile
 }
 
 // Returns a deep copy.

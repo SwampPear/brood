@@ -39,10 +39,10 @@ func sendConfig(t *testing.T, method, url, body string) (int, state.Config) {
 	return code, config
 }
 
-// Checks a new profile gets its defaults, is the open one, and is saved.
+// Checks a new profile gets its defaults, is the open one for the user who made it, and is saved.
 func TestAProfileIsMadeWithItsDefaultsOpenedAndSaved(t *testing.T) {
 	folder := t.TempDir()
-	code, config := sendConfig(t, http.MethodPost, startAPI(t, folder)+"/api/profiles", `{"name": " you ", "color": "#818cf8"}`)
+	code, config := sendConfig(t, http.MethodPost, startAPIAs(t, folder, "alice")+"/api/profiles", `{"name": " you ", "color": "#818cf8"}`)
 	if code != http.StatusOK || config.Profile == nil || *config.Profile != "you" {
 		t.Fatalf("making a profile answered %d %+v, want you open", code, config)
 	}
@@ -50,14 +50,16 @@ func TestAProfileIsMadeWithItsDefaultsOpenedAndSaved(t *testing.T) {
 		t.Fatalf("the theme is %q, want the default", theme)
 	}
 	saved := openState(t, folder).Config()
-	if len(saved.Profiles) != 1 || saved.Profile == nil || *saved.Profile != "you" {
-		t.Fatalf("the saved config is %+v, want you alone and open", saved)
+	if len(saved.Profiles) != 1 || saved.Profile != nil || saved.OpenProfiles["alice"] != "you" {
+		t.Fatalf("the saved config is %+v, want you alone and open for alice", saved)
 	}
 }
 
 // Checks opening a profile is saved, and opening one that is not there changes nothing.
 func TestAProfileOpenedIsSavedAndAMissingOneChangesNothing(t *testing.T) {
-	api, folder := startAPIWithProfiles(t)
+	folder := t.TempDir()
+	writeConfig(t, folder, twoProfiles)
+	api := startAPIAs(t, folder, "alice")
 	if code, _ := sendConfig(t, http.MethodPut, api+"/api/profile", `{"name": "Nobody"}`); code != http.StatusNotFound {
 		t.Fatalf("opening a missing profile answered %d, want 404", code)
 	}
@@ -65,8 +67,50 @@ func TestAProfileOpenedIsSavedAndAMissingOneChangesNothing(t *testing.T) {
 	if code != http.StatusOK || *config.Profile != "Work" {
 		t.Fatalf("opening Work answered %d %+v", code, config)
 	}
-	if saved := openState(t, folder).Config(); *saved.Profile != "Work" {
-		t.Fatalf("the saved open profile is %q, want Work", *saved.Profile)
+	if saved := openState(t, folder).Config(); saved.OpenProfiles["alice"] != "Work" {
+		t.Fatalf("the saved open profiles are %v, want Work for alice", saved.OpenProfiles)
+	}
+}
+
+// Checks each user has an open profile of their own, one who has opened none starts on the config's, and a rename keeps it open for all who had it.
+func TestEachUserHasAnOpenProfileOfTheirOwn(t *testing.T) {
+	folder := t.TempDir()
+	writeConfig(t, folder, twoProfiles)
+	alice, bob, carol := startAPIAs(t, folder, "alice"), startAPIAs(t, folder, "bob"), startAPIAs(t, folder, "carol")
+	open := func(api string) string {
+		t.Helper()
+		_, config := sendConfig(t, http.MethodGet, api+"/api/config", "")
+		if config.Profile == nil {
+			return ""
+		}
+		return *config.Profile
+	}
+
+	// alice opens Work, and bob stays where he started
+	sendConfig(t, http.MethodPut, alice+"/api/profile", `{"name": "Work"}`)
+	if open(alice) != "Work" || open(bob) != "Personal" {
+		t.Fatalf("alice has %q open and bob %q, want Work and Personal", open(alice), open(bob))
+	}
+
+	// bob makes a profile, which opens for him alone
+	sendConfig(t, http.MethodPost, bob+"/api/profiles", `{"name": "Bob", "color": "#111111"}`)
+	if open(alice) != "Work" || open(bob) != "Bob" || open(carol) != "Personal" {
+		t.Fatalf("alice has %q open, bob %q and carol %q, want Work, Bob and Personal", open(alice), open(bob), open(carol))
+	}
+
+	// carol renames the profile alice has open
+	sendConfig(t, http.MethodPut, carol+"/api/profiles/Work", `{"name": "Job"}`)
+	if open(alice) != "Job" || open(bob) != "Bob" || open(carol) != "Personal" {
+		t.Fatalf("alice has %q open, bob %q and carol %q, want Job, Bob and Personal", open(alice), open(bob), open(carol))
+	}
+}
+
+// Checks a user's open profile that is no longer there is closed when the config is read.
+func TestAMissingOpenProfileIsClosed(t *testing.T) {
+	folder := t.TempDir()
+	writeConfig(t, folder, `{"openProfiles": {"alice": "Gone", "bob": "Work"}, "profiles": [{"name": "Work"}]}`)
+	if open := openState(t, folder).Config().OpenProfiles; len(open) != 1 || open["bob"] != "Work" {
+		t.Fatalf("the open profiles are %v, want bob's alone", open)
 	}
 }
 
@@ -80,8 +124,8 @@ func TestAProfileRenamedStaysTheOpenOneAndIsSaved(t *testing.T) {
 	if profile := config.Profiles[0]; profile.Name != "At Home" || profile.Color != "#22D3EE" {
 		t.Fatalf("the profile is %+v, want At Home in #22D3EE", profile)
 	}
-	if saved := openState(t, folder).Config(); *saved.Profile != "At Home" {
-		t.Fatalf("the saved open profile is %q, want At Home", *saved.Profile)
+	if saved := openState(t, folder).Config(); *saved.OpenProfileOf("anyone") != "At Home" {
+		t.Fatalf("the saved open profile is %q, want At Home", *saved.OpenProfileOf("anyone"))
 	}
 
 	// a name with a space in the path

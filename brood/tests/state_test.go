@@ -49,7 +49,7 @@ func TestTheConfigStartsOnTheDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"profile":null,"profiles":[],"openProject":null,"projectFolders":[],"openWorktrees":{},"repos":{}}`
+	want := `{"profile":null,"openProfiles":{},"profiles":[],"openProject":null,"projectFolders":[],"openWorktrees":{},"repos":{}}`
 	if got := strings.TrimSpace(string(body)); got != want {
 		t.Fatalf("config is %s, want %s", got, want)
 	}
