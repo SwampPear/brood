@@ -42,6 +42,9 @@ func (a *App) Inbox(_ users.User, asked InboxAsked) (Waiting, error) {
 
 		return !alive || project != asked.Project
 	})
+	if questions == nil {
+		questions = []inbox.Question{}
+	}
 
 	return Waiting{Questions: questions, Stuck: a.runner.Stuck(asked.Project)}, nil
 }

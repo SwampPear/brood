@@ -47,9 +47,8 @@ function requiredEnv(name: string): string {
 }
 
 const apiPort = requiredEnv('BROOD_E2E_API_PORT')
-const daemonBinary = requiredEnv('BROOD_E2E_DAEMON')
+const broodBinary = requiredEnv('BROOD_E2E_BROOD')
 const builtExtensionsDir = requiredEnv('BROOD_E2E_EXTENSIONS')
-const builtSiteDir = requiredEnv('BROOD_E2E_SITE')
 const webOrigin = `http://127.0.0.1:${requiredEnv('BROOD_E2E_WEB_PORT')}`
 const keepSandbox = process.env.E2E_KEEP_SANDBOX === '1'
 
@@ -70,11 +69,11 @@ async function waitForStartup(apiUrl: string, daemon: ChildProcess, stderr: () =
   while (Date.now() < deadline) {
     if (daemon.exitCode !== null) throw new Error(`the daemon exited with ${daemon.exitCode}:\n${stderr()}`)
     try {
-      if ((await fetch(`${apiUrl}/api/health`)).ok) return
+      if ((await fetch(`${apiUrl}/api/status`)).ok) return
     } catch {}
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
-  throw new Error(`the daemon never answered ${apiUrl}/api/health:\n${stderr()}`)
+  throw new Error(`brood never answered ${apiUrl}/api/status:\n${stderr()}`)
 }
 
 async function stopDaemon(daemon: ChildProcess) {
@@ -94,9 +93,10 @@ export const test = base.extend<{ sandbox: Sandbox; daemon: Daemon; disk: Disk }
       userDataDir: join(root, 'userData'),
       projectsDir: join(root, 'projects'),
       openedOnGitHub: join(root, 'opened-on-github.json'),
-      extensionsDir: join(root, 'extensions'),
+      extensionsDir: join(root, 'userData', 'extensions'),
       chosenFolder: join(root, 'chosen-folder'),
     }
+    await mkdir(sandbox.extensionsDir, { recursive: true })
     await cp(builtExtensionsDir, sandbox.extensionsDir, { recursive: true })
     await mkdir(join(root, 'bin'))
     const programs = { osascript: fakeFolderDialog, zenity: fakeFolderDialog, kdialog: fakeFolderDialog, gh: fakeGitHub }
@@ -105,7 +105,7 @@ export const test = base.extend<{ sandbox: Sandbox; daemon: Daemon; disk: Disk }
       await chmod(join(root, 'bin', program), 0o755)
     }
     await mkdir(join(root, 'zsh')) // No startup files of the person's own in a shell a test opens.
-    await mkdir(sandbox.userDataDir)
+    await mkdir(sandbox.userDataDir, { recursive: true })
     await mkdir(sandbox.projectsDir)
     assertInsideSandbox(root, sandbox.userDataDir)
     assertInsideSandbox(root, sandbox.projectsDir)
@@ -123,22 +123,19 @@ export const test = base.extend<{ sandbox: Sandbox; daemon: Daemon; disk: Disk }
       let output = ''
       let process_: ChildProcess | undefined
       const start = async () => {
-        process_ = spawn(daemonBinary, [], {
+        process_ = spawn(broodBinary, ['--headless', '--port', apiPort, '--origins', webOrigin], {
           detached: true,
-          stdio: ['ignore', 'ignore', 'pipe'],
+          stdio: ['ignore', 'pipe', 'pipe'],
           env: {
             PATH: `${join(sandbox.root, 'bin')}:${process.env.PATH}`,
             HOME: process.env.HOME,
             SHELL: '/bin/zsh',
             ZDOTDIR: join(sandbox.root, 'zsh'),
-            BROOD_PORT: apiPort,
-            BROOD_WEB_ORIGINS: webOrigin,
             BROOD_USER_DATA_DIR: sandbox.userDataDir,
-            BROOD_EXTENSIONS_DIR: sandbox.extensionsDir,
-            BROOD_SITE_DIR: builtSiteDir,
             BROOD_GITHUB_POLL_SECONDS: '1',
           },
         })
+        process_.stdout!.on('data', (chunk: Buffer) => (output += chunk.toString()))
         process_.stderr!.on('data', (chunk: Buffer) => (output += chunk.toString()))
         await waitForStartup(apiUrl, process_, () => output)
       }

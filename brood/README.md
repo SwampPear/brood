@@ -1,12 +1,12 @@
 # brood
 
-The brood binary. `make dev` runs it, `make vet` checks it, `make test` tests it.
+The brood binary. `make dev` runs the api and web interface on available ports, `brood --headless` runs only the api, `make vet` checks it, and `make test` tests it.
 
 ## Layout
 
 Each package in `src/` has one job, and imports only the packages below it in this list. The deeper a package sits, the less it knows about brood.
 
-- `cli`: the command line. It serves the api and nothing else: what brood does is a route, never a command.
+- `cli`: the command line. It starts the api and web interface together, or only the api with `--headless`; what brood does is a route, never a command.
 - `api`: the http routes, all declared in `api.go`. Each route calls one method of the app. It answers only a request that names this computer, and of the pages in a browser only those on an origin given to `serve --origins`. With `serve --site`, it serves the built site in that folder at every path outside `/api`, and answers the pages brood serves itself too. An agent reaches brood's tools at `/mcp/{token}`, an MCP server over HTTP, where each shell has a token of its own. No page can call it.
 - `listeners`: the ways into brood. Each gives a `Listener`: where brood listens, and who each connection is from.
 - `app`: what brood does. One file a feature, each a method on `App`.

@@ -1,22 +1,19 @@
 package cli
 
 import (
-	"context"
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"os"
-	"os/signal"
+	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 
-	"github.com/SwampPear/brood/brood/src/api"
 	"github.com/SwampPear/brood/brood/src/app"
 	"github.com/SwampPear/brood/brood/src/lib/auth"
 	"github.com/SwampPear/brood/brood/src/lib/models"
 	"github.com/SwampPear/brood/brood/src/lib/state"
-	"github.com/SwampPear/brood/brood/src/lib/utils/httpserver"
 	"github.com/SwampPear/brood/brood/src/listeners"
 )
 
@@ -28,22 +25,19 @@ const (
 	extensionsName = "extensions"
 )
 
-// Runs brood on the local port, and over SSH with --ssh, until interrupted or one of them fails.
-func serve(arguments []string, stdout io.Writer) error {
+// Runs brood's api and, unless it is headless, its web interface on an available port, until interrupted or one of them fails.
+func serve(arguments []string, headless bool, stdout io.Writer) error {
 	// read flags, reporting errors without printing Go's default usage
 	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	port := flags.Int("port", listeners.DefaultPort, "")
+	port := flags.Int("port", 0, "")
 	sshAddress := flags.String("ssh", "", "")
 	origins := flags.String("origins", "", "")
-	site := flags.String("site", "", "")
+	headlessFlag := flags.Bool("headless", false, "")
 	if err := flags.Parse(arguments); err != nil {
 		return err
 	}
-	pages, err := pagesOf(*origins, *site, *port)
-	if err != nil {
-		return err
-	}
+	headless = headless || *headlessFlag
 
 	// find the users file and host key
 	folder, err := dataFolder()
@@ -60,11 +54,11 @@ func serve(arguments []string, stdout io.Writer) error {
 	}
 
 	// listen
-	url := "http://" + listeners.PortAddress(*port)
-	listeners, err := listen(*port, *sshAddress, hostKeyPath, usersFile, stdout)
+	ways, apiPort, err := listen(*port, *sshAddress, hostKeyPath, usersFile, stdout)
 	if err != nil {
 		return err
 	}
+	url := "http://" + listeners.PortAddress(apiPort)
 
 	// watch the open project, without which brood still serves
 	brood := app.New(usersFile, broodState, filepath.Join(folder, extensionsName), filepath.Join(folder, models.SettingsFileName), url)
@@ -72,20 +66,21 @@ func serve(arguments []string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "brood could not watch the open project, so its pages will not hear of changes there: %v\n", err)
 	}
 
-	return serveAll(brood, listeners, pages, *site)
-}
-
-// Returns the origins whose pages brood answers: those in the comma separated list, and brood's own under both names of this machine when it serves the site in the folder, which must hold a built one.
-func pagesOf(list, siteFolder string, port int) ([]string, error) {
-	origins := originsIn(list)
-	if siteFolder == "" {
-		return origins, nil
+	allowed := originsIn(*origins)
+	var web *exec.Cmd
+	var webEnded <-chan error
+	if !headless {
+		web, webEnded, url, err = startWeb(url, stdout)
+		if err != nil {
+			brood.Close()
+			closeListeners(ways)
+			return err
+		}
+		allowed = append(allowed, url, strings.Replace(url, "127.0.0.1", "localhost", 1))
+		fmt.Fprintf(stdout, "brood's web interface is at %s\n", url)
 	}
-	if info, err := os.Stat(filepath.Join(siteFolder, httpserver.SiteHomePage)); err != nil || info.IsDir() {
-		return nil, fmt.Errorf("--site %s holds no built site: it has no %s", siteFolder, httpserver.SiteHomePage)
-	}
 
-	return append(origins, "http://"+listeners.PortAddress(port), fmt.Sprintf("http://localhost:%d", port)), nil
+	return serveAll(brood, ways, allowed, web, webEnded)
 }
 
 // Opens brood's state in the folder, and says so when it had to move a config file it could not read aside.
@@ -103,6 +98,13 @@ func openState(folder string, stdout io.Writer) (*state.State, error) {
 
 // Returns the folder for the users file, host key and config, which is brood in the user config folder, creating it if needed.
 func dataFolder() (string, error) {
+	if folder := os.Getenv("BROOD_USER_DATA_DIR"); folder != "" {
+		if err := os.MkdirAll(folder, 0o755); err != nil {
+			return "", err
+		}
+		return folder, nil
+	}
+
 	// find it
 	config, err := os.UserConfigDir()
 	if err != nil {
@@ -119,26 +121,27 @@ func dataFolder() (string, error) {
 }
 
 // Listens on the local port, and for SSH at the address when there is one, and says where.
-func listen(port int, sshAddress, hostKeyPath string, usersFile auth.UsersFile, stdout io.Writer) ([]listeners.Listener, error) {
+func listen(port int, sshAddress, hostKeyPath string, usersFile auth.UsersFile, stdout io.Writer) ([]listeners.Listener, int, error) {
 	// listen on the local port
 	local, err := listeners.OnPort(port)
 	if err != nil {
-		return nil, fmt.Errorf("brood could not serve on %s: %w", listeners.PortAddress(port), err)
+		return nil, 0, fmt.Errorf("brood could not serve on %s: %w", listeners.PortAddress(port), err)
 	}
-	fmt.Fprintf(stdout, "brood is listening on http://%s\n", listeners.PortAddress(port))
+	actualPort := local.Addr().(*net.TCPAddr).Port
+	fmt.Fprintf(stdout, "brood's api is at http://%s\n", listeners.PortAddress(actualPort))
 	if sshAddress == "" {
-		return []listeners.Listener{local}, nil
+		return []listeners.Listener{local}, actualPort, nil
 	}
 
 	// listen for SSH too
 	remote, err := listeners.OnSSH(sshAddress, hostKeyPath, usersFile)
 	if err != nil {
 		_ = local.Close()
-		return nil, fmt.Errorf("brood could not serve SSH on %s: %w", sshAddress, err)
+		return nil, 0, fmt.Errorf("brood could not serve SSH on %s: %w", sshAddress, err)
 	}
 	fmt.Fprintf(stdout, "brood is listening for SSH on %s\n", sshAddress)
 
-	return []listeners.Listener{local, remote}, nil
+	return []listeners.Listener{local, remote}, actualPort, nil
 }
 
 // Returns the origins in a comma separated list.
@@ -151,42 +154,4 @@ func originsIn(list string) []string {
 	}
 
 	return origins
-}
-
-// Serves the api on every listener until one fails or brood is interrupted, then stops the rest, closes brood and returns the first error.
-func serveAll(brood *app.App, listeners []listeners.Listener, origins []string, siteFolder string) error {
-	// stop on an interrupt
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	// close brood when the serving is to stop, or a page still listening for events would hold it open
-	closed := make(chan struct{})
-	go func() {
-		<-ctx.Done()
-		brood.Close()
-		close(closed)
-	}()
-
-	// serve the api on each listener
-	results := make(chan error, len(listeners))
-	for _, listener := range listeners {
-		go func() {
-			results <- httpserver.Serve(ctx, listener, api.Server(brood, listener.UserOf, origins, siteFolder))
-		}()
-	}
-
-	// wait for them all, stopping the rest when one fails
-	var first error
-	for range listeners {
-		if err := <-results; err != nil && first == nil {
-			first = err
-			stop()
-		}
-	}
-
-	// wait for brood to close, or a shell would be left running
-	stop()
-	<-closed
-
-	return first
 }

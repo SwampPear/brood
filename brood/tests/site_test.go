@@ -136,37 +136,38 @@ func TestAPathThatLeavesTheSiteIsRefused(t *testing.T) {
 	}
 }
 
-func TestServeRefusesAFolderThatHoldsNoBuiltSite(t *testing.T) {
-	output := brood(t, "", "serve", "--port", freePort(t), "--site", t.TempDir())
-	if output.succeeded || !strings.Contains(output.stderr, "holds no built site") {
-		t.Fatalf("brood serve --site with an empty folder printed %q", output.stderr)
+func TestServeDoesNotTakeASiteFlag(t *testing.T) {
+	output := brood(t, "", "serve", "--site", t.TempDir())
+	if output.succeeded || !strings.Contains(output.stderr, "flag provided but not defined: -site") {
+		t.Fatalf("brood serve --site printed %q", output.stderr)
 	}
 }
 
-func TestThePagesBroodServesItselfReachItUnderBothNamesOfThisMachine(t *testing.T) {
-	siteFolder := t.TempDir()
-	writeSiteFile(t, siteFolder, "index.html", "home")
-	port := freePort(t)
-	startBrood(t, func() bool {
-		response, err := http.Get("http://127.0.0.1:" + port + "/")
-		if err == nil {
-			response.Body.Close()
-		}
-		return err == nil
-	}, "serve", "--port", port, "--site", siteFolder)
-	for origin, status := range map[string]int{"http://127.0.0.1:" + port: http.StatusOK, "http://localhost:" + port: http.StatusOK, "http://evil.example": http.StatusForbidden} {
-		request, err := http.NewRequest(http.MethodGet, "http://127.0.0.1:"+port+"/api/status", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		request.Header.Set("Origin", origin)
-		response, err := http.DefaultClient.Do(request)
-		if err != nil {
-			t.Fatal(err)
-		}
-		response.Body.Close()
-		if response.StatusCode != status {
-			t.Fatalf("a page on %s was answered %s, want %d", origin, response.Status, status)
-		}
+func TestBroodStartsTheWebAndApiOnAvailablePorts(t *testing.T) {
+	useOwnHome(t)
+	_, lines := startBroodWithLines(t)
+	apiURL := waitForLine(t, lines, "brood's api is at ")
+	webURL := waitForLine(t, lines, "brood's web interface is at ")
+
+	response, err := http.Get(webURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("the web interface answered %s, want 200", response.Status)
+	}
+	request, err := http.NewRequest(http.MethodGet, apiURL+"/api/status", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Origin", webURL)
+	response, err = http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusOK || response.Header.Get("Access-Control-Allow-Origin") != webURL {
+		t.Fatalf("the api answered %s and allowed %q for the web interface at %s", response.Status, response.Header.Get("Access-Control-Allow-Origin"), webURL)
 	}
 }

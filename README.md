@@ -70,15 +70,14 @@ The page runs in a sandboxed frame with no storage and no access to the daemon: 
 
 ## Working on it
 
-This needs Rust and Node 24 or later.
+This needs Go and Node 24 or later.
 
 ```sh
-make test             # every package's checks but the end-to-end suite
-make e2e              # the end-to-end suite
-make package          # the npm packages, built and tried out
+make -C brood test    # Go checks
+make -C tests test    # browser end-to-end suite
 ```
 
-- [`daemon/`](daemon/README.md): the Rust backend.
+- [`brood/`](brood/README.md): the Go app and API.
 - [`frontend/`](frontend/README.md): the site, in Next.js.
 - [`extensions/`](extensions/README.md): pages brood shows in place of the editor, such as charts.
 - [`tests/`](tests/README.md): the end-to-end suite.

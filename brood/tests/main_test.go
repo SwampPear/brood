@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"bufio"
 	"fmt"
 	"io"
 	"net"
@@ -9,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -83,6 +85,11 @@ func brood(t *testing.T, stdin string, arguments ...string) result {
 func startBrood(t *testing.T, ready func() bool, arguments ...string) *exec.Cmd {
 	t.Helper()
 	useOwnHome(t)
+	if len(arguments) > 0 && arguments[0] == "serve" {
+		arguments = append([]string{"serve", "--headless"}, arguments[1:]...)
+	} else {
+		arguments = append([]string{"--headless"}, arguments...)
+	}
 	server := exec.Command(binary, arguments...)
 	if err := server.Start(); err != nil {
 		t.Fatal(err)
@@ -99,6 +106,73 @@ func startBrood(t *testing.T, ready func() bool, arguments ...string) *exec.Cmd 
 	}
 	t.Fatalf("brood %v did not start", arguments)
 	return nil
+}
+
+// Starts brood and keeps its output lines, until the test stops its process.
+func startBroodWithLines(t *testing.T, arguments ...string) (*exec.Cmd, <-chan string) {
+	t.Helper()
+	useOwnHome(t)
+	server := exec.Command(binary, arguments...)
+	stdout, err := server.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stderr, err := server.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := server.Start(); err != nil {
+		t.Fatal(err)
+	}
+	lines := make(chan string, 256)
+	var reading sync.WaitGroup
+	for _, output := range []io.Reader{stdout, stderr} {
+		reading.Add(1)
+		go func() {
+			defer reading.Done()
+			scanner := bufio.NewScanner(output)
+			for scanner.Scan() {
+				lines <- scanner.Text()
+			}
+		}()
+	}
+	go func() {
+		reading.Wait()
+		close(lines)
+	}()
+	done := make(chan error, 1)
+	go func() { done <- server.Wait() }()
+	t.Cleanup(func() {
+		_ = server.Process.Signal(os.Interrupt)
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			_ = server.Process.Kill()
+			<-done
+		}
+	})
+
+	return server, lines
+}
+
+// Waits for brood to print a URL after this prefix.
+func waitForLine(t *testing.T, lines <-chan string, prefix string) string {
+	t.Helper()
+	deadline := time.NewTimer(2 * time.Minute)
+	defer deadline.Stop()
+	for {
+		select {
+		case line, open := <-lines:
+			if !open {
+				t.Fatalf("brood stopped before printing %q", prefix)
+			}
+			if strings.HasPrefix(line, prefix) {
+				return strings.TrimSpace(strings.TrimPrefix(line, prefix))
+			}
+		case <-deadline.C:
+			t.Fatalf("brood did not print %q within two minutes", prefix)
+		}
+	}
 }
 
 // Returns a local port nothing is listening on.

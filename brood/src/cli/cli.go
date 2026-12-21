@@ -3,45 +3,45 @@ package cli
 import (
 	"fmt"
 	"io"
+	"strings"
 )
 
-const usage = `Usage: brood <command> [options]
+const usage = `Usage: brood [--headless] [options]
 
-Commands:
-  serve    Run brood, reachable over http at /api on 127.0.0.1 as the user logged in here
-             --port <port>     listen on 127.0.0.1:<port> (default 4100)
-             --ssh <address>   also listen for SSH at <address>, such as :2222, for the users in the users file
-             --origins <list>  let the pages on these origins reach brood, comma separated, such as http://localhost:3000
-             --site <folder>   serve the built site in <folder> at / beside the api, and let its pages reach brood
-  help     Print this
+By default brood serves its api and web interface on available ports. --headless serves only the api.
 
-brood keeps its users file, SSH host key and config in its data folder: ~/Library/Application Support/brood on macOS, ~/.config/brood on Linux.
+Options:
+  --port <port>     listen for the api on 127.0.0.1:<port> (default: an available port)
+  --ssh <address>   also listen for SSH at <address>, such as :2222, for the users in the users file
+  --origins <list>  let pages on these origins reach brood, comma separated
+  --help            print this
+
+brood keeps its users file, SSH host key and config in its data folder: ~/Library/Application Support/brood on macOS, ~/.config/brood on Linux. Use --port 4100 for a fixed api port.
 
 Let a user in by linking their public key, such as the line in ~/.ssh/id_ed25519.pub, to their name:
-  curl http://127.0.0.1:4100/api/users -d '{"name": "<name>", "key": "<public key>"}'
+  curl http://127.0.0.1:<api-port>/api/users -d '{"name": "<name>", "key": "<public key>"}'
 
 A user reaches brood over SSH by forwarding a local port to it:
-  ssh -N -L 4100:brood:80 -p 2222 <host>`
+  ssh -N -L <api-port>:brood:80 -p 2222 <host>`
 
 // Runs the command the arguments name and returns the exit code.
 func Run(arguments []string, stdout, stderr io.Writer) int {
-	// no command
-	if len(arguments) == 0 {
-		fmt.Fprintln(stderr, usage)
-		return 2
-	}
-
 	// run the command
 	var err error
-	command, rest := arguments[0], arguments[1:]
-	switch command {
-	case "serve":
-		err = serve(rest, stdout)
-	case "help", "-h", "--help":
+	switch {
+	case len(arguments) == 0:
+		err = serve(nil, false, stdout)
+	case arguments[0] == "--headless":
+		err = serve(arguments, false, stdout)
+	case arguments[0] == "serve":
+		err = serve(arguments[1:], false, stdout)
+	case arguments[0] == "help", arguments[0] == "-h", arguments[0] == "--help":
 		fmt.Fprintln(stdout, usage)
 		return 0
+	case strings.HasPrefix(arguments[0], "-"):
+		err = serve(arguments, false, stdout)
 	default:
-		fmt.Fprintf(stderr, "error: unknown command %q\n\n%s\n", command, usage)
+		fmt.Fprintf(stderr, "error: unknown command %q\n\n%s\n", arguments[0], usage)
 		return 2
 	}
 

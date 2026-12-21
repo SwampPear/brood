@@ -40,6 +40,22 @@ func wantQuestions(t *testing.T, api, project string, want ...string) {
 	}
 }
 
+// Checks an empty inbox returns arrays for both lists, as the web interface expects.
+func TestAnEmptyInboxReturnsEmptyLists(t *testing.T) {
+	api, project := startAPIForAgents(t)
+	status, answer := send(t, http.MethodGet, api+"/api/inbox?project="+url.QueryEscape(project), "")
+	if status != http.StatusOK {
+		t.Fatalf("the inbox answered %d %s, want 200", status, answer)
+	}
+	var waiting app.Waiting
+	if err := json.Unmarshal([]byte(answer), &waiting); err != nil {
+		t.Fatal(err)
+	}
+	if waiting.Questions == nil || waiting.Stuck == nil {
+		t.Fatalf("the empty inbox has questions=%v and stuck=%v, want two empty lists", waiting.Questions, waiting.Stuck)
+	}
+}
+
 // Asks the person a question as the agent whose tools are at the URL, and fails if it is refused.
 func askPerson(t *testing.T, toolsURL, question string) {
 	t.Helper()

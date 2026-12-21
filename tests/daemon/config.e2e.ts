@@ -8,6 +8,7 @@ const getConfig = async (apiUrl: string) => (await fetch(`${apiUrl}/api/config`)
 test('a fresh user data folder serves the empty config', async ({ daemon }) => {
   expect(await getConfig(daemon.apiUrl)).toEqual({
     profile: null,
+    openProfiles: {},
     profiles: [],
     openProject: null,
     projectFolders: [],
@@ -74,7 +75,7 @@ test('a config that will not parse is set aside and the defaults are served', as
   expect((await getConfig(daemon.apiUrl)).profiles).toEqual([])
   expect(await disk.exists('userData/config.json')).toBe(false)
   expect(await disk.read('userData/config.json.malformed')).toBe('{ not json')
-  expect(daemon.stderr()).toContain('would not parse')
+  expect(daemon.stderr()).toContain('could not read its config')
 })
 
 test('the daemon makes its user data folder when it is missing', async ({ daemon, sandbox, disk }) => {

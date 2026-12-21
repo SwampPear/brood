@@ -100,6 +100,19 @@ test('a terminal takes the ground of the theme and repaints when it changes', as
   await expect.poll(() => terminalGround(browser)).toBe('rgb(254, 252, 248)')
 })
 
+test('a terminal renders ANSI foreground colours', async ({ app, screen, browser, daemon, sandbox }) => {
+  await seedProject({ daemon, sandbox }, 'handbook')
+  await app.open('/')
+  await openNewTab(screen, 'Terminal')
+  await terminal(screen).click()
+  await run(browser, `printf '\\033[31mANSI-RED\\033[0m\\n'`)
+  await expect(screen.getByText('ANSI-RED', { exact: true })).toBeVisible()
+  await expect.poll(() => browser.evaluate(() => {
+    const cell = [...document.querySelectorAll<HTMLElement>('.xterm-rows span')].find((span) => span.textContent === 'ANSI-RED')
+    return cell ? getComputedStyle(cell).color : null
+  })).toBe('rgb(204, 0, 0)')
+})
+
 test('a terminal sits evenly inside its pane, and a click on the space around it types into the shell', async ({ app, screen, browser, daemon, sandbox, disk }) => {
   await seedProject({ daemon, sandbox }, 'handbook')
   await app.open('/')

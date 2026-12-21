@@ -22,6 +22,20 @@ func TestServeAnswersOnItsPort(t *testing.T) {
 	}
 }
 
+// Checks --headless starts only the api.
+func TestHeadlessStartsTheApiWithoutTheWebInterface(t *testing.T) {
+	_, lines := startBroodWithLines(t, "--headless")
+	apiURL := waitForLine(t, lines, "brood's api is at ")
+	response, err := http.Get(apiURL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusNotFound {
+		t.Fatalf("headless brood answered / with %s, want 404", response.Status)
+	}
+}
+
 // Checks an unknown command fails with the usage.
 func TestAnUnknownCommandPrintsUsage(t *testing.T) {
 	output := brood(t, "", "fly")

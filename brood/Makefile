@@ -1,7 +1,7 @@
 .PHONY: dev build vet test clean
 
 dev:
-	go run . serve
+	go run .
 
 build:
 	go build -o bin/brood .
