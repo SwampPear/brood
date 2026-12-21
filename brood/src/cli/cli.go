@@ -11,7 +11,7 @@ Commands:
   serve    Run brood, reachable over http at /api on 127.0.0.1 as the user logged in here
              --port <port>     listen on 127.0.0.1:<port> (default 4100)
              --ssh <address>   also listen for SSH at <address>, such as :2222, for the users in the users file
-             --data <dir>      where the users file and SSH host key live (default: brood in the user config folder)
+             --data <dir>      where the users file, SSH host key and config live (default: brood in the user config folder)
   help     Print this
 
 Let a user in by linking their public key, such as the line in ~/.ssh/id_ed25519.pub, to their name:

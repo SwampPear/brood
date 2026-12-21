@@ -15,6 +15,7 @@ func Server(a *app.App, userOf func(net.Conn) users.User) *http.Server {
 
 	// routes
 	routes.Handle("GET /api/status", httpserver.JSON(a.Status))
+	routes.Handle("GET /api/config", httpserver.JSON(a.Config))
 	routes.Handle("POST /api/users", httpserver.JSON(a.AddUser))
 	routes.Handle("DELETE /api/users", httpserver.JSON(a.RemoveUser))
 

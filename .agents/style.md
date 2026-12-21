@@ -11,6 +11,7 @@
 - Name a file or package for what it holds, so its name alone tells a stranger what is inside: `cli/serve.go` holds the serve command. A bare verb or a catch-all such as `run`, `handle`, `data` or `common` says nothing, and a helper with one caller lives beside that caller, not in a package of its own.
 - Write no comment at the top of a file. Its name and its package say what it holds.
 - Give every function, type and enum a short doc comment that says what it does or holds, without repeating its name: `// Returns the user …`, not `// Named returns the user …`.
+- Comment a struct's field to its right, on the same line, in a short lowercase phrase: `Nudges map[string]bool // agents with nudges off, each as false`. A field whose name says it all needs none.
 - Break a function's body into steps: a blank line between them, and above each a short lowercase comment that says what the step does, such as `// read file`. A body of one step needs neither.
 - Write no other comments unless the code cannot say it: a hidden constraint, a workaround's reason, a spec reference.
 - Split a function with more than 25 lines of code into one function a step.

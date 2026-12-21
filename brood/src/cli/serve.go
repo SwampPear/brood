@@ -13,6 +13,7 @@ import (
 	"github.com/SwampPear/brood/brood/src/api"
 	"github.com/SwampPear/brood/brood/src/app"
 	"github.com/SwampPear/brood/brood/src/lib/auth"
+	"github.com/SwampPear/brood/brood/src/lib/state"
 	"github.com/SwampPear/brood/brood/src/lib/utils/httpserver"
 	"github.com/SwampPear/brood/brood/src/listeners"
 )
@@ -43,16 +44,35 @@ func serve(arguments []string, stdout io.Writer) error {
 	usersFile := auth.UsersFile(filepath.Join(folder, usersFileName))
 	hostKeyPath := filepath.Join(folder, hostKeyName)
 
+	// open the state
+	broodState, err := openState(folder, stdout)
+	if err != nil {
+		return err
+	}
+
 	// listen
 	listeners, err := listen(*port, *sshAddress, hostKeyPath, usersFile, stdout)
 	if err != nil {
 		return err
 	}
 
-	return serveAll(app.New(usersFile), listeners)
+	return serveAll(app.New(usersFile, broodState), listeners)
 }
 
-// Returns the folder for the users file and host key, creating it if needed.
+// Opens brood's state in the folder, and says so when it had to move a config file it could not read aside.
+func openState(folder string, stdout io.Writer) (*state.State, error) {
+	opened, err := state.Open(filepath.Join(folder, state.ConfigFileName))
+	if err != nil {
+		return nil, fmt.Errorf("brood could not read its config: %w", err)
+	}
+	if opened.SetAside != "" {
+		fmt.Fprintf(stdout, "brood could not read its config, so it starts on the defaults: the old file is now %s\n", opened.SetAside)
+	}
+
+	return opened, nil
+}
+
+// Returns the folder for the users file, host key and config, creating it if needed.
 func dataFolder(flagged string) (string, error) {
 	// default to brood in the user config folder
 	folder := flagged

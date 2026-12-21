@@ -1,6 +1,6 @@
 # Connecting to brood
 
-**Status: built (a1e539b).** One brood serves everyone who uses it. On its own machine you reach it on the local port. Anyone else reaches it over brood's own SSH server, with a key the host has linked to their name. The code is `brood/src/listeners/{port,ssh}.go`, `brood/src/auth/{keys,host_key}.go`, `brood/src/users/user.go` and `brood/src/app/users.go`.
+**Status: built (a1e539b).** One brood serves everyone who uses it. On its own machine you reach it on the local port. Anyone else reaches it over brood's own SSH server, with a key the host has linked to their name. The code is `brood/src/listeners/{port,ssh}.go`, `brood/src/lib/auth/{keys,host_key}.go`, `brood/src/lib/users/user.go` and `brood/src/app/users.go`.
 
 ## Principles
 

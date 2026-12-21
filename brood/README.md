@@ -12,6 +12,7 @@ Each package in `src/` has one job, and imports only the packages below it in th
 - `app`: what brood does. One file a feature, each a method on `App`.
 - `lib`: what brood is built from.
   - `auth`: the keys that prove who a user is.
+  - `state`: what brood remembers between runs: the config, held in memory and saved to `config.json` in the data folder on every change.
   - `users`: what a user is.
   - `utils`: helpers that know nothing about brood.
 
