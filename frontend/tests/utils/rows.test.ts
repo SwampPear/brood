@@ -15,22 +15,22 @@ const roots: TreeRoot[] = [
 const keys = (toggled: string[] = []) => flatten(roots, new Set(toggled)).map((row) => row.key)
 
 describe('flatten', () => {
-  it('opens each root and closes each folder to begin with', () => {
-    expect(keys()).toEqual(['project:', 'project:a.md', 'repo:site:', 'repo:site:src'])
+  it('closes each root and folder to begin with', () => {
+    expect(keys()).toEqual(['project:', 'repo:site:'])
   })
 
-  it('opens a folder that was toggled, and its children are one level deeper', () => {
-    const rows = flatten(roots, new Set(['repo:site:src']))
+  it('opens a root and a folder that were toggled, with children one level deeper', () => {
+    const rows = flatten(roots, new Set(['project:', 'repo:site:', 'repo:site:src']))
     expect(rows.map((row) => row.key)).toEqual(['project:', 'project:a.md', 'repo:site:', 'repo:site:src', 'repo:site:src/main.rs'])
     expect(rows.map((row) => row.depth)).toEqual([0, 1, 0, 1, 2])
   })
 
-  it('closes a root that was toggled, taking its entries with it', () => {
-    expect(keys(['project:'])).toEqual(['project:', 'repo:site:', 'repo:site:src'])
+  it('opens a root that was toggled, showing its entries', () => {
+    expect(keys(['project:'])).toEqual(['project:', 'project:a.md', 'repo:site:'])
   })
 
   it('draws a root by its label', () => {
-    expect(flatten(roots, new Set())[0]).toMatchObject({ kind: 'group', name: 'handbook', open: true })
+    expect(flatten(roots, new Set())[0]).toMatchObject({ kind: 'group', name: 'handbook', open: false })
   })
 })
 
@@ -45,18 +45,29 @@ describe('a repository', () => {
   const drawn = (checkout: string, toggled: string[] = []) =>
     flatten(repository, new Set(toggled), checkout).map((row) => `${'-'.repeat(row.depth)}${row.name}`)
 
-  it('holds a row for each checkout, by its branch or else its folder, with only the one on show open', () => {
-    expect(drawn('repo:api')).toEqual(['api', '-main', '--main.go', '-feature/login', '-spike', 'site', '-src'])
-    expect(drawn('repo:api:login')).toEqual(['api', '-main', '-feature/login', '--login.go', '-spike', 'site', '-src'])
+  it('starts with repository groups and their checkouts collapsed', () => {
+    expect(drawn('repo:api')).toEqual(['api', 'site'])
   })
 
-  it('closes whole, and its checkout on show closes by itself', () => {
-    expect(drawn('repo:api', ['checkouts:repo:api'])).toEqual(['api', 'site', '-src'])
-    expect(drawn('repo:api', ['repo:api:'])).toEqual(['api', '-main', '-feature/login', '-spike', 'site', '-src'])
+  it('shows checkouts and opens the one on show only when the repository is expanded', () => {
+    expect(drawn('repo:api', ['checkouts:repo:api'])).toEqual(['api', '-main', '-feature/login', '-spike', 'site'])
+    expect(drawn('repo:api', ['checkouts:repo:api', 'repo:api:'])).toEqual(['api', '-main', '--main.go', '-feature/login', '-spike', 'site'])
+    expect(drawn('repo:api:login', ['checkouts:repo:api', 'repo:api:login:'])).toEqual([
+      'api',
+      '-main',
+      '-feature/login',
+      '--login.go',
+      '-spike',
+      'site',
+    ])
+  })
+
+  it('collapses a repository group and its checkout independently', () => {
+    expect(drawn('repo:api', ['checkouts:repo:api'])).toEqual(['api', '-main', '-feature/login', '-spike', 'site'])
   })
 
   it('gives every row a key of its own', () => {
-    const keys = flatten(repository, new Set(), 'repo:api').map((row) => row.key)
+    const keys = flatten(repository, new Set(['checkouts:repo:api']), 'repo:api').map((row) => row.key)
     expect(new Set(keys).size).toBe(keys.length)
   })
 })
