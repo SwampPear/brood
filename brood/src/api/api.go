@@ -19,6 +19,7 @@ func Server(a *app.App, userOf func(net.Conn) users.User, origins []string) *htt
 	routes.Handle("PUT /api/profile", httpserver.JSON(a.OpenProfile))
 	routes.Handle("POST /api/profiles", httpserver.JSON(a.CreateProfile))
 	routes.Handle("PUT /api/profiles/{name}", httpserver.JSONFor("name", a.ChangeProfile))
+	routes.Handle("GET /api/extensions", httpserver.JSON(a.Extensions))
 	routes.Handle("GET /api/files", httpserver.JSON(a.ReadFile))
 	routes.Handle("PUT /api/files", httpserver.JSON(a.WriteFile))
 	routes.Handle("POST /api/files", httpserver.JSON(a.CreateFile))
@@ -40,7 +41,12 @@ func Server(a *app.App, userOf func(net.Conn) users.User, origins []string) *htt
 	// guards
 	guarded := httpserver.CORS(origins, routes)
 	guarded = httpserver.OnlyKnownPages(origins, guarded)
-	guarded = httpserver.OnlyThisComputer(guarded)
 
-	return httpserver.Server(guarded, userOf)
+	// an extension's files, for a page in a sandboxed frame: its origin is null, which the guards above refuse, and the files hold nothing private
+	all := http.NewServeMux()
+	all.Handle("GET /extensions.js", httpserver.JSON(a.ExtensionsSDK))
+	all.Handle("GET /extensions/{path...}", httpserver.JSONFor("path", a.ExtensionFile))
+	all.Handle("/", guarded)
+
+	return httpserver.Server(httpserver.OnlyThisComputer(all), userOf)
 }

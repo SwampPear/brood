@@ -40,7 +40,7 @@ func startAPIFor(t *testing.T, folder string, userOf func(net.Conn) users.User) 
 		t.Fatal(err)
 	}
 	server := httptest.NewUnstartedServer(nil)
-	server.Config = api.Server(app.New(auth.UsersFile(filepath.Join(folder, "users")), opened), userOf, []string{site})
+	server.Config = api.Server(app.New(auth.UsersFile(filepath.Join(folder, "users")), opened, filepath.Join(folder, "extensions")), userOf, []string{site})
 	server.Start()
 	t.Cleanup(server.Close)
 	return server.URL

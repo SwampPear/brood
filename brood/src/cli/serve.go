@@ -24,6 +24,7 @@ const (
 	dataFolderName = "brood"
 	usersFileName  = "users"
 	hostKeyName    = "ssh_host_ed25519_key"
+	extensionsName = "extensions"
 )
 
 // Runs brood on the local port, and over SSH with --ssh, until interrupted or one of them fails.
@@ -58,7 +59,7 @@ func serve(arguments []string, stdout io.Writer) error {
 		return err
 	}
 
-	return serveAll(app.New(usersFile, broodState), listeners, originsIn(*origins))
+	return serveAll(app.New(usersFile, broodState, filepath.Join(folder, extensionsName)), listeners, originsIn(*origins))
 }
 
 // Opens brood's state in the folder, and says so when it had to move a config file it could not read aside.

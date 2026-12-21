@@ -21,6 +21,12 @@ type Content struct {
 	Bytes []byte
 }
 
+// A file of a page shown in a sandboxed frame, which a route answers with as it is.
+type FramedContent struct {
+	Type  string // the media type, such as text/html
+	Bytes []byte
+}
+
 // Returns an http server for the routes attaching the authenticated user to every request.
 func Server[U any](routes http.Handler, userOf func(net.Conn) U) *http.Server {
 	return &http.Server{
@@ -31,7 +37,7 @@ func Server[U any](routes http.Handler, userOf func(net.Conn) U) *http.Server {
 	}
 }
 
-// Runs the method as the request's user with the request's JSON body, and answers with what it returns as JSON, or with its error. A query's fields are read as the body's are. A method that takes or returns nothing uses struct{} there, and one that returns Content answers with its bytes.
+// Runs the method as the request's user with the request's JSON body, and answers with what it returns as JSON, or with its error. A query's fields are read as the body's are. A method that takes or returns nothing uses struct{} there, and one that returns Content or FramedContent answers with its bytes.
 func JSON[U, In, Out any](method func(U, In) (Out, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := r.Context().Value(userKey{}).(U)
@@ -69,6 +75,8 @@ func answer[In, Out any](w http.ResponseWriter, r *http.Request, method func(In)
 		w.WriteHeader(http.StatusNoContent)
 	case Content:
 		sendContent(w, output)
+	case FramedContent:
+		sendFramedContent(w, output)
 	default:
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(output)
@@ -107,6 +115,16 @@ func sendContent(w http.ResponseWriter, content Content) {
 	w.Header().Set("Content-Type", content.Type)
 	w.Header().Set("Content-Security-Policy", "sandbox")
 	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(content.Bytes)
+}
+
+// Answers with a file of a page in a sandboxed frame, where its scripts run with no origin. The frame's origin is null, so it loads a script only if null is allowed.
+func sendFramedContent(w http.ResponseWriter, content FramedContent) {
+	w.Header().Set("Content-Type", content.Type)
+	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts")
+	w.Header().Set("Access-Control-Allow-Origin", "null")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write(content.Bytes)
 }
 

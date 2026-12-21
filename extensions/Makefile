@@ -1,6 +1,6 @@
 .PHONY: build test
 
-# Each extension brood ships with, built into dist/<name>, the folder the daemon serves them from.
+# Each extension brood ships with, built into dist/<name>, to copy into extensions in brood's data folder.
 names = charts
 modules = $(names:%=%/node_modules)
 

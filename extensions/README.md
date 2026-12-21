@@ -13,7 +13,7 @@ make build   # each extension into dist/<name>
 make test    # typecheck, unit tests and formatting of each
 ```
 
-`brood` and `make -C tests test` build them first and hand `dist` to the daemon as `$BROOD_EXTENSIONS_DIR`. A change to an extension's source shows after `make build` and a new load of its tab. To add one, give it a `package.json` with those scripts and add its name to the `Makefile`.
+brood shows the extensions in `extensions` in its data folder, beside `config.json`, each in a folder of its name: copy `dist/<name>` there. A change to an extension's source shows after `make build`, a new copy and a new load of its tab. To add one, give it a `package.json` with those scripts and add its name to the `Makefile`.
 
 ## The manifest
 
@@ -25,7 +25,7 @@ make test    # typecheck, unit tests and formatting of each
 
 ## The SDK
 
-A page imports `brood` from `/extensions.js`, which is `daemon/src/extension/sdk.js`:
+A page imports `brood` from `/extensions.js`, which is `brood/src/lib/extensions/sdk.js`:
 
 - `brood.context()` answers `{ theme, colors }`: `light` or `dark`, and the theme's colours by slot (`surface`, `fg`, `accent` and the rest of `frontend/src/types/Theme.ts`).
 - `brood.onTheme(handler)` calls `handler({ theme, colors })` when the theme changes.
@@ -52,4 +52,4 @@ Both models are the person's, set in Profile Settings under Models, and each cal
 
 ## The sandbox
 
-A page runs in a sandboxed frame whose origin is `null`, so it has no storage, cannot call the daemon's routes, and reaches the file only through `brood`. The other half of the bridge is `frontend/src/hooks/extensions/useExtensionBridge.ts`.
+A page runs in a sandboxed frame whose origin is `null`, so it has no storage, cannot call brood's routes, and reaches the file only through `brood`. The other half of the bridge is `frontend/src/hooks/extensions/useExtensionBridge.ts`.
