@@ -73,7 +73,7 @@ ssh-keygen -lf "$HOME/Library/Application Support/brood/ssh_host_ed25519_key"
 
 ## Where brood keeps this
 
-Both files are in brood's data folder. On macOS that is `~/Library/Application Support/brood/`, and on Linux `~/.config/brood/`. `--data <dir>` on `serve` puts them elsewhere.
+Both files are in brood's data folder. On macOS that is `~/Library/Application Support/brood/`, and on Linux `~/.config/brood/`.
 
 - **`users`**, one line per key: `<name> <public key>`. brood reads it again on every connection.
 - **`ssh_host_ed25519_key`**, the server's own key. brood makes it the first time it serves over SSH. Delete it and every user is asked to trust a new key.

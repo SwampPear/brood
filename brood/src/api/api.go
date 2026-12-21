@@ -16,6 +16,10 @@ func Server(a *app.App, userOf func(net.Conn) users.User, origins []string) *htt
 	// routes
 	routes.Handle("GET /api/status", httpserver.JSON(a.Status))
 	routes.Handle("GET /api/config", httpserver.JSON(a.Config))
+	routes.Handle("PUT /api/profile", httpserver.JSON(a.OpenProfile))
+	routes.Handle("POST /api/profiles", httpserver.JSON(a.CreateProfile))
+	routes.Handle("PUT /api/profiles/{name}", httpserver.JSONFor("name", a.ChangeProfile))
+	routes.Handle("GET /api/terminal-agents", httpserver.JSON(a.TerminalAgents))
 	routes.Handle("POST /api/users", httpserver.JSON(a.AddUser))
 	routes.Handle("DELETE /api/users", httpserver.JSON(a.RemoveUser))
 

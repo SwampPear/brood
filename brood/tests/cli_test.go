@@ -14,7 +14,7 @@ func TestServeAnswersOnItsPort(t *testing.T) {
 		var err error
 		response, err = http.Get("http://127.0.0.1:" + port + "/api/status")
 		return err == nil
-	}, "serve", "--port", port, "--data", t.TempDir())
+	}, "serve", "--port", port)
 	defer response.Body.Close()
 
 	if response.StatusCode != http.StatusOK {

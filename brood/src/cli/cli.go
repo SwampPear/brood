@@ -12,8 +12,9 @@ Commands:
              --port <port>     listen on 127.0.0.1:<port> (default 4100)
              --ssh <address>   also listen for SSH at <address>, such as :2222, for the users in the users file
              --origins <list>  let the pages on these origins reach brood, comma separated, such as http://localhost:3000
-             --data <dir>      where the users file, SSH host key and config live (default: brood in the user config folder)
   help     Print this
+
+brood keeps its users file, SSH host key and config in its data folder: ~/Library/Application Support/brood on macOS, ~/.config/brood on Linux.
 
 Let a user in by linking their public key, such as the line in ~/.ssh/id_ed25519.pub, to their name:
   curl http://127.0.0.1:4100/api/users -d '{"name": "<name>", "key": "<public key>"}'

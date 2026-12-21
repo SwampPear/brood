@@ -110,7 +110,7 @@ func TestServeLetsInTheOriginsItIsGiven(t *testing.T) {
 		defer response.Body.Close()
 		return response.StatusCode
 	}
-	startBrood(t, func() bool { return status(site) != 0 }, "serve", "--port", port, "--data", t.TempDir(), "--origins", "http://localhost:3000, "+site)
+	startBrood(t, func() bool { return status(site) != 0 }, "serve", "--port", port, "--origins", "http://localhost:3000, "+site)
 	for origin, want := range map[string]int{site: http.StatusOK, "http://localhost:3000": http.StatusOK, "http://evil.example": http.StatusForbidden} {
 		if got := status(origin); got != want {
 			t.Fatalf("a page on %s was answered %d, want %d", origin, got, want)

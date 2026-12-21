@@ -2,7 +2,9 @@ package tests
 
 import (
 	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,9 +37,36 @@ type result struct {
 	stderr    string
 }
 
-// Runs the binary with the arguments and stdin, and returns what it printed.
+// Gives the test a home of its own, so the binary it runs keeps its data folder there and not in the person's.
+func useOwnHome(t *testing.T) {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", "")
+}
+
+// Sends the JSON body, and returns the status code and what brood answered.
+func send(t *testing.T, method, url, body string) (int, string) {
+	t.Helper()
+	request, err := http.NewRequest(method, url, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	answer, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return response.StatusCode, string(answer)
+}
+
+// Runs the binary with the arguments and stdin, in a home of the test's own, and returns what it printed.
 func brood(t *testing.T, stdin string, arguments ...string) result {
 	t.Helper()
+	useOwnHome(t)
 	command := exec.Command(binary, arguments...)
 	command.Stdin = strings.NewReader(stdin)
 	var stdout, stderr strings.Builder
@@ -50,9 +79,10 @@ func brood(t *testing.T, stdin string, arguments ...string) result {
 	return result{succeeded: err == nil, stdout: strings.TrimSpace(stdout.String()), stderr: stderr.String()}
 }
 
-// Starts a brood server that stops when the test ends, and waits until ready says it answers.
+// Starts a brood server that stops when the test ends, and waits until ready says it answers. Its data folder is in a home of the test's own.
 func startBrood(t *testing.T, ready func() bool, arguments ...string) {
 	t.Helper()
+	useOwnHome(t)
 	server := exec.Command(binary, arguments...)
 	if err := server.Start(); err != nil {
 		t.Fatal(err)

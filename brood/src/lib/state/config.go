@@ -3,6 +3,8 @@ package state
 import (
 	"encoding/json"
 	"fmt"
+
+	"github.com/SwampPear/brood/brood/src/lib/terminal"
 )
 
 // A profile's defaults.
@@ -53,7 +55,7 @@ func (c Config) normalized() Config {
 	}
 
 	// close a missing profile
-	if c.Profile != nil && !c.hasProfile(*c.Profile) {
+	if c.Profile != nil && !c.HasProfile(*c.Profile) {
 		c.Profile = nil
 	}
 
@@ -72,7 +74,7 @@ func (c Config) normalized() Config {
 }
 
 // Reports whether the profile exists.
-func (c Config) hasProfile(name string) bool {
+func (c Config) HasProfile(name string) bool {
 	for _, profile := range c.Profiles {
 		if profile.Name == name {
 			return true
@@ -110,16 +112,22 @@ func (p Profile) withDefaults() Profile {
 	if p.TerminalAgentCommands == nil {
 		p.TerminalAgentCommands = p.LegacyAgentCommands
 	}
-	if p.TerminalAgentCommands == nil {
-		p.TerminalAgentCommands = map[string]string{}
-	}
 	p.LegacyAgentCommands = nil
 
-	// keep nudges that are off
+	// keep known agents' commands
+	commands := map[string]string{}
+	for id, command := range p.TerminalAgentCommands {
+		if _, known := terminal.AgentByID(id); known {
+			commands[id] = command
+		}
+	}
+	p.TerminalAgentCommands = commands
+
+	// keep known agents' nudges that are off
 	off := map[string]bool{}
-	for agent, on := range p.Nudges {
-		if !on {
-			off[agent] = false
+	for id, on := range p.Nudges {
+		if _, known := terminal.AgentByID(id); known && !on {
+			off[id] = false
 		}
 	}
 	p.Nudges = off

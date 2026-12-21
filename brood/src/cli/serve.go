@@ -19,10 +19,11 @@ import (
 	"github.com/SwampPear/brood/brood/src/listeners"
 )
 
-// The names of the files brood keeps in its data folder.
+// The data folder's name in the user config folder, and the names of the files brood keeps in it.
 const (
-	usersFileName = "users"
-	hostKeyName   = "ssh_host_ed25519_key"
+	dataFolderName = "brood"
+	usersFileName  = "users"
+	hostKeyName    = "ssh_host_ed25519_key"
 )
 
 // Runs brood on the local port, and over SSH with --ssh, until interrupted or one of them fails.
@@ -32,14 +33,13 @@ func serve(arguments []string, stdout io.Writer) error {
 	flags.SetOutput(io.Discard)
 	port := flags.Int("port", listeners.DefaultPort, "")
 	sshAddress := flags.String("ssh", "", "")
-	data := flags.String("data", "", "")
 	origins := flags.String("origins", "", "")
 	if err := flags.Parse(arguments); err != nil {
 		return err
 	}
 
 	// find the users file and host key
-	folder, err := dataFolder(*data)
+	folder, err := dataFolder()
 	if err != nil {
 		return err
 	}
@@ -74,17 +74,14 @@ func openState(folder string, stdout io.Writer) (*state.State, error) {
 	return opened, nil
 }
 
-// Returns the folder for the users file, host key and config, creating it if needed.
-func dataFolder(flagged string) (string, error) {
-	// default to brood in the user config folder
-	folder := flagged
-	if folder == "" {
-		config, err := os.UserConfigDir()
-		if err != nil {
-			return "", fmt.Errorf("brood could not find a folder for its data: pass --data <dir>: %w", err)
-		}
-		folder = filepath.Join(config, "brood")
+// Returns the folder for the users file, host key and config, which is brood in the user config folder, creating it if needed.
+func dataFolder() (string, error) {
+	// find it
+	config, err := os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("brood could not find a folder for its data: %w", err)
 	}
+	folder := filepath.Join(config, dataFolderName)
 
 	// create it
 	if err := os.MkdirAll(folder, 0o755); err != nil {

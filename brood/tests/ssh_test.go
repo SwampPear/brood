@@ -5,9 +5,10 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
-	"io"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -40,27 +41,14 @@ func serveOverSSH(t *testing.T) (string, string) {
 			_ = connection.Close()
 		}
 		return err == nil
-	}, "serve", "--port", port, "--ssh", address, "--data", t.TempDir())
+	}, "serve", "--port", port, "--ssh", address)
 	return address, "http://127.0.0.1:" + port
 }
 
 // Sends the users route the JSON body, and returns the status code and what brood answered.
 func changeUsers(t *testing.T, method, api, body string) (int, string) {
 	t.Helper()
-	request, err := http.NewRequest(method, api+"/api/users", strings.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	response, err := http.DefaultClient.Do(request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer response.Body.Close()
-	answer, err := io.ReadAll(response.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return response.StatusCode, string(answer)
+	return send(t, method, api+"/api/users", body)
 }
 
 // Links the public key to the user through the api.
@@ -114,6 +102,18 @@ func TestAUserReachesBroodOverSSHWithTheirKey(t *testing.T) {
 	defer client.Close()
 	if name := statusOverSSH(t, client).User; name != "alice" {
 		t.Fatalf("user is %q, want alice", name)
+	}
+}
+
+// Checks brood keeps its files in brood in the user config folder.
+func TestBroodKeepsItsFilesInTheUserConfigFolder(t *testing.T) {
+	serveOverSSH(t)
+	config, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(config, "brood", "ssh_host_ed25519_key")); err != nil {
+		t.Fatalf("the host key is not in the data folder: %v", err)
 	}
 }
 
