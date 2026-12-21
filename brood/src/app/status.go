@@ -1,6 +1,6 @@
 package app
 
-import "github.com/SwampPear/brood/code/src/auth"
+import "github.com/SwampPear/brood/brood/src/auth"
 
 // Status report with general info.
 type Status struct {
@@ -10,5 +10,5 @@ type Status struct {
 
 // Returns brood status.
 func (a *App) Status(user auth.User) Status {
-	return Status{Version: a.Version, User: user.Name()}
+	return Status{Version: a.Version, User: user.Name}
 }

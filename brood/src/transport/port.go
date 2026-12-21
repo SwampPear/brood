@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/SwampPear/brood/code/src/auth"
+	"github.com/SwampPear/brood/brood/src/auth"
 )
 
 // The local port brood listens on when no other is given.

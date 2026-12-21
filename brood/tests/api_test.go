@@ -7,9 +7,9 @@ import (
 	"os/user"
 	"testing"
 
-	"github.com/SwampPear/brood/code/src/api"
-	"github.com/SwampPear/brood/code/src/app"
-	"github.com/SwampPear/brood/code/src/transport"
+	"github.com/SwampPear/brood/brood/src/api"
+	"github.com/SwampPear/brood/brood/src/app"
+	"github.com/SwampPear/brood/brood/src/transport"
 )
 
 // Asks a fresh API on the local port for its status.

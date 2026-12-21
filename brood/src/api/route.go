@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/SwampPear/brood/code/src/auth"
+	"github.com/SwampPear/brood/brood/src/auth"
 )
 
 // The key a request context keeps its user under.

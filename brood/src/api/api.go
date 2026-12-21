@@ -6,8 +6,8 @@ import (
 	"net"
 	"net/http"
 
-	"github.com/SwampPear/brood/code/src/app"
-	"github.com/SwampPear/brood/code/src/auth"
+	"github.com/SwampPear/brood/brood/src/app"
+	"github.com/SwampPear/brood/brood/src/auth"
 )
 
 // Maps each API path to its route.
@@ -16,7 +16,7 @@ func routes(a *app.App) http.Handler {
 
 	// routes
 	mux.HandleFunc("GET /api/status", handle(a.Status))
-	
+
 	return mux
 }
 

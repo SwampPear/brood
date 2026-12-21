@@ -15,11 +15,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/SwampPear/brood/code/src/api"
-	"github.com/SwampPear/brood/code/src/app"
-	"github.com/SwampPear/brood/code/src/auth"
-	"github.com/SwampPear/brood/code/src/auth/keys"
-	"github.com/SwampPear/brood/code/src/transport"
+	"github.com/SwampPear/brood/brood/src/api"
+	"github.com/SwampPear/brood/brood/src/app"
+	"github.com/SwampPear/brood/brood/src/auth"
+	"github.com/SwampPear/brood/brood/src/auth/keys"
+	"github.com/SwampPear/brood/brood/src/transport"
 )
 
 const (

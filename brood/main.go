@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"github.com/SwampPear/brood/code/src/cli"
+	"github.com/SwampPear/brood/brood/src/cli"
 )
 
 // Runs the brood command line and exits with its code.

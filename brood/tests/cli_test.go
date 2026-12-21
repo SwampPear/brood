@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SwampPear/brood/code/src/app"
+	"github.com/SwampPear/brood/brood/src/app"
 )
 
 // Checks brood status talks to brood serve.

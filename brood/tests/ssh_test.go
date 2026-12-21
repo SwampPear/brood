@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SwampPear/brood/code/src/app"
+	"github.com/SwampPear/brood/brood/src/app"
 	"golang.org/x/crypto/ssh"
 )
 

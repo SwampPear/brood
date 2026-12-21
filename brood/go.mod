@@ -1,4 +1,4 @@
-module github.com/SwampPear/brood/code
+module github.com/SwampPear/brood/brood
 
 go 1.26.4
 

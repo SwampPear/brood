@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/SwampPear/brood/code/src/auth"
-	"github.com/SwampPear/brood/code/src/auth/keys"
+	"github.com/SwampPear/brood/brood/src/auth"
+	"github.com/SwampPear/brood/brood/src/auth/keys"
 	"golang.org/x/crypto/ssh"
 )
 

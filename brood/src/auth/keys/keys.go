@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/SwampPear/brood/code/src/auth"
+	"github.com/SwampPear/brood/brood/src/auth"
 	"golang.org/x/crypto/ssh"
 )
 
