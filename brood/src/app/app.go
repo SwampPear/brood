@@ -6,6 +6,7 @@ import (
 	"github.com/SwampPear/brood/brood/src/lib/a2a"
 	"github.com/SwampPear/brood/brood/src/lib/auth"
 	"github.com/SwampPear/brood/brood/src/lib/events"
+	"github.com/SwampPear/brood/brood/src/lib/inbox"
 	"github.com/SwampPear/brood/brood/src/lib/models"
 	"github.com/SwampPear/brood/brood/src/lib/state"
 	"github.com/SwampPear/brood/brood/src/lib/terminal"
@@ -28,6 +29,7 @@ type App struct {
 	models           *models.Models // the decision and reasoning models, and their settings
 	url              string         // where a shell on this machine reaches brood
 	broker           *a2a.Broker    // how the agents in a project reach each other
+	inbox            *inbox.Inbox   // what the agents have asked the person
 }
 
 // Spawns a brood instance that keeps who may reach it over SSH in the users file, and what it remembers in the state, shows the extensions in the folder, keeps the models' settings in their file, and tells its shells it is at the url.
@@ -36,6 +38,7 @@ func New(usersFile auth.UsersFile, state *state.State, extensionsFolder, modelsF
 	shells := terminal.NewShells(feed)
 	brood := &App{usersFile: usersFile, state: state, events: feed, watcher: watch.New(feed), shells: shells, extensionsFolder: extensionsFolder, models: models.New(modelsFile), url: url}
 	brood.broker = a2a.NewBroker(shells, brood.nudgesOn)
+	brood.inbox = inbox.New(shells, feed)
 
 	return brood
 }

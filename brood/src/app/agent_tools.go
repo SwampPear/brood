@@ -52,6 +52,11 @@ var agentTools = []httpserver.Tool{
 		Description: "Your unread messages, oldest first; reading them empties the inbox. Read it when a line starting [brood a2a] appears in your terminal, and, since no line comes with your nudges off, when you start a task, before you touch shared code and when you finish a step. With wait_seconds, waits that long for something when nothing is unread.",
 		Arguments:   []httpserver.ToolArgument{{Name: "wait_seconds", Type: "integer", Description: "how long to wait for something when nothing is unread, up to 45; unsaid answers at once", Optional: true}},
 	},
+	{
+		Name:        "ask_person",
+		Description: "Ask the person a question you cannot go on without an answer to, such as leave for something destructive or a choice the files do not settle. It goes to their inbox in the app, in place of any question of yours still there. Stop once you have called it: their answer comes as mail in your inbox, however long they take.",
+		Arguments:   []httpserver.ToolArgument{{Name: "question", Type: "string", Description: "what you need the person to decide, with what they need to know to decide it"}},
+	},
 }
 
 // What an agent calls a tool with: each tool reads its own arguments.
@@ -62,6 +67,7 @@ type toolArguments struct {
 	Text        string `json:"text"`
 	Thread      string `json:"thread"`
 	WaitSeconds uint64 `json:"wait_seconds"`
+	Question    string `json:"question"`
 }
 
 // An agent calling brood's tools, by the seat its shell's token names.
@@ -105,6 +111,8 @@ func (c agentCaller) call(ctx context.Context, tool string, arguments json.RawMe
 		return c.seat.Send(given.To, given.Text, given.Thread)
 	case "a2a_inbox":
 		return c.seat.Inbox(ctx, time.Duration(given.WaitSeconds)*time.Second)
+	case "ask_person":
+		return c.askPerson(given.Question)
 	}
 
 	return "", failure.NotFound("brood has no tool %s", tool)
