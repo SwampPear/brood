@@ -116,7 +116,8 @@ export function NamedFilesTree({ kind, dimmed = [], running, stop }: NamedFilesT
             <TreeRow
               key={row.key}
               row={row}
-              icon={kind.icon}
+              icon={null}
+              groupIcon={kind.icon}
               dimmed={row.kind === 'file' && dimmed.includes(namedFileOf(kind, PROJECT_ROOT, row.path) ?? '')}
               selected={row.key === tabs.activeId}
               action={row.kind === 'group' && add}

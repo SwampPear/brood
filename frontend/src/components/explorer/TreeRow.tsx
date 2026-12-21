@@ -11,7 +11,8 @@ const INDENT = 0.85 // rem per level
 interface TreeRowProps {
   row: Row
   selected: boolean
-  icon?: IconName // A file's, in place of the one for its kind.
+  icon?: IconName | null // A file's, in place of the one for its kind, or none.
+  groupIcon?: IconName // The icon for the whole tree.
   dimmed?: boolean // Drawn as there but not in use.
   action?: ReactNode // At the row's end.
   menu?: MenuSection[] // Opened on it by a right click.
@@ -19,7 +20,7 @@ interface TreeRowProps {
   onActivate: () => void
 }
 
-export function TreeRow({ row, selected, icon = iconFor(row.name), dimmed = false, action, menu, drag, onActivate }: TreeRowProps) {
+export function TreeRow({ row, selected, icon = iconFor(row.name), groupIcon, dimmed = false, action, menu, drag, onActivate }: TreeRowProps) {
   const folder = row.kind !== 'file'
   const label = row.kind === 'file' ? displayName(row.name) : row.name
   const line = (
@@ -42,13 +43,15 @@ export function TreeRow({ row, selected, icon = iconFor(row.name), dimmed = fals
         }
       }}
     >
-      {row.kind === 'checkout' ? (
+      {row.kind === 'group' && groupIcon ? (
+        <Icon name={groupIcon} size={12} className="shrink-0" />
+      ) : row.kind === 'checkout' ? (
         <Icon name="branch" size={12} className="shrink-0 text-fg/40" />
       ) : folder ? (
         <Icon name={row.open ? 'chevron-down' : 'chevron-right'} size={12} className="shrink-0 text-fg/40" />
-      ) : (
+      ) : icon !== null ? (
         <Icon name={icon} size={12} className="shrink-0" />
-      )}
+      ) : null}
       <span className={`min-w-0 truncate ${dimmed ? 'opacity-50' : ''}`}>{label}</span>
       {action}
     </RowLine>
