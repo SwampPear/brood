@@ -11,6 +11,9 @@ import (
 // The line that opens a file's frontmatter, and the one that closes it.
 const frontmatterFence = "---"
 
+// What stands in for a question mark while the YAML is parsed: a character kept for private use, which no file has.
+const heldMark = '\uE000'
+
 // The keys an automation's frontmatter may hold, and those of a node in it.
 const (
 	activeKey     = "active"
@@ -46,9 +49,10 @@ func isFence(line string) bool {
 func readWritten(frontmatter string) (bool, []Node, error) {
 	// read the YAML under its first line again, so a line number in a refusal is the file's
 	var document yaml.Node
-	if err := yaml.Unmarshal([]byte(frontmatterFence+"\n"+frontmatter), &document); err != nil {
+	if err := yaml.Unmarshal([]byte(frontmatterFence+"\n"+withMarksHeld(frontmatter)), &document); err != nil {
 		return false, nil, err
 	}
+	putMarksBack(&document)
 	if len(document.Content) == 0 || isNull(document.Content[0]) {
 		return false, []Node{}, nil
 	}
@@ -73,6 +77,30 @@ func readWritten(frontmatter string) (bool, []Node, error) {
 	}
 
 	return active, nodes, nil
+}
+
+// Returns the YAML with a stand-in for each question mark that ends or is inside a word, as in [Needs Fix?], which is YAML the parser refuses. One that starts a word is left, since it can be YAML's own.
+func withMarksHeld(written string) string {
+	var held strings.Builder
+	before := ' '
+	for _, char := range written {
+		if char == '?' && !unicode.IsSpace(before) && !strings.ContainsRune("[{,", before) {
+			held.WriteRune(heldMark)
+		} else {
+			held.WriteRune(char)
+		}
+		before = char
+	}
+
+	return held.String()
+}
+
+// Puts the question marks back in what was read.
+func putMarksBack(read *yaml.Node) {
+	read.Value = strings.ReplaceAll(read.Value, string(heldMark), "?")
+	for _, inside := range read.Content {
+		putMarksBack(inside)
+	}
 }
 
 // Returns the nodes as they are written, in order, with a name written twice in it twice.

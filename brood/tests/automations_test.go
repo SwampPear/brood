@@ -169,6 +169,18 @@ func TestAnAutomationReadsAsItsGraphInItsOrder(t *testing.T) {
 	}
 }
 
+// Checks a node named with a question mark is read in a list, at its end or before another, as YAML and the page that writes it have it.
+func TestANodeNamedWithAQuestionMarkIsReadInAList(t *testing.T) {
+	_, project := startAPIForAgents(t)
+	writeProjectFile(t, project, "agents/one.md", agentThatDecides)
+	writeAgentsThatRun(t, project, "a?b", "two")
+	writeAutomation(t, project, "review", "  go: {trigger: manual}\n  Fix?: {after: [go], agent: one}\n  a: {after: [Fix?], agent: 'a?b'}\n  b: {after: [Fix?, \"a\"], agent: two}\n")
+	nodes := nodesRead(t, project)
+	if nodes[1].Name != "Fix?" || !reflect.DeepEqual(nodes[2].After, []string{"Fix?"}) || nodes[2].Agent != "a?b" || !reflect.DeepEqual(nodes[3].After, []string{"Fix?", "a"}) {
+		t.Fatalf("the nodes are %+v, want each question mark as it was written", nodes)
+	}
+}
+
 // Checks a schedule is written as a duration, as Go writes one.
 func TestAScheduleIsWrittenAsADuration(t *testing.T) {
 	_, handbook := startAPIWithProject(t)
