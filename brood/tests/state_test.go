@@ -150,3 +150,50 @@ func TestAnOlderConfigIsRead(t *testing.T) {
 		t.Fatalf("nudges are %v, want only codex switched off", profile.Nudges)
 	}
 }
+
+// Checks a change is made to what the file holds now, so what another program saved since brood started is kept and seen.
+func TestAChangeKeepsWhatAnotherProgramSaved(t *testing.T) {
+	folder := t.TempDir()
+	opened := openState(t, folder)
+	writeConfig(t, folder, `{"openProject": "/notes"}`)
+	if project := opened.Config().OpenProject; project == nil || *project != "/notes" {
+		t.Fatalf("the open project is %v, want the one saved since", project)
+	}
+	if _, err := opened.Update(addProfile("Work")); err != nil {
+		t.Fatal(err)
+	}
+	saved := openState(t, folder).Config()
+	if saved.OpenProject == nil || *saved.OpenProject != "/notes" || len(saved.Profiles) != 1 {
+		t.Fatalf("the saved config is %+v, want /notes open and one profile", saved)
+	}
+}
+
+// Checks brood answers that it failed, and writes nothing, when the config file stops being a config while it runs.
+func TestAConfigThatStopsBeingOneIsNotWrittenOver(t *testing.T) {
+	folder := t.TempDir()
+	api := startAPI(t, folder)
+	writeConfig(t, folder, "not a config")
+	if code, answer := send(t, http.MethodPost, api+"/api/profiles", `{"name": "Work", "color": "#818cf8"}`); code != http.StatusInternalServerError {
+		t.Fatalf("making a profile answered %d %s, want 500", code, answer)
+	}
+	if content, err := os.ReadFile(filepath.Join(folder, state.ConfigFileName)); err != nil || string(content) != "not a config" {
+		t.Fatalf("the config file holds %q (%v), want it left as it was", content, err)
+	}
+}
+
+// Checks a config brood cannot save is answered as brood's failure, not the request's, and changes nothing.
+func TestAConfigThatCannotBeSavedIsBroodsFailure(t *testing.T) {
+	folder := t.TempDir()
+	api := startAPI(t, folder)
+	if err := os.Chmod(folder, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
+	code, answer := send(t, http.MethodPost, api+"/api/profiles", `{"name": "Work", "color": "#818cf8"}`)
+	if code != http.StatusInternalServerError || !strings.Contains(answer, "could not save") {
+		t.Fatalf("making a profile answered %d %s, want 500 saying it could not save", code, answer)
+	}
+	if code, answer := send(t, http.MethodGet, api+"/api/config", ""); !strings.Contains(answer, `"profiles":[]`) {
+		t.Fatalf("the config is %d %s, want no profiles", code, answer)
+	}
+}

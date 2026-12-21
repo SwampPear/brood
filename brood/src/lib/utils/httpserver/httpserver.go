@@ -8,6 +8,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+
+	"github.com/SwampPear/brood/brood/src/lib/utils/failure"
 )
 
 // The key a request context keeps its user under.
@@ -64,6 +66,20 @@ func answer[In, Out any](w http.ResponseWriter, r *http.Request, method func(In)
 	// answer with JSON
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(output)
+}
+
+// Returns the status an error is answered with.
+func statusOf(err error) int {
+	switch failure.KindOf(err) {
+	case failure.KindNotFound:
+		return http.StatusNotFound
+	case failure.KindTaken:
+		return http.StatusConflict
+	case failure.KindInternal:
+		return http.StatusInternalServerError
+	}
+
+	return http.StatusBadRequest
 }
 
 // Answers that the request failed, with the status and the error.

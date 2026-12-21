@@ -10,7 +10,7 @@ import (
 	"github.com/SwampPear/brood/brood/src/lib/state"
 	"github.com/SwampPear/brood/brood/src/lib/terminal"
 	"github.com/SwampPear/brood/brood/src/lib/users"
-	"github.com/SwampPear/brood/brood/src/lib/utils/httpserver"
+	"github.com/SwampPear/brood/brood/src/lib/utils/failure"
 )
 
 // A profile to make.
@@ -44,7 +44,7 @@ func (a *App) CreateProfile(_ users.User, profile NewProfile) (state.Config, err
 	// add it and open it
 	return a.state.Update(func(config *state.Config) error {
 		if config.HasProfile(name) {
-			return httpserver.Taken("%s already exists", name)
+			return failure.Taken("%s already exists", name)
 		}
 		config.Profiles = append(config.Profiles, state.Profile{Name: name, Color: profile.Color})
 		config.Profile = &name
@@ -57,7 +57,7 @@ func (a *App) CreateProfile(_ users.User, profile NewProfile) (state.Config, err
 func (a *App) OpenProfile(_ users.User, profile ProfileToOpen) (state.Config, error) {
 	return a.state.Update(func(config *state.Config) error {
 		if !config.HasProfile(profile.Name) {
-			return httpserver.NotFound("there is no profile named %s", profile.Name)
+			return failure.NotFound("there is no profile named %s", profile.Name)
 		}
 		config.Profile = &profile.Name
 
@@ -71,7 +71,7 @@ func (a *App) ChangeProfile(_ users.User, name string, changes ProfileChanges) (
 		// find the profile
 		index := slices.IndexFunc(config.Profiles, func(profile state.Profile) bool { return profile.Name == name })
 		if index < 0 {
-			return httpserver.NotFound("there is no profile named %s", name)
+			return failure.NotFound("there is no profile named %s", name)
 		}
 
 		// change it
@@ -80,7 +80,7 @@ func (a *App) ChangeProfile(_ users.User, name string, changes ProfileChanges) (
 			return err
 		}
 		if profile.Name != name && config.HasProfile(profile.Name) {
-			return httpserver.Taken("%s already exists", profile.Name)
+			return failure.Taken("%s already exists", profile.Name)
 		}
 		config.Profiles[index] = profile
 
