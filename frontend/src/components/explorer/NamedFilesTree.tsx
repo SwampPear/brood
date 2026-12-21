@@ -24,6 +24,13 @@ import { flatten, rowKey, type Row } from '@/utils/explorer/Rows'
 import { displayName } from '@/utils/file/Files'
 import { TreeRow } from './TreeRow'
 
+// What is to be deleted: one of the kind, or a folder of them.
+interface Deleting {
+  kind: 'file' | 'folder'
+  name: string
+  path: string
+}
+
 interface NamedFilesTreeProps {
   kind: NamedFiles
   dimmed?: string[] // The names of those shown as not in use.
@@ -39,15 +46,15 @@ export function NamedFilesTree({ kind, dimmed = [], running, stop }: NamedFilesT
   const { toggled, toggle } = useToggled()
   const making = useAttempt()
   const [folderMadeIn, setFolderMadeIn] = useState<string | null>(null)
-  const [deleting, setDeleting] = useState<{ name: string; path: string } | null>(null)
+  const [deleting, setDeleting] = useState<Deleting | null>(null)
 
   // The folder a right click on a row makes in, and a drop on it moves to: the one it is, or the one a file is in; the heading's is the kind's own.
   const folderOf = (row: Row) => (row.kind === 'group' ? kind.folder : row.kind === 'dir' ? row.path : parentOf(row.path))
 
-  // A folder made in is opened, so what was made shows; the kind's own is the heading's row, which starts open.
+  // A folder made in is opened, so what was made shows; the kind's own is the heading's row.
   const reveal = (folder: string) => {
-    const key = rowKey(PROJECT_ROOT, folder)
-    if (folder !== kind.folder && !toggled.has(key)) toggle(key)
+    const key = rowKey(PROJECT_ROOT, folder === kind.folder ? '' : folder)
+    if (!toggled.has(key)) toggle(key)
   }
 
   const moveRefusalOf = (root: string, path: string) =>
@@ -72,18 +79,29 @@ export function NamedFilesTree({ kind, dimmed = [], running, stop }: NamedFilesT
     reveal(folder)
   }
 
-  const remove = async ({ name, path }: { name: string; path: string }) => {
-    if (running.includes(name)) await stop(name)
-    await files.remove(PROJECT_ROOT, path)
+  // Those with a run going that a delete takes: the one, or every one in the folder.
+  const runningIn = ({ kind: deleted, name, path }: Deleting) =>
+    running.filter((one) => (deleted === 'file' ? one === name : `${kind.folder}/${one}`.startsWith(`${path}/`)))
+
+  const remove = async (target: Deleting) => {
+    await Promise.all(runningIn(target).map(stop))
+    await (target.kind === 'folder' ? files.removeFolder(PROJECT_ROOT, target.path) : files.remove(PROJECT_ROOT, target.path))
   }
 
-  // One of the kind a row is, to delete from its menu.
-  const fileOf = (row: Row) => {
+  const describe = (target: Deleting) => {
+    const stops = runningIn(target).length > 0
+    if (target.kind === 'folder') return `${stops ? 'Stops the runs in it and deletes' : 'Deletes'} ${target.path} and everything in it.`
+    return `${stops ? 'Stops its run and deletes' : 'Deletes'} ${target.path}.`
+  }
+
+  // What a row's menu deletes: the one of the kind it is, or its folder. The heading's row deletes nothing.
+  const deletingOf = (row: Row): Deleting | null => {
+    if (row.kind === 'dir') return { kind: 'folder', name: row.name, path: row.path }
     const name = row.kind === 'file' ? namedFileOf(kind, PROJECT_ROOT, row.path) : null
-    return name === null ? null : { name, path: row.path }
+    return name === null ? null : { kind: 'file', name, path: row.path }
   }
 
-  const menuIn = (folder: string, file: { name: string; path: string } | null = null) =>
+  const menuIn = (folder: string, target: Deleting | null = null) =>
     menuOf(
       section({
         id: 'new',
@@ -96,7 +114,7 @@ export function NamedFilesTree({ kind, dimmed = [], running, stop }: NamedFilesT
           ),
         ],
       }),
-      section(file !== null && { id: 'delete', label: 'Delete', icon: 'trash', onSelect: () => setDeleting(file) }),
+      section(target !== null && { id: 'delete', label: 'Delete', icon: 'trash', onSelect: () => setDeleting(target) }),
     )
 
   const add = (
@@ -120,7 +138,7 @@ export function NamedFilesTree({ kind, dimmed = [], running, stop }: NamedFilesT
               dimmed={row.kind === 'file' && dimmed.includes(namedFileOf(kind, PROJECT_ROOT, row.path) ?? '')}
               selected={row.key === tabs.activeId}
               action={row.kind === 'group' && add}
-              menu={menuIn(folderOf(row), fileOf(row))}
+              menu={menuIn(folderOf(row), deletingOf(row))}
               drag={dragPropsOf(row)}
               onActivate={() => (row.kind === 'file' ? tabs.openFile(row.root, row.path) : toggle(row.key))}
             />
@@ -140,8 +158,8 @@ export function NamedFilesTree({ kind, dimmed = [], running, stop }: NamedFilesT
       {deleting !== null && (
         <DeleteConfirm
           name={deleting.name}
-          description={running.includes(deleting.name) ? `Stops its run and deletes ${deleting.path}.` : `Deletes ${deleting.path}.`}
-          confirmLabel={kind.deleteLabel}
+          description={describe(deleting)}
+          confirmLabel={deleting.kind === 'folder' ? 'Delete Folder' : kind.deleteLabel}
           onDelete={() => remove(deleting)}
           onClose={() => setDeleting(null)}
         />

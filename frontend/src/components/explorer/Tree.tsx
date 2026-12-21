@@ -102,10 +102,10 @@ export function Tree() {
     )
   }
 
-  // The folder or root made in is opened, so what was made shows: a folder starts closed and a root open, so each is open when toggled the other way.
+  // The folder or root made in is opened, so what was made shows.
   const reveal = ({ root, folder }: Place) => {
     const key = rowKey(root, folder)
-    if (toggled.has(key) === (folder === '')) toggle(key)
+    if (!toggled.has(key)) toggle(key)
   }
 
   const { dragPropsOf, failure: moveFailure } = useFileMove(
@@ -129,7 +129,7 @@ export function Tree() {
     if (row.kind === 'file') tabs.openFile(row.root, row.path)
     else if (row.kind === 'checkout' && row.root !== tabs.checkout) {
       tabs.chooseCheckout(row.root)
-      if (toggled.has(row.key)) toggle(row.key) // Closed when it was last on show, and opened by being chosen.
+      if (!toggled.has(row.key)) toggle(row.key) // Opened by being chosen.
     } else toggle(row.key)
   }
 

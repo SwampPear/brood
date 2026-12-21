@@ -3,6 +3,7 @@
 import { flushOpenDoc } from '@/hooks/doc/useDocText'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { deleteDoc, deleteFolder, moveDoc } from '@/utils/doc/Docs'
+import type { TabOf } from '@/types/Tab'
 import { docTab } from '@/utils/tabs/Tabs'
 
 // Moving and deleting a file: what was just typed in its tab is saved first, and the tab goes with it.
@@ -20,7 +21,7 @@ export function useDocFiles() {
       tabs.close([docTab(root, path)])
     },
     async removeFolder(root: string, path: string) {
-      const docs = tabs.allTabs.filter((tab) => tab.kind === 'doc' && tab.root === root && (tab.path === path || tab.path.startsWith(`${path}/`)))
+      const docs = tabs.allTabs.filter((tab): tab is TabOf<'doc'> => tab.kind === 'doc' && tab.root === root && tab.path.startsWith(`${path}/`))
       await Promise.all(docs.map((tab) => flushOpenDoc(root, tab.path)))
       await deleteFolder(root, path)
       tabs.close(docs)
