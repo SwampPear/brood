@@ -2,9 +2,11 @@
 
 import { useState } from 'react'
 import { ContextMenu } from '@/components/core/ContextMenu'
+import { DeleteConfirm } from '@/components/dialog/DeleteConfirm'
 import { TextPrompt } from '@/components/dialog/TextPrompt'
 import { Failure } from '@/components/form/Failure'
 import { useExtensions } from '@/hooks/extensions/useExtensions'
+import { useDocFiles } from '@/hooks/doc/useDocFiles'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useFileMove } from '@/hooks/explorer/useFileMove'
 import { useToggled } from '@/hooks/explorer/useToggled'
@@ -43,7 +45,9 @@ export function Tree() {
   const { toggled, toggle } = useToggled()
   const tabs = useTabs()
   const fileTypes = newFileTypesOf(useExtensions().data ?? [])
+  const files = useDocFiles()
   const [making, setMaking] = useState<Making | null>(null)
+  const [deleting, setDeleting] = useState<{ root: string; path: string; name: string; kind: 'file' | 'folder' } | null>(null)
 
   // Where a right click on a row makes something: beside a file, in a folder, or at the top of a root. A repository's row holds its checkouts, not files.
   const placeOf = (row: Row): Place | null => {
@@ -53,9 +57,13 @@ export function Tree() {
   }
 
   // Everything a right click makes sits under New; only the general sidebar menu offers a repo.
-  const menuOfPlace = (place: Place | null, general = false): MenuSection[] => {
+  const menuOfPlace = (place: Place | null, general = false, row?: Row): MenuSection[] => {
     const newRepo: MenuAction = { id: 'new-repo', label: 'New Repo', icon: 'plus', onSelect: () => setMaking({ kind: 'repo' }) }
     if (place === null) return []
+    if (general)
+      return menuOf(
+        section({ id: 'new', label: 'New', icon: 'plus', sections: [section(newRepo)] }),
+      )
     return menuOf(
       section({
         id: 'new',
@@ -81,16 +89,23 @@ export function Tree() {
               ],
             },
           ),
-          ...(general ? [section(newRepo)] : []),
         ),
       }),
+      section(
+        (row?.kind === 'file' || row?.kind === 'dir') && {
+          id: 'delete',
+          label: 'Delete',
+          icon: 'trash',
+          onSelect: () => setDeleting({ root: row.root, path: row.path, name: row.name, kind: row.kind === 'dir' ? 'folder' : 'file' }),
+        },
+      ),
     )
   }
 
-  // The folder or root made in is opened, so what was made shows.
+  // The folder or root made in is opened, so what was made shows: a folder starts closed and a root open, so each is open when toggled the other way.
   const reveal = ({ root, folder }: Place) => {
     const key = rowKey(root, folder)
-    if (!toggled.has(key)) toggle(key)
+    if (toggled.has(key) === (folder === '')) toggle(key)
   }
 
   const { dragPropsOf, failure: moveFailure } = useFileMove(
@@ -129,7 +144,7 @@ export function Tree() {
               row={row}
               groupIcon={row.kind === 'group' ? (row.root === PROJECT_ROOT ? 'folder-open' : 'repo') : undefined}
               selected={row.key === tabs.activeId}
-              menu={menuOfPlace(placeOf(row))}
+              menu={menuOfPlace(placeOf(row), false, row)}
               drag={dragPropsOf(row)}
               onActivate={() => activate(row)}
             />
@@ -155,6 +170,15 @@ export function Tree() {
           placeholder="plans"
           onSubmit={(name) => makeFolder(making.place, name)}
           onClose={() => setMaking(null)}
+        />
+      )}
+      {deleting !== null && (
+        <DeleteConfirm
+          name={deleting.name}
+          description={deleting.kind === 'folder' ? `Deletes ${deleting.path} and everything in it.` : `Deletes ${deleting.path}.`}
+          confirmLabel="Delete"
+          onDelete={() => (deleting.kind === 'folder' ? files.removeFolder(deleting.root, deleting.path) : files.remove(deleting.root, deleting.path))}
+          onClose={() => setDeleting(null)}
         />
       )}
     </>

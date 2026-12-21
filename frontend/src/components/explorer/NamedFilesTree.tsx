@@ -44,10 +44,10 @@ export function NamedFilesTree({ kind, dimmed = [], running, stop }: NamedFilesT
   // The folder a right click on a row makes in, and a drop on it moves to: the one it is, or the one a file is in; the heading's is the kind's own.
   const folderOf = (row: Row) => (row.kind === 'group' ? kind.folder : row.kind === 'dir' ? row.path : parentOf(row.path))
 
-  // A folder made in is opened, so what was made shows.
+  // A folder made in is opened, so what was made shows; the kind's own is the heading's row, which starts open.
   const reveal = (folder: string) => {
     const key = rowKey(PROJECT_ROOT, folder)
-    if (!toggled.has(key)) toggle(key)
+    if (folder !== kind.folder && !toggled.has(key)) toggle(key)
   }
 
   const moveRefusalOf = (root: string, path: string) =>
@@ -96,7 +96,7 @@ export function NamedFilesTree({ kind, dimmed = [], running, stop }: NamedFilesT
           ),
         ],
       }),
-      section(file !== null && { id: 'delete', label: kind.deleteLabel, icon: 'trash', onSelect: () => setDeleting(file) }),
+      section(file !== null && { id: 'delete', label: 'Delete', icon: 'trash', onSelect: () => setDeleting(file) }),
     )
 
   const add = (

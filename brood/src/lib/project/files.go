@@ -146,6 +146,35 @@ func DeleteFile(rootFolder, path string) error {
 	return os.Remove(filepath.Join(rootFolder, filepath.FromSlash(path)))
 }
 
+// Deletes a folder and everything in it, refusing the root folder and any path outside it.
+func DeleteFolder(rootFolder, path string) error {
+	folder, err := localFolder(rootFolder, path)
+	if err != nil {
+		return err
+	}
+	if path == "" {
+		return fmt.Errorf("cannot delete the root folder")
+	}
+
+	target := filepath.Join(folder, filepath.FromSlash(path))
+	resolved, err := filepath.EvalSymlinks(target)
+	if err != nil {
+		return err
+	}
+	if resolved == folder || !isWithin(folder, resolved) {
+		return fmt.Errorf("%s is outside this folder", path)
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%s is not a folder", path)
+	}
+
+	return os.RemoveAll(target)
+}
+
 // Returns an image's media type and its bytes. A file that is not an image is refused.
 func ReadImage(rootFolder, path string) (string, []byte, error) {
 	// find the image

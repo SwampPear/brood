@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 
-// The rows of a tree the person has opened.
+// The rows of a tree the person has turned from how they start.
 export function useToggled() {
   const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set())
   return {

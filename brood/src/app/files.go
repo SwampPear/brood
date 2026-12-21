@@ -74,6 +74,16 @@ func (a *App) DeleteFile(_ users.User, file FilePlace) (struct{}, error) {
 	return struct{}{}, project.DeleteFile(folder, file.Path)
 }
 
+// Deletes a folder from a root.
+func (a *App) DeleteFolder(_ users.User, folder FilePlace) (struct{}, error) {
+	root, err := a.rootFolder(folder.Root)
+	if err != nil {
+		return struct{}{}, err
+	}
+
+	return struct{}{}, project.DeleteFolder(root, folder.Path)
+}
+
 // Moves a file within its root, which is how one is renamed.
 func (a *App) MoveFile(_ users.User, move FileMove) (struct{}, error) {
 	folder, err := a.rootFolder(move.Root)
