@@ -9,8 +9,8 @@ import (
 	"github.com/SwampPear/brood/brood/src/lib/utils/httpserver"
 )
 
-// Returns brood's api server, which answers this computer alone, and of the pages in a browser only those on the origins.
-func Server(a *app.App, userOf func(net.Conn) users.User, origins []string) *http.Server {
+// Returns brood's api server, which answers this computer alone, and of the pages in a browser only those on the origins. It serves the built site in the folder beside the api, when there is one.
+func Server(a *app.App, userOf func(net.Conn) users.User, origins []string, siteFolder string) *http.Server {
 	routes := http.NewServeMux()
 
 	// routes
@@ -65,7 +65,11 @@ func Server(a *app.App, userOf func(net.Conn) users.User, origins []string) *htt
 	all := http.NewServeMux()
 	all.Handle("GET /extensions.js", httpserver.JSON(a.ExtensionsSDK))
 	all.Handle("GET /extensions/{path...}", httpserver.JSONFor("path", a.ExtensionFile))
-	all.Handle("/", guarded)
+	all.Handle("/api/", guarded)
+	all.Handle("/mcp/", guarded)
+
+	// the site's files, which a browser asks for before any page of it has an origin
+	all.Handle("/", httpserver.Site(siteFolder))
 
 	return httpserver.Server(httpserver.OnlyThisComputer(all), userOf)
 }

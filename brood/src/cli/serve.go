@@ -36,7 +36,12 @@ func serve(arguments []string, stdout io.Writer) error {
 	port := flags.Int("port", listeners.DefaultPort, "")
 	sshAddress := flags.String("ssh", "", "")
 	origins := flags.String("origins", "", "")
+	site := flags.String("site", "", "")
 	if err := flags.Parse(arguments); err != nil {
+		return err
+	}
+	pages, err := pagesOf(*origins, *site, *port)
+	if err != nil {
 		return err
 	}
 
@@ -67,7 +72,20 @@ func serve(arguments []string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "brood could not watch the open project, so its pages will not hear of changes there: %v\n", err)
 	}
 
-	return serveAll(brood, listeners, originsIn(*origins))
+	return serveAll(brood, listeners, pages, *site)
+}
+
+// Returns the origins whose pages brood answers: those in the comma separated list, and brood's own under both names of this machine when it serves the site in the folder, which must hold a built one.
+func pagesOf(list, siteFolder string, port int) ([]string, error) {
+	origins := originsIn(list)
+	if siteFolder == "" {
+		return origins, nil
+	}
+	if info, err := os.Stat(filepath.Join(siteFolder, httpserver.SiteHomePage)); err != nil || info.IsDir() {
+		return nil, fmt.Errorf("--site %s holds no built site: it has no %s", siteFolder, httpserver.SiteHomePage)
+	}
+
+	return append(origins, "http://"+listeners.PortAddress(port), fmt.Sprintf("http://localhost:%d", port)), nil
 }
 
 // Opens brood's state in the folder, and says so when it had to move a config file it could not read aside.
@@ -136,7 +154,7 @@ func originsIn(list string) []string {
 }
 
 // Serves the api on every listener until one fails or brood is interrupted, then stops the rest, closes brood and returns the first error.
-func serveAll(brood *app.App, listeners []listeners.Listener, origins []string) error {
+func serveAll(brood *app.App, listeners []listeners.Listener, origins []string, siteFolder string) error {
 	// stop on an interrupt
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -153,7 +171,7 @@ func serveAll(brood *app.App, listeners []listeners.Listener, origins []string) 
 	results := make(chan error, len(listeners))
 	for _, listener := range listeners {
 		go func() {
-			results <- httpserver.Serve(ctx, listener, api.Server(brood, listener.UserOf, origins))
+			results <- httpserver.Serve(ctx, listener, api.Server(brood, listener.UserOf, origins, siteFolder))
 		}()
 	}
 

@@ -12,6 +12,7 @@ Commands:
              --port <port>     listen on 127.0.0.1:<port> (default 4100)
              --ssh <address>   also listen for SSH at <address>, such as :2222, for the users in the users file
              --origins <list>  let the pages on these origins reach brood, comma separated, such as http://localhost:3000
+             --site <folder>   serve the built site in <folder> at / beside the api, and let its pages reach brood
   help     Print this
 
 brood keeps its users file, SSH host key and config in its data folder: ~/Library/Application Support/brood on macOS, ~/.config/brood on Linux.
