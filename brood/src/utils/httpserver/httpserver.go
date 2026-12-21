@@ -57,14 +57,14 @@ func Action[U, In any](method func(U, In) error) http.HandlerFunc {
 	}
 }
 
-// Answers that the request failed, with the error as JSON.
+// Answers that the request failed.
 func refuse(w http.ResponseWriter, err error) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusBadRequest)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 }
 
-// Serves http on the listener until ctx is cancelled, then shuts the server down.
+// Serves http on the listener.
 func Serve(ctx context.Context, listener net.Listener, server *http.Server) error {
 	// shut down when ctx is cancelled
 	go func() {

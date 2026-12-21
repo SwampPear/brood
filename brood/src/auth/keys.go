@@ -84,7 +84,7 @@ func (f UsersFile) UserOf(key ssh.PublicKey) (users.User, error) {
 	// find the key's line
 	for _, entry := range entries {
 		if sameKey(entry.key, key) {
-			return users.Named(entry.name)
+			return users.User{Name: entry.name}, nil
 		}
 	}
 

@@ -109,11 +109,7 @@ func (l *sshListener) serve(connection net.Conn) {
 	go ssh.DiscardRequests(requests)
 
 	// forward each channel to the api as the key's user
-	user, err := users.Named(server.Permissions.Extensions["user"])
-	if err != nil {
-		log.Printf("brood refused an SSH connection: %v", err)
-		return
-	}
+	user := users.User{Name: server.Permissions.Extensions["user"]}
 	for newChannel := range channels {
 		// refuse anything but a forward
 		if newChannel.ChannelType() != "direct-tcpip" {

@@ -31,8 +31,9 @@ func Named(name string) (User, error) {
 	return User{Name: name}, nil
 }
 
-// Refuses a name that is not 1 to 64 letters, digits, '-', '_' or '.'.
+// Validates a user's name.
 func validateName(name string) error {
+	// refuse a name that is not 1 to 64 letters, digits, '-', '_' or '.'
 	if !regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`).MatchString(name) {
 		return fmt.Errorf("%q is not a user name: use 1 to 64 letters, digits, '-', '_' or '.'", name)
 	}
