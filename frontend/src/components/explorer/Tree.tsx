@@ -52,10 +52,10 @@ export function Tree() {
     return { root: row.root, folder: row.path }
   }
 
-  // Everything a right click makes sits under New, so the menu stays one entry long; a repository's row makes only a repo, so it gets that one entry.
-  const menuOfPlace = (place: Place | null): MenuSection[] => {
+  // Everything a right click makes sits under New; only the general sidebar menu offers a repo.
+  const menuOfPlace = (place: Place | null, general = false): MenuSection[] => {
     const newRepo: MenuAction = { id: 'new-repo', label: 'New Repo', icon: 'plus', onSelect: () => setMaking({ kind: 'repo' }) }
-    if (place === null) return menuOf(section(newRepo))
+    if (place === null) return []
     return menuOf(
       section({
         id: 'new',

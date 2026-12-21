@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { ContextMenu } from '@/components/core/ContextMenu'
-import { ICON_BUTTON } from '@/components/core/IconButton'
+import { ICON_BUTTON_ANCHOR } from '@/components/core/IconButton'
+import { Menu } from '@/components/core/Menu'
 import { DeleteConfirm } from '@/components/dialog/DeleteConfirm'
 import { TextPrompt } from '@/components/dialog/TextPrompt'
 import { Failure } from '@/components/form/Failure'
@@ -84,28 +85,26 @@ export function NamedFilesTree({ kind, dimmed = [], running, stop }: NamedFilesT
 
   const menuIn = (folder: string, file: { name: string; path: string } | null = null) =>
     menuOf(
-      section(
-        { id: 'new', label: kind.newLabel, icon: 'plus', onSelect: () => make(folder) },
-        { id: 'new-folder', label: 'New Folder', icon: 'folder-open', onSelect: () => setFolderMadeIn(folder) },
-      ),
+      section({
+        id: 'new',
+        label: 'New',
+        icon: 'plus',
+        sections: [
+          section(
+            { id: 'new-named-file', label: kind.newLabel, icon: kind.icon, onSelect: () => make(folder) },
+            { id: 'new-folder', label: 'New Folder', icon: 'folder-open', onSelect: () => setFolderMadeIn(folder) },
+          ),
+        ],
+      }),
       section(file !== null && { id: 'delete', label: kind.deleteLabel, icon: 'trash', onSelect: () => setDeleting(file) }),
     )
 
   const add = (
-    <button
-      type="button"
-      className={`${ICON_BUTTON} ml-auto`}
-      aria-label={kind.newLabel}
-      title={kind.newLabel}
-      disabled={making.busy}
-      onClick={(event) => {
-        event.stopPropagation()
-        make(kind.folder)
-      }}
-      onKeyDown={(event) => event.stopPropagation()}
-    >
-      <Icon name="plus" size={12} />
-    </button>
+    <span className="ml-auto inline-flex" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+      <Menu label={`New in ${kind.label}`} sections={menuIn(kind.folder)} align="end" anchorClass={ICON_BUTTON_ANCHOR}>
+        <Icon name="plus" size={12} />
+      </Menu>
+    </span>
   )
 
   return (

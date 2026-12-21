@@ -39,7 +39,7 @@ function MenuItemRow({ kit, action, radio }: { kit: MenuKit; action: MenuAction;
       </kit.ItemIndicator>
     </kit.RadioItem>
   ) : (
-    <kit.Item className={ITEM} onSelect={action.onSelect}>
+    <kit.Item className={action.icon === 'trash' ? `${ITEM} text-danger data-highlighted:text-danger` : ITEM} onSelect={action.onSelect}>
       <MenuRow entry={action} />
     </kit.Item>
   )
