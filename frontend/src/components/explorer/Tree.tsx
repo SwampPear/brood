@@ -127,6 +127,7 @@ export function Tree() {
             <TreeRow
               key={row.key}
               row={row}
+              groupIcon={row.kind === 'group' ? (row.root === PROJECT_ROOT ? 'folder-open' : 'repo') : undefined}
               selected={row.key === tabs.activeId}
               menu={menuOfPlace(placeOf(row))}
               drag={dragPropsOf(row)}
