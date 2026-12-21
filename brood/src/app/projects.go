@@ -80,7 +80,7 @@ func (a *App) CreateProject(_ users.User, made NewProject) (Projects, error) {
 	return a.openProjectFolder(folder)
 }
 
-// Renames a project's folder where it stands, and keeps the project's place among the ones opened.
+// Renames a project's folder where it stands, and keeps the project's place among the ones opened. Its shells follow it.
 func (a *App) RenameProject(_ users.User, renamed ProjectRename) (Projects, error) {
 	// check the name
 	name := strings.TrimSpace(renamed.Name)
@@ -102,6 +102,7 @@ func (a *App) RenameProject(_ users.User, renamed ProjectRename) (Projects, erro
 			return err
 		}
 		moveProjectFolder(config, from, to)
+		a.shells.ProjectMoved(from, to)
 
 		return nil
 	})
@@ -109,14 +110,15 @@ func (a *App) RenameProject(_ users.User, renamed ProjectRename) (Projects, erro
 	return a.projectsAfter(config, err)
 }
 
-// Deletes a project's folder with every repo in it, and forgets the project. One whose folder is already gone is only forgotten. When it was the open project, the most recent one that still opens takes its place.
+// Deletes a project's folder with every repo in it, ends its shells, and forgets the project. One whose folder is already gone is only forgotten. When it was the open project, the most recent one that still opens takes its place.
 func (a *App) DeleteProject(_ users.User, deleted ProjectFolder) (Projects, error) {
 	folder := deleted.Folder
 	config, err := a.state.Update(func(config *state.Config) error {
-		// delete the folder
+		// end its shells and delete the folder
 		if !slices.Contains(config.ProjectFolders, folder) {
 			return failure.NotFound("there is no project at %s", folder)
 		}
+		a.shells.FinishProject(folder)
 		if err := project.Delete(folder); err != nil {
 			return err
 		}

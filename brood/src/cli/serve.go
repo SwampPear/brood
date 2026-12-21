@@ -133,16 +133,18 @@ func originsIn(list string) []string {
 	return origins
 }
 
-// Serves the api on every listener until one fails or brood is interrupted, then stops the rest and returns the first error.
+// Serves the api on every listener until one fails or brood is interrupted, then stops the rest, closes brood and returns the first error.
 func serveAll(brood *app.App, listeners []listeners.Listener, origins []string) error {
 	// stop on an interrupt
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	// close brood when the serving is to stop, or a page still listening for events would hold it open
+	closed := make(chan struct{})
 	go func() {
 		<-ctx.Done()
 		brood.Close()
+		close(closed)
 	}()
 
 	// serve the api on each listener
@@ -161,6 +163,10 @@ func serveAll(brood *app.App, listeners []listeners.Listener, origins []string) 
 			stop()
 		}
 	}
+
+	// wait for brood to close, or a shell would be left running
+	stop()
+	<-closed
 
 	return first
 }

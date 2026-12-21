@@ -1,9 +1,12 @@
 package app
 
 import (
+	"sync"
+
 	"github.com/SwampPear/brood/brood/src/lib/auth"
 	"github.com/SwampPear/brood/brood/src/lib/events"
 	"github.com/SwampPear/brood/brood/src/lib/state"
+	"github.com/SwampPear/brood/brood/src/lib/terminal"
 	"github.com/SwampPear/brood/brood/src/lib/watch"
 )
 
@@ -13,8 +16,12 @@ var Version = "0.3.3"
 type App struct {
 	usersFile        auth.UsersFile
 	state            *state.State
-	events           *events.Feed   // what every page is told changed
-	watcher          *watch.Watcher // tells the events of what changes in the open project
+	events           *events.Feed     // what every page is told changed
+	watcher          *watch.Watcher   // tells the events of what changes in the open project
+	shells           *terminal.Shells // the running shells, which outlive the pages watching them
+	lock             sync.Mutex
+	closing          bool           // brood is stopping, and takes no new page on a shell
+	attached         sync.WaitGroup // the pages attached to shells
 	extensionsFolder string         // where the extensions are, each in a folder of its name
 }
 
@@ -22,11 +29,20 @@ type App struct {
 func New(usersFile auth.UsersFile, state *state.State, extensionsFolder string) *App {
 	feed := events.NewFeed()
 
-	return &App{usersFile: usersFile, state: state, events: feed, watcher: watch.New(feed), extensionsFolder: extensionsFolder}
+	return &App{usersFile: usersFile, state: state, events: feed, watcher: watch.New(feed), shells: terminal.NewShells(feed), extensionsFolder: extensionsFolder}
 }
 
-// Ends what brood keeps running between requests, so it can stop: the watch on the open project, and each page's events.
+// Ends what brood keeps running between requests, so it can stop: the shells, once each page on one is told why, the watch on the open project, and each page's events.
 func (a *App) Close() {
+	// take no new page on a shell
+	a.lock.Lock()
+	a.closing = true
+	a.lock.Unlock()
+
+	// end the shells, and wait for their pages to hear of it
+	a.shells.Close()
+	a.attached.Wait()
+
 	a.watcher.Close()
 	a.events.Close()
 }

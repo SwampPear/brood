@@ -71,13 +71,24 @@ func (a *App) OpenBranch(_ users.User, branch BranchPlace) (CheckedOut, error) {
 	return CheckedOut{Root: root}, err
 }
 
-// Takes a worktree off disk and keeps its branch.
+// Takes a worktree off disk and keeps its branch. The shells in it end only once git has let it go.
 func (a *App) RemoveWorktree(_ users.User, worktree RootPlace) (struct{}, error) {
+	// find its folder while it is still a root
 	if _, err := a.knownProject(worktree.Project); err != nil {
 		return struct{}{}, err
 	}
+	folder, err := project.RootFolder(worktree.Project, worktree.Root)
+	if err != nil {
+		return struct{}{}, err
+	}
 
-	return struct{}{}, project.RemoveWorktree(worktree.Project, worktree.Root)
+	// remove it, then end its shells
+	if err := project.RemoveWorktree(worktree.Project, worktree.Root); err != nil {
+		return struct{}{}, err
+	}
+	a.shells.FinishIn(folder)
+
+	return struct{}{}, nil
 }
 
 // Returns the config when the folder is a project brood has opened, and refuses any other folder.
