@@ -1,0 +1,124 @@
+// The serve command: runs brood on the local port, and over SSH when asked, until interrupted.
+
+package cli
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+
+	"github.com/SwampPear/brood/brood/src/api"
+	"github.com/SwampPear/brood/brood/src/app"
+	"github.com/SwampPear/brood/brood/src/auth"
+	"github.com/SwampPear/brood/brood/src/listeners"
+	"github.com/SwampPear/brood/brood/src/utils/httpserver"
+)
+
+// The names of the files brood keeps in its data folder.
+const (
+	usersFileName = "users"
+	hostKeyName   = "ssh_host_ed25519_key"
+)
+
+// Runs brood on the local port, and over SSH with --ssh, until interrupted or one of them fails.
+func serve(arguments []string, stdout io.Writer) error {
+	// read flags, reporting errors without printing Go's default usage
+	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	port := flags.Int("port", listeners.DefaultPort, "")
+	sshAddress := flags.String("ssh", "", "")
+	data := flags.String("data", "", "")
+	if err := flags.Parse(arguments); err != nil {
+		return err
+	}
+
+	// find the users file and host key
+	folder, err := dataFolder(*data)
+	if err != nil {
+		return err
+	}
+	usersFile := auth.UsersFile(filepath.Join(folder, usersFileName))
+	hostKeyPath := filepath.Join(folder, hostKeyName)
+
+	// listen
+	listeners, err := listen(*port, *sshAddress, hostKeyPath, usersFile, stdout)
+	if err != nil {
+		return err
+	}
+
+	return serveAll(app.New(usersFile), listeners)
+}
+
+// Returns the folder for the users file and host key, creating it if needed.
+func dataFolder(flagged string) (string, error) {
+	// default to brood in the user config folder
+	folder := flagged
+	if folder == "" {
+		config, err := os.UserConfigDir()
+		if err != nil {
+			return "", fmt.Errorf("brood could not find a folder for its data: pass --data <dir>: %w", err)
+		}
+		folder = filepath.Join(config, "brood")
+	}
+
+	// create it
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		return "", err
+	}
+
+	return folder, nil
+}
+
+// Listens on the local port, and for SSH at the address when there is one, and says where.
+func listen(port int, sshAddress, hostKeyPath string, usersFile auth.UsersFile, stdout io.Writer) ([]listeners.Listener, error) {
+	// listen on the local port
+	local, err := listeners.OnPort(port)
+	if err != nil {
+		return nil, fmt.Errorf("brood could not serve on %s: %w", listeners.PortAddress(port), err)
+	}
+	fmt.Fprintf(stdout, "brood is listening on http://%s\n", listeners.PortAddress(port))
+	if sshAddress == "" {
+		return []listeners.Listener{local}, nil
+	}
+
+	// listen for SSH too
+	remote, err := listeners.OnSSH(sshAddress, hostKeyPath, usersFile)
+	if err != nil {
+		_ = local.Close()
+		return nil, fmt.Errorf("brood could not serve SSH on %s: %w", sshAddress, err)
+	}
+	fmt.Fprintf(stdout, "brood is listening for SSH on %s\n", sshAddress)
+
+	return []listeners.Listener{local, remote}, nil
+}
+
+// Serves the api on every listener until one fails or brood is interrupted, then stops the rest and returns the first error.
+func serveAll(brood *app.App, listeners []listeners.Listener) error {
+	// stop on an interrupt
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// serve the api on each listener
+	results := make(chan error, len(listeners))
+	for _, listener := range listeners {
+		go func() {
+			results <- httpserver.Serve(ctx, listener, api.Server(brood, listener.UserOf))
+		}()
+	}
+
+	// wait for them all, stopping the rest when one fails
+	var first error
+	for range listeners {
+		if err := <-results; err != nil && first == nil {
+			first = err
+			stop()
+		}
+	}
+
+	return first
+}

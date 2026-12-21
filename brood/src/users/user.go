@@ -1,4 +1,6 @@
-package auth
+// A user of brood: what one is, what name one may have, and who the local one is.
+
+package users
 
 import (
 	"fmt"
@@ -16,13 +18,24 @@ func Local() User {
 	if account, err := user.Current(); err == nil {
 		return User{Name: account.Username}
 	}
+
 	return User{Name: "local"}
 }
 
 // Returns the user with this name, refusing a name that is invalid.
 func Named(name string) (User, error) {
-	if !regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`).MatchString(name) {
-		return User{}, fmt.Errorf("%q is not a user name: use 1 to 64 letters, digits, '-', '_' or '.'", name)
+	if err := validateName(name); err != nil {
+		return User{}, err
 	}
+
 	return User{Name: name}, nil
+}
+
+// Refuses a name that is not 1 to 64 letters, digits, '-', '_' or '.'.
+func validateName(name string) error {
+	if !regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`).MatchString(name) {
+		return fmt.Errorf("%q is not a user name: use 1 to 64 letters, digits, '-', '_' or '.'", name)
+	}
+
+	return nil
 }

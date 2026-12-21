@@ -1,28 +1,26 @@
+// Tests of the command line through the built binary: serve answering on its port, and usage errors.
+
 package tests
 
 import (
+	"net/http"
 	"strings"
 	"testing"
-
-	"github.com/SwampPear/brood/brood/src/app"
 )
 
-// Checks brood status talks to brood serve.
-func TestStatusReachesARunningBrood(t *testing.T) {
+// Checks brood serve answers the api on its port.
+func TestServeAnswersOnItsPort(t *testing.T) {
 	port := freePort(t)
-	startBrood(t, func() bool { return brood(t, "", "status", "--port", port).succeeded }, "serve", "--port", port)
+	var response *http.Response
+	startBrood(t, func() bool {
+		var err error
+		response, err = http.Get("http://127.0.0.1:" + port + "/api/status")
+		return err == nil
+	}, "serve", "--port", port, "--data", t.TempDir())
+	defer response.Body.Close()
 
-	status := brood(t, "", "status", "--port", port)
-	if !status.succeeded || !strings.HasPrefix(status.stdout, app.Version+" as ") {
-		t.Fatalf("status printed %q, %q", status.stdout, status.stderr)
-	}
-}
-
-// Checks the error names brood serve.
-func TestStatusSaysHowToStartBroodWhenItIsNotRunning(t *testing.T) {
-	status := brood(t, "", "status", "--port", freePort(t))
-	if status.succeeded || !strings.Contains(status.stderr, "start it with `brood serve`") {
-		t.Fatalf("status printed %q", status.stderr)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("brood serve answered %s", response.Status)
 	}
 }
 

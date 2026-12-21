@@ -1,3 +1,5 @@
+// Tests of reaching brood over SSH: linked, unknown and removed keys, the refusal of a shell, and the keys adding a user rejects.
+
 package tests
 
 import (
@@ -5,6 +7,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -28,18 +31,48 @@ func newKey(t *testing.T) (ssh.Signer, string) {
 	return signer, strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey())))
 }
 
-// Starts brood with SSH on, keeping its data in the folder, and returns the SSH address.
-func serveOverSSH(t *testing.T, data string) string {
+// Starts brood with SSH on, and returns its SSH address and the address of its api on the local port.
+func serveOverSSH(t *testing.T) (string, string) {
 	t.Helper()
 	address := "127.0.0.1:" + freePort(t)
+	port := freePort(t)
 	startBrood(t, func() bool {
 		connection, err := net.Dial("tcp", address)
 		if err == nil {
 			_ = connection.Close()
 		}
 		return err == nil
-	}, "serve", "--port", freePort(t), "--ssh", address, "--data", data)
-	return address
+	}, "serve", "--port", port, "--ssh", address, "--data", t.TempDir())
+	return address, "http://127.0.0.1:" + port
+}
+
+// Sends the users route the JSON body, and returns the status code and what brood answered.
+func changeUsers(t *testing.T, method, api, body string) (int, string) {
+	t.Helper()
+	request, err := http.NewRequest(method, api+"/api/users", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	answer, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return response.StatusCode, string(answer)
+}
+
+// Links the public key to the user through the api.
+func addUser(t *testing.T, api, name, publicKey string) (int, string) {
+	t.Helper()
+	body, err := json.Marshal(app.UserToAdd{Name: name, Key: publicKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return changeUsers(t, http.MethodPost, api, string(body))
 }
 
 // Connects to brood over SSH with the key.
@@ -71,12 +104,12 @@ func statusOverSSH(t *testing.T, client *ssh.Client) app.Status {
 
 // Checks a request forwarded over SSH is from the user the key is linked to.
 func TestAUserReachesBroodOverSSHWithTheirKey(t *testing.T) {
-	data := t.TempDir()
+	address, api := serveOverSSH(t)
 	key, publicKey := newKey(t)
-	if added := brood(t, "", "user", "add", "alice", "--key", publicKey, "--data", data); !added.succeeded {
-		t.Fatalf("user add failed: %s", added.stderr)
+	if code, answer := addUser(t, api, "alice", publicKey); code != http.StatusNoContent {
+		t.Fatalf("adding a user answered %d %s", code, answer)
 	}
-	client, err := dialSSH(serveOverSSH(t, data), key)
+	client, err := dialSSH(address, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,8 +121,9 @@ func TestAUserReachesBroodOverSSHWithTheirKey(t *testing.T) {
 
 // Checks an SSH connection with an unknown key is refused.
 func TestBroodRefusesAKeyNoUserHas(t *testing.T) {
+	address, _ := serveOverSSH(t)
 	key, _ := newKey(t)
-	if client, err := dialSSH(serveOverSSH(t, t.TempDir()), key); err == nil {
+	if client, err := dialSSH(address, key); err == nil {
 		client.Close()
 		t.Fatal("brood let in a key no user has")
 	}
@@ -97,12 +131,11 @@ func TestBroodRefusesAKeyNoUserHas(t *testing.T) {
 
 // Checks removing a user stops their key at the next connection, without restarting brood.
 func TestARemovedUserIsRefused(t *testing.T) {
-	data := t.TempDir()
+	address, api := serveOverSSH(t)
 	key, publicKey := newKey(t)
-	brood(t, "", "user", "add", "alice", "--key", publicKey, "--data", data)
-	address := serveOverSSH(t, data)
-	if removed := brood(t, "", "user", "remove", "alice", "--data", data); !removed.succeeded {
-		t.Fatalf("user remove failed: %s", removed.stderr)
+	addUser(t, api, "alice", publicKey)
+	if code, answer := changeUsers(t, http.MethodDelete, api, `{"name": "alice"}`); code != http.StatusNoContent {
+		t.Fatalf("removing a user answered %d %s", code, answer)
 	}
 	if client, err := dialSSH(address, key); err == nil {
 		client.Close()
@@ -112,10 +145,10 @@ func TestARemovedUserIsRefused(t *testing.T) {
 
 // Checks brood refuses a session, so a user can only reach the api.
 func TestSSHGivesNoShell(t *testing.T) {
-	data := t.TempDir()
+	address, api := serveOverSSH(t)
 	key, publicKey := newKey(t)
-	brood(t, "", "user", "add", "alice", "--key", publicKey, "--data", data)
-	client, err := dialSSH(serveOverSSH(t, data), key)
+	addUser(t, api, "alice", publicKey)
+	client, err := dialSSH(address, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,15 +159,15 @@ func TestSSHGivesNoShell(t *testing.T) {
 	}
 }
 
-// Checks user add takes only one valid key, once.
-func TestUserAddRefusesABadOrRepeatedKey(t *testing.T) {
-	data := t.TempDir()
+// Checks adding a user takes only one valid key, once.
+func TestAddingAUserRefusesABadOrRepeatedKey(t *testing.T) {
+	_, api := serveOverSSH(t)
 	_, publicKey := newKey(t)
-	if bad := brood(t, "", "user", "add", "alice", "--key", "ssh-ed25519 nonsense", "--data", data); bad.succeeded || !strings.Contains(bad.stderr, "is not one public SSH key") {
-		t.Fatalf("user add of a bad key printed %q", bad.stderr)
+	if code, answer := addUser(t, api, "alice", "ssh-ed25519 nonsense"); code != http.StatusBadRequest || !strings.Contains(answer, "is not one public SSH key") {
+		t.Fatalf("adding a bad key answered %d %s", code, answer)
 	}
-	brood(t, "", "user", "add", "alice", "--key", publicKey, "--data", data)
-	if again := brood(t, "", "user", "add", "bob", "--key", publicKey, "--data", data); again.succeeded || !strings.Contains(again.stderr, "already linked to alice") {
-		t.Fatalf("user add of a linked key printed %q", again.stderr)
+	addUser(t, api, "alice", publicKey)
+	if code, answer := addUser(t, api, "bob", publicKey); code != http.StatusBadRequest || !strings.Contains(answer, "already linked to alice") {
+		t.Fatalf("adding a linked key answered %d %s", code, answer)
 	}
 }

@@ -1,3 +1,5 @@
+// Tests of the api served in-process: the status route and the user it reports on the local port.
+
 package tests
 
 import (
@@ -5,18 +7,20 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os/user"
+	"path/filepath"
 	"testing"
 
 	"github.com/SwampPear/brood/brood/src/api"
 	"github.com/SwampPear/brood/brood/src/app"
-	"github.com/SwampPear/brood/brood/src/transport"
+	"github.com/SwampPear/brood/brood/src/auth"
+	"github.com/SwampPear/brood/brood/src/listeners"
 )
 
 // Asks a fresh API on the local port for its status.
 func getStatus(t *testing.T) app.Status {
 	t.Helper()
 	server := httptest.NewUnstartedServer(nil)
-	server.Config = api.Server(app.New(), transport.LocalUser)
+	server.Config = api.Server(app.New(auth.UsersFile(filepath.Join(t.TempDir(), "users"))), listeners.LocalUser)
 	server.Start()
 	defer server.Close()
 	response, err := http.Get(server.URL + "/api/status")

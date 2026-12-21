@@ -1,3 +1,5 @@
+// What the tests share: building the brood binary once, running it, starting a server, and finding a free port.
+
 package tests
 
 import (
