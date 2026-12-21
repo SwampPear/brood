@@ -7,7 +7,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/SwampPear/brood/brood/src/api"
@@ -181,5 +183,36 @@ func TestBroodStartsTheWebAndApiOnAvailablePortsAndStopsBoth(t *testing.T) {
 			response.Body.Close()
 		}
 		return err != nil
+	})
+}
+
+// Checks an interrupt while the web interface is still starting stops brood and the server npm started, even with a request to it left unanswered.
+func TestAnInterruptAsTheWebStartsLeavesNothingRunning(t *testing.T) {
+	// a web interface that takes a request, says so with its process id, and never answers
+	webFolder := t.TempDir()
+	writeSiteFile(t, webFolder, "package.json", `{"scripts": {"dev": "node server.js"}}`)
+	writeSiteFile(t, webFolder, "server.js", `require("http").createServer(() => console.log("asked " + process.pid)).listen(process.env.PORT, "127.0.0.1")`)
+	if err := os.Mkdir(filepath.Join(webFolder, "node_modules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("BROOD_WEB_DIR", webFolder)
+
+	// interrupt brood alone while it waits for the answer
+	server, lines := startBroodWithLines(t)
+	webProcess, err := strconv.Atoi(waitForLine(t, lines, "asked "))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(webProcess, syscall.SIGKILL) })
+	if err := server.Process.Signal(os.Interrupt); err != nil {
+		t.Fatal(err)
+	}
+
+	// both are gone
+	waitUntil(t, "the web interface still runs after brood was interrupted", func() bool {
+		return syscall.Kill(webProcess, 0) == syscall.ESRCH
+	})
+	waitUntil(t, "brood still runs after it was interrupted", func() bool {
+		return server.Process.Signal(syscall.Signal(0)) != nil
 	})
 }

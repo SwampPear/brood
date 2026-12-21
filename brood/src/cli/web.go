@@ -20,6 +20,9 @@ import (
 // How long the web interface has to stop when asked, before it is killed.
 const webStopPatience = 5 * time.Second
 
+// How long the web interface has to answer once started.
+const webStartPatience = 2 * time.Minute
+
 // Starts the frontend on an available port, told where the api is, and waits until it answers, or the context ends.
 func startWeb(ctx context.Context, apiURL string, stdout io.Writer) (*exec.Cmd, <-chan error, string, error) {
 	folder, err := webFolder()
@@ -112,8 +115,8 @@ func availablePort() (int, error) {
 
 // Waits for the web interface to answer, its process to end, or the context to.
 func waitForWeb(ctx context.Context, url string, ended <-chan error) error {
-	deadline := time.NewTimer(2 * time.Minute)
-	defer deadline.Stop()
+	waiting, stop := context.WithTimeout(ctx, webStartPatience)
+	defer stop()
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 
@@ -124,21 +127,32 @@ func waitForWeb(ctx context.Context, url string, ended <-chan error) error {
 				return errors.New("brood's web interface stopped before it answered")
 			}
 			return fmt.Errorf("brood's web interface stopped before it answered: %w", err)
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-deadline.C:
+		case <-waiting.Done():
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			return errors.New("brood's web interface did not answer within two minutes")
 		case <-ticker.C:
-			response, err := http.Get(url)
-			if err != nil {
-				continue
-			}
-			_ = response.Body.Close()
-			if response.StatusCode < http.StatusInternalServerError {
+			if webAnswers(waiting, url) {
 				return nil
 			}
 		}
 	}
+}
+
+// Reports whether the web interface answers without a server error, giving up when the context ends.
+func webAnswers(ctx context.Context, url string) bool {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return false
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return false
+	}
+	_ = response.Body.Close()
+
+	return response.StatusCode < http.StatusInternalServerError
 }
 
 // Stops the web interface with every process it started, even once npm itself has ended, and waits for them to be gone.
