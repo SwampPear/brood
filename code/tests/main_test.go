@@ -13,7 +13,7 @@ import (
 
 var binary string
 
-// TestMain builds the brood binary the tests run.
+// Builds the brood binary the tests run.
 func TestMain(m *testing.M) {
 	directory, err := os.MkdirTemp("", "brood-test")
 	if err != nil {
@@ -28,14 +28,14 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// result is what a run of the brood binary printed and whether it succeeded.
+// What a run of the brood binary printed and whether it succeeded.
 type result struct {
 	succeeded bool
 	stdout    string
 	stderr    string
 }
 
-// brood runs the binary with the arguments and stdin, and returns what it printed.
+// Runs the binary with the arguments and stdin, and returns what it printed.
 func brood(t *testing.T, stdin string, arguments ...string) result {
 	t.Helper()
 	command := exec.Command(binary, arguments...)
@@ -50,7 +50,7 @@ func brood(t *testing.T, stdin string, arguments ...string) result {
 	return result{succeeded: err == nil, stdout: strings.TrimSpace(stdout.String()), stderr: stderr.String()}
 }
 
-// startBrood starts a brood server that stops when the test ends, and waits until ready says it answers.
+// Starts a brood server that stops when the test ends, and waits until ready says it answers.
 func startBrood(t *testing.T, ready func() bool, arguments ...string) {
 	t.Helper()
 	server := exec.Command(binary, arguments...)
@@ -70,7 +70,7 @@ func startBrood(t *testing.T, ready func() bool, arguments ...string) {
 	t.Fatalf("brood %v did not start", arguments)
 }
 
-// freePort returns a local port nothing is listening on.
+// Returns a local port nothing is listening on.
 func freePort(t *testing.T) string {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")

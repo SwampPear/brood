@@ -7,12 +7,12 @@ import (
 	"os/user"
 	"testing"
 
-	"github.com/SwampPear/brood/code/api"
-	"github.com/SwampPear/brood/code/app"
-	"github.com/SwampPear/brood/code/transport"
+	"github.com/SwampPear/brood/code/src/api"
+	"github.com/SwampPear/brood/code/src/app"
+	"github.com/SwampPear/brood/code/src/transport"
 )
 
-// getStatus asks a fresh API on the local port for its status.
+// Asks a fresh API on the local port for its status.
 func getStatus(t *testing.T) app.Status {
 	t.Helper()
 	server := httptest.NewUnstartedServer(nil)
@@ -34,14 +34,14 @@ func getStatus(t *testing.T) app.Status {
 	return status
 }
 
-// TestStatusGivesTheVersion checks status reports brood's version.
+// Checks status reports brood's version.
 func TestStatusGivesTheVersion(t *testing.T) {
 	if version := getStatus(t).Version; version != app.Version {
 		t.Fatalf("version is %q, want %q", version, app.Version)
 	}
 }
 
-// TestTheUserOnThePortIsTheLogin checks a request on the local port is from the user logged in on this machine.
+// Checks a request on the local port is from the user logged in on this machine.
 func TestTheUserOnThePortIsTheLogin(t *testing.T) {
 	account, err := user.Current()
 	if err != nil {

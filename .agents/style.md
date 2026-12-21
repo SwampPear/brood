@@ -8,7 +8,7 @@
 - Fail with an explicit error, never silently.
 - Delete code freely. Less code, fewer bugs.
 - Name things so a stranger understands them: `wait_until_saved=true`, not `wait=true`.
-- Give every function, type and enum a short doc comment that says what it does or holds, in the language's own form: in Go, `// Name does …`.
+- Give every function, type and enum a short doc comment that says what it does or holds, without repeating its name: `// Returns the user …`, not `// Named returns the user …`.
 - Write no other comments unless the code cannot say it: a hidden constraint, a workaround's reason, a spec reference.
 - Follow the closest existing example: its layout, names, errors, and tests. If there is none, say so first.
 

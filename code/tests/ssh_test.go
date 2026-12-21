@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SwampPear/brood/code/app"
+	"github.com/SwampPear/brood/code/src/app"
 	"golang.org/x/crypto/ssh"
 )
 
-// newKey returns a fresh SSH key and its public key as a line of ~/.ssh/id_ed25519.pub.
+// Returns a fresh SSH key and its public key as a line of ~/.ssh/id_ed25519.pub.
 func newKey(t *testing.T) (ssh.Signer, string) {
 	t.Helper()
 	_, private, err := ed25519.GenerateKey(rand.Reader)
@@ -28,7 +28,7 @@ func newKey(t *testing.T) (ssh.Signer, string) {
 	return signer, strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey())))
 }
 
-// serveOverSSH starts brood with SSH on, keeping its data in the folder, and returns the SSH address.
+// Starts brood with SSH on, keeping its data in the folder, and returns the SSH address.
 func serveOverSSH(t *testing.T, data string) string {
 	t.Helper()
 	address := "127.0.0.1:" + freePort(t)
@@ -42,7 +42,7 @@ func serveOverSSH(t *testing.T, data string) string {
 	return address
 }
 
-// dialSSH connects to brood over SSH with the key.
+// Connects to brood over SSH with the key.
 func dialSSH(address string, key ssh.Signer) (*ssh.Client, error) {
 	return ssh.Dial("tcp", address, &ssh.ClientConfig{
 		User:            "anyone",
@@ -51,7 +51,7 @@ func dialSSH(address string, key ssh.Signer) (*ssh.Client, error) {
 	})
 }
 
-// statusOverSSH asks brood for its status through a channel forwarded over the SSH connection.
+// Asks brood for its status through a channel forwarded over the SSH connection.
 func statusOverSSH(t *testing.T, client *ssh.Client) app.Status {
 	t.Helper()
 	httpClient := http.Client{Transport: &http.Transport{
@@ -69,7 +69,7 @@ func statusOverSSH(t *testing.T, client *ssh.Client) app.Status {
 	return status
 }
 
-// TestAUserReachesBroodOverSSHWithTheirKey checks a request forwarded over SSH is from the user the key is linked to.
+// Checks a request forwarded over SSH is from the user the key is linked to.
 func TestAUserReachesBroodOverSSHWithTheirKey(t *testing.T) {
 	data := t.TempDir()
 	key, publicKey := newKey(t)
@@ -86,7 +86,7 @@ func TestAUserReachesBroodOverSSHWithTheirKey(t *testing.T) {
 	}
 }
 
-// TestBroodRefusesAKeyNoUserHas checks an SSH connection with an unknown key is refused.
+// Checks an SSH connection with an unknown key is refused.
 func TestBroodRefusesAKeyNoUserHas(t *testing.T) {
 	key, _ := newKey(t)
 	if client, err := dialSSH(serveOverSSH(t, t.TempDir()), key); err == nil {
@@ -95,7 +95,7 @@ func TestBroodRefusesAKeyNoUserHas(t *testing.T) {
 	}
 }
 
-// TestARemovedUserIsRefused checks removing a user stops their key at the next connection, without restarting brood.
+// Checks removing a user stops their key at the next connection, without restarting brood.
 func TestARemovedUserIsRefused(t *testing.T) {
 	data := t.TempDir()
 	key, publicKey := newKey(t)
@@ -110,7 +110,7 @@ func TestARemovedUserIsRefused(t *testing.T) {
 	}
 }
 
-// TestSSHGivesNoShell checks brood refuses a session, so a user can only reach the api.
+// Checks brood refuses a session, so a user can only reach the api.
 func TestSSHGivesNoShell(t *testing.T) {
 	data := t.TempDir()
 	key, publicKey := newKey(t)
@@ -126,7 +126,7 @@ func TestSSHGivesNoShell(t *testing.T) {
 	}
 }
 
-// TestUserAddRefusesABadOrRepeatedKey checks user add takes only one valid key, once.
+// Checks user add takes only one valid key, once.
 func TestUserAddRefusesABadOrRepeatedKey(t *testing.T) {
 	data := t.TempDir()
 	_, publicKey := newKey(t)

@@ -13,23 +13,26 @@ import (
 	"sync"
 	"time"
 
-	"github.com/SwampPear/brood/code/auth"
+	"github.com/SwampPear/brood/code/src/auth"
+	"github.com/SwampPear/brood/code/src/auth/keys"
 	"golang.org/x/crypto/ssh"
 )
 
 const (
 	handshakeTimeout = 10 * time.Second
 	hostKeyFileMode  = 0o600
-	userExtension    = "brood-user"
 )
 
-// sshConnection is one forwarded SSH channel to the api, with the user whose key opened it.
+// The key the SSH handshake keeps the user under.
+type userKey struct{}
+
+// One forwarded SSH channel to the api, with the user whose key opened it.
 type sshConnection struct {
 	net.Conn
 	user auth.User
 }
 
-// sshListener hands out each forwarded channel of each SSH connection as a connection to the api.
+// Hands out each forwarded channel of each SSH connection as a connection to the api.
 type sshListener struct {
 	net.Listener
 	config    *ssh.ServerConfig
@@ -39,8 +42,8 @@ type sshListener struct {
 	closeOnce sync.Once
 }
 
-// ListenOnSSH listens at the address for SSH connections from users whose key the users file links, keeping the server's own key at hostKeyPath.
-func ListenOnSSH(address, hostKeyPath string, users auth.Users) (net.Listener, error) {
+// Listens at the address for SSH connections from users whose key the users file links, keeping the server's own key at hostKeyPath.
+func ListenOnSSH(address, hostKeyPath string, users keys.File) (net.Listener, error) {
 	hostKey, err := loadOrCreateHostKey(hostKeyPath)
 	if err != nil {
 		return nil, fmt.Errorf("brood could not use its SSH host key %s: %w", hostKeyPath, err)
@@ -51,7 +54,7 @@ func ListenOnSSH(address, hostKeyPath string, users auth.Users) (net.Listener, e
 			if err != nil {
 				return nil, err
 			}
-			return &ssh.Permissions{Extensions: map[string]string{userExtension: user.Name()}}, nil
+			return &ssh.Permissions{ExtraData: map[any]any{userKey{}: user}}, nil
 		},
 	}
 	config.AddHostKey(hostKey)
@@ -70,12 +73,12 @@ func ListenOnSSH(address, hostKeyPath string, users auth.Users) (net.Listener, e
 	return forwarding, nil
 }
 
-// SSHUser returns the user whose key opened a forwarded SSH channel.
+// Returns the user whose key opened a forwarded SSH channel.
 func SSHUser(connection net.Conn) auth.User {
 	return connection.(sshConnection).user
 }
 
-// acceptEach accepts TCP connections and runs each one's SSH session in the background.
+// Accepts TCP connections and runs each one's SSH session in the background.
 func (l *sshListener) acceptEach() {
 	for {
 		connection, err := l.Listener.Accept()
@@ -87,7 +90,7 @@ func (l *sshListener) acceptEach() {
 	}
 }
 
-// serveSSH checks the connection's key, then forwards each channel it opens to the api and refuses anything else.
+// Checks the connection's key, then forwards each channel it opens to the api and refuses anything else.
 func (l *sshListener) serveSSH(connection net.Conn) {
 	_ = connection.SetDeadline(time.Now().Add(handshakeTimeout))
 	server, channels, requests, err := ssh.NewServerConn(connection, l.config)
@@ -100,11 +103,7 @@ func (l *sshListener) serveSSH(connection net.Conn) {
 	}
 	_ = connection.SetDeadline(time.Time{})
 	defer server.Close()
-	user, err := auth.Named(server.Permissions.Extensions[userExtension])
-	if err != nil {
-		log.Printf("brood refused an SSH connection: %v", err)
-		return
-	}
+	user := server.Permissions.ExtraData[userKey{}].(auth.User)
 	go ssh.DiscardRequests(requests)
 	for newChannel := range channels {
 		if newChannel.ChannelType() != "direct-tcpip" {
@@ -120,7 +119,7 @@ func (l *sshListener) serveSSH(connection net.Conn) {
 	}
 }
 
-// forward hands the api one end of a pipe and copies the channel through the other, since a pipe has the deadlines http.Server needs.
+// Hands the api one end of a pipe and copies the channel through the other, since a pipe has the deadlines http.Server needs.
 func (l *sshListener) forward(channel ssh.Channel, user auth.User) {
 	apiSide, channelSide := net.Pipe()
 	go func() {
@@ -138,7 +137,7 @@ func (l *sshListener) forward(channel ssh.Channel, user auth.User) {
 	}
 }
 
-// Accept returns the next forwarded channel as a connection to the api.
+// Returns the next forwarded channel as a connection to the api.
 func (l *sshListener) Accept() (net.Conn, error) {
 	select {
 	case connection := <-l.forwarded:
@@ -148,13 +147,13 @@ func (l *sshListener) Accept() (net.Conn, error) {
 	}
 }
 
-// Close stops accepting and drops channels still waiting for Accept.
+// Stops accepting and drops channels still waiting for Accept.
 func (l *sshListener) Close() error {
 	l.closeOnce.Do(func() { close(l.closed) })
 	return l.Listener.Close()
 }
 
-// loadOrCreateHostKey reads the server's SSH key from the path, creating it the first time.
+// Reads the server's SSH key from the path, creating it the first time.
 func loadOrCreateHostKey(path string) (ssh.Signer, error) {
 	content, err := os.ReadFile(path)
 	if err == nil {

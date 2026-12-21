@@ -1,6 +1,6 @@
 package app
 
-import "github.com/SwampPear/brood/code/auth"
+import "github.com/SwampPear/brood/code/src/auth"
 
 // Status report with general info.
 type Status struct {

@@ -15,10 +15,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/SwampPear/brood/code/api"
-	"github.com/SwampPear/brood/code/app"
-	"github.com/SwampPear/brood/code/auth"
-	"github.com/SwampPear/brood/code/transport"
+	"github.com/SwampPear/brood/code/src/api"
+	"github.com/SwampPear/brood/code/src/app"
+	"github.com/SwampPear/brood/code/src/auth"
+	"github.com/SwampPear/brood/code/src/auth/keys"
+	"github.com/SwampPear/brood/code/src/transport"
 )
 
 const (
@@ -45,19 +46,14 @@ A user reaches brood over SSH by forwarding a local port to it:
 	hostKeyName    = "ssh_host_ed25519_key"
 )
 
-// untilInterrupted returns a context cancelled on Ctrl-C or SIGTERM.
-func untilInterrupted() (context.Context, context.CancelFunc) {
-	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-}
-
-// newFlags creates a command's flag set that reports errors without printing Go's default usage.
+// Creates a command's flag set that reports errors without printing Go's default usage.
 func newFlags(command string) *flag.FlagSet {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	return flags
 }
 
-// dataFolder returns the folder for the users file and host key, creating it readable only by this account.
+// Returns the folder for the users file and host key, creating it readable only by this account.
 func dataFolder(flagged string) (string, error) {
 	folder := flagged
 	if folder == "" {
@@ -73,13 +69,13 @@ func dataFolder(flagged string) (string, error) {
 	return folder, nil
 }
 
-// served is one listener brood serves the api on, with how it names each connection's user.
+// One listener brood serves the api on, with how it names each connection's user.
 type served struct {
 	listener net.Listener
 	userOf   func(net.Conn) auth.User
 }
 
-// serve runs brood on the local port, and over SSH with --ssh, until interrupted or one of them fails.
+// Runs brood on the local port, and over SSH with --ssh, until interrupted or one of them fails.
 func serve(arguments []string, stdout io.Writer) error {
 	flags := newFlags("serve")
 	port := flags.Int("port", transport.DefaultPort, "")
@@ -100,7 +96,7 @@ func serve(arguments []string, stdout io.Writer) error {
 			_ = local.Close()
 			return err
 		}
-		users := auth.OpenUsers(filepath.Join(folder, usersFileName))
+		users := keys.Open(filepath.Join(folder, usersFileName))
 		remote, err := transport.ListenOnSSH(*sshAddress, filepath.Join(folder, hostKeyName), users)
 		if err != nil {
 			_ = local.Close()
@@ -112,9 +108,9 @@ func serve(arguments []string, stdout io.Writer) error {
 	return serveAll(app.New(), listeners)
 }
 
-// serveAll serves the api on every listener, stopping them all when one fails or brood is interrupted.
+// Serves the api on every listener, stopping them all when one fails or brood is interrupted.
 func serveAll(brood *app.App, listeners []served) error {
-	ctx, stop := untilInterrupted()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	results := make(chan error, len(listeners))
 	for _, each := range listeners {
@@ -130,7 +126,7 @@ func serveAll(brood *app.App, listeners []served) error {
 	return first
 }
 
-// status prints the running brood's version and who brood sees as the user.
+// Prints the running brood's version and who brood sees as the user.
 func status(arguments []string, stdout io.Writer) error {
 	flags := newFlags("status")
 	port := flags.Int("port", transport.DefaultPort, "")
@@ -157,7 +153,7 @@ func status(arguments []string, stdout io.Writer) error {
 	return nil
 }
 
-// user adds or removes a user in the users file.
+// Adds or removes a user in the users file.
 func user(arguments []string, stdout io.Writer) error {
 	if len(arguments) < 2 {
 		return errors.New(`user needs "add <name> --key <public key>" or "remove <name>"`)
@@ -173,7 +169,7 @@ func user(arguments []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	users := auth.OpenUsers(filepath.Join(folder, usersFileName))
+	users := keys.Open(filepath.Join(folder, usersFileName))
 	switch action {
 	case "add":
 		if *key == "" {
@@ -194,7 +190,7 @@ func user(arguments []string, stdout io.Writer) error {
 	return nil
 }
 
-// Run runs the command the arguments name and returns the exit code.
+// Runs the command the arguments name and returns the exit code.
 func Run(arguments []string, stdout, stderr io.Writer) int {
 	if len(arguments) == 0 {
 		fmt.Fprintln(stderr, usage)
