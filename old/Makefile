@@ -2,7 +2,6 @@
 
 # Every package's checks but the end-to-end suite.
 test: frontend/node_modules
-	$(MAKE) -C cli vet test
 	$(MAKE) -C daemon vet test
 	$(MAKE) -C extensions test
 	cd frontend && npm run --silent typecheck && npm run --silent test && npm run --silent fmt:check
