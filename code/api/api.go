@@ -7,29 +7,14 @@ import (
 	"net"
 	"net/http"
 
-	"github.com/SwampPear/brood/code/app"
+	"github.com/SwampPear/brood/code/api/handler"
 	"github.com/SwampPear/brood/code/auth"
 )
 
-// Routes brood's HTTP API to the app.
-func handler(a *app.App) http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
-		user, ok := auth.UserFromContext(r.Context())
-		if !ok {
-			http.Error(w, "the connection has no user", http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(a.Status(user))
-	})
-	return mux
-}
-
-// Server builds the HTTP server, attaching userOf's user to every request on a connection.
+// Builds the HTTP server, attaching userOf's user to every request on a connection.
 func Server(a *app.App, userOf func(net.Conn) auth.User) *http.Server {
 	return &http.Server{
-		Handler: handler(a),
+		Handler: handler.Handler(a),
 		ConnContext: func(ctx context.Context, connection net.Conn) context.Context {
 			return auth.ContextWithUser(ctx, userOf(connection))
 		},

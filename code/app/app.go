@@ -1,11 +1,9 @@
 package app
 
-import "github.com/SwampPear/brood/code/auth"
-
-// An instance of the brood app.
+// An instance of brood.
 type App struct{}
 
-// Spawns an instance of brood.
+// Spawns a brood instance.
 func New() *App {
 	return &App{}
 }
