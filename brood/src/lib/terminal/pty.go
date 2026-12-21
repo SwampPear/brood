@@ -112,7 +112,7 @@ func environmentOf(opening Opening) []string {
 		ground = darkGround
 	}
 
-	environment = append(environment, "TERM="+term, "COLORFGBG="+ground)
+	environment = append(environment, "TERM="+term, "COLORTERM=truecolor", "COLORFGBG="+ground)
 
 	return append(environment, opening.Env...)
 }
