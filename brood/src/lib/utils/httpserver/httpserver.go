@@ -15,6 +15,12 @@ import (
 // The key a request context keeps its user under.
 type userKey struct{}
 
+// A file's bytes, which a route answers with as they are and not as JSON.
+type Content struct {
+	Type  string // the media type, such as image/png
+	Bytes []byte
+}
+
 // Returns an http server for the routes attaching the authenticated user to every request.
 func Server[U any](routes http.Handler, userOf func(net.Conn) U) *http.Server {
 	return &http.Server{
@@ -25,7 +31,7 @@ func Server[U any](routes http.Handler, userOf func(net.Conn) U) *http.Server {
 	}
 }
 
-// Runs the method as the request's user with the request's JSON body, and answers with what it returns as JSON, or with its error. A method that takes or returns nothing uses struct{} there.
+// Runs the method as the request's user with the request's JSON body, and answers with what it returns as JSON, or with its error. A query's fields are read as the body's are. A method that takes or returns nothing uses struct{} there, and one that returns Content answers with its bytes.
 func JSON[U, In, Out any](method func(U, In) (Out, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := r.Context().Value(userKey{}).(U)
@@ -41,12 +47,12 @@ func JSONFor[U, In, Out any](parameter string, method func(U, string, In) (Out, 
 	}
 }
 
-// Runs the method with the request's JSON body and answers with what it returns.
+// Runs the method with what the request sends and answers with what it returns: nothing, content as it is, or JSON.
 func answer[In, Out any](w http.ResponseWriter, r *http.Request, method func(In) (Out, error)) {
-	// read the JSON body, when there is one
-	var input In
-	if err := json.NewDecoder(r.Body).Decode(&input); err != nil && !errors.Is(err, io.EOF) {
-		refuse(w, http.StatusBadRequest, fmt.Errorf("the request body is not the JSON this route takes: %w", err))
+	// read what the request sends
+	input, err := inputOf[In](r)
+	if err != nil {
+		refuse(w, http.StatusBadRequest, err)
 		return
 	}
 
@@ -57,15 +63,51 @@ func answer[In, Out any](w http.ResponseWriter, r *http.Request, method func(In)
 		return
 	}
 
-	// answer with nothing
-	if _, nothing := any(output).(struct{}); nothing {
+	// answer
+	switch output := any(output).(type) {
+	case struct{}:
 		w.WriteHeader(http.StatusNoContent)
-		return
+	case Content:
+		sendContent(w, output)
+	default:
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(output)
+	}
+}
+
+// Returns what a request sends a route: the fields of its query, each as text, then its JSON body when there is one.
+func inputOf[In any](r *http.Request) (In, error) {
+	var input In
+
+	// read the query
+	if query := r.URL.Query(); len(query) > 0 {
+		fields := map[string]string{}
+		for name := range query {
+			fields[name] = query.Get(name)
+		}
+		content, err := json.Marshal(fields)
+		if err == nil {
+			err = json.Unmarshal(content, &input)
+		}
+		if err != nil {
+			return input, fmt.Errorf("the request's query is not what this route takes: %w", err)
+		}
 	}
 
-	// answer with JSON
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(output)
+	// read the JSON body
+	if err := json.NewDecoder(r.Body).Decode(&input); err != nil && !errors.Is(err, io.EOF) {
+		return input, fmt.Errorf("the request body is not the JSON this route takes: %w", err)
+	}
+
+	return input, nil
+}
+
+// Answers with a file's bytes. The sandbox keeps a script in one, such as an SVG's, from running when a browser opens it by itself.
+func sendContent(w http.ResponseWriter, content Content) {
+	w.Header().Set("Content-Type", content.Type)
+	w.Header().Set("Content-Security-Policy", "sandbox")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(content.Bytes)
 }
 
 // Returns the status an error is answered with.
