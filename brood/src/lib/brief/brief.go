@@ -24,15 +24,16 @@ const (
 
 // What an agent opened in a terminal is told about where it stands, before anybody tells it anything else.
 type Brief struct {
-	Surface  Surface
-	URL      string         // brood's own
-	Home     string         // the person's home folder, written as ~ wherever a path is in it, or empty when there is none
-	Profile  string         // the open profile, or empty when none is
-	Project  string         // the project's folder
-	Folder   string         // where the shell starts
-	roots    []project.Root // the notes, then each repo's primary checkout
-	skills   []Carried
-	personas []Carried
+	Surface    Surface
+	URL        string         // brood's own
+	Home       string         // the person's home folder, written as ~ wherever a path is in it, or empty when there is none
+	Profile    string         // the open profile, or empty when none is
+	Project    string         // the project's folder
+	Folder     string         // where the shell starts
+	Unattended bool           // it is for an agent's run, which nobody watches
+	roots      []project.Root // the notes, then each repo's primary checkout
+	skills     []Carried
+	personas   []Carried
 }
 
 // Returns the brief for a shell that starts in the folder, with what the project holds read from disk.
@@ -58,7 +59,7 @@ func (b Brief) Write() string {
 	if b.Surface == OverMCP {
 		sections = append(sections, agents+"\n\n"+askingThePerson)
 	}
-	sections = append(sections, answering, here)
+	sections = append(sections, b.answering(), here)
 	sections = slices.DeleteFunc(sections, func(section string) bool { return section == "" })
 
 	return strings.Join(sections, "\n\n")

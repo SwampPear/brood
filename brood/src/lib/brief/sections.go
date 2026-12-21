@@ -36,6 +36,10 @@ Break these when asked to explain (go long, with headers), before a destructive 
 
 Before sending, check that the first and last lines alone say what just happened and what to do next.`
 
+const unattended = "## Unattended\n\nYou are running one of the project's agents, and nobody is watching this terminal: nobody will answer a question typed here or confirm an action. Do the task with what you have. Leave out any step that needs the person's say and that you cannot ask for, such as one that is destructive, and end by saying what you did and what you left for them."
+
+const handingOff = "When your work is done, call `hand_off` with a note of what you did and what whoever comes next needs. That ends your run at once. Say `failed` when you could not do the work. Without it the run waits until you have sat idle for five minutes. While a question of yours is in the person's inbox your run waits however long they take."
+
 const here = "## Here\n\nNever commit or push in a repo unless you were asked to. Never edit brood's config.json by hand: the app is how it changes."
 
 // A route an agent may read for the state the brief opened with.
@@ -110,6 +114,18 @@ func listed(carried []Carried) string {
 	}
 
 	return table(rows)
+}
+
+// Says how to answer the person, or for a run nobody watches that nobody will answer it, and how to end it through brood's tools.
+func (b Brief) answering() string {
+	if !b.Unattended {
+		return answering
+	}
+	if b.Surface == OverMCP {
+		return unattended + "\n\n" + handingOff
+	}
+
+	return unattended
 }
 
 // Says how to read brood's state once it has gone stale, the way the surface reaches it.

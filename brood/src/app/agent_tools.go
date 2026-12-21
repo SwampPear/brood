@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/SwampPear/brood/brood/src/lib/a2a"
+	"github.com/SwampPear/brood/brood/src/lib/agents"
 	"github.com/SwampPear/brood/brood/src/lib/brief"
 	"github.com/SwampPear/brood/brood/src/lib/terminal"
 	"github.com/SwampPear/brood/brood/src/lib/users"
@@ -57,6 +58,14 @@ var agentTools = []httpserver.Tool{
 		Description: "Ask the person a question you cannot go on without an answer to, such as leave for something destructive or a choice the files do not settle. It goes to their inbox in the app, in place of any question of yours still there. Stop once you have called it: their answer comes as mail in your inbox, however long they take.",
 		Arguments:   []httpserver.ToolArgument{{Name: "question", Type: "string", Description: "what you need the person to decide, with what they need to know to decide it"}},
 	},
+	{
+		Name:        "hand_off",
+		Description: "Only when you run one of the project's agents: end your run once your work is done, with a note of what you did and what whoever comes next needs. Say failed when you could not do the work. Brood closes your terminal once you have called it.",
+		Arguments: []httpserver.ToolArgument{
+			{Name: "note", Type: "string", Description: "what you did, and what whoever comes next needs"},
+			{Name: "failed", Type: "boolean", Description: "true when you could not do the work; unsaid is false", Optional: true},
+		},
+	},
 }
 
 // What an agent calls a tool with: each tool reads its own arguments.
@@ -68,6 +77,8 @@ type toolArguments struct {
 	Thread      string `json:"thread"`
 	WaitSeconds uint64 `json:"wait_seconds"`
 	Question    string `json:"question"`
+	Note        string `json:"note"`
+	Failed      bool   `json:"failed"`
 }
 
 // An agent calling brood's tools, by the seat its shell's token names.
@@ -113,6 +124,8 @@ func (c agentCaller) call(ctx context.Context, tool string, arguments json.RawMe
 		return c.seat.Inbox(ctx, time.Duration(given.WaitSeconds)*time.Second)
 	case "ask_person":
 		return c.askPerson(given.Question)
+	case "hand_off":
+		return c.handOff(agents.HandOff{Note: given.Note, Failed: given.Failed})
 	}
 
 	return "", failure.NotFound("brood has no tool %s", tool)

@@ -103,6 +103,7 @@ func (a *App) RenameProject(_ users.User, renamed ProjectRename) (Projects, erro
 		}
 		moveProjectFolder(config, from, to)
 		a.shells.ProjectMoved(from, to)
+		a.runner.ProjectMoved(from, to)
 
 		return nil
 	})
@@ -114,10 +115,11 @@ func (a *App) RenameProject(_ users.User, renamed ProjectRename) (Projects, erro
 func (a *App) DeleteProject(_ users.User, deleted ProjectFolder) (Projects, error) {
 	folder := deleted.Folder
 	config, err := a.state.Update(func(config *state.Config) error {
-		// end its shells and delete the folder
+		// let its runs go unlogged, end its shells and delete the folder
 		if !slices.Contains(config.ProjectFolders, folder) {
 			return failure.NotFound("there is no project at %s", folder)
 		}
+		a.runner.ForgetProject(folder)
 		a.shells.FinishProject(folder)
 		if err := project.Delete(folder); err != nil {
 			return err

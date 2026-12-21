@@ -8,6 +8,7 @@ import (
 
 	"github.com/fsnotify/fsnotify"
 
+	"github.com/SwampPear/brood/brood/src/lib/agents"
 	"github.com/SwampPear/brood/brood/src/lib/events"
 	"github.com/SwampPear/brood/brood/src/lib/project"
 )
@@ -28,6 +29,7 @@ type following struct {
 	heard         *fsnotify.Watcher
 	roots         []project.Root
 	trees         map[string][]project.Entry // each root's files, by the root's name; a root that could not be read has none
+	agents        []agents.Agent             // the project's agents, as their files stood
 	ended         chan struct{}              // closed once the watch has told the feed its last
 }
 
@@ -49,7 +51,8 @@ func follow(projectFolder string, feed *events.Feed) (*following, error) {
 		_ = heard.Close()
 		return nil, err
 	}
-	started := &following{projectFolder: projectFolder, feed: feed, heard: heard, roots: roots, trees: readTrees(roots), ended: make(chan struct{})}
+	found, _ := agents.ReadAll(projectFolder) // agents that cannot be read are told of once they can
+	started := &following{projectFolder: projectFolder, feed: feed, heard: heard, roots: roots, trees: readTrees(roots), agents: found, ended: make(chan struct{})}
 	started.hearFolders()
 
 	go started.run()
@@ -102,23 +105,30 @@ func mayChangeTheProject(event fsnotify.Event) bool {
 	return !inGitFolder || filepath.Base(event.Name) == gitHead
 }
 
-// Reads the project again and tells the pages what is not as they have it: to read everything when the roots changed, or else each root whose files did. A project whose roots cannot be read keeps what it had.
+// Reads the project again and tells the pages what is not as they have it: to read everything when the roots changed, or else each root whose files did, and the agents when a file of theirs did. A project whose roots cannot be read keeps what it had, and so do agents that cannot be.
 func (f *following) readAgain() {
 	for {
-		// read the roots and their files
+		// read the roots, their files and the agents
 		roots, err := project.Roots(f.projectFolder)
 		if err != nil {
 			return
 		}
 		trees := readTrees(roots)
+		found, err := agents.ReadAll(f.projectFolder)
+		if err != nil {
+			found = f.agents
+		}
 
 		// tell the pages what changed
 		if !reflect.DeepEqual(roots, f.roots) {
 			f.feed.Publish(events.Event{Type: events.KindResync})
 		} else {
 			f.tellOfChangedTrees(trees)
+			if !reflect.DeepEqual(found, f.agents) {
+				f.feed.Publish(events.Event{Type: events.KindAgents})
+			}
 		}
-		f.roots, f.trees = roots, trees
+		f.roots, f.trees, f.agents = roots, trees, found
 
 		// a folder heard only now may have changed before it was, so read again
 		if !f.hearFolders() {

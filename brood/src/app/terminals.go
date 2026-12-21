@@ -52,7 +52,7 @@ func (a *App) attachShell(user users.User, asked TerminalAsked) (*terminal.Attac
 	if err != nil {
 		return nil, err
 	}
-	opening.Env, err = a.briefEnvironment(user, opening)
+	opening.Env, err = a.briefEnvironment(user, opening, false)
 	if err != nil {
 		return nil, err
 	}

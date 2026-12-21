@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/SwampPear/brood/brood/src/lib/agents"
 	"github.com/SwampPear/brood/brood/src/lib/inbox"
 	"github.com/SwampPear/brood/brood/src/lib/users"
 )
@@ -17,6 +18,7 @@ type InboxAsked struct {
 // What waits on the person in a project.
 type Waiting struct {
 	Questions []inbox.Question `json:"questions"` // what its agents asked, oldest first
+	Stuck     []agents.Run     `json:"stuck"`     // the runs whose terminal needs the person, oldest first
 }
 
 // The person's answer to a question.
@@ -30,7 +32,7 @@ type QuestionDismissed struct {
 	ID string `json:"id"`
 }
 
-// Returns what waits on the person in a project brood knows: the questions its agents asked. Every user sees them all.
+// Returns what waits on the person in a project brood knows: the questions its agents asked, and the runs whose terminal needs them. Every user sees them all.
 func (a *App) Inbox(_ users.User, asked InboxAsked) (Waiting, error) {
 	if _, err := a.knownProject(asked.Project); err != nil {
 		return Waiting{}, err
@@ -41,7 +43,7 @@ func (a *App) Inbox(_ users.User, asked InboxAsked) (Waiting, error) {
 		return !alive || project != asked.Project
 	})
 
-	return Waiting{Questions: questions}, nil
+	return Waiting{Questions: questions, Stuck: a.runner.Stuck(asked.Project)}, nil
 }
 
 // Sends the person's answer to the agent that asked, as mail, and takes the question out of the inbox.
@@ -61,11 +63,14 @@ func (a *App) DismissQuestion(_ users.User, dismissed QuestionDismissed) (struct
 	return struct{}{}, a.inbox.Settle(dismissed.ID, func(inbox.Question) error { return nil })
 }
 
-// Puts an agent's question to the person, and tells the agent to stop until the answer comes.
+// Puts an agent's question to the person, asked by the project's agent when its shell is a run of one, and tells the agent to stop until the answer comes.
 func (c agentCaller) askPerson(question string) (string, error) {
 	session, asker, err := c.seat.Caller()
 	if err != nil {
 		return "", err
+	}
+	if agent, isRun := c.app.runner.AgentOf(session); isRun {
+		asker = agent
 	}
 	if err := c.app.inbox.Ask(session, asker, question); err != nil {
 		return "", err

@@ -23,6 +23,7 @@ type Shell struct {
 	command    string    // waits to be typed once the prompt has settled
 	nudge      *nudge    // waits to be typed into the agent once it is quiet and the person has stopped typing
 	work       work
+	ended      chan<- Departure // told once why the shell went, when whoever started it asked; nil otherwise
 }
 
 // Opens a shell nobody watches yet.
@@ -71,12 +72,16 @@ func (s *Shell) detach(watcher uint64) {
 	}
 }
 
-// Tells whoever is watching why the shell is going.
+// Tells whoever is watching why the shell is going, and whoever started it the first time it is said: a shell that was ended also exits.
 func (s *Shell) letGo(why Departure) {
 	s.lock.Lock()
 	defer s.lock.Unlock()
 
 	s.dismiss(why)
+	if s.ended != nil {
+		s.ended <- why
+		s.ended = nil
+	}
 }
 
 // Types what the person did. What the terminal sends on its own, a reply to a query, a focus change or the mouse, is passed on but is not the person typing.

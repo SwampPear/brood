@@ -4,6 +4,7 @@ import (
 	"sync"
 
 	"github.com/SwampPear/brood/brood/src/lib/a2a"
+	"github.com/SwampPear/brood/brood/src/lib/agents"
 	"github.com/SwampPear/brood/brood/src/lib/auth"
 	"github.com/SwampPear/brood/brood/src/lib/events"
 	"github.com/SwampPear/brood/brood/src/lib/inbox"
@@ -30,6 +31,7 @@ type App struct {
 	url              string         // where a shell on this machine reaches brood
 	broker           *a2a.Broker    // how the agents in a project reach each other
 	inbox            *inbox.Inbox   // what the agents have asked the person
+	runner           *agents.Runner // runs the project's agents, each in a shell no page asked for
 }
 
 // Spawns a brood instance that keeps who may reach it over SSH in the users file, and what it remembers in the state, shows the extensions in the folder, keeps the models' settings in their file, and tells its shells it is at the url.
@@ -39,6 +41,7 @@ func New(usersFile auth.UsersFile, state *state.State, extensionsFolder, modelsF
 	brood := &App{usersFile: usersFile, state: state, events: feed, watcher: watch.New(feed), shells: shells, extensionsFolder: extensionsFolder, models: models.New(modelsFile), url: url}
 	brood.broker = a2a.NewBroker(shells, brood.nudgesOn)
 	brood.inbox = inbox.New(shells, feed)
+	brood.runner = agents.NewRunner(shells, brood.inbox, feed)
 
 	return brood
 }

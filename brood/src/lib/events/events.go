@@ -10,6 +10,7 @@ type Kind string
 
 const (
 	KindTree      Kind = "tree"      // a root's files changed
+	KindAgents    Kind = "agents"    // an agent's file changed, or a run of one started, ended, or is stuck
 	KindTerminals Kind = "terminals" // a shell opened, ended, or changed what it is doing
 	KindInbox     Kind = "inbox"     // an agent asked the person something, or a question of theirs went
 	KindResync    Kind = "resync"    // anything may have changed: read everything again

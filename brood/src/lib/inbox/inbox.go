@@ -75,6 +75,14 @@ func (i *Inbox) Open() []Question {
 	return slices.Clone(i.questions)
 }
 
+// Reports whether a shell has a question in the inbox.
+func (i *Inbox) IsAsking(session string) bool {
+	i.lock.Lock()
+	defer i.lock.Unlock()
+
+	return slices.ContainsFunc(i.questions, func(one Question) bool { return one.Session == session })
+}
+
 // Takes a question out of the inbox once settle has dealt with it. One no longer open, as after its agent asked another, is refused, and one settle could not deal with stays.
 func (i *Inbox) Settle(id string, settle func(Question) error) error {
 	// find the question
