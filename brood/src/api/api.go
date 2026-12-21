@@ -49,6 +49,7 @@ func Server(a *app.App, userOf func(net.Conn) users.User, origins []string) *htt
 	routes.Handle("DELETE /api/worktrees", httpserver.JSON(a.RemoveWorktree))
 	routes.Handle("POST /api/users", httpserver.JSON(a.AddUser))
 	routes.Handle("DELETE /api/users", httpserver.JSON(a.RemoveUser))
+	routes.Handle("/mcp/{token}", httpserver.MCPFor("token", a.AgentTools))
 
 	// guards
 	guarded := httpserver.CORS(origins, routes)

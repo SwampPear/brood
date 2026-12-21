@@ -1,6 +1,8 @@
 package app
 
 import (
+	"crypto/rand"
+
 	"github.com/SwampPear/brood/brood/src/lib/project"
 	"github.com/SwampPear/brood/brood/src/lib/terminal"
 	"github.com/SwampPear/brood/brood/src/lib/users"
@@ -44,6 +46,8 @@ func (a *App) attachShell(user users.User, asked TerminalAsked) (*terminal.Attac
 	if a.shells.Holds(asked.Session) {
 		return a.shells.Attach(asked.Session, size, nil)
 	}
+
+	// say what a new one is born with: the brief, and a token of its own for brood's tools
 	opening, err := a.newShell(user, asked)
 	if err != nil {
 		return nil, err
@@ -52,8 +56,16 @@ func (a *App) attachShell(user users.User, asked TerminalAsked) (*terminal.Attac
 	if err != nil {
 		return nil, err
 	}
+	token := rand.Text()
+	opening.Env = append(opening.Env, toolsEnvironment(a.url, token)...)
 
-	return a.shells.Attach(asked.Session, size, &opening)
+	// open it, and file its card unless another page opened the session first
+	attached, err := a.shells.Attach(asked.Session, size, &opening)
+	if err == nil && !attached.Resumed {
+		a.fileCard(token, asked.Session, user, opening)
+	}
+
+	return attached, err
 }
 
 // Returns where a new shell starts and what it runs: in the folder of a root of a project brood knows, as the line the user's open profile wrote for its agent, or the agent's default.

@@ -21,6 +21,7 @@ type Shell struct {
 	watchers   uint64    // how many watchers it has had
 	detachedAt time.Time // when its last watcher left, by the clock on the wall, which counts the hours a laptop is shut
 	command    string    // waits to be typed once the prompt has settled
+	nudge      *nudge    // waits to be typed into the agent once it is quiet and the person has stopped typing
 	work       work
 }
 
@@ -142,18 +143,30 @@ func (s *Shell) judge(now time.Time) bool {
 	return s.work.state != before
 }
 
-// Types the line the shell opens with once its output has settled, from a goroutine of its own, since a write waits on the program.
+// Types what waits once the shell's output has settled: the line it opens with, then a nudge. Each is typed from a goroutine of its own, since a write waits on the program.
 func (s *Shell) typeWhatWaits(now time.Time) {
 	s.lock.Lock()
 	defer s.lock.Unlock()
 
-	if s.command == "" || !s.work.quiet(now) {
+	if !s.work.quiet(now) {
 		return
 	}
-	command := s.command
-	s.command = ""
-	s.work.typedAt = now
-	go s.pty.write(command + "\r")
+
+	// the line it opens with
+	if s.command != "" {
+		command := s.command
+		s.command = ""
+		s.work.typedAt = now
+		go s.pty.write(command + "\r")
+		return
+	}
+
+	// a nudge
+	if s.nudge != nil && !within(s.work.typedByPersonAt, now, typingPause) {
+		waiting := *s.nudge
+		s.nudge = nil
+		go s.typeNudge(waiting)
+	}
 }
 
 // Reads the shell until it ends, shows its watcher what it says, and returns the code it exited with.

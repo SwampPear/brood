@@ -94,6 +94,16 @@ func (s *Shells) Holds(session string) bool {
 	return s.shellOf(session) != nil
 }
 
+// Returns the folder of the project a session's shell is in, and whether the shell is running.
+func (s *Shells) ProjectOf(session string) (string, bool) {
+	shell := s.shellOf(session)
+	if shell == nil {
+		return "", false
+	}
+
+	return shell.projectFolder(), true
+}
+
 // Hands the caller the shell the session names, or opens a new one when there is none. The opening may be left out only for a shell that is running.
 func (s *Shells) Attach(session string, size Size, opening *Opening) (*Attached, error) {
 	s.lock.Lock()

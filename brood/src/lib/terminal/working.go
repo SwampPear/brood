@@ -28,13 +28,14 @@ const (
 
 // What tells what a shell is doing: when it wrote, when it was typed into, and whether it rang.
 type work struct {
-	typedAt     time.Time   // when anything was last typed, by the person or by brood
-	lastWriteAt time.Time   // when the shell last said anything
-	settled     bool        // startup files print in bursts that are not work, so writes count only once the output has first gone quiet
-	writes      []time.Time // the writes that count as work, the recent ones
-	attention   attention
-	called      bool // rung for the person, who has not typed since
-	state       State
+	typedAt         time.Time   // when anything was last typed, by the person or by brood
+	typedByPersonAt time.Time   // when the person last typed
+	lastWriteAt     time.Time   // when the shell last said anything
+	settled         bool        // startup files print in bursts that are not work, so writes count only once the output has first gone quiet
+	writes          []time.Time // the writes that count as work, the recent ones
+	attention       attention
+	called          bool // rung for the person, who has not typed since
+	state           State
 }
 
 // Returns what the shell is doing now.
@@ -71,6 +72,7 @@ func (w *work) heard(said string, now time.Time) {
 // Notes that the person typed, which ends a wait on them.
 func (w *work) typed(now time.Time) {
 	w.typedAt = now
+	w.typedByPersonAt = now
 	w.called = false
 }
 
