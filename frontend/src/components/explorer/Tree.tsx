@@ -2,16 +2,13 @@
 
 import { useState } from 'react'
 import { ContextMenu } from '@/components/core/ContextMenu'
-import { OptionsMenu } from '@/components/core/OptionsMenu'
 import { TextPrompt } from '@/components/dialog/TextPrompt'
 import { Failure } from '@/components/form/Failure'
-import { useAttempt } from '@/hooks/core/useAttempt'
 import { useExtensions } from '@/hooks/extensions/useExtensions'
 import { useTabs } from '@/hooks/tabs/useTabs'
 import { useFileMove } from '@/hooks/explorer/useFileMove'
 import { useToggled } from '@/hooks/explorer/useToggled'
 import { useTree } from '@/hooks/explorer/useTree'
-import { usePanels } from '@/hooks/terminal/usePanels'
 import type { NewFileType } from '@/types/Extension'
 import type { MenuAction, MenuSection } from '@/types/Menu'
 import { PROJECT_ROOT, type TreeRoot } from '@/types/Tree'
@@ -21,9 +18,7 @@ import { menuOf, section } from '@/utils/core/Menus'
 import { joinPath, parentOf } from '@/utils/core/Path'
 import { createDoc, createFolder } from '@/utils/doc/Docs'
 import { newFileTypesOf, withExtension } from '@/utils/extensions/FileHandlers'
-import { deleteWorktree } from '@/utils/explorer/Branches'
 import { createRepo } from '@/utils/explorer/Repos'
-import { isOwnWorktree } from '@/utils/explorer/Roots'
 import { withoutNamed } from '@/utils/explorer/NamedFiles'
 import { flatten, rowKey, type Row } from '@/utils/explorer/Rows'
 import { iconFor } from '@/utils/file/Files'
@@ -47,9 +42,7 @@ export function Tree() {
   const { project, roots, error } = useTree()
   const { toggled, toggle } = useToggled()
   const tabs = useTabs()
-  const panels = usePanels()
   const fileTypes = newFileTypesOf(useExtensions().data ?? [])
-  const deleting = useAttempt()
   const [making, setMaking] = useState<Making | null>(null)
 
   // Where a right click on a row makes something: beside a file, in a folder, or at the top of a root. A repository's row holds its checkouts, not files.
@@ -117,26 +110,6 @@ export function Tree() {
     reveal(place)
   }
 
-  const remove = (root: string) =>
-    void deleting.attempt(async () => {
-      if (project === null) return
-      await deleteWorktree(project, root)
-      tabs.checkoutDeleted(root)
-      panels.checkoutDeleted(root)
-    })
-
-  // Not confirmed: git refuses a worktree with changes in it, and the branch is kept.
-  const optionsOf = (row: Row) =>
-    row.kind === 'checkout' &&
-    isOwnWorktree(row.root) && (
-      <span className="ml-auto flex" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
-        <OptionsMenu
-          label={`Options for ${row.name}`}
-          sections={menuOf(section({ id: 'delete-worktree', label: 'Delete Worktree', icon: 'trash', onSelect: () => remove(row.root) }))}
-        />
-      </span>
-    )
-
   function activate(row: Row) {
     if (row.kind === 'file') tabs.openFile(row.root, row.path)
     else if (row.kind === 'checkout' && row.root !== tabs.checkout) {
@@ -147,7 +120,7 @@ export function Tree() {
 
   return (
     <>
-      <Failure message={deleting.failure ?? moveFailure ?? error} className="px-pad text-xs" />
+      <Failure message={moveFailure ?? error} className="px-pad text-xs" />
       <ContextMenu label="Files" sections={project === null ? [] : menuOfPlace(TOP)}>
         <div role="tree" aria-label="Files" className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto">
           {flatten(roots.map(filesOf), toggled, tabs.checkout).map((row) => (
@@ -155,7 +128,6 @@ export function Tree() {
               key={row.key}
               row={row}
               selected={row.key === tabs.activeId}
-              action={optionsOf(row)}
               menu={menuOfPlace(placeOf(row))}
               drag={dragPropsOf(row)}
               onActivate={() => activate(row)}
