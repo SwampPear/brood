@@ -81,7 +81,7 @@ export function Tree() {
               ],
             },
           ),
-          section(newRepo),
+          ...(general ? [section(newRepo)] : []),
         ),
       }),
     )
@@ -114,14 +114,14 @@ export function Tree() {
     if (row.kind === 'file') tabs.openFile(row.root, row.path)
     else if (row.kind === 'checkout' && row.root !== tabs.checkout) {
       tabs.chooseCheckout(row.root)
-      if (!toggled.has(row.key)) toggle(row.key)
+      if (toggled.has(row.key)) toggle(row.key) // Closed when it was last on show, and opened by being chosen.
     } else toggle(row.key)
   }
 
   return (
     <>
       <Failure message={moveFailure ?? error} className="px-pad text-xs" />
-      <ContextMenu label="Files" sections={project === null ? [] : menuOfPlace(TOP)}>
+      <ContextMenu label="Files" sections={project === null ? [] : menuOfPlace(TOP, true)}>
         <div role="tree" aria-label="Files" className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto">
           {flatten(roots.map(filesOf), toggled, tabs.checkout).map((row) => (
             <TreeRow
