@@ -24,7 +24,9 @@ func Server(a *app.App, userOf func(net.Conn) users.User, origins []string) *htt
 	routes.Handle("DELETE /api/projects", httpserver.JSON(a.DeleteProject))
 	routes.Handle("PUT /api/projects/open", httpserver.JSON(a.OpenProject))
 	routes.Handle("PUT /api/projects/rename", httpserver.JSON(a.RenameProject))
+	routes.Handle("POST /api/repos", httpserver.JSON(a.CreateRepo))
 	routes.Handle("GET /api/terminal-agents", httpserver.JSON(a.TerminalAgents))
+	routes.Handle("GET /api/tree", httpserver.JSON(a.Tree))
 	routes.Handle("POST /api/users", httpserver.JSON(a.AddUser))
 	routes.Handle("DELETE /api/users", httpserver.JSON(a.RemoveUser))
 

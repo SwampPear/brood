@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/SwampPear/brood/brood/src/lib/utils/failure"
 )
@@ -19,18 +18,7 @@ const (
 
 // Refuses a name that cannot be a folder's of its own, or that brood would hide.
 func CheckName(name string) error {
-	switch {
-	case name == "":
-		return errors.New("a project needs a name")
-	case strings.ContainsAny(name, `/\`):
-		return errors.New("a project name cannot hold a slash")
-	case strings.Contains(name, ":"):
-		return errors.New("a project name cannot hold a colon")
-	case strings.HasPrefix(name, "."):
-		return errors.New("a project name cannot start with a dot")
-	}
-
-	return nil
+	return checkName("project", name)
 }
 
 // Refuses a folder that is not a project: one is a folder of notes with its repos in .repos.
