@@ -9,8 +9,9 @@ const queueSize = 64
 type Kind string
 
 const (
-	KindTree   Kind = "tree"   // a root's files changed
-	KindResync Kind = "resync" // anything may have changed: read everything again
+	KindTree      Kind = "tree"      // a root's files changed
+	KindTerminals Kind = "terminals" // a shell opened, ended, or changed what it is doing
+	KindResync    Kind = "resync"    // anything may have changed: read everything again
 )
 
 // What a page is told. It carries no paths: the page reads what changed whole.
