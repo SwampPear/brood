@@ -12,13 +12,13 @@ const ProjectRoot = "project"
 
 // A folder the sidebar shows the files of: the project's notes, or a checkout of a repo.
 type Root struct {
-	Name   string // "project" for the notes, "repo:<repo>" for a repo's primary checkout
-	Label  string // what the person reads: the project's or the repo's name
+	Name   string // "project" for the notes, "repo:<repo>" for a repo's primary checkout, "repo:<repo>:<folder>" for a worktree
+	Label  string // what the person reads: the project's or the repo's name, or a worktree's branch
 	Folder string
 	Branch *string // what a repository's checkout is on, empty when that is no branch; nil for a folder of no repository
 }
 
-// Returns the roots of a project: its notes first, then each repo's primary checkout, by name.
+// Returns the roots of a project: its notes first, then each repo's primary checkout, by name, with its worktrees after it. A repo git cannot list the checkouts of shows its own alone.
 func Roots(projectFolder string) ([]Root, error) {
 	// start with the notes
 	roots := []Root{{Name: ProjectRoot, Label: filepath.Base(projectFolder), Folder: projectFolder}}
@@ -34,6 +34,7 @@ func Roots(projectFolder string) ([]Root, error) {
 			continue
 		}
 		roots = append(roots, repoRootOf(repo, primary))
+		roots = append(roots, worktreeRootsOf(projectFolder, repo, primary)...)
 	}
 
 	return roots, nil
@@ -48,4 +49,22 @@ func repoRootOf(repo, primary string) Root {
 	}
 
 	return root
+}
+
+// Returns a root for each worktree of a repo, or none when it is no repository or git cannot list them.
+func worktreeRootsOf(projectFolder, repo, primary string) []Root {
+	if !git.IsRepository(primary) {
+		return nil
+	}
+	checkouts, err := checkoutsOf(projectFolder, repo, primary)
+	if err != nil {
+		return nil
+	}
+
+	roots := []Root{}
+	for _, worktree := range checkouts[1:] {
+		roots = append(roots, Root{Name: worktree.Root, Label: worktree.Name(), Folder: worktree.Folder, Branch: &worktree.Branch})
+	}
+
+	return roots
 }

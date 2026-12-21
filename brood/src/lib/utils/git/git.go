@@ -2,12 +2,17 @@ package git
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
+
+// How long a fetch may take before it is given up on.
+const fetchTimeLimit = 30 * time.Second
 
 // Runs git in the folder and returns what it printed. It never prompts for a login, and what it refuses is told in its own words.
 func Run(folder string, arguments ...string) (string, error) {
@@ -15,7 +20,7 @@ func Run(folder string, arguments ...string) (string, error) {
 	var printed, refused bytes.Buffer
 	command := exec.Command("git", arguments...)
 	command.Dir = folder
-	command.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -oBatchMode=yes", "GIT_OPTIONAL_LOCKS=0")
+	command.Env = environment()
 	command.Stdout = &printed
 	command.Stderr = &refused
 
@@ -29,6 +34,32 @@ func Run(folder string, arguments ...string) (string, error) {
 	}
 
 	return printed.String(), nil
+}
+
+// Returns what git runs with, so it never prompts for a login.
+func environment() []string {
+	return append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -oBatchMode=yes", "GIT_OPTIONAL_LOCKS=0")
+}
+
+// Brings a branch up to date from origin, given up on after a while. Whether it worked shows in what the repository then has, so a fetch that fails says nothing.
+func Fetch(folder, branch string) {
+	limited, cancel := context.WithTimeout(context.Background(), fetchTimeLimit)
+	defer cancel()
+
+	command := exec.CommandContext(limited, "git", "fetch", "--quiet", "origin", branch)
+	command.Dir = folder
+	command.Env = environment()
+	_ = command.Run()
+}
+
+// Refuses a name git does not take for a branch, or would read as an option.
+func CheckBranchName(folder, name string) error {
+	read, err := Run(folder, "check-ref-format", "--branch", name)
+	if strings.HasPrefix(name, "-") || err != nil || strings.TrimSpace(read) != name {
+		return fmt.Errorf("%q is not a name git takes for a branch", name)
+	}
+
+	return nil
 }
 
 // Reports whether the folder is a repository's own checkout, whose .git is a folder. A worktree's is a file.

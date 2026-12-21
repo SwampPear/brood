@@ -8,28 +8,55 @@ import (
 	"strings"
 
 	"github.com/SwampPear/brood/brood/src/lib/utils/failure"
+	"github.com/SwampPear/brood/brood/src/lib/utils/git"
 )
 
-// Returns the folder of the root named so in a project. A name that is no root of the project is not found.
+// Returns the folder of the root named so in a project. A name that is no root of the project is not found. A worktree's is one git lists as a checkout of its repo, so a root cannot name just any folder.
 func RootFolder(projectFolder, root string) (string, error) {
 	// the notes are the project's own folder
 	if root == ProjectRoot {
 		return projectFolder, nil
 	}
 
-	// a repo is found by its spelling on disk, a hidden folder being none
+	// find the repo it is a checkout of, whose own checkout is its folder in .repos
+	repo, isWorktree := repoOfRoot(root)
+	primary, err := primaryOf(projectFolder, repo)
+	if failure.KindOf(err) == failure.KindNotFound {
+		err = failure.NotFound("%s is not a root of this project", root)
+	}
+	if err != nil || !isWorktree {
+		return primary, err
+	}
+
+	// a worktree is found among the checkouts git lists, of which a plain folder has none
+	if git.IsRepository(primary) {
+		checkouts, err := checkoutsOf(projectFolder, repo, primary)
+		if err != nil {
+			return "", err
+		}
+		for _, one := range checkouts {
+			if one.Root == root {
+				return one.Folder, nil
+			}
+		}
+	}
+
+	return "", failure.NotFound("%s is not a root of this project", root)
+}
+
+// Returns a repo's primary checkout, .repos/<repo>. The repo is found by its spelling on disk, a hidden folder being none.
+func primaryOf(projectFolder, repo string) (string, error) {
 	primaries, err := foldersIn(filepath.Join(projectFolder, ReposFolder))
 	if err != nil {
 		return "", err
 	}
 	for _, primary := range primaries {
-		repo := filepath.Base(primary)
-		if RepoRoot(repo) == root && !strings.HasPrefix(repo, ".") {
+		if filepath.Base(primary) == repo && !strings.HasPrefix(repo, ".") {
 			return primary, nil
 		}
 	}
 
-	return "", failure.NotFound("%s is not a root of this project", root)
+	return "", failure.NotFound("there is no repo named %s", repo)
 }
 
 // Returns the file the path names in a root's folder, with every link followed. A path that is absolute, climbs out with .., or leaves the folder by a link is refused.
