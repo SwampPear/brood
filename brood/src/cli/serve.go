@@ -59,7 +59,13 @@ func serve(arguments []string, stdout io.Writer) error {
 		return err
 	}
 
-	return serveAll(app.New(usersFile, broodState, filepath.Join(folder, extensionsName)), listeners, originsIn(*origins))
+	// watch the open project, without which brood still serves
+	brood := app.New(usersFile, broodState, filepath.Join(folder, extensionsName))
+	if err := brood.WatchOpenProject(); err != nil {
+		fmt.Fprintf(stdout, "brood could not watch the open project, so its pages will not hear of changes there: %v\n", err)
+	}
+
+	return serveAll(brood, listeners, originsIn(*origins))
 }
 
 // Opens brood's state in the folder, and says so when it had to move a config file it could not read aside.
@@ -132,6 +138,12 @@ func serveAll(brood *app.App, listeners []listeners.Listener, origins []string) 
 	// stop on an interrupt
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	// close brood when the serving is to stop, or a page still listening for events would hold it open
+	go func() {
+		<-ctx.Done()
+		brood.Close()
+	}()
 
 	// serve the api on each listener
 	results := make(chan error, len(listeners))

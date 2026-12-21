@@ -40,9 +40,12 @@ func startAPIFor(t *testing.T, folder string, userOf func(net.Conn) users.User) 
 		t.Fatal(err)
 	}
 	server := httptest.NewUnstartedServer(nil)
-	server.Config = api.Server(app.New(auth.UsersFile(filepath.Join(folder, "users")), opened, filepath.Join(folder, "extensions")), userOf, []string{site})
+	brood := app.New(auth.UsersFile(filepath.Join(folder, "users")), opened, filepath.Join(folder, "extensions"))
+	_ = brood.WatchOpenProject() // as serve does, which goes on without the watch
+	server.Config = api.Server(brood, userOf, []string{site})
 	server.Start()
 	t.Cleanup(server.Close)
+	t.Cleanup(brood.Close)
 	return server.URL
 }
 

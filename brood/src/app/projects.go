@@ -106,7 +106,7 @@ func (a *App) RenameProject(_ users.User, renamed ProjectRename) (Projects, erro
 		return nil
 	})
 
-	return projectsOf(config), err
+	return a.projectsAfter(config, err)
 }
 
 // Deletes a project's folder with every repo in it, and forgets the project. One whose folder is already gone is only forgotten. When it was the open project, the most recent one that still opens takes its place.
@@ -133,7 +133,7 @@ func (a *App) DeleteProject(_ users.User, deleted ProjectFolder) (Projects, erro
 		return nil
 	})
 
-	return projectsOf(config), err
+	return a.projectsAfter(config, err)
 }
 
 // Opens the project in the folder, first among the ones opened.
@@ -151,6 +151,15 @@ func (a *App) openProjectFolder(folder string) (Projects, error) {
 
 		return nil
 	})
+
+	return a.projectsAfter(config, err)
+}
+
+// Returns the projects the config lists after a change to them, which failed with the error or was made. Once it is made, brood watches the project that is now open.
+func (a *App) projectsAfter(config state.Config, err error) (Projects, error) {
+	if err == nil {
+		err = a.watchOpenProject(config)
+	}
 
 	return projectsOf(config), err
 }

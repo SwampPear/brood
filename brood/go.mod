@@ -2,6 +2,9 @@ module github.com/SwampPear/brood/brood
 
 go 1.26.4
 
-require golang.org/x/crypto v0.62.0
+require (
+	github.com/fsnotify/fsnotify v1.10.1
+	golang.org/x/crypto v0.62.0
+)
 
 require golang.org/x/sys v0.51.0 // indirect

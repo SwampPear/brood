@@ -79,8 +79,8 @@ func brood(t *testing.T, stdin string, arguments ...string) result {
 	return result{succeeded: err == nil, stdout: strings.TrimSpace(stdout.String()), stderr: stderr.String()}
 }
 
-// Starts a brood server that stops when the test ends, and waits until ready says it answers. Its data folder is in a home of the test's own.
-func startBrood(t *testing.T, ready func() bool, arguments ...string) {
+// Starts a brood server that stops when the test ends, waits until ready says it answers, and returns its process. Its data folder is in a home of the test's own.
+func startBrood(t *testing.T, ready func() bool, arguments ...string) *exec.Cmd {
 	t.Helper()
 	useOwnHome(t)
 	server := exec.Command(binary, arguments...)
@@ -93,11 +93,12 @@ func startBrood(t *testing.T, ready func() bool, arguments ...string) {
 	})
 	for range 100 {
 		if ready() {
-			return
+			return server
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatalf("brood %v did not start", arguments)
+	return nil
 }
 
 // Returns a local port nothing is listening on.
