@@ -12,6 +12,7 @@ Each package in `src/` has one job, and imports only the packages below it in th
 - `app`: what brood does. One file a feature, each a method on `App`.
 - `lib`: what brood is built from.
   - `auth`: the keys that prove who a user is.
+  - `brief`: what a new shell is told about where it stands, before anybody tells it anything else: the open profile, the project and its repos, the skills and personas the project carries, each a folder with a `SKILL.md` in `.tools/.skills` or a `PERSONA.md` in `.personas`, and how to reach brood. It is in the shell's `BROOD_BRIEF`, as a TOML string in `BROOD_BRIEF_TOML`, and as a first message in `BROOD_BRIEF_MUSE`.
   - `events`: the one feed that tells every page what changed, whoever publishes to it. A page reads it at `GET /api/events`, and one too far behind is told to read everything.
   - `extensions`: the extensions, each a folder of web files in `extensions` in the data folder, and the SDK their pages reach brood with.
   - `models`: the two models the person sets, kept with their hosts' keys in `models.json` in the data folder, which its owner alone can read: a decision model answers typed questions, and a reasoning model writes JSON in a schema. Each is asked with a key that goes to its host and nowhere else, and that no page is shown.

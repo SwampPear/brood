@@ -50,6 +50,7 @@ type Opening struct {
 	Agent   string // the terminal agent it opens as, or none
 	Command string // typed once the shell has drawn its prompt, so the shell is still there when the program exits
 	Dark    bool
+	Env     []string // what it is born with beyond brood's own environment, each as name=value
 }
 
 // A running shell's pty.
@@ -96,7 +97,7 @@ func loginShell() string {
 	return "/bin/sh"
 }
 
-// Returns what a new shell is born with: brood's own environment without the session it was started in, and what its terminal is.
+// Returns what a new shell is born with: brood's own environment without the session it was started in, what its terminal is, and what its opening adds.
 func environmentOf(opening Opening) []string {
 	// drop the inherited session
 	environment := slices.DeleteFunc(os.Environ(), func(variable string) bool {
@@ -111,7 +112,9 @@ func environmentOf(opening Opening) []string {
 		ground = darkGround
 	}
 
-	return append(environment, "TERM="+term, "COLORFGBG="+ground)
+	environment = append(environment, "TERM="+term, "COLORFGBG="+ground)
+
+	return append(environment, opening.Env...)
 }
 
 // Returns the size a pty is given, which is 80 by 24 for a terminal that is not on show.

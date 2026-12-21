@@ -55,13 +55,14 @@ func serve(arguments []string, stdout io.Writer) error {
 	}
 
 	// listen
+	url := "http://" + listeners.PortAddress(*port)
 	listeners, err := listen(*port, *sshAddress, hostKeyPath, usersFile, stdout)
 	if err != nil {
 		return err
 	}
 
 	// watch the open project, without which brood still serves
-	brood := app.New(usersFile, broodState, filepath.Join(folder, extensionsName), filepath.Join(folder, models.SettingsFileName))
+	brood := app.New(usersFile, broodState, filepath.Join(folder, extensionsName), filepath.Join(folder, models.SettingsFileName), url)
 	if err := brood.WatchOpenProject(); err != nil {
 		fmt.Fprintf(stdout, "brood could not watch the open project, so its pages will not hear of changes there: %v\n", err)
 	}

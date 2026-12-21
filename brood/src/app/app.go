@@ -25,13 +25,14 @@ type App struct {
 	attached         sync.WaitGroup // the pages attached to shells
 	extensionsFolder string         // where the extensions are, each in a folder of its name
 	models           *models.Models // the decision and reasoning models, and their settings
+	url              string         // where a shell on this machine reaches brood
 }
 
-// Spawns a brood instance that keeps who may reach it over SSH in the users file, and what it remembers in the state, shows the extensions in the folder, and keeps the models' settings in their file.
-func New(usersFile auth.UsersFile, state *state.State, extensionsFolder, modelsFile string) *App {
+// Spawns a brood instance that keeps who may reach it over SSH in the users file, and what it remembers in the state, shows the extensions in the folder, keeps the models' settings in their file, and tells its shells it is at the url.
+func New(usersFile auth.UsersFile, state *state.State, extensionsFolder, modelsFile, url string) *App {
 	feed := events.NewFeed()
 
-	return &App{usersFile: usersFile, state: state, events: feed, watcher: watch.New(feed), shells: terminal.NewShells(feed), extensionsFolder: extensionsFolder, models: models.New(modelsFile)}
+	return &App{usersFile: usersFile, state: state, events: feed, watcher: watch.New(feed), shells: terminal.NewShells(feed), extensionsFolder: extensionsFolder, models: models.New(modelsFile), url: url}
 }
 
 // Ends what brood keeps running between requests, so it can stop: the shells, once each page on one is told why, the watch on the open project, and each page's events.

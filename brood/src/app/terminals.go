@@ -48,6 +48,10 @@ func (a *App) attachShell(user users.User, asked TerminalAsked) (*terminal.Attac
 	if err != nil {
 		return nil, err
 	}
+	opening.Env, err = a.briefEnvironment(user, opening)
+	if err != nil {
+		return nil, err
+	}
 
 	return a.shells.Attach(asked.Session, size, &opening)
 }
