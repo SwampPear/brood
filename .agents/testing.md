@@ -1,5 +1,7 @@
 # Testing
 
-Every change a user can see, or that reaches the disk, gets an end-to-end test. Never delete or weaken an existing test to fit a change; change an assertion only when the behaviour changed on purpose, and say so in the commit.
+Write an end-to-end test for every change a user can see or that reaches the disk.
 
-The full end-to-end suite is slow. While working, run the checks and tests for what you touched. Run the full suite once, at the end of a significant change: a new feature, shared code, or a large rebase.
+Never delete or weaken a test to fit a change. Change an assertion only when the behaviour changed on purpose, and say so in the commit.
+
+The full end-to-end suite is slow. While you work, run the tests for what you touched. Run the full suite once, at the end of a big change: a new feature, a change to shared code, or a large rebase.
