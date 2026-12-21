@@ -7,10 +7,15 @@ import (
 	"regexp"
 )
 
-// User is a person brood knows: by their login on this machine, or by the SSH keys the users file links to their name.
+// User is a known identity to brood. Users are either local to the machine or authenticated via SSH.
 type User struct {
 	name string
 }
+
+
+
+
+
 
 // Local returns the user who is logged in on this machine, as everyone on the local port is.
 func Local() User {
