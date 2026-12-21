@@ -40,6 +40,26 @@
       "height": 48,
       "text": "App",
       "style": {}
+    },
+    {
+      "id": "3477865b",
+      "kind": "process",
+      "x": 416,
+      "y": 688,
+      "width": 192,
+      "height": 48,
+      "text": "FS watch",
+      "style": {}
+    },
+    {
+      "id": "d6fe6f64",
+      "kind": "process",
+      "x": 192,
+      "y": 688,
+      "width": 192,
+      "height": 48,
+      "text": "Git",
+      "style": {}
     }
   ],
   "lines": []
