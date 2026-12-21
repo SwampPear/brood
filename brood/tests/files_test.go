@@ -194,7 +194,22 @@ func TestAFileIsMovedWithinItsRoot(t *testing.T) {
 	}
 }
 
-// Checks a move is refused onto another file, and of a file that is not there or is a folder.
+// Checks a folder is renamed with what it holds.
+func TestAFolderIsMovedWithWhatItHolds(t *testing.T) {
+	api, handbook := startAPIWithProject(t)
+	writeFiles(t, handbook, "guides/setup.md")
+	if code := changeFiles(t, http.MethodPut, api+"/api/files/move", map[string]string{"root": "project", "from": "guides", "to": "manuals"}); code != http.StatusNoContent {
+		t.Fatalf("moving a folder answered %d, want 204", code)
+	}
+	if text := textOf(t, filepath.Join(handbook, "manuals", "setup.md")); text != "x" {
+		t.Fatalf("the moved folder's note is %q, want x", text)
+	}
+	if names := strings.Join(namesIn(t, handbook), " "); names != ".repos manuals notes.md" {
+		t.Fatalf("the project holds %s, want the folder under its new name alone", names)
+	}
+}
+
+// Checks a move is refused onto another file, of a file that is not there, and of a folder into itself or of the root.
 func TestAMoveThatCannotBeMadeIsRefused(t *testing.T) {
 	api, handbook := startAPIWithProject(t)
 	writeFiles(t, handbook, "other.md", "guides/")
@@ -205,7 +220,9 @@ func TestAMoveThatCannotBeMadeIsRefused(t *testing.T) {
 		{"notes.md", "other.md", http.StatusConflict},
 		{"notes.md", "guides", http.StatusConflict},
 		{"gone.md", "new.md", http.StatusNotFound},
-		{"guides", "manuals", http.StatusBadRequest},
+		{"guides", "notes.md", http.StatusConflict},
+		{"guides", "guides/deep/guides", http.StatusBadRequest},
+		{".", "manuals", http.StatusBadRequest},
 	}
 	for _, one := range refused {
 		if code := changeFiles(t, http.MethodPut, api+"/api/files/move", map[string]string{"root": "project", "from": one.from, "to": one.to}); code != one.code {

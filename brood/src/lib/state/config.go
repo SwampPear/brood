@@ -68,6 +68,13 @@ func (c *Config) ForgetProjectRepos(projectFolder string) {
 	}
 }
 
+// Forgets what the config keeps of one repo of a project.
+func (c *Config) ForgetRepo(projectFolder, repo string) {
+	key := RepoKey(projectFolder, repo)
+	delete(c.OpenWorktrees, key)
+	delete(c.Repos, key)
+}
+
 // Returns the key of each of a project's repos the config keeps something of.
 func (c Config) repoKeysOf(projectFolder string) []string {
 	var keys []string

@@ -109,15 +109,32 @@ func runLogOf(projectFolder string) string {
 	return filepath.Join(projectFolder, project.ContextFolder, filepath.FromSlash(runLogFile))
 }
 
-// Makes a run the one a brood that stopped left: interrupted, as are its steps that were running, with those that waited skipped.
+// Makes a run the one a brood that stopped left: interrupted, as are its steps that were running, with those that waited skipped. When that brood stopped is not known, so what was going ends at the last moment the log holds.
 func interrupt(run *Run) {
+	// find the last moment logged
+	last := run.StartedAt
+	for _, step := range run.Steps {
+		for _, at := range []*uint64{step.StartedAt, step.EndedAt} {
+			if at != nil {
+				last = max(last, *at)
+			}
+		}
+	}
+
+	// end what was going then
 	run.Outcome = agents.OutcomeInterrupted
+	if run.EndedAt == nil {
+		run.EndedAt = &last
+	}
 	for i := range run.Steps {
 		switch run.Steps[i].Outcome {
 		case StepPending:
 			run.Steps[i].Outcome = StepSkipped
 		case StepRunning:
 			run.Steps[i].Outcome = StepOutcome(agents.OutcomeInterrupted)
+			if run.Steps[i].EndedAt == nil {
+				run.Steps[i].EndedAt = &last
+			}
 		}
 	}
 }

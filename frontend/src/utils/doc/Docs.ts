@@ -14,6 +14,7 @@ export const createFolder = (root: string, path: string) => postJson<null>('/api
 
 export const deleteFolder = (root: string, path: string) => deleteJson<null>(`/api/folders?${placeQuery(root, path)}`)
 
+// Moves a file or a folder.
 export const moveDoc = (root: string, from: string, to: string) => putJson<null>('/api/files/move', { root, from, to })
 
 export const deleteDoc = (root: string, path: string) => deleteJson<null>(`/api/files?${placeQuery(root, path)}`)

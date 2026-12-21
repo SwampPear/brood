@@ -20,7 +20,15 @@ type AutomationAsked struct {
 // An automation as a page is shown it.
 type AutomationListed struct {
 	automations.Automation
-	Notice *string `json:"notice"` // why nothing on GitHub starts it, though it can be run by hand
+	Notice   *string               `json:"notice"`   // why nothing on GitHub starts it, though it can be run by hand
+	Steps    []AutomationStep      `json:"steps"`    // in the file's order
+	Schedule *automations.Schedule `json:"schedule"` // null while it runs, or when no schedule starts it
+}
+
+// A node of an automation that runs an agent or another automation.
+type AutomationStep struct {
+	Name string `json:"name"`
+	Runs string `json:"runs"` // the agent or the automation, by name
 }
 
 // A project's automations, by name, and the runs made of them, newest first.
@@ -45,10 +53,27 @@ func (a *App) Automations(_ users.User, asked AutomationsAsked) (Automations, er
 
 	listed := []AutomationListed{}
 	for _, automation := range found {
-		listed = append(listed, AutomationListed{Automation: automation, Notice: a.triggers.Notice(asked.Project, automation.Name)})
+		listed = append(listed, AutomationListed{
+			Automation: automation,
+			Notice:     a.triggers.Notice(asked.Project, automation.Name),
+			Steps:      stepsOf(automation),
+			Schedule:   automations.ScheduleOf(automation, runs),
+		})
 	}
 
 	return Automations{Automations: listed, Runs: runs}, nil
+}
+
+// Returns an automation's nodes that run an agent or another automation.
+func stepsOf(automation automations.Automation) []AutomationStep {
+	steps := []AutomationStep{}
+	for _, node := range automation.Nodes {
+		if runs := node.Agent + node.Automation; runs != "" {
+			steps = append(steps, AutomationStep{Name: node.Name, Runs: runs})
+		}
+	}
+
+	return steps
 }
 
 // Runs an automation of a project by hand, from all of its triggers, each step's agent as the user's open profile runs its terminal agent.

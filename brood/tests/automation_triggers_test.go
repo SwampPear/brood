@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -67,6 +68,31 @@ func TestAScheduleStartsAnActiveAutomationOnceItIsDue(t *testing.T) {
 	time.Sleep(400 * time.Millisecond)
 	if again, idle := runsOf(t, api, handbook, "nightly"), runsOf(t, api, handbook, "idle"); len(again) != 1 || len(idle) != 0 {
 		t.Fatalf("the runs are %+v and %+v, want the active one run once and the other never", again, idle)
+	}
+}
+
+// Checks an automation is listed with its steps and when the shortest of its schedules starts it next, counted from its last run by hand or by a schedule, and with no schedule when it is not active.
+func TestAnAutomationIsListedWithItsStepsAndWhenItIsNextDue(t *testing.T) {
+	api, handbook := startAPIForAgents(t)
+	writeAgentsThatRun(t, handbook, "one")
+	nodes := "  slow: {trigger: {every: 2h}}\n  tick: {trigger: {every: 1h}}\n  work: {after: [tick, slow], agent: one}\n"
+	writeAutomation(t, handbook, "idle", nodes)
+	writeActiveAutomation(t, handbook, "hourly", nodes)
+	last := uint64(time.Now().Add(-30 * time.Minute).UnixMilli())
+	log := `[{"automation":"hourly","id":"b","startedAt":%d,"endedAt":%d,"outcome":"ended","startedBy":"o/r#1","steps":[]},{"automation":"hourly","id":"a","startedAt":%d,"endedAt":%d,"outcome":"ended","startedBy":null,"steps":[]}]`
+	writeProjectFile(t, handbook, ".brood/automations/run-log.json", fmt.Sprintf(log, last+1000, last+2000, last, last+1000))
+
+	_, found := readAutomations(t, api, handbook)
+	hourly, idle := found.Automations[0], found.Automations[1]
+	if len(hourly.Steps) != 1 || hourly.Steps[0].Name != "work" || hourly.Steps[0].Runs != "one" {
+		t.Fatalf("the steps are %+v, want work, which runs one", hourly.Steps)
+	}
+	wait := uint64((time.Hour - 30*time.Second).Milliseconds())
+	if hourly.Schedule == nil || hourly.Schedule.NextDueAt != last+wait || hourly.Schedule.EveryMs != wait {
+		t.Fatalf("the schedule is %+v, want it due at %d", hourly.Schedule, last+wait)
+	}
+	if idle.Schedule != nil {
+		t.Fatalf("one that is not active has the schedule %+v", idle.Schedule)
 	}
 }
 

@@ -61,6 +61,23 @@ func primaryOf(projectFolder, repo string) (string, error) {
 
 // Returns the file the path names in a root's folder, with every link followed. A path that is absolute, climbs out with .., or leaves the folder by a link is refused.
 func fileIn(rootFolder, path string) (string, error) {
+	file, err := entryIn(rootFolder, path)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(file)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("%s is not a file", path)
+	}
+
+	return file, nil
+}
+
+// Returns the file or folder a path in a root's folder leads to, with every link followed. One outside that folder is refused.
+func entryIn(rootFolder, path string) (string, error) {
 	// follow the path's links
 	folder, err := localFolder(rootFolder, path)
 	if err != nil {
@@ -74,16 +91,9 @@ func fileIn(rootFolder, path string) (string, error) {
 		return "", err
 	}
 
-	// refuse what they lead out to, and what is no file
+	// refuse what they lead out to
 	if !isWithin(folder, file) {
 		return "", fmt.Errorf("%s is outside this folder", path)
-	}
-	info, err := os.Stat(file)
-	if err != nil {
-		return "", err
-	}
-	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("%s is not a file", path)
 	}
 
 	return file, nil

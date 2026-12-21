@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { IconName } from '@/components/icon/Icon'
 import type { Tab, TabOf } from '@/types/Tab'
+import { AutomationsView } from '@/components/automations/AutomationsView'
 import { DocView } from '@/components/doc/DocView'
 import { InboxView } from '@/components/inbox/InboxView'
 import { ProjectSettings } from '@/components/settings/ProjectSettings'
@@ -42,6 +43,11 @@ const TAB_KINDS: TabKinds = {
     label: () => 'Inbox',
     icon: () => 'inbox',
     Pane: InboxView,
+  },
+  automations: {
+    label: () => 'Automations',
+    icon: () => AUTOMATION_FILES.icon,
+    Pane: AutomationsView,
   },
   'project-settings': {
     label: () => 'Project Settings',

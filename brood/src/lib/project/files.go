@@ -114,11 +114,17 @@ func CreateFolder(rootFolder, path string) error {
 	return nil
 }
 
-// Moves a file within its root, which is how one is renamed. A name another file has is refused.
+// Moves a file or folder within its root, which is how one is renamed. A name taken is refused, and so is a folder's place in itself.
 func MoveFile(rootFolder, from, to string) error {
-	// find the file and its new place
-	if _, err := fileIn(rootFolder, from); err != nil {
+	// find it and its new place
+	if _, err := entryIn(rootFolder, from); err != nil {
 		return err
+	}
+	if from = filepath.ToSlash(filepath.Clean(from)); from == "." {
+		return errors.New("cannot move the root folder")
+	}
+	if strings.HasPrefix(filepath.ToSlash(filepath.Clean(to)), from+"/") {
+		return fmt.Errorf("%s cannot go in itself", from)
 	}
 	place, err := newPlaceIn(rootFolder, to)
 	if err != nil {

@@ -143,7 +143,7 @@ func TestTheAutomationsAreTheMarkdownFilesByName(t *testing.T) {
 		writeProjectFile(t, handbook, path, "---\nactive: true\nnodes:\n  go: {trigger: manual}\n---\n")
 	}
 	code, answer := send(t, http.MethodGet, api+"/api/automations?project="+url.QueryEscape(handbook), "")
-	want := `{"automations":[{"name":"ops/nightly","active":true,"problem":null,"runsAsStep":false,"notice":null},{"name":"review","active":true,"problem":null,"runsAsStep":false,"notice":null}],"runs":[]}`
+	want := `{"automations":[{"name":"ops/nightly","active":true,"problem":null,"runsAsStep":false,"notice":null,"steps":[],"schedule":null},{"name":"review","active":true,"problem":null,"runsAsStep":false,"notice":null,"steps":[],"schedule":null}],"runs":[]}`
 	if code != http.StatusOK || strings.TrimSpace(answer) != want {
 		t.Fatalf("the automations answered %d %s, want %s", code, answer, want)
 	}

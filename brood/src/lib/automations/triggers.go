@@ -104,22 +104,11 @@ func (t *Triggers) startDue(projectFolder string, startAgent StartAgent) error {
 	return nil
 }
 
-// Returns the schedules whose time has come, counted from the last run nothing on GitHub and no other automation started, so steady news does not put one off for good. One that has never run is due, and any number of times missed is one.
+// Returns the schedules whose time has come. Any number of times missed is one.
 func dueIn(automations []Automation, runs []Run, at uint64) []due {
 	found := []due{}
 	for _, armed := range triggersIn(automations) {
-		if armed.trigger.Kind != TriggerEvery {
-			continue
-		}
-		isDue := true
-		for _, run := range runs {
-			if run.Automation == armed.automation && run.StartedBy == nil {
-				wait := max(armed.trigger.Every-slack, 0).Milliseconds()
-				isDue = at >= run.StartedAt+uint64(wait)
-				break
-			}
-		}
-		if isDue {
+		if armed.trigger.Kind == TriggerEvery && dueAt(armed.automation, armed.trigger.Every, runs, at) <= at {
 			found = append(found, due{automation: armed.automation, fired: Firing{Trigger: armed.node}})
 		}
 	}

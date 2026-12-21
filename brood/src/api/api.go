@@ -50,6 +50,7 @@ func Server(a *app.App, userOf func(net.Conn) users.User, origins []string, site
 	routes.Handle("PUT /api/projects/open", httpserver.JSON(a.OpenProject))
 	routes.Handle("PUT /api/projects/rename", httpserver.JSON(a.RenameProject))
 	routes.Handle("POST /api/repos", httpserver.JSON(a.CreateRepo))
+	routes.Handle("DELETE /api/repos", httpserver.JSON(a.DeleteRepo))
 	routes.Handle("GET /api/terminal-agents", httpserver.JSON(a.TerminalAgents))
 	routes.Handle("GET /api/terminals", httpserver.JSON(a.Terminals))
 	routes.Handle("DELETE /api/terminals", httpserver.JSON(a.FinishTerminal))

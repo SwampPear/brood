@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/SwampPear/brood/brood/src/lib/project"
+	"github.com/SwampPear/brood/brood/src/lib/state"
 	"github.com/SwampPear/brood/brood/src/lib/users"
 	"github.com/SwampPear/brood/brood/src/lib/utils/failure"
 )
@@ -38,4 +39,33 @@ func (a *App) CreateRepo(_ users.User, made NewRepo) (MadeRepo, error) {
 	}
 
 	return MadeRepo{Root: project.RepoRoot(made.Name)}, nil
+}
+
+// Deletes a repo of a project with its worktrees, ends the shells in them, and forgets its settings.
+func (a *App) DeleteRepo(_ users.User, deleted RepoPlace) (struct{}, error) {
+	// find its folders, or refuse before anything ends
+	if _, err := a.knownProject(deleted.Project); err != nil {
+		return struct{}{}, err
+	}
+	folders, err := project.RepoFolders(deleted.Project, deleted.Repo)
+	if err != nil {
+		return struct{}{}, err
+	}
+
+	// end its shells and delete it
+	for _, folder := range folders {
+		a.shells.FinishIn(folder)
+	}
+	if err := project.DeleteRepo(deleted.Project, deleted.Repo); err != nil {
+		return struct{}{}, err
+	}
+
+	// forget its settings
+	_, err = a.state.Update(func(config *state.Config) error {
+		config.ForgetRepo(deleted.Project, deleted.Repo)
+
+		return nil
+	})
+
+	return struct{}{}, err
 }

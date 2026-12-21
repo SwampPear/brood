@@ -11,6 +11,7 @@ import {
   NO_TABS,
   docTab,
   parseStoredTabs,
+  automationsTab,
   inboxTab,
   projectSettingsTab,
   settingsTab,
@@ -68,6 +69,7 @@ export function useTabsState() {
     watchShell: (session: string, name: string) => open(watchingTab(session, name)),
     openSettings: () => open(settingsTab()),
     openInbox: () => open(inboxTab()),
+    openAutomations: () => open(automationsTab()),
     openProjectSettings: () => open(projectSettingsTab()),
     chooseCheckout(root: string) {
       if (project !== null) setOpenTabs((current) => withCheckoutChosen(current, project, root))

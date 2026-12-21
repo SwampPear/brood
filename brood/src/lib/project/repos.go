@@ -47,6 +47,48 @@ func StartRepo(projectFolder, name string, start RepoGit, remoteURL string) (str
 	return folder, nil
 }
 
+// Returns the folders a repo is deleted with: its own, then the one that holds its worktrees. A repo with a worktree outside the project is refused, since that would be left with no repository.
+func RepoFolders(projectFolder, repo string) ([]string, error) {
+	// find its folder
+	primary, err := primaryOf(projectFolder, repo)
+	if err != nil {
+		return nil, err
+	}
+	folders := []string{primary, worktreesOf(projectFolder, repo)}
+
+	if !git.IsRepository(primary) {
+		return folders, nil
+	}
+
+	// refuse to strand a worktree
+	checkouts, err := checkoutsOf(projectFolder, repo, primary)
+	if err != nil {
+		return nil, err
+	}
+	for _, one := range checkouts[1:] {
+		if one.Outside {
+			return nil, fmt.Errorf("%s has a worktree outside the project, at %s: remove that first", repo, one.Folder)
+		}
+	}
+
+	return folders, nil
+}
+
+// Deletes a repo and its worktrees with everything in them, pushed or not.
+func DeleteRepo(projectFolder, repo string) error {
+	folders, err := RepoFolders(projectFolder, repo)
+	if err != nil {
+		return err
+	}
+	for _, folder := range folders {
+		if err := os.RemoveAll(folder); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 // Refuses a start brood does not know, and a clone with no URL or one git would read as an option.
 func checkRepoStart(start RepoGit, remoteURL string) error {
 	switch start {

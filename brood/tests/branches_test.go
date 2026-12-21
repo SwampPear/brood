@@ -382,3 +382,59 @@ func TestARepoItsNotesAChangedALockedAndAnOutsideWorktreeAreNotRemoved(t *testin
 		}
 	}
 }
+
+// Deletes a repo of the project, and returns the status code and what brood answered.
+func deleteRepo(t *testing.T, api, handbook, repo string) (int, string) {
+	t.Helper()
+	return send(t, http.MethodDelete, api+"/api/repos?"+url.Values{"project": {handbook}, "repo": {repo}}.Encode(), "")
+}
+
+// Checks a repo is deleted with its worktrees and its settings, and nothing else of the project.
+func TestDeletingARepoTakesItsWorktreesAndSettingsAndNothingElse(t *testing.T) {
+	api, data, handbook, site := startAPIWithRepository(t)
+	writeFiles(t, handbook, "notes.md", ".repos/other/main.go")
+	chooseDefaultBranch(t, data, handbook, "main")
+	cutBranch(t, api, handbook, "feature")
+	writeFiles(t, filepath.Join(handbook, ".brood", "worktrees", "site", "feature"), "draft.md")
+	if code, why := deleteRepo(t, api, handbook, "site"); code != http.StatusNoContent {
+		t.Fatalf("deleting the repo answered %d %s, want 204", code, why)
+	}
+	for _, gone := range []string{site, filepath.Join(handbook, ".brood", "worktrees", "site")} {
+		if _, err := os.Stat(gone); !os.IsNotExist(err) {
+			t.Fatalf("%s is still there: %v", gone, err)
+		}
+	}
+	for _, kept := range []string{"notes.md", ".repos/other/main.go"} {
+		if _, err := os.Stat(filepath.Join(handbook, kept)); err != nil {
+			t.Fatalf("%s went with the repo: %v", kept, err)
+		}
+	}
+	if config := textOf(t, filepath.Join(data, state.ConfigFileName)); strings.Contains(config, state.RepoKey(handbook, "site")) {
+		t.Fatalf("the config still keeps the repo: %s", config)
+	}
+}
+
+// Checks only a repo of a project brood has opened is deleted, and that one with a worktree outside the project is refused.
+func TestAnUnknownRepoAndOneWithAWorktreeOutsideAreNotDeleted(t *testing.T) {
+	api, _, handbook, site := startAPIWithRepository(t)
+	for _, repo := range []string{"", ".", "..", "nowhere", "../notes", "site/.git"} {
+		if code, _ := deleteRepo(t, api, handbook, repo); code != http.StatusNotFound {
+			t.Fatalf("deleting the repo %q answered %d, want 404", repo, code)
+		}
+	}
+	if code, _ := deleteRepo(t, api, filepath.Dir(handbook), "site"); code != http.StatusNotFound {
+		t.Fatalf("deleting a repo of an unknown project answered %d, want 404", code)
+	}
+
+	far := filepath.Join(ownFolder(t), "far")
+	git(t, site, "worktree", "add", "--quiet", "-b", "far", far)
+	if code, why := deleteRepo(t, api, handbook, "site"); code != http.StatusBadRequest || !strings.Contains(why, "outside the project") {
+		t.Fatalf("deleting a repo with a worktree outside answered %d %s, want a refusal", code, why)
+	}
+
+	for _, kept := range []string{site, far} {
+		if _, err := os.Stat(kept); err != nil {
+			t.Fatalf("%s was deleted: %v", kept, err)
+		}
+	}
+}

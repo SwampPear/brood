@@ -13,5 +13,10 @@ export function useToggled() {
         if (!next.delete(key)) next.add(key)
         return next
       }),
+    // A folder renamed stays as open as it was, and so do those in it.
+    moved: (from: string, to: string) =>
+      setToggled(
+        (previous) => new Set([...previous].map((key) => (key === from || key.startsWith(`${from}/`) ? `${to}${key.slice(from.length)}` : key))),
+      ),
   }
 }

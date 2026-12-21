@@ -21,7 +21,7 @@ type FileText struct {
 	Text string `json:"text"`
 }
 
-// A file to move within its root.
+// A file or folder to move within its root.
 type FileMove struct {
 	Root string `json:"root"`
 	From string `json:"from"`
@@ -84,7 +84,7 @@ func (a *App) DeleteFolder(_ users.User, folder FilePlace) (struct{}, error) {
 	return struct{}{}, project.DeleteFolder(root, folder.Path)
 }
 
-// Moves a file within its root, which is how one is renamed.
+// Moves a file or folder within its root, which is how one is renamed.
 func (a *App) MoveFile(_ users.User, move FileMove) (struct{}, error) {
 	folder, err := a.rootFolder(move.Root)
 	if err != nil {
