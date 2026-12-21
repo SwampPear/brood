@@ -5,6 +5,7 @@ import (
 
 	"github.com/SwampPear/brood/brood/src/lib/auth"
 	"github.com/SwampPear/brood/brood/src/lib/events"
+	"github.com/SwampPear/brood/brood/src/lib/models"
 	"github.com/SwampPear/brood/brood/src/lib/state"
 	"github.com/SwampPear/brood/brood/src/lib/terminal"
 	"github.com/SwampPear/brood/brood/src/lib/watch"
@@ -23,13 +24,14 @@ type App struct {
 	closing          bool           // brood is stopping, and takes no new page on a shell
 	attached         sync.WaitGroup // the pages attached to shells
 	extensionsFolder string         // where the extensions are, each in a folder of its name
+	models           *models.Models // the decision and reasoning models, and their settings
 }
 
-// Spawns a brood instance that keeps who may reach it over SSH in the users file, and what it remembers in the state, and shows the extensions in the folder.
-func New(usersFile auth.UsersFile, state *state.State, extensionsFolder string) *App {
+// Spawns a brood instance that keeps who may reach it over SSH in the users file, and what it remembers in the state, shows the extensions in the folder, and keeps the models' settings in their file.
+func New(usersFile auth.UsersFile, state *state.State, extensionsFolder, modelsFile string) *App {
 	feed := events.NewFeed()
 
-	return &App{usersFile: usersFile, state: state, events: feed, watcher: watch.New(feed), shells: terminal.NewShells(feed), extensionsFolder: extensionsFolder}
+	return &App{usersFile: usersFile, state: state, events: feed, watcher: watch.New(feed), shells: terminal.NewShells(feed), extensionsFolder: extensionsFolder, models: models.New(modelsFile)}
 }
 
 // Ends what brood keeps running between requests, so it can stop: the shells, once each page on one is told why, the watch on the open project, and each page's events.

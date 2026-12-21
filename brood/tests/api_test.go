@@ -12,6 +12,7 @@ import (
 	"github.com/SwampPear/brood/brood/src/api"
 	"github.com/SwampPear/brood/brood/src/app"
 	"github.com/SwampPear/brood/brood/src/lib/auth"
+	"github.com/SwampPear/brood/brood/src/lib/models"
 	"github.com/SwampPear/brood/brood/src/lib/state"
 	"github.com/SwampPear/brood/brood/src/lib/users"
 	"github.com/SwampPear/brood/brood/src/listeners"
@@ -40,7 +41,7 @@ func startAPIFor(t *testing.T, folder string, userOf func(net.Conn) users.User) 
 		t.Fatal(err)
 	}
 	server := httptest.NewUnstartedServer(nil)
-	brood := app.New(auth.UsersFile(filepath.Join(folder, "users")), opened, filepath.Join(folder, "extensions"))
+	brood := app.New(auth.UsersFile(filepath.Join(folder, "users")), opened, filepath.Join(folder, "extensions"), filepath.Join(folder, models.SettingsFileName))
 	_ = brood.WatchOpenProject() // as serve does, which goes on without the watch
 	server.Config = api.Server(brood, userOf, []string{site})
 	server.Start()

@@ -14,6 +14,7 @@ import (
 	"github.com/SwampPear/brood/brood/src/api"
 	"github.com/SwampPear/brood/brood/src/app"
 	"github.com/SwampPear/brood/brood/src/lib/auth"
+	"github.com/SwampPear/brood/brood/src/lib/models"
 	"github.com/SwampPear/brood/brood/src/lib/state"
 	"github.com/SwampPear/brood/brood/src/lib/utils/httpserver"
 	"github.com/SwampPear/brood/brood/src/listeners"
@@ -60,7 +61,7 @@ func serve(arguments []string, stdout io.Writer) error {
 	}
 
 	// watch the open project, without which brood still serves
-	brood := app.New(usersFile, broodState, filepath.Join(folder, extensionsName))
+	brood := app.New(usersFile, broodState, filepath.Join(folder, extensionsName), filepath.Join(folder, models.SettingsFileName))
 	if err := brood.WatchOpenProject(); err != nil {
 		fmt.Fprintf(stdout, "brood could not watch the open project, so its pages will not hear of changes there: %v\n", err)
 	}
