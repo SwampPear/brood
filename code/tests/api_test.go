@@ -16,7 +16,7 @@ import (
 func getStatus(t *testing.T) app.Status {
 	t.Helper()
 	server := httptest.NewUnstartedServer(nil)
-	server.Config = api.Server(app.New(), transport.OwnerOfEveryConnection)
+	server.Config = api.Server(app.New(), transport.LocalUser)
 	server.Start()
 	defer server.Close()
 	response, err := http.Get(server.URL + "/api/status")
@@ -41,14 +41,13 @@ func TestStatusGivesTheVersion(t *testing.T) {
 	}
 }
 
-// TestStatusOnThePortIsTheOwner checks a caller on the local port is the owner, named by their login.
-func TestStatusOnThePortIsTheOwner(t *testing.T) {
+// TestTheUserOnThePortIsTheLogin checks a request on the local port is from the user logged in on this machine.
+func TestTheUserOnThePortIsTheLogin(t *testing.T) {
 	account, err := user.Current()
 	if err != nil {
 		t.Fatal(err)
 	}
-	status := getStatus(t)
-	if !status.CallerIsOwner || status.Caller != account.Username {
-		t.Fatalf("caller is %q (owner: %v), want %q as the owner", status.Caller, status.CallerIsOwner, account.Username)
+	if name := getStatus(t).User; name != account.Username {
+		t.Fatalf("user is %q, want %q", name, account.Username)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -24,16 +25,24 @@ const (
 	usage = `Usage: brood <command> [options]
 
 Commands:
-  serve    Run brood, reachable over http at /api
-             --port <port>    listen on 127.0.0.1:<port> (default 4100)
-             --socket <path>  listen on this Unix socket instead, for callers that come through bridge
+  serve    Run brood, reachable over http at /api on 127.0.0.1 as the user logged in here
+             --port <port>     listen on 127.0.0.1:<port> (default 4100)
+             --ssh <address>   also listen for SSH at <address>, such as :2222, for the users in the users file
+             --data <dir>      where the users file and SSH host key live (default: brood in the user config folder)
   status   Print the running brood's status
-             --port <port>    the port brood listens on (default 4100)
-  bridge   Connect stdin and stdout to brood's socket as a named caller; sshd runs this for each key
-             --as <name>      the caller's name, from their line in authorized_keys
-             --socket <path>  the socket brood serve --socket listens on
-  help     Print this`
-	statusTimeout = 5 * time.Second
+             --port <port>     the port brood listens on (default 4100)
+  user     Change who may reach brood over SSH
+             add <name> --key "<public key>"   link a public key, such as the line in ~/.ssh/id_ed25519.pub, to a user
+             remove <name>                     remove the user and all their keys
+             --data <dir>                      as for serve
+  help     Print this
+
+A user reaches brood over SSH by forwarding a local port to it:
+  ssh -N -L 4100:brood:80 -p 2222 <host>`
+	statusTimeout  = 5 * time.Second
+	dataFolderMode = 0o700
+	usersFileName  = "users"
+	hostKeyName    = "ssh_host_ed25519_key"
 )
 
 // untilInterrupted returns a context cancelled on Ctrl-C or SIGTERM.
@@ -48,35 +57,80 @@ func newFlags(command string) *flag.FlagSet {
 	return flags
 }
 
-// serve runs brood on the local port, or on a Unix socket with --socket.
+// dataFolder returns the folder for the users file and host key, creating it readable only by this account.
+func dataFolder(flagged string) (string, error) {
+	folder := flagged
+	if folder == "" {
+		config, err := os.UserConfigDir()
+		if err != nil {
+			return "", fmt.Errorf("brood could not find a folder for its data: pass --data <dir>: %w", err)
+		}
+		folder = filepath.Join(config, "brood")
+	}
+	if err := os.MkdirAll(folder, dataFolderMode); err != nil {
+		return "", err
+	}
+	return folder, nil
+}
+
+// served is one listener brood serves the api on, with how it names each connection's user.
+type served struct {
+	listener net.Listener
+	userOf   func(net.Conn) auth.User
+}
+
+// serve runs brood on the local port, and over SSH with --ssh, until interrupted or one of them fails.
 func serve(arguments []string, stdout io.Writer) error {
 	flags := newFlags("serve")
 	port := flags.Int("port", transport.DefaultPort, "")
-	socketPath := flags.String("socket", "", "")
+	sshAddress := flags.String("ssh", "", "")
+	data := flags.String("data", "", "")
 	if err := flags.Parse(arguments); err != nil {
 		return err
 	}
-	listener, callerOf, address, err := listen(*port, *socketPath)
+	local, err := transport.ListenOnPort(*port)
 	if err != nil {
-		return fmt.Errorf("brood could not serve on %s: %w", address, err)
+		return fmt.Errorf("brood could not serve on %s: %w", transport.PortAddress(*port), err)
 	}
+	listeners := []served{{listener: local, userOf: transport.LocalUser}}
+	fmt.Fprintf(stdout, "brood is listening on http://%s\n", transport.PortAddress(*port))
+	if *sshAddress != "" {
+		folder, err := dataFolder(*data)
+		if err != nil {
+			_ = local.Close()
+			return err
+		}
+		users := auth.OpenUsers(filepath.Join(folder, usersFileName))
+		remote, err := transport.ListenOnSSH(*sshAddress, filepath.Join(folder, hostKeyName), users)
+		if err != nil {
+			_ = local.Close()
+			return fmt.Errorf("brood could not serve SSH on %s: %w", *sshAddress, err)
+		}
+		listeners = append(listeners, served{listener: remote, userOf: transport.SSHUser})
+		fmt.Fprintf(stdout, "brood is listening for SSH on %s\n", *sshAddress)
+	}
+	return serveAll(app.New(), listeners)
+}
+
+// serveAll serves the api on every listener, stopping them all when one fails or brood is interrupted.
+func serveAll(brood *app.App, listeners []served) error {
 	ctx, stop := untilInterrupted()
 	defer stop()
-	fmt.Fprintf(stdout, "brood is listening on %s\n", address)
-	return api.Serve(ctx, listener, api.Server(app.New(), callerOf))
-}
-
-// listen listens on the socket when a path is given, where each caller is named by their introduction, and otherwise on the local port, where every caller is the owner.
-func listen(port int, socketPath string) (net.Listener, func(net.Conn) auth.Caller, string, error) {
-	if socketPath != "" {
-		listener, err := transport.ListenOnSocket(socketPath)
-		return listener, transport.IntroducedCaller, socketPath, err
+	results := make(chan error, len(listeners))
+	for _, each := range listeners {
+		go func() { results <- api.Serve(ctx, each.listener, api.Server(brood, each.userOf)) }()
 	}
-	listener, err := transport.ListenOnPort(port)
-	return listener, transport.OwnerOfEveryConnection, "http://" + transport.PortAddress(port), err
+	var first error
+	for range listeners {
+		if err := <-results; err != nil && first == nil {
+			first = err
+			stop()
+		}
+	}
+	return first
 }
 
-// status prints the running brood's version and who brood sees as the caller.
+// status prints the running brood's version and who brood sees as the user.
 func status(arguments []string, stdout io.Writer) error {
 	flags := newFlags("status")
 	port := flags.Int("port", transport.DefaultPort, "")
@@ -99,31 +153,43 @@ func status(arguments []string, stdout io.Writer) error {
 	if err := json.NewDecoder(response.Body).Decode(&answer); err != nil {
 		return fmt.Errorf("brood on port %d answered in a form status cannot read: %w", *port, err)
 	}
-	owner := ""
-	if answer.CallerIsOwner {
-		owner = " (owner)"
-	}
-	fmt.Fprintf(stdout, "%s as %s%s\n", answer.Version, answer.Caller, owner)
+	fmt.Fprintf(stdout, "%s as %s\n", answer.Version, answer.User)
 	return nil
 }
 
-// bridge connects stdin and stdout to brood's socket as the caller --as names.
-func bridge(arguments []string, stdout io.Writer) error {
-	flags := newFlags("bridge")
-	name := flags.String("as", "", "")
-	socketPath := flags.String("socket", "", "")
-	if err := flags.Parse(arguments); err != nil {
+// user adds or removes a user in the users file.
+func user(arguments []string, stdout io.Writer) error {
+	if len(arguments) < 2 {
+		return errors.New(`user needs "add <name> --key <public key>" or "remove <name>"`)
+	}
+	action, name := arguments[0], arguments[1]
+	flags := newFlags("user")
+	key := flags.String("key", "", "")
+	data := flags.String("data", "", "")
+	if err := flags.Parse(arguments[2:]); err != nil {
 		return err
 	}
-	if *socketPath == "" {
-		return errors.New("bridge needs --socket <path>")
-	}
-	caller, err := auth.Named(*name)
+	folder, err := dataFolder(*data)
 	if err != nil {
 		return err
 	}
-	if err := transport.Bridge(caller, *socketPath, os.Stdin, stdout); err != nil {
-		return fmt.Errorf("brood could not bridge to %s: %w", *socketPath, err)
+	users := auth.OpenUsers(filepath.Join(folder, usersFileName))
+	switch action {
+	case "add":
+		if *key == "" {
+			return errors.New(`user add needs --key "<public key>"`)
+		}
+		if err := users.Add(name, *key); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "%s can now reach brood over SSH with that key\n", name)
+	case "remove":
+		if err := users.Remove(name); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "%s can no longer reach brood over SSH\n", name)
+	default:
+		return fmt.Errorf("unknown user action %q: use add or remove", action)
 	}
 	return nil
 }
@@ -137,7 +203,7 @@ func Run(arguments []string, stdout, stderr io.Writer) int {
 	commands := map[string]func([]string, io.Writer) error{
 		"serve":  serve,
 		"status": status,
-		"bridge": bridge,
+		"user":   user,
 	}
 	command, known := commands[arguments[0]]
 	switch {

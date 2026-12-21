@@ -15,23 +15,23 @@ import (
 func handler(a *app.App) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
-		caller, ok := auth.CallerFromContext(r.Context())
+		user, ok := auth.UserFromContext(r.Context())
 		if !ok {
-			http.Error(w, "the connection has no caller", http.StatusUnauthorized)
+			http.Error(w, "the connection has no user", http.StatusUnauthorized)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(a.Status(caller))
+		_ = json.NewEncoder(w).Encode(a.Status(user))
 	})
 	return mux
 }
 
-// Server builds the HTTP server, attaching callerOf's caller to every request on a connection.
-func Server(a *app.App, callerOf func(net.Conn) auth.Caller) *http.Server {
+// Server builds the HTTP server, attaching userOf's user to every request on a connection.
+func Server(a *app.App, userOf func(net.Conn) auth.User) *http.Server {
 	return &http.Server{
 		Handler: handler(a),
 		ConnContext: func(ctx context.Context, connection net.Conn) context.Context {
-			return auth.ContextWithCaller(ctx, callerOf(connection))
+			return auth.ContextWithUser(ctx, userOf(connection))
 		},
 	}
 }

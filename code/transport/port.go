@@ -20,7 +20,7 @@ func PortAddress(port int) string {
 	return fmt.Sprintf("127.0.0.1:%d", port)
 }
 
-// OwnerOfEveryConnection treats whoever connects as the owner, for the local port.
-func OwnerOfEveryConnection(net.Conn) auth.Caller {
-	return auth.Owner()
+// LocalUser treats whoever connects to the local port as the user logged in on this machine.
+func LocalUser(net.Conn) auth.User {
+	return auth.Local()
 }

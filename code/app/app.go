@@ -4,14 +4,13 @@ import "github.com/SwampPear/brood/code/auth"
 
 var Version = "0.1.0"
 
-// Status is brood's version and the caller it sees.
+// Status is brood's version and the user it sees.
 type Status struct {
-	Version       string `json:"version"`
-	Caller        string `json:"caller"`
-	CallerIsOwner bool   `json:"caller_is_owner"`
+	Version string `json:"version"`
+	User    string `json:"user"`
 }
 
-// App is brood itself: what every interface calls on behalf of a caller.
+// App is brood itself: what the api calls on behalf of a user.
 type App struct{}
 
 // New creates the app.
@@ -20,10 +19,6 @@ func New() *App {
 }
 
 // Status reports brood's version and who is asking.
-func (a *App) Status(caller auth.Caller) Status {
-	return Status{
-		Version:       Version,
-		Caller:        caller.Name(),
-		CallerIsOwner: caller.IsOwner(),
-	}
+func (a *App) Status(user auth.User) Status {
+	return Status{Version: Version, User: user.Name()}
 }
