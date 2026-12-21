@@ -16,7 +16,7 @@ Each package in `src/` has one job, and imports only the packages below it in th
   - `extensions`: the extensions, each a folder of web files in `extensions` in the data folder, and the SDK their pages reach brood with.
   - `project`: how a project's folder is laid out, how one is made, moved and deleted, how a repo is started in one, how a repo's branches are listed, cut and checked out each in a worktree of its own, how its roots and their files are read, and how a file in a root is read and changed without leaving the root.
   - `state`: what brood remembers between runs: the config, kept in `config.json` in the data folder and read afresh each time, so what another program saved there is seen and kept.
-  - `terminal`: the terminal agents, the programs a terminal can open as.
+  - `terminal`: the shells, each a login shell in a pty that outlives the pages watching it, what each has said and is doing, and the terminal agents, the programs a terminal can open as. A page reaches a shell over a WebSocket at `GET /api/terminals/socket`.
   - `users`: what a user is.
   - `utils`: helpers that know nothing about brood.
   - `watch`: the watch on the open project, which reads it again after each burst of changes on disk and tells the events which root's files changed, or to read everything when the roots did.
