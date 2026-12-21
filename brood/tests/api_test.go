@@ -15,6 +15,9 @@ import (
 	"github.com/SwampPear/brood/brood/src/listeners"
 )
 
+// The origin of the one site the tests let reach brood.
+const site = "http://127.0.0.1:3000"
+
 // Starts a fresh API on the local port, with its data in the folder, and returns its address.
 func startAPI(t *testing.T, folder string) string {
 	t.Helper()
@@ -23,7 +26,7 @@ func startAPI(t *testing.T, folder string) string {
 		t.Fatal(err)
 	}
 	server := httptest.NewUnstartedServer(nil)
-	server.Config = api.Server(app.New(auth.UsersFile(filepath.Join(folder, "users")), opened), listeners.LocalUser)
+	server.Config = api.Server(app.New(auth.UsersFile(filepath.Join(folder, "users")), opened), listeners.LocalUser, []string{site})
 	server.Start()
 	t.Cleanup(server.Close)
 	return server.URL

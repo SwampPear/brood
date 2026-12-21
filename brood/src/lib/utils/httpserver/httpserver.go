@@ -31,14 +31,14 @@ func JSON[U, In, Out any](method func(U, In) (Out, error)) http.HandlerFunc {
 		// read the JSON body, when there is one
 		var input In
 		if err := json.NewDecoder(r.Body).Decode(&input); err != nil && !errors.Is(err, io.EOF) {
-			refuse(w, fmt.Errorf("the request body is not the JSON this route takes: %w", err))
+			refuse(w, http.StatusBadRequest, fmt.Errorf("the request body is not the JSON this route takes: %w", err))
 			return
 		}
 
 		// run the method
 		output, err := method(user, input)
 		if err != nil {
-			refuse(w, err)
+			refuse(w, http.StatusBadRequest, err)
 			return
 		}
 
@@ -54,10 +54,10 @@ func JSON[U, In, Out any](method func(U, In) (Out, error)) http.HandlerFunc {
 	}
 }
 
-// Answers that the request failed.
-func refuse(w http.ResponseWriter, err error) {
+// Answers that the request failed, with the status and the error.
+func refuse(w http.ResponseWriter, status int, err error) {
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusBadRequest)
+	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 }
 

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/SwampPear/brood/brood/src/api"
@@ -32,6 +33,7 @@ func serve(arguments []string, stdout io.Writer) error {
 	port := flags.Int("port", listeners.DefaultPort, "")
 	sshAddress := flags.String("ssh", "", "")
 	data := flags.String("data", "", "")
+	origins := flags.String("origins", "", "")
 	if err := flags.Parse(arguments); err != nil {
 		return err
 	}
@@ -56,7 +58,7 @@ func serve(arguments []string, stdout io.Writer) error {
 		return err
 	}
 
-	return serveAll(app.New(usersFile, broodState), listeners)
+	return serveAll(app.New(usersFile, broodState), listeners, originsIn(*origins))
 }
 
 // Opens brood's state in the folder, and says so when it had to move a config file it could not read aside.
@@ -115,8 +117,20 @@ func listen(port int, sshAddress, hostKeyPath string, usersFile auth.UsersFile, 
 	return []listeners.Listener{local, remote}, nil
 }
 
+// Returns the origins in a comma separated list.
+func originsIn(list string) []string {
+	var origins []string
+	for _, origin := range strings.Split(list, ",") {
+		if origin = strings.TrimSpace(origin); origin != "" {
+			origins = append(origins, origin)
+		}
+	}
+
+	return origins
+}
+
 // Serves the api on every listener until one fails or brood is interrupted, then stops the rest and returns the first error.
-func serveAll(brood *app.App, listeners []listeners.Listener) error {
+func serveAll(brood *app.App, listeners []listeners.Listener, origins []string) error {
 	// stop on an interrupt
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -125,7 +139,7 @@ func serveAll(brood *app.App, listeners []listeners.Listener) error {
 	results := make(chan error, len(listeners))
 	for _, listener := range listeners {
 		go func() {
-			results <- httpserver.Serve(ctx, listener, api.Server(brood, listener.UserOf))
+			results <- httpserver.Serve(ctx, listener, api.Server(brood, listener.UserOf, origins))
 		}()
 	}
 

@@ -82,6 +82,8 @@ Both files are in brood's data folder. On macOS that is `~/Library/Application S
 
 - **`Permission denied (publickey)`.** The key ssh offered is not in the users file. Check `ssh -v` for the key it tried, and `-i ~/.ssh/<key>` to pick another.
 - **`administratively prohibited: brood only forwards to its api`.** ssh asked for a shell or a command. Connect with `-N -L` as above.
+- **`403 this page cannot reach brood`.** A page in a browser called brood from an origin brood was not given. Start brood with `--origins`, such as `brood serve --origins http://localhost:3000`. curl and agents send no origin and are always answered.
+- **`403 brood answers only to localhost`.** The request named brood by another host. Reach it as `127.0.0.1` or `localhost`, on the host and through the `ssh -N -L` line alike.
 - **`curl: (7) Failed to connect to 127.0.0.1 port 4100`.** Nothing answers on the local port: on the host, start `brood serve`; elsewhere, start the `ssh -N -L` line.
 
 ## Later

@@ -9,8 +9,8 @@ import (
 	"github.com/SwampPear/brood/brood/src/lib/utils/httpserver"
 )
 
-// Returns brood's api server.
-func Server(a *app.App, userOf func(net.Conn) users.User) *http.Server {
+// Returns brood's api server, which answers this computer alone, and of the pages in a browser only those on the origins.
+func Server(a *app.App, userOf func(net.Conn) users.User, origins []string) *http.Server {
 	routes := http.NewServeMux()
 
 	// routes
@@ -19,5 +19,10 @@ func Server(a *app.App, userOf func(net.Conn) users.User) *http.Server {
 	routes.Handle("POST /api/users", httpserver.JSON(a.AddUser))
 	routes.Handle("DELETE /api/users", httpserver.JSON(a.RemoveUser))
 
-	return httpserver.Server(routes, userOf)
+	// guards
+	guarded := httpserver.CORS(origins, routes)
+	guarded = httpserver.OnlyKnownPages(origins, guarded)
+	guarded = httpserver.OnlyThisComputer(guarded)
+
+	return httpserver.Server(guarded, userOf)
 }

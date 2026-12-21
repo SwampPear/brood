@@ -88,7 +88,7 @@ func statusOverSSH(t *testing.T, client *ssh.Client) app.Status {
 	httpClient := http.Client{Transport: &http.Transport{
 		DialContext: func(context.Context, string, string) (net.Conn, error) { return client.Dial("tcp", "brood:80") },
 	}}
-	response, err := httpClient.Get("http://brood/api/status")
+	response, err := httpClient.Get("http://localhost/api/status")
 	if err != nil {
 		t.Fatal(err)
 	}

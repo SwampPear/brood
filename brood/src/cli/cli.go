@@ -11,6 +11,7 @@ Commands:
   serve    Run brood, reachable over http at /api on 127.0.0.1 as the user logged in here
              --port <port>     listen on 127.0.0.1:<port> (default 4100)
              --ssh <address>   also listen for SSH at <address>, such as :2222, for the users in the users file
+             --origins <list>  let the pages on these origins reach brood, comma separated, such as http://localhost:3000
              --data <dir>      where the users file, SSH host key and config live (default: brood in the user config folder)
   help     Print this
 
