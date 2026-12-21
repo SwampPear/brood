@@ -143,9 +143,9 @@ func TestServeDoesNotTakeASiteFlag(t *testing.T) {
 	}
 }
 
-func TestBroodStartsTheWebAndApiOnAvailablePorts(t *testing.T) {
+func TestBroodStartsTheWebAndApiOnAvailablePortsAndStopsBoth(t *testing.T) {
 	useOwnHome(t)
-	_, lines := startBroodWithLines(t)
+	server, lines := startBroodWithLines(t)
 	apiURL := waitForLine(t, lines, "brood's api is at ")
 	webURL := waitForLine(t, lines, "brood's web interface is at ")
 
@@ -170,4 +170,16 @@ func TestBroodStartsTheWebAndApiOnAvailablePorts(t *testing.T) {
 	if response.StatusCode != http.StatusOK || response.Header.Get("Access-Control-Allow-Origin") != webURL {
 		t.Fatalf("the api answered %s and allowed %q for the web interface at %s", response.Status, response.Header.Get("Access-Control-Allow-Origin"), webURL)
 	}
+
+	// an interrupt to brood alone stops the web interface too, and not just the npm that started it
+	if err := server.Process.Signal(os.Interrupt); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the web interface still answers after brood was interrupted", func() bool {
+		response, err := http.Get(webURL)
+		if err == nil {
+			response.Body.Close()
+		}
+		return err != nil
+	})
 }

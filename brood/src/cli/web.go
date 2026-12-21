@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -12,11 +13,15 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
-// Starts the frontend on an available port, told where the api is, and waits until it answers.
-func startWeb(apiURL string, stdout io.Writer) (*exec.Cmd, <-chan error, string, error) {
+// How long the web interface has to stop when asked, before it is killed.
+const webStopPatience = 5 * time.Second
+
+// Starts the frontend on an available port, told where the api is, and waits until it answers, or the context ends.
+func startWeb(ctx context.Context, apiURL string, stdout io.Writer) (*exec.Cmd, <-chan error, string, error) {
 	folder, err := webFolder()
 	if err != nil {
 		return nil, nil, "", err
@@ -26,7 +31,7 @@ func startWeb(apiURL string, stdout io.Writer) (*exec.Cmd, <-chan error, string,
 		return nil, nil, "", err
 	}
 	if _, err := os.Stat(filepath.Join(folder, "node_modules")); errors.Is(err, os.ErrNotExist) {
-		install := exec.Command("npm", "install", "--silent")
+		install := exec.CommandContext(ctx, "npm", "install", "--silent")
 		install.Dir, install.Stdout, install.Stderr = folder, stdout, stdout
 		if err := install.Run(); err != nil {
 			return nil, nil, "", fmt.Errorf("brood could not install the web interface packages: %w", err)
@@ -37,6 +42,7 @@ func startWeb(apiURL string, stdout io.Writer) (*exec.Cmd, <-chan error, string,
 
 	command := exec.Command("npm", "run", "--silent", "dev")
 	command.Dir = folder
+	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // a group of its own, since npm starts the server as a child that outlives it
 	command.Env = withEnvironment(os.Environ(), "PORT", strconv.Itoa(port), "NEXT_PUBLIC_API_URL", apiURL)
 	command.Stdout, command.Stderr = stdout, stdout
 	if err := command.Start(); err != nil {
@@ -48,7 +54,7 @@ func startWeb(apiURL string, stdout io.Writer) (*exec.Cmd, <-chan error, string,
 		close(ended)
 	}()
 	url := "http://127.0.0.1:" + strconv.Itoa(port)
-	if err := waitForWeb(url, ended); err != nil {
+	if err := waitForWeb(ctx, url, ended); err != nil {
 		stopWeb(command, ended)
 		return nil, nil, "", err
 	}
@@ -104,8 +110,8 @@ func availablePort() (int, error) {
 	return listener.Addr().(*net.TCPAddr).Port, nil
 }
 
-// Waits for the web interface to answer, or its process to end.
-func waitForWeb(url string, ended <-chan error) error {
+// Waits for the web interface to answer, its process to end, or the context to.
+func waitForWeb(ctx context.Context, url string, ended <-chan error) error {
 	deadline := time.NewTimer(2 * time.Minute)
 	defer deadline.Stop()
 	ticker := time.NewTicker(100 * time.Millisecond)
@@ -118,6 +124,8 @@ func waitForWeb(url string, ended <-chan error) error {
 				return errors.New("brood's web interface stopped before it answered")
 			}
 			return fmt.Errorf("brood's web interface stopped before it answered: %w", err)
+		case <-ctx.Done():
+			return ctx.Err()
 		case <-deadline.C:
 			return errors.New("brood's web interface did not answer within two minutes")
 		case <-ticker.C:
@@ -133,12 +141,24 @@ func waitForWeb(url string, ended <-chan error) error {
 	}
 }
 
-// Stops the web interface, and waits for its process to end.
+// Stops the web interface with every process it started, even once npm itself has ended, and waits for them to be gone.
 func stopWeb(command *exec.Cmd, ended <-chan error) {
 	if command == nil || command.Process == nil {
 		return
 	}
-	_ = command.Process.Kill()
+
+	// ask the group to stop, and see it go
+	group := -command.Process.Pid
+	_ = syscall.Kill(group, syscall.SIGTERM)
+	for deadline := time.Now().Add(webStopPatience); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if errors.Is(syscall.Kill(group, 0), syscall.ESRCH) {
+			<-ended
+			return
+		}
+	}
+
+	// kill what would not
+	_ = syscall.Kill(group, syscall.SIGKILL)
 	<-ended
 }
 

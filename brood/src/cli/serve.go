@@ -1,14 +1,17 @@
 package cli
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
 	"net"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/SwampPear/brood/brood/src/app"
 	"github.com/SwampPear/brood/brood/src/lib/auth"
@@ -38,6 +41,10 @@ func serve(arguments []string, headless bool, stdout io.Writer) error {
 		return err
 	}
 	headless = headless || *headlessFlag
+
+	// stop on an interrupt, from before the web interface starts, or one that comes as it does would leave it running
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	// find the users file and host key
 	folder, err := dataFolder()
@@ -70,17 +77,20 @@ func serve(arguments []string, headless bool, stdout io.Writer) error {
 	var web *exec.Cmd
 	var webEnded <-chan error
 	if !headless {
-		web, webEnded, url, err = startWeb(url, stdout)
+		web, webEnded, url, err = startWeb(ctx, url, stdout)
 		if err != nil {
 			brood.Close()
 			closeListeners(ways)
+			if ctx.Err() != nil {
+				return nil
+			}
 			return err
 		}
 		allowed = append(allowed, url, strings.Replace(url, "127.0.0.1", "localhost", 1))
 		fmt.Fprintf(stdout, "brood's web interface is at %s\n", url)
 	}
 
-	return serveAll(brood, ways, allowed, web, webEnded)
+	return serveAll(ctx, brood, ways, allowed, web, webEnded)
 }
 
 // Opens brood's state in the folder, and says so when it had to move a config file it could not read aside.

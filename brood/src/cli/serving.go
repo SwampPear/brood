@@ -4,10 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
-	"os/signal"
-	"syscall"
 
 	"github.com/SwampPear/brood/brood/src/api"
 	"github.com/SwampPear/brood/brood/src/app"
@@ -15,10 +12,9 @@ import (
 	"github.com/SwampPear/brood/brood/src/listeners"
 )
 
-// Serves the api on every listener until one fails or brood is interrupted, then stops the rest, closes brood and the web interface, and returns the first error.
-func serveAll(brood *app.App, listeners []listeners.Listener, origins []string, web *exec.Cmd, webEnded <-chan error) error {
-	// stop on an interrupt
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+// Serves the api on every listener until one fails or the context ends, which an interrupt does, then stops the rest, closes brood and the web interface, and returns the first error.
+func serveAll(interrupted context.Context, brood *app.App, listeners []listeners.Listener, origins []string, web *exec.Cmd, webEnded <-chan error) error {
+	ctx, stop := context.WithCancel(interrupted)
 	defer stop()
 
 	// close brood when the serving is to stop, or a page still listening for events would hold it open
@@ -40,7 +36,7 @@ func serveAll(brood *app.App, listeners []listeners.Listener, origins []string, 
 	// wait for them all, stopping the rest when one fails
 	var first error
 	serving := len(listeners)
-	webRunning := web != nil
+	webFailed := webEnded
 	for serving > 0 {
 		select {
 		case err := <-results:
@@ -49,9 +45,8 @@ func serveAll(brood *app.App, listeners []listeners.Listener, origins []string, 
 				first = err
 				stop()
 			}
-		case err := <-webEnded:
-			webRunning = false
-			webEnded = nil
+		case err := <-webFailed:
+			webFailed = nil
 			if first == nil {
 				if err == nil {
 					first = errors.New("brood's web interface stopped")
@@ -63,12 +58,10 @@ func serveAll(brood *app.App, listeners []listeners.Listener, origins []string, 
 		}
 	}
 
-	// wait for brood to close, or a shell would be left running
+	// stop the web interface, and wait for brood to close, or a shell would be left running
 	stop()
+	stopWeb(web, webEnded)
 	<-closed
-	if webRunning {
-		stopWeb(web, webEnded)
-	}
 
 	return first
 }
