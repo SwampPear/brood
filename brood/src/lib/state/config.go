@@ -3,6 +3,7 @@ package state
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/SwampPear/brood/brood/src/lib/terminal"
 )
@@ -42,6 +43,45 @@ type RepoSettings struct {
 // Returns a repo's key: "<project folder>#<repo>".
 func RepoKey(projectFolder, repo string) string {
 	return projectFolder + "#" + repo
+}
+
+// Moves what the config keeps of a project's repos to the project's new folder.
+func (c *Config) MoveProjectRepos(from, to string) {
+	for _, key := range c.repoKeysOf(from) {
+		moved := RepoKey(to, strings.TrimPrefix(key, RepoKey(from, "")))
+		if worktrees, kept := c.OpenWorktrees[key]; kept {
+			c.OpenWorktrees[moved] = worktrees
+		}
+		if settings, kept := c.Repos[key]; kept {
+			c.Repos[moved] = settings
+		}
+	}
+	c.ForgetProjectRepos(from)
+}
+
+// Forgets what the config keeps of a project's repos.
+func (c *Config) ForgetProjectRepos(projectFolder string) {
+	for _, key := range c.repoKeysOf(projectFolder) {
+		delete(c.OpenWorktrees, key)
+		delete(c.Repos, key)
+	}
+}
+
+// Returns the key of each of a project's repos the config keeps something of.
+func (c Config) repoKeysOf(projectFolder string) []string {
+	var keys []string
+	for key := range c.OpenWorktrees {
+		if strings.HasPrefix(key, RepoKey(projectFolder, "")) {
+			keys = append(keys, key)
+		}
+	}
+	for key := range c.Repos {
+		if strings.HasPrefix(key, RepoKey(projectFolder, "")) {
+			keys = append(keys, key)
+		}
+	}
+
+	return keys
 }
 
 // Returns the config with its defaults filled in.

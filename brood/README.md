@@ -12,6 +12,7 @@ Each package in `src/` has one job, and imports only the packages below it in th
 - `app`: what brood does. One file a feature, each a method on `App`.
 - `lib`: what brood is built from.
   - `auth`: the keys that prove who a user is.
+  - `project`: how a project's folder is laid out, and how one is made, moved and deleted.
   - `state`: what brood remembers between runs: the config, kept in `config.json` in the data folder and read afresh each time, so what another program saved there is seen and kept.
   - `terminal`: the terminal agents, the programs a terminal can open as.
   - `users`: what a user is.
